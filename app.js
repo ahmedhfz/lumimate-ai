@@ -15,6 +15,12 @@ const cancelTaskModalButton = document.querySelector("#cancel-task-modal");
 const taskModal = document.querySelector("#task-modal");
 const taskForm = document.querySelector("#task-form");
 const timelineList = document.querySelector(".timeline-list");
+const quickCompleteButton = document.querySelector(".score-actions .secondary-button");
+const postponeButton = document.querySelector(".score-actions .ghost-button");
+const notificationButton = document.querySelector(".topbar-actions .icon-button");
+const planAddButton = document.querySelector("#plan .secondary-button");
+const scoreNote = document.querySelector(".score-note");
+const metricValues = document.querySelectorAll(".metric-card strong");
 
 const viewMeta = {
   today: {
@@ -39,19 +45,142 @@ const viewMeta = {
   },
 };
 
+function getTasks() {
+  return Array.from(document.querySelectorAll(".task-block"));
+}
+
+function getTaskPoints(task) {
+  return Math.max(0, Number(task.dataset.points || 0));
+}
+
+function updateTaskButton(task) {
+  const button = task.querySelector(".status-button");
+  if (!button) return;
+
+  const isDone = task.classList.contains("is-done");
+  button.setAttribute("aria-pressed", String(isDone));
+  button.textContent = isDone ? "Tamamlandı" : "İşaretle";
+}
+
+function updateCurrentTask() {
+  const tasks = getTasks();
+  tasks.forEach((task) => task.classList.remove("is-current"));
+
+  const nextTask = tasks.find((task) => !task.classList.contains("is-done"));
+  nextTask?.classList.add("is-current");
+}
+
 function updateScore() {
   if (!scorePanel || !scoreValue || !scorePercent || !scoreRing) return;
 
-  const baseScore = Number(scorePanel.dataset.baseScore || 0);
-  const completedScore = Array.from(document.querySelectorAll(".task-block.is-done")).reduce(
-    (total, task) => total + Number(task.dataset.points || 0),
-    0,
-  );
-  const score = Math.min(100, baseScore + completedScore);
+  const tasks = getTasks();
+  const totalScore = tasks.reduce((total, task) => total + getTaskPoints(task), 0);
+  const completedTasks = tasks.filter((task) => task.classList.contains("is-done"));
+  const completedScore = completedTasks.reduce((total, task) => total + getTaskPoints(task), 0);
+  const score = totalScore > 0 ? Math.round((completedScore / totalScore) * 100) : 0;
 
   scoreValue.textContent = String(score);
   scorePercent.textContent = `${score}%`;
+  scorePanel.setAttribute("aria-label", `Günlük skor yüzde ${score}`);
+  document.querySelector(".score-ring")?.setAttribute("aria-label", `Günlük skor yüzde ${score}`);
   scoreRing.style.strokeDashoffset = String(ringLength - (ringLength * score) / 100);
+
+  if (scoreNote) {
+    scoreNote.textContent =
+      tasks.length === 0
+        ? "Bugün için henüz görev yok."
+        : `${completedTasks.length}/${tasks.length} görev tamamlandı, ${completedScore}/${totalScore} puan toplandı.`;
+  }
+
+  if (metricValues[1]) {
+    metricValues[1].textContent = `${completedScore} XP`;
+  }
+  if (metricValues[3]) {
+    metricValues[3].textContent = score >= 70 ? "Hedef tamam" : `${Math.max(0, 70 - score)} puan kaldı`;
+  }
+
+  updateCurrentTask();
+}
+
+function toggleTask(task, done) {
+  task.classList.toggle("is-done", done);
+  updateTaskButton(task);
+  updateScore();
+}
+
+function parseTaskTime(task) {
+  const timeText = task.querySelector("time")?.textContent || "";
+  const match = timeText.match(/(\d{2}):(\d{2})\s*-\s*(\d{2}):(\d{2})/);
+  if (!match) return null;
+
+  return {
+    start: Number(match[1]) * 60 + Number(match[2]),
+    end: Number(match[3]) * 60 + Number(match[4]),
+  };
+}
+
+function formatMinutes(totalMinutes) {
+  const normalized = ((totalMinutes % 1440) + 1440) % 1440;
+  const hours = String(Math.floor(normalized / 60)).padStart(2, "0");
+  const minutes = String(normalized % 60).padStart(2, "0");
+
+  return `${hours}:${minutes}`;
+}
+
+function postponeTask(task, minutes = 30) {
+  const range = parseTaskTime(task);
+  const time = task.querySelector("time");
+  if (!range || !time) return false;
+
+  time.textContent = `${formatMinutes(range.start + minutes)} - ${formatMinutes(range.end + minutes)}`;
+  return true;
+}
+
+function completeNextTask() {
+  const nextTask = getTasks().find((task) => !task.classList.contains("is-done"));
+  if (!nextTask) {
+    window.alert("Tamamlanacak görev kalmadı.");
+    return;
+  }
+
+  toggleTask(nextTask, true);
+}
+
+function postponeNextTask() {
+  const nextTask = getTasks().find((task) => !task.classList.contains("is-done"));
+  if (!nextTask) {
+    window.alert("Ertelenecek görev kalmadı.");
+    return;
+  }
+
+  if (postponeTask(nextTask)) {
+    const title = nextTask.querySelector("h3")?.textContent || "Görev";
+    window.alert(`${title} 30 dakika ertelendi.`);
+  }
+}
+
+function updateProgressBars() {
+  document.querySelectorAll(".progress-stack").forEach((stack) => {
+    const percentText = stack.querySelector(".progress-label strong")?.textContent || "0";
+    const percent = Math.max(0, Math.min(100, Number(percentText.replace(/\D/g, "")) || 0));
+    const bar = stack.querySelector(".progress-track span");
+    if (bar) bar.style.width = `${percent}%`;
+  });
+}
+
+function updateCharts() {
+  document.querySelectorAll(".week-chart > div").forEach((bar) => {
+    const score = Math.max(0, Math.min(100, Number(bar.style.getPropertyValue("--score")) || 0));
+    bar.setAttribute("aria-label", `${bar.textContent.trim()} ${score} puan`);
+  });
+}
+
+function initializeTasks() {
+  getTasks().forEach((task) => {
+    const isDone = task.querySelector(".status-button")?.getAttribute("aria-pressed") === "true";
+    task.classList.toggle("is-done", isDone);
+    updateTaskButton(task);
+  });
 }
 
 document.addEventListener("click", (event) => {
@@ -62,10 +191,7 @@ document.addEventListener("click", (event) => {
   const taskBlock = button.closest(".task-block");
   if (!taskBlock) return;
 
-  button.setAttribute("aria-pressed", String(!pressed));
-  button.textContent = pressed ? "İşaretle" : "Tamamlandı";
-  taskBlock.classList.toggle("is-done", !pressed);
-  updateScore();
+  toggleTask(taskBlock, !pressed);
 });
 
 document.querySelectorAll(".segmented-control button").forEach((button) => {
@@ -189,6 +315,19 @@ function createTaskBlock(formData) {
 }
 
 openTaskModalButton?.addEventListener("click", openTaskModal);
+planAddButton?.addEventListener("click", () => {
+  setView("today");
+  window.history.replaceState(null, "", "#today");
+  openTaskModal();
+});
+quickCompleteButton?.addEventListener("click", completeNextTask);
+postponeButton?.addEventListener("click", postponeNextTask);
+notificationButton?.addEventListener("click", () => {
+  const nextTask = getTasks().find((task) => !task.classList.contains("is-done"));
+  const title = nextTask?.querySelector("h3")?.textContent || "Planlanmış görev yok";
+  notificationButton.setAttribute("aria-label", `Sıradaki görev: ${title}`);
+  window.alert(`Sıradaki görev: ${title}`);
+});
 closeTaskModalButton?.addEventListener("click", closeTaskModal);
 cancelTaskModalButton?.addEventListener("click", closeTaskModal);
 
@@ -223,6 +362,7 @@ taskForm?.addEventListener("submit", (event) => {
   closeTaskModal();
   setView("today");
   window.history.replaceState(null, "", "#today");
+  updateScore();
 });
 
 if (window.lucide) {
@@ -234,4 +374,7 @@ if (window.lucide) {
 }
 
 setView(window.location.hash.replace("#", "") || "today");
+initializeTasks();
+updateProgressBars();
+updateCharts();
 updateScore();
