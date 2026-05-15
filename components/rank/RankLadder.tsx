@@ -1,11 +1,12 @@
-﻿import { Info } from "lucide-react";
 import { assets } from "@/lib/assets";
 import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/Progress";
 import { AssetImage } from "@/components/ui/AssetImage";
 
 const currentRank = 7;
-const visibleRanks = [1, 2, 3, 4, 5, 6, currentRank, 8, 9, 10, 20];
+const progress = 68;
+const xpRemaining = 640;
+const highlightedRanks = [currentRank, currentRank + 1, currentRank + 2, currentRank + 3]
 
 function RankBadge({ rank, active = false }: { rank: number; active?: boolean }) {
   return (
@@ -13,8 +14,8 @@ function RankBadge({ rank, active = false }: { rank: number; active?: boolean })
       src={assets.rank(rank)}
       alt={`Rank ${rank}`}
       className={cn(
-        "h-7 w-7 overflow-visible rounded-none bg-transparent",
-        active && "h-9 w-9",
+        "h-10 w-10 overflow-visible rounded-none bg-transparent",
+        active && "h-11 w-11",
       )}
       imageClassName="p-0 drop-shadow-[0_8px_16px_rgba(70,43,142,0.16)]"
       fallback={
@@ -39,48 +40,42 @@ function RankBadge({ rank, active = false }: { rank: number; active?: boolean })
 
 export function RankLadder() {
   return (
-    <section className="px-1">
-      <div className="mb-2 flex items-center gap-2 px-2 text-xs font-bold uppercase tracking-[0.02em] text-[#59607C]">
+    <section className="rounded-[22px] border border-border/80 bg-white/86 p-3.5 shadow-soft">
+      <div className="text-[11px] font-extrabold uppercase tracking-[0.03em] text-[#3F3A57]">
         RANK SİSTEMİ
-        <Info size={14} className="text-[#9BA0BC]" />
       </div>
 
-      <div className="space-y-0.5">
-        {visibleRanks.map((rank) => {
+      <div className="mt-3 flex items-start justify-between gap-2">
+        {highlightedRanks.map((rank) => {
           const active = rank === currentRank;
-          const showDots = rank === 20;
 
           return (
-            <div key={rank}>
-              {showDots && (
-                <div className="ml-[13px] flex h-6 flex-col items-center justify-center gap-1">
-                  <span className="h-1 w-1 rounded-full bg-[#D6CCE9]" />
-                  <span className="h-1 w-1 rounded-full bg-[#D6CCE9]" />
-                  <span className="h-1 w-1 rounded-full bg-[#F1C35A]" />
-                </div>
-              )}
-              <div
+            <div
+              key={rank}
+              className="flex min-w-0 flex-1 flex-col items-center gap-1"
+              title={active ? `Aktif rank ${rank}` : `Rank ${rank}`}
+            >
+              <RankBadge rank={rank} active={active} />
+              <span
+                aria-hidden="true"
                 className={cn(
-                  "grid min-h-7 grid-cols-[40px_1fr] items-center rounded-2xl px-1 py-0.5 text-sm font-semibold text-[#59607C]",
-                  active && "bg-lilac/80 px-1.5 py-1 text-primary",
+                  "h-1.5 w-1.5 rounded-full",
+                  active ? "bg-primary" : "bg-transparent",
                 )}
-              >
-                <RankBadge rank={rank} active={active} />
-                {active ? (
-                  <div className="rounded-xl bg-white/45 px-2.5 py-1.5">
-                    <div className="mb-1 text-[11px] font-medium text-muted">
-                      Rank 7 · %68
-                    </div>
-                    <Progress value={68} />
-                  </div>
-                ) : (
-                  <span />
-                )}
-              </div>
+              />
             </div>
           );
         })}
       </div>
+
+      <div className="mt-2.5 flex items-baseline gap-1.5 text-sm font-bold text-ink">
+        <span>Rank {currentRank}</span>
+        <span className="text-[#817A99]">· %{progress}</span>
+      </div>
+      <Progress value={progress} className="mt-2 h-2.5" trackClassName="bg-[#E7E2EF]" />
+      <p className="mt-1.5 text-xs font-semibold text-[#756F8C]">
+        {xpRemaining} XP kaldı
+      </p>
     </section>
   );
 }

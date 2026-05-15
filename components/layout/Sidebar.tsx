@@ -81,7 +81,7 @@ function NavList({ compact = false }: { compact?: boolean }) {
 export function Sidebar() {
   return (
     <>
-      <aside className="sticky top-0 hidden h-screen w-[252px] shrink-0 flex-col overflow-y-auto border-r border-border/80 bg-white/78 px-4 py-5 backdrop-blur-xl lg:flex 2xl:w-[286px]">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] shrink-0 flex-col overflow-y-auto border-r border-border/80 bg-white/78 px-4 py-5 backdrop-blur-xl lg:flex 2xl:w-[286px]">
         <Brand />
         <div className="mt-6">
           <NavList />

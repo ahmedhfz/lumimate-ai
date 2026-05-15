@@ -65,37 +65,44 @@ export default function StreakPage() {
 
         <Card className="p-5 xl:p-6" padding="none">
           <h2 className="text-lg font-semibold text-ink">Son 14 Gün</h2>
-          <div className="mt-5 grid grid-cols-7 gap-2 lg:grid-cols-[repeat(14,minmax(0,1fr))]">
-            {streakDays.map((day) => {
-              const stateClass =
-                day.state === "done"
-                  ? "bg-primary text-white"
-                  : day.state === "partial"
-                    ? "bg-warning text-white"
-                    : "bg-[#C9C7D5] text-white";
+          <div className="mt-5 overflow-x-auto pb-1">
+            <div className="grid min-w-[860px] grid-cols-[repeat(14,minmax(0,1fr))] gap-2">
+              {streakDays.map((day) => {
+                const [weekday, date, month] = day.label.split(" ");
+                const stateClass =
+                  day.state === "done"
+                    ? "bg-primary text-white"
+                    : day.state === "partial"
+                      ? "bg-warning text-white"
+                      : "bg-[#C9C7D5] text-white";
 
-              return (
-                <div
-                  key={day.label}
-                  className={`rounded-2xl p-3 text-center ${
-                    day.today ? "border border-primary/25 bg-lilac" : ""
-                  }`}
-                >
-                  <p className="text-[11px] font-medium leading-5 text-[#77718E]">
-                    {day.label}
-                  </p>
-                  <span
-                    className={`mx-auto mt-3 grid h-8 w-8 place-items-center rounded-full ${stateClass}`}
+                return (
+                  <div
+                    key={day.label}
+                    className={`rounded-2xl border p-3 text-center ${
+                      day.today
+                        ? "border-primary/25 bg-lilac"
+                        : "border-border/85 bg-white/55"
+                    }`}
                   >
-                    {day.state === "missed" ? (
-                      <span className="text-lg">×</span>
-                    ) : (
-                      <Check size={20} />
-                    )}
-                  </span>
-                </div>
-              );
-            })}
+                    <p className="text-[11px] font-medium leading-5 text-[#77718E]">
+                      {weekday}
+                      <span className="block">{date}</span>
+                      <span className="block">{month}</span>
+                    </p>
+                    <span
+                      className={`mx-auto mt-3 grid h-8 w-8 place-items-center rounded-full ${stateClass}`}
+                    >
+                      {day.state === "missed" ? (
+                        <span className="text-lg">×</span>
+                      ) : (
+                        <Check size={20} />
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
           <div className="mt-5 flex flex-wrap gap-6 text-sm font-medium text-[#4F4A68]">
             <span className="inline-flex items-center gap-2">

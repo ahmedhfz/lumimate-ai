@@ -21,8 +21,6 @@ export function AssetImage({
   withBackdrop = false,
 }: AssetImageProps) {
   const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const showFallback = failed || !loaded;
 
   return (
     <div
@@ -36,15 +34,13 @@ export function AssetImage({
           src={src}
           alt={alt}
           className={cn(
-            "absolute inset-0 z-10 h-full w-full object-contain opacity-0 drop-shadow-[0_18px_24px_rgba(70,43,142,0.18)] transition-opacity duration-300",
-            loaded && "opacity-100",
+            "absolute inset-0 z-10 h-full w-full object-contain drop-shadow-[0_18px_24px_rgba(70,43,142,0.18)]",
             imageClassName,
           )}
-          onLoad={() => setLoaded(true)}
           onError={() => setFailed(true)}
         />
       )}
-      {showFallback
+      {failed
         ? (fallback ?? (
           <div className="relative z-10 grid h-full min-h-24 w-full place-items-center rounded-[inherit] border border-dashed border-primary/25 bg-gradient-to-br from-white via-lilac to-[#EEE5FF] p-4 text-center text-sm font-semibold text-primary">
             Görsel eklenecek
