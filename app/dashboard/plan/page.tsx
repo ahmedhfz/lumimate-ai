@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import {
   BarChart3,
   CalendarDays,
@@ -14,11 +13,13 @@ import {
   Zap,
 } from "lucide-react";
 import { planBlocks } from "@/lib/mock-data";
+import { useLocalStorage } from "@/lib/use-local-storage";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { RobotMascot } from "@/components/mascot/RobotMascot";
 
+// Plan blok renkleri: günlük akış kartlarındaki ikon zeminleri.
 const accentMap = {
   purple: "bg-primary-soft text-white",
   blue: "bg-blue-100 text-helper",
@@ -27,6 +28,7 @@ const accentMap = {
   pink: "bg-pink-100 text-rose",
 };
 
+// Plan blok ikonları: accent anahtarından ikon seçimi.
 const blockIcons = {
   purple: Zap,
   blue: Mail,
@@ -35,6 +37,7 @@ const blockIcons = {
   pink: Heart,
 };
 
+// Haftalık görünüm başlıkları: demo haftanın günleri.
 const weekDays = [
   { day: "Pzt", date: "19 May" },
   { day: "Sal", date: "20 May" },
@@ -45,6 +48,7 @@ const weekDays = [
   { day: "Paz", date: "25 May" },
 ];
 
+// Haftalık takvim etkinlikleri: demo blokları gün ve saatlere dağıtır.
 const weeklyEvents = [
   { day: 0, start: "08:00", end: "10:00", title: "Odak Zamanı", type: "focus" },
   { day: 0, start: "10:30", end: "12:30", title: "Proje Çalışması", type: "focus" },
@@ -75,6 +79,7 @@ const weeklyEvents = [
   { day: 6, start: "17:30", end: "18:30", title: "Kişisel Gelişim", type: "personal" },
 ];
 
+// Etkinlik kategori stilleri: haftalık takvim bloklarının renkleri.
 const categoryStyles = {
   focus: "border-primary/18 bg-lilac text-primary",
   meeting: "border-helper/20 bg-blue-50 text-helper",
@@ -84,7 +89,14 @@ const categoryStyles = {
   personal: "border-[#A855F7]/20 bg-purple-50 text-[#7C3AED]",
 };
 
-function DailyPlanView() {
+// Günlük görünüm: gün içi bloklar, sıradaki blok ve özet kartları.
+function DailyPlanView({
+  activeBlock,
+  onStartBlock,
+}: {
+  activeBlock: boolean;
+  onStartBlock: () => void;
+}) {
   return (
     <>
       <Card className="p-5" padding="none">
@@ -174,8 +186,13 @@ function DailyPlanView() {
                   08:00 - 10:00
                 </p>
               </div>
-              <Button variant="secondary" size="sm" className="shrink-0">
-                <Play size={17} /> Başla
+              <Button
+                variant={activeBlock ? "soft" : "secondary"}
+                size="sm"
+                className="shrink-0"
+                onClick={onStartBlock}
+              >
+                <Play size={17} /> {activeBlock ? "Başladı" : "Başla"}
               </Button>
             </div>
           </div>
@@ -220,6 +237,7 @@ function DailyPlanView() {
   );
 }
 
+// Haftalık görünüm: gün sütunları içinde etkinlik bloklarını listeler.
 function WeeklyCalendarView() {
   return (
     <Card className="p-5" padding="none">
@@ -310,7 +328,19 @@ function WeeklyCalendarView() {
 }
 
 export default function PlanPage() {
-  const [viewMode, setViewMode] = useState<"daily" | "weekly">("daily");
+  // Plan sayfası state'i: görünüm modu ve demo aksiyon geri bildirimi.
+  const [viewMode, setViewMode] = useLocalStorage<"daily" | "weekly">(
+    "gorev-takip:plan:view-mode",
+    "daily",
+  );
+  const [activeBlock, setActiveBlock] = useLocalStorage(
+    "gorev-takip:plan:active-block",
+    false,
+  );
+  const [planSuggestion, setPlanSuggestion] = useLocalStorage(
+    "gorev-takip:plan:suggestion",
+    "Gününü ve haftanı sakin şekilde düzenle.",
+  );
 
   return (
     <main className="space-y-5">
@@ -318,7 +348,7 @@ export default function PlanPage() {
         <div>
           <h1 className="text-[34px] font-semibold leading-tight text-ink">Plan</h1>
           <p className="mt-1.5 text-base font-normal text-[#4F4A68]">
-            Gününü ve haftanı sakin şekilde düzenle.
+            {planSuggestion}
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -346,13 +376,30 @@ export default function PlanPage() {
               <Grid2X2 size={18} /> Haftalık
             </button>
           </div>
-          <Button variant="secondary">
-            <Sparkles size={21} /> Bugün için sade plan öner
+          <Button
+            variant="secondary"
+            onClick={() =>
+              setPlanSuggestion(
+                "Bugün için odağı sabaha aldım, boş aralıkları korudum ve akşamı hafiflettim.",
+              )
+            }
+          >
+            <Sparkles size={21} /> Sade plan öner
           </Button>
         </div>
       </section>
 
-      {viewMode === "daily" ? <DailyPlanView /> : <WeeklyCalendarView />}
+      {viewMode === "daily" ? (
+        <DailyPlanView
+          activeBlock={activeBlock}
+          onStartBlock={() => {
+            setActiveBlock(true);
+            setPlanSuggestion("Odak bloğu başladı. Bir sonraki adım netleşti.");
+          }}
+        />
+      ) : (
+        <WeeklyCalendarView />
+      )}
 
       <Card variant="panel" className="overflow-hidden px-6 py-4" padding="none">
         <div className="relative z-10 flex items-center gap-4">

@@ -7,6 +7,7 @@ type ProgressProps = {
   barClassName?: string;
 };
 
+// Progress bar: gelen değeri 0-100 aralığına sıkıştırıp genişlik olarak basar.
 export function Progress({
   value,
   className,

@@ -1,5 +1,6 @@
 import type { Config } from "tailwindcss";
 
+// Tailwind tema ayarları: uygulamanın lila-beyaz renk ve gölge sistemi.
 const config: Config = {
   content: [
     "./app/**/*.{js,ts,jsx,tsx,mdx}",

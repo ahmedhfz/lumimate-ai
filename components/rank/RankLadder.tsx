@@ -8,6 +8,7 @@ const progress = 68;
 const xpRemaining = 640;
 const highlightedRanks = [currentRank, currentRank + 1, currentRank + 2, currentRank + 3]
 
+// RankBadge: gerçek SVG varsa onu, yoksa renkli fallback rozetini gösterir.
 function RankBadge({ rank, active = false }: { rank: number; active?: boolean }) {
   return (
     <AssetImage
@@ -38,6 +39,7 @@ function RankBadge({ rank, active = false }: { rank: number; active?: boolean })
   );
 }
 
+// RankLadder: kullanıcının mevcut rank ilerlemesini sidebar içinde özetler.
 export function RankLadder() {
   return (
     <section className="rounded-[22px] border border-border/80 bg-white/86 p-3.5 shadow-soft">

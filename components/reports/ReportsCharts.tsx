@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { taskChartData, xpChartData } from "@/lib/mock-data";
 
+// Tamamlanan görev grafiği: haftalık görev adetlerini bar chart olarak gösterir.
 export function CompletedTasksChart() {
   return (
     <div className="h-[220px] w-full">
@@ -42,6 +43,7 @@ export function CompletedTasksChart() {
   );
 }
 
+// XP grafiği: haftalık XP kazanımını yumuşak alan grafiğiyle gösterir.
 export function XpAreaChart() {
   return (
     <div className="h-[220px] w-full">

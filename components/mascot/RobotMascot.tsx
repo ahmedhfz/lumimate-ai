@@ -8,6 +8,7 @@ type RobotMascotProps = {
   className?: string;
 };
 
+// Robot maskot: büyük/küçük varyant arasında seçim yapar ve fallback sağlar.
 export function RobotMascot({ small = false, className }: RobotMascotProps) {
   return (
     <AssetImage

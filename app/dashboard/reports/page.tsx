@@ -9,9 +9,11 @@
   Target,
   TrendingUp,
 } from "lucide-react";
+import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { CompletedTasksChart, XpAreaChart } from "@/components/reports/ReportsCharts";
 
+// KPI kartları: raporlar sayfasının üst seviye performans metrikleri.
 const kpis = [
   {
     label: "Haftalık Tamamlanma",
@@ -36,6 +38,7 @@ const kpis = [
   },
 ];
 
+// Verimli gün sıralaması: demo görev sayılarını listeler.
 const productiveDays = [
   ["Çarşamba", "19 görev"],
   ["Perşembe", "18 görev"],
@@ -44,6 +47,7 @@ const productiveDays = [
   ["Pazartesi", "12 görev"],
 ];
 
+// İçgörüler: grafiklerden çıkan kısa yorum kartları.
 const insights = [
   { text: "Çarşamba en verimli günün.", icon: BarChart3, color: "text-primary bg-lilac" },
   { text: "Sabah bloklarında tamamlanma oranı daha yüksek.", icon: SunMedium, color: "text-success bg-green-100" },
@@ -61,6 +65,7 @@ export default function ReportsPage() {
         </p>
       </section>
 
+      {/* Üst metrik kartları. */}
       <section className="grid gap-5 xl:grid-cols-3">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
@@ -86,6 +91,7 @@ export default function ReportsPage() {
         })}
       </section>
 
+      {/* Tamamlanan görev grafiği ve en verimli günler listesi. */}
       <section className="grid gap-5 xl:grid-cols-[1.12fr_0.78fr]">
         <Card className="p-5" padding="none">
           <div className="mb-4 flex items-center justify-between">
@@ -125,12 +131,16 @@ export default function ReportsPage() {
               </div>
             ))}
           </div>
-          <a className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-primary">
+          <Link
+            href="/dashboard/reports"
+            className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-primary"
+          >
             Tüm günleri görüntüle <ArrowRight size={19} />
-          </a>
+          </Link>
         </Card>
       </section>
 
+      {/* XP grafiği ve içgörü kartları. */}
       <section className="grid gap-5 xl:grid-cols-[1.12fr_0.78fr]">
         <Card className="p-5" padding="none">
           <div className="mb-4 flex items-center justify-between">
@@ -167,9 +177,12 @@ export default function ReportsPage() {
               );
             })}
           </div>
-          <a className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary">
+          <Link
+            href="/dashboard/reports"
+            className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary"
+          >
             Tüm içgörüleri görüntüle <ArrowRight size={19} />
-          </a>
+          </Link>
         </Card>
       </section>
     </main>

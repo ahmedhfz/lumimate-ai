@@ -12,6 +12,7 @@ type AssetImageProps = {
   withBackdrop?: boolean;
 };
 
+// AssetImage: SVG/görsel yüklenemezse kullanıcıya temiz bir fallback gösterir.
 export function AssetImage({
   src,
   alt,

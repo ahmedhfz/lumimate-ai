@@ -6,6 +6,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   size?: "sm" | "md" | "lg";
 };
 
+// Buton görsel varyantları: aynı component ile farklı vurgu seviyeleri.
 const variantMap = {
   primary:
     "bg-primary-soft text-white shadow-button hover:shadow-[0_16px_28px_rgba(109,74,255,0.28)]",
@@ -15,12 +16,14 @@ const variantMap = {
   soft: "bg-lilac text-primary hover:bg-[#ebe1ff]",
 };
 
+// Buton boyutları: sık kullanılan yükseklik ve padding setleri.
 const sizeMap = {
   sm: "h-9 px-3.5 text-sm",
   md: "h-11 px-4 text-sm",
   lg: "h-12 px-5 text-[15px]",
 };
 
+// Ortak Button component'i: native button propslarını koruyarak stil uygular.
 export function Button({
   className,
   variant = "primary",
