@@ -1,0 +1,250 @@
+﻿import {
+  ArrowRight,
+  BarChart3,
+  CalendarDays,
+  Check,
+  Dumbbell,
+  GraduationCap,
+  MoreVertical,
+  Sparkles,
+  Star,
+  SunMedium,
+  Target,
+  Zap,
+} from "lucide-react";
+import { assets } from "@/lib/assets";
+import { suggestions } from "@/lib/mock-data";
+import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { Progress } from "@/components/ui/Progress";
+import { AssetImage } from "@/components/ui/AssetImage";
+import { RobotMascot } from "@/components/mascot/RobotMascot";
+
+const summaryItems = [
+  { label: "İş Yükü", value: 78, icon: CalendarDays, color: "text-primary bg-lilac" },
+  { label: "Enerji Seviyesi", value: 72, icon: Zap, color: "text-success bg-green-100" },
+  { label: "Odak Dengesi", value: 64, icon: Target, color: "text-helper bg-blue-100" },
+];
+
+const learned = [
+  {
+    title: "Sabahları Daha Üretkensin",
+    text: "08:00 - 12:00 arası tamamladığın görevlerde başarı oranın daha yüksek.",
+    icon: SunMedium,
+    color: "text-primary bg-lilac",
+  },
+  {
+    title: "Küçük Tamamlamalar Motive Ediyor",
+    text: "Kısa süreli görevleri tamamladığında motivasyonun belirgin şekilde artıyor.",
+    icon: Check,
+    color: "text-success bg-green-100",
+  },
+  {
+    title: "Akşamları Odak Düşüyor",
+    text: "20:00 sonrası odak seviyen düşüyor. Hafif işler planlamak daha iyi olabilir.",
+    icon: BarChart3,
+    color: "text-warning bg-orange-100",
+  },
+  {
+    title: "Cuma Günleri Daha Başarılısın",
+    text: "Cuma günleri tamamladığın görev sayısı diğer günlere göre daha yüksek.",
+    icon: Star,
+    color: "text-helper bg-blue-100",
+  },
+];
+
+const accentMap = {
+  purple: {
+    icon: Sparkles,
+    iconClass: "bg-lilac text-primary",
+    button: "bg-lilac text-primary",
+  },
+  green: {
+    icon: SunMedium,
+    iconClass: "bg-green-100 text-success",
+    button: "bg-green-100 text-success",
+  },
+  orange: {
+    icon: Dumbbell,
+    iconClass: "bg-orange-100 text-warning",
+    button: "bg-orange-100 text-warning",
+  },
+};
+
+export default function SuggestionsPage() {
+  return (
+    <main className="space-y-5">
+      <section>
+        <h1 className="text-[34px] font-semibold leading-tight text-ink">Öneriler</h1>
+        <p className="mt-1.5 text-base font-normal text-[#4F4A68]">
+          Bugününü hafifletmek için akıllı yönlendirmeler.
+        </p>
+      </section>
+
+      <section className="grid gap-5 xl:grid-cols-[1.35fr_0.78fr]">
+        <Card variant="panel" className="overflow-hidden p-6 xl:p-7" padding="none">
+          <div className="grid gap-6 lg:grid-cols-[1fr_280px] lg:items-center xl:grid-cols-[1fr_320px]">
+            <div>
+              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-lilac text-primary">
+                <Star size={25} />
+              </span>
+              <h2 className="mt-5 max-w-[640px] text-2xl font-semibold leading-tight text-ink">
+                Bugünkü planın biraz yoğun görünüyor.
+              </h2>
+              <p className="mt-4 max-w-[620px] text-base font-normal leading-7 text-[#4F4A68]">
+                Planındaki 1 görevi başka bir güne almanı öneriyoruz. Böylece
+                daha dengeli ve odaklı bir gün geçirebilirsin.
+              </p>
+              <div className="mt-5 flex flex-wrap items-center gap-4">
+                <Button>
+                  <CalendarDays size={19} /> Görevleri gözden geçir
+                </Button>
+                <a className="inline-flex items-center gap-2 text-sm font-semibold text-primary">
+                  Neden öneriliyor? <ArrowRight size={19} />
+                </a>
+              </div>
+            </div>
+            <div className="relative min-h-[190px]">
+              <AssetImage
+                src={assets.calendarCheck}
+                alt="3D takvim ve check illüstrasyonu"
+                className="absolute left-0 top-0 h-44 w-44 bg-transparent xl:h-48 xl:w-48"
+                fallback={
+                  <div className="grid h-40 w-40 place-items-center rounded-[28px] bg-white text-primary shadow-card">
+                    <CalendarDays size={64} />
+                  </div>
+                }
+              />
+              <RobotMascot className="absolute bottom-0 right-0 h-32 w-36 xl:h-36 xl:w-40" />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-5" padding="none">
+          <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
+            <BarChart3 size={21} className="text-primary" /> Günün Özeti
+          </h2>
+          <div className="mt-5 space-y-5">
+            {summaryItems.map((item) => {
+              const Icon = item.icon;
+
+              return (
+                <div key={item.label} className="flex items-center gap-4">
+                  <span
+                    className={`grid h-12 w-12 place-items-center rounded-full ${item.color}`}
+                  >
+                    <Icon size={24} />
+                  </span>
+                  <div className="flex-1">
+                    <div className="mb-2 flex items-center justify-between">
+                      <div>
+                        <h3 className="text-sm font-semibold text-ink">{item.label}</h3>
+                        <p className="text-xs font-normal text-[#77718E]">
+                          Bugünkü tahmini seviyen.
+                        </p>
+                      </div>
+                      <span className="text-sm font-semibold text-primary">
+                        %{item.value}
+                      </span>
+                    </div>
+                    <Progress value={item.value} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      </section>
+
+      <section className="grid gap-5 xl:grid-cols-3">
+        {suggestions.map((suggestion) => {
+          const style = accentMap[suggestion.accent as keyof typeof accentMap];
+          const Icon = style.icon;
+
+          return (
+            <Card key={suggestion.title} className="p-5" padding="none">
+              <div className="flex items-start gap-4">
+                <span
+                  className={`grid h-14 w-14 shrink-0 place-items-center rounded-full ${style.iconClass}`}
+                >
+                  <Icon size={28} />
+                </span>
+                <div className="flex-1">
+                  <div className="flex items-start justify-between gap-3">
+                    <h2 className="text-lg font-semibold text-ink">
+                      {suggestion.title}
+                    </h2>
+                    <MoreVertical size={21} className="text-[#8B92AD]" />
+                  </div>
+                  <p className="mt-1.5 text-sm font-normal leading-6 text-[#4F4A68]">
+                    {suggestion.description}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-5 space-y-2.5">
+                {suggestion.checks.map((check) => (
+                  <p
+                    key={check}
+                    className="flex items-center gap-3 text-sm font-medium text-[#4F4A68]"
+                  >
+                    <span className="grid h-5 w-5 place-items-center rounded-full bg-primary text-white">
+                      <Check size={14} />
+                    </span>
+                    {check}
+                  </p>
+                ))}
+              </div>
+              <button
+                className={`mt-5 flex h-11 w-full items-center justify-center gap-3 rounded-[14px] text-sm font-semibold transition hover:-translate-y-0.5 ${style.button}`}
+              >
+                Öneriyi uygula <ArrowRight size={20} />
+              </button>
+            </Card>
+          );
+        })}
+      </section>
+
+      <Card variant="panel" className="relative overflow-hidden p-5" padding="none">
+        <div className="relative z-10">
+          <h2 className="flex items-center gap-2.5 text-xl font-semibold text-ink">
+            <GraduationCap size={24} className="text-primary" /> Senden
+            Öğrenilenler
+          </h2>
+          <p className="mt-1.5 text-sm font-normal text-[#4F4A68]">
+            Alışkanlıklarına ve verilerine göre senin hakkında öğrendiklerimiz.
+          </p>
+          <div className="mt-4 grid gap-3 xl:grid-cols-4">
+            {learned.map((item) => {
+              const Icon = item.icon;
+
+              return (
+                <div
+                  key={item.title}
+                  className="flex items-center gap-3 rounded-[18px] border border-border bg-white p-4 shadow-soft"
+                >
+                  <span
+                    className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${item.color}`}
+                  >
+                    <Icon size={22} />
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-semibold text-ink">{item.title}</h3>
+                    <p className="mt-1 text-xs font-normal leading-5 text-[#4F4A68]">
+                      {item.text}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <AssetImage
+          src={assets.leavesPurple}
+          alt="Lila yaprak dekorasyonu"
+          className="absolute bottom-0 right-0 h-32 w-60 rounded-none opacity-60"
+          imageClassName="object-cover"
+        />
+      </Card>
+    </main>
+  );
+}

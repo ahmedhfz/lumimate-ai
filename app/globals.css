@@ -1,0 +1,260 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-height: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at 8% 10%, rgba(229, 218, 255, 0.8), transparent 26%),
+    radial-gradient(circle at 90% 4%, rgba(240, 232, 255, 0.9), transparent 28%),
+    linear-gradient(115deg, #ffffff 0%, #fbfaff 42%, #f8f5ff 100%);
+  color: #17133a;
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+img,
+svg {
+  display: block;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 3px solid rgba(109, 74, 255, 0.25);
+  outline-offset: 3px;
+}
+
+@layer components {
+  .page-shell {
+    @apply mx-auto w-full max-w-[1440px];
+  }
+
+  .soft-card {
+    @apply rounded-card border border-border/90 bg-white shadow-card;
+  }
+
+  .soft-panel {
+    @apply rounded-card border border-border/90 bg-hero-lilac shadow-soft;
+  }
+
+  .lift-hover {
+    @apply transition duration-200 ease-out hover:-translate-y-0.5 hover:shadow-card;
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1535px) {
+  .dashboard-density .page-shell {
+    max-width: 1240px;
+  }
+
+  .dashboard-density .space-y-5 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 1rem !important;
+  }
+
+  .dashboard-density .gap-5 {
+    gap: 1rem !important;
+  }
+
+  .dashboard-density .gap-6 {
+    gap: 1.125rem !important;
+  }
+
+  .dashboard-density .p-5 {
+    padding: 1rem !important;
+  }
+
+  .dashboard-density .p-6 {
+    padding: 1.125rem !important;
+  }
+
+  .dashboard-density .xl\:p-6 {
+    padding: 1.125rem !important;
+  }
+
+  .dashboard-density .xl\:p-7 {
+    padding: 1.25rem !important;
+  }
+
+  .dashboard-density .xl\:p-8 {
+    padding: 1.25rem !important;
+  }
+
+  .dashboard-density .px-6 {
+    padding-left: 1.125rem !important;
+    padding-right: 1.125rem !important;
+  }
+
+  .dashboard-density .xl\:px-7 {
+    padding-left: 1.25rem !important;
+    padding-right: 1.25rem !important;
+  }
+
+  .dashboard-density .py-4 {
+    padding-top: 0.875rem !important;
+    padding-bottom: 0.875rem !important;
+  }
+
+  .dashboard-density .text-\[34px\] {
+    font-size: 30px !important;
+  }
+
+  .dashboard-density .text-2xl {
+    font-size: 1.375rem !important;
+    line-height: 1.75rem !important;
+  }
+
+  .dashboard-density .text-xl {
+    font-size: 1.125rem !important;
+    line-height: 1.625rem !important;
+  }
+
+  .dashboard-density .text-lg,
+  .dashboard-density .text-base {
+    font-size: 0.9375rem !important;
+    line-height: 1.45rem !important;
+  }
+
+  .dashboard-density .text-sm {
+    font-size: 0.8125rem !important;
+    line-height: 1.25rem !important;
+  }
+
+  .dashboard-density .h-12 {
+    height: 2.625rem !important;
+  }
+
+  .dashboard-density .w-12 {
+    width: 2.625rem !important;
+  }
+
+  .dashboard-density .h-14 {
+    height: 3rem !important;
+  }
+
+  .dashboard-density .w-14 {
+    width: 3rem !important;
+  }
+
+  .dashboard-density .h-16 {
+    height: 3.5rem !important;
+  }
+
+  .dashboard-density .w-16 {
+    width: 3.5rem !important;
+  }
+
+  .dashboard-density .min-h-\[250px\] {
+    min-height: 218px !important;
+  }
+
+  .dashboard-density .min-h-\[220px\] {
+    min-height: 194px !important;
+  }
+
+  .dashboard-density .h-\[220px\] {
+    height: 194px !important;
+  }
+
+  .dashboard-density .h-40 {
+    height: 8.75rem !important;
+  }
+
+  .dashboard-density .w-40 {
+    width: 8.75rem !important;
+  }
+
+  .dashboard-density .h-44,
+  .dashboard-density .xl\:h-44,
+  .dashboard-density .xl\:h-48 {
+    height: 9.5rem !important;
+  }
+
+  .dashboard-density .w-44,
+  .dashboard-density .xl\:w-48,
+  .dashboard-density .xl\:w-52 {
+    width: 10rem !important;
+  }
+
+  .dashboard-density .w-64 {
+    width: 13rem !important;
+  }
+}
+
+@media (min-width: 1536px) and (max-width: 1727px) {
+  .dashboard-density .page-shell {
+    max-width: 1340px;
+  }
+
+  .dashboard-density .space-y-5 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 1.125rem !important;
+  }
+
+  .dashboard-density .gap-5 {
+    gap: 1.125rem !important;
+  }
+
+  .dashboard-density .p-5 {
+    padding: 1.125rem !important;
+  }
+
+  .dashboard-density .text-\[34px\] {
+    font-size: 32px !important;
+  }
+
+  .dashboard-density .min-h-\[250px\] {
+    min-height: 236px !important;
+  }
+
+  .dashboard-density .min-h-\[220px\] {
+    min-height: 206px !important;
+  }
+}

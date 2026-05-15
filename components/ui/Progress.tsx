@@ -1,0 +1,35 @@
+﻿import { cn } from "@/lib/utils";
+
+type ProgressProps = {
+  value: number;
+  className?: string;
+  trackClassName?: string;
+  barClassName?: string;
+};
+
+export function Progress({
+  value,
+  className,
+  trackClassName,
+  barClassName,
+}: ProgressProps) {
+  const width = Math.max(0, Math.min(100, value));
+
+  return (
+    <div
+      className={cn(
+        "h-2 overflow-hidden rounded-full bg-[#E5DDF8]",
+        trackClassName,
+        className,
+      )}
+    >
+      <div
+        className={cn(
+          "h-full rounded-full bg-primary-soft transition-all duration-700",
+          barClassName,
+        )}
+        style={{ width: `${width}%` }}
+      />
+    </div>
+  );
+}

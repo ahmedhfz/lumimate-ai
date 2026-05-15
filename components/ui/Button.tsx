@@ -1,0 +1,43 @@
+﻿import type { ButtonHTMLAttributes } from "react";
+import { cn } from "@/lib/utils";
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: "primary" | "secondary" | "ghost" | "soft";
+  size?: "sm" | "md" | "lg";
+};
+
+const variantMap = {
+  primary:
+    "bg-primary-soft text-white shadow-button hover:shadow-[0_16px_28px_rgba(109,74,255,0.28)]",
+  secondary:
+    "border border-border bg-white text-ink hover:border-primary/30 hover:text-primary hover:shadow-soft",
+  ghost: "text-primary hover:bg-lilac",
+  soft: "bg-lilac text-primary hover:bg-[#ebe1ff]",
+};
+
+const sizeMap = {
+  sm: "h-9 px-3.5 text-sm",
+  md: "h-11 px-4 text-sm",
+  lg: "h-12 px-5 text-[15px]",
+};
+
+export function Button({
+  className,
+  variant = "primary",
+  size = "md",
+  type = "button",
+  ...props
+}: ButtonProps) {
+  return (
+    <button
+      type={type}
+      className={cn(
+        "inline-flex items-center justify-center gap-2 rounded-button font-medium transition duration-200",
+        sizeMap[size],
+        variantMap[variant],
+        className,
+      )}
+      {...props}
+    />
+  );
+}
