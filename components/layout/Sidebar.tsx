@@ -11,12 +11,12 @@ import {
   Settings,
   Sun,
   BarChart3,
-  Check,
   Crown,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RankLadder } from "@/components/rank/RankLadder";
+import { assets } from "@/lib/assets";
 
 // Dashboard menüsü: sol sidebar ve mobil üst menü aynı listeyi kullanır.
 const navItems = [
@@ -31,11 +31,12 @@ const navItems = [
 // Marka alanı: logoya tıklanınca bugünün dashboarduna gider.
 function Brand() {
   return (
-    <Link href="/dashboard/today" className="flex items-center gap-3">
-      <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary-soft text-white shadow-button">
-        <Check size={23} strokeWidth={3} />
-      </span>
-      <span className="text-lg font-bold text-ink">Görev Takip</span>
+    <Link href="/dashboard/today" className="flex items-center">
+      <img
+        src={assets.logoFull}
+        alt="NoraMate AI"
+        className="h-14 w-auto max-w-[196px] object-contain"
+      />
     </Link>
   );
 }
@@ -84,6 +85,8 @@ function NavList({ compact = false }: { compact?: boolean }) {
 
 export function Sidebar() {
   const router = useRouter();
+  const pathname = usePathname();
+  const settingsActive = pathname === "/dashboard/settings";
 
   // Çıkış aksiyonu: demo oturumu login ekranına geri taşır.
   const handleLogout = () => {
@@ -93,7 +96,7 @@ export function Sidebar() {
   return (
     <>
       {/* Desktop sidebar: ana navigasyon, rank özeti ve kullanıcı alanı. */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] shrink-0 flex-col overflow-y-auto border-r border-border/80 bg-white/78 px-4 py-5 backdrop-blur-xl lg:flex 2xl:w-[286px]">
+      <aside className="theme-scrollbar fixed inset-y-0 left-0 z-30 hidden w-[252px] shrink-0 flex-col overflow-y-auto border-r border-border/80 bg-white/78 px-4 py-5 backdrop-blur-xl lg:flex 2xl:w-[286px]">
         <Brand />
         <div className="mt-6">
           <NavList />
@@ -103,10 +106,17 @@ export function Sidebar() {
         </div>
         <div className="mt-auto space-y-3">
           <Link
-            href="/dashboard/today"
-            className="flex h-10 items-center gap-3 rounded-2xl px-3.5 text-sm font-medium text-[#53607C] transition hover:bg-lilac hover:text-primary"
+            href="/dashboard/settings"
+            className={cn(
+              "flex h-10 items-center gap-3 rounded-2xl px-3.5 text-sm font-medium transition hover:bg-lilac hover:text-primary",
+              settingsActive ? "bg-lilac text-primary" : "text-[#53607C]",
+            )}
           >
-            <Settings size={22} />
+            <Settings
+              size={22}
+              strokeWidth={settingsActive ? 2.35 : 2}
+              className={cn(settingsActive ? "text-primary" : "text-[#687492]")}
+            />
             Ayarlar
           </Link>
           <div className="border-t border-border/80 pt-3">

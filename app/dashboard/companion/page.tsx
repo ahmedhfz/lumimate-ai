@@ -152,13 +152,13 @@ export default function CompanionPage() {
 
       <section className="grid gap-5 xl:grid-cols-[1.35fr_0.95fr]">
         {/* Sohbet kartı: mesaj listesi, input ve gönderme aksiyonu. */}
-        <Card className="min-h-[500px] p-5" padding="none">
+        <Card className="flex h-[70vh] min-h-[500px] max-h-[720px] flex-col p-5" padding="none">
           <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
             <MessageCircle size={21} className="text-primary" /> Gün Arkadaşınla
             Sohbet
           </h2>
 
-          <div className="mt-8 space-y-6">
+          <div className="theme-scrollbar mt-6 min-h-0 flex-1 space-y-6 overflow-y-auto pr-2">
             {messages.map((message, index) =>
               message.role === "user" ? (
                 <div
@@ -228,7 +228,7 @@ export default function CompanionPage() {
             )}
           </div>
 
-          <div className="mt-8 flex h-12 items-center gap-3 rounded-[18px] border border-border bg-white px-4 shadow-soft">
+          <div className="mt-5 flex h-12 shrink-0 items-center gap-3 rounded-[18px] border border-border bg-white px-4 shadow-soft">
             <Paperclip size={20} className="text-[#7780A0]" />
             <input
               value={inputValue}
@@ -249,7 +249,7 @@ export default function CompanionPage() {
               <Send size={19} fill="currentColor" />
             </button>
           </div>
-          <p className="mt-4 text-sm font-normal text-[#77718E]">
+          <p className="mt-4 shrink-0 text-sm font-normal text-[#77718E]">
             {checkedPlan.length > 0
               ? `${checkedPlan.length} mini adım işaretlendi.`
               : "Gün Arkadaşın her zaman yanında. 💜"}

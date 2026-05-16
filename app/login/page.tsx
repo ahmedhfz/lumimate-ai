@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Eye, Lock, Mail, Sparkles } from "lucide-react";
+import { Eye, Lock, Mail } from "lucide-react";
+import { assets } from "@/lib/assets";
 
 export default function LoginPage() {
   return (
@@ -17,19 +18,13 @@ export default function LoginPage() {
       {/* Login kartı: referans görseldeki merkezi cam panel. */}
       <section className="relative z-10 m-auto w-full max-w-[458px] rounded-[36px] border border-white/70 bg-white/45 px-8 py-10 shadow-[0_30px_90px_rgba(108,74,190,0.20)] backdrop-blur-[18px] sm:px-9 sm:py-11">
         <div className="text-center">
-          {/* Marka alanı: görseldeki N işareti ve başlık düzeni. */}
-          <div className="mb-5 flex items-center justify-center gap-3 text-[#8F5CFF]">
-            <span className="relative inline-flex h-12 w-12 items-center justify-center rounded-[14px] bg-gradient-to-br from-[#B58CFF] to-[#7A4CFF] text-4xl font-black leading-none text-white shadow-[0_14px_28px_rgba(130,82,255,0.30)]">
-              N
-              <Sparkles
-                size={18}
-                className="absolute -right-3 -top-2 text-[#A173FF]"
-                fill="currentColor"
-              />
-            </span>
-            <h1 className="text-[34px] font-extrabold leading-none tracking-normal text-[#8B5CFF] sm:text-[36px]">
-              NoraMate AI
-            </h1>
+          {/* Marka alanı: güncel NoraMate AI full logosunu kullanır. */}
+          <div className="mb-5 flex items-center justify-center">
+            <img
+              src={assets.logoFull}
+              alt="NoraMate AI"
+              className="h-20 w-auto max-w-[300px] object-contain"
+            />
           </div>
 
           <h2 className="text-[25px] font-bold leading-tight text-[#40337E] sm:text-[27px]">

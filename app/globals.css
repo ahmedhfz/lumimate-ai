@@ -30,6 +30,7 @@ body {
   color: #17133a;
   font-family: var(--font-sans);
   letter-spacing: 0;
+  user-select: none;
 }
 
 button,
@@ -37,6 +38,7 @@ input,
 textarea,
 select {
   font: inherit;
+  user-select: text;
 }
 
 button {
@@ -80,6 +82,33 @@ input:focus-visible {
 
   .text-balance {
     text-wrap: balance;
+  }
+
+  .theme-scrollbar {
+    scrollbar-color: rgba(124, 85, 255, 0.52) rgba(243, 237, 255, 0.82);
+    scrollbar-width: thin;
+  }
+
+  .theme-scrollbar::-webkit-scrollbar {
+    height: 10px;
+    width: 10px;
+  }
+
+  .theme-scrollbar::-webkit-scrollbar-track {
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(243, 237, 255, 0.92));
+    border: 1px solid rgba(233, 227, 245, 0.92);
+  }
+
+  .theme-scrollbar::-webkit-scrollbar-thumb {
+    border: 2px solid rgba(243, 237, 255, 0.92);
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(181, 139, 255, 0.95), rgba(109, 74, 255, 0.82));
+    box-shadow: 0 4px 12px rgba(109, 74, 255, 0.22);
+  }
+
+  .theme-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, rgba(166, 118, 255, 1), rgba(90, 49, 230, 0.92));
   }
 }
 
