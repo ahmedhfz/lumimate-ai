@@ -1,5 +1,7 @@
-﻿export const dateLabel = "22 Mayıs 2025, Perşembe";
+﻿// Sabit demo tarih etiketi: dashboard üst barında ve login önizlemesinde kullanılır.
+export const dateLabel = "22 Mayıs 2025, Perşembe";
 
+// Bugün sayfasındaki demo görev listesi.
 export const todayTasks = [
   {
     title: "E-posta yanıtla",
@@ -21,12 +23,14 @@ export const todayTasks = [
   },
 ];
 
+// Gün arkadaşım ekranında önerilen kısa plan adımları.
 export const miniPlan = [
   "E-postaları 10 dk kontrol et",
   "Proje dosyasını aç",
   "Kısa yürüyüş yap",
 ];
 
+// Plan sayfasındaki günlük zaman blokları.
 export const planBlocks = [
   {
     title: "Odak Zamanı",
@@ -60,6 +64,7 @@ export const planBlocks = [
   },
 ];
 
+// Haftalık şerit için demo gün ve blok sayıları.
 export const weekStrip = [
   { day: "Pzt", date: "19 May", blocks: 3 },
   { day: "Sal", date: "20 May", blocks: 4 },
@@ -70,6 +75,7 @@ export const weekStrip = [
   { day: "Paz", date: "25 May", blocks: 2 },
 ];
 
+// Streak takvimindeki son 14 gün durumu.
 export const streakDays = [
   "Per 9 May",
   "Cum 10 May",
@@ -91,6 +97,7 @@ export const streakDays = [
   today: index === 13,
 }));
 
+// Alışkanlık serileri: streak sayfasındaki küçük liste.
 export const habitStreaks = [
   { title: "Sabah meditasyonu", days: 12, accent: "green" },
   { title: "2L su iç", days: 9, accent: "blue" },
@@ -98,6 +105,7 @@ export const habitStreaks = [
   { title: "Kitap okuma", days: 5, accent: "purple" },
 ];
 
+// Raporlar sayfasındaki tamamlanan görev grafiği verisi.
 export const taskChartData = [
   { day: "Pzt", value: 12 },
   { day: "Sal", value: 15 },
@@ -108,6 +116,7 @@ export const taskChartData = [
   { day: "Paz", value: 9 },
 ];
 
+// Raporlar sayfasındaki XP alan grafiği verisi.
 export const xpChartData = [
   { day: "Pzt", value: 650 },
   { day: "Sal", value: 980 },
@@ -118,6 +127,7 @@ export const xpChartData = [
   { day: "Paz", value: 650 },
 ];
 
+// Öneriler sayfasındaki uygulanabilir demo öneriler.
 export const suggestions = [
   {
     title: "Streak'ini Koru",

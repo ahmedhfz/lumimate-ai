@@ -1,6 +1,7 @@
 ﻿import { CalendarDays, Search } from "lucide-react";
 import { dateLabel } from "@/lib/mock-data";
 
+// Üst bar: arama alanı ve sabit demo tarih bilgisini gösterir.
 export function Topbar() {
   return (
     <header className="mb-6 flex flex-col gap-3 lg:absolute lg:right-0 lg:top-0 lg:z-20 lg:mb-0 lg:flex-row lg:items-center lg:justify-end">

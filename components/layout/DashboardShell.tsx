@@ -1,6 +1,7 @@
 ﻿import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
 
+// Dashboard ana iskeleti: sidebar, üst bar ve sayfa içeriği hizalaması.
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="dashboard-density min-h-screen overflow-x-hidden bg-[#FBFAFF] lg:flex lg:items-stretch">

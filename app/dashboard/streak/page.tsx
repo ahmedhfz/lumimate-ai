@@ -12,6 +12,7 @@
   Star,
   Zap,
 } from "lucide-react";
+import Link from "next/link";
 import { assets } from "@/lib/assets";
 import { habitStreaks, streakDays } from "@/lib/mock-data";
 import { Card } from "@/components/ui/Card";
@@ -19,6 +20,7 @@ import { Progress } from "@/components/ui/Progress";
 import { AssetImage } from "@/components/ui/AssetImage";
 import { RobotMascot } from "@/components/mascot/RobotMascot";
 
+// Alışkanlık ikonları: accent anahtarına göre ikon seçer.
 const habitIcons = {
   green: Leaf,
   blue: Droplets,
@@ -36,6 +38,7 @@ export default function StreakPage() {
         </p>
       </section>
 
+      {/* Streak özeti ve son 14 gün takvimi. */}
       <section className="grid gap-5 xl:grid-cols-[0.78fr_1.55fr]">
         <Card
           variant="panel"
@@ -121,6 +124,7 @@ export default function StreakPage() {
         </Card>
       </section>
 
+      {/* XP, ödül ve alışkanlık seri kartları. */}
       <section className="grid gap-5 xl:grid-cols-3">
         <Card className="p-5" padding="none">
           <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
@@ -215,12 +219,16 @@ export default function StreakPage() {
               );
             })}
           </div>
-          <a className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary">
+          <Link
+            href="/dashboard/streak"
+            className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary"
+          >
             Tüm alışkanlıkları gör <ArrowRight size={19} />
-          </a>
+          </Link>
         </Card>
       </section>
 
+      {/* Motivasyon paneli: görsel arka plan ve günlük öneri. */}
       <Card variant="panel" className="relative overflow-hidden p-0" padding="none">
         <AssetImage
           src={assets.landscapePurple}

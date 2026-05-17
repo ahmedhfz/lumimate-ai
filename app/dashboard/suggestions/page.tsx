@@ -1,4 +1,6 @@
-﻿import {
+"use client";
+
+import {
   ArrowRight,
   BarChart3,
   CalendarDays,
@@ -14,18 +16,21 @@
 } from "lucide-react";
 import { assets } from "@/lib/assets";
 import { suggestions } from "@/lib/mock-data";
+import { useLocalStorage } from "@/lib/use-local-storage";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Progress } from "@/components/ui/Progress";
 import { AssetImage } from "@/components/ui/AssetImage";
 import { RobotMascot } from "@/components/mascot/RobotMascot";
 
+// Gün özeti metrikleri: öneri ekranındaki kısa progress kartları.
 const summaryItems = [
   { label: "İş Yükü", value: 78, icon: CalendarDays, color: "text-primary bg-lilac" },
   { label: "Enerji Seviyesi", value: 72, icon: Zap, color: "text-success bg-green-100" },
   { label: "Odak Dengesi", value: 64, icon: Target, color: "text-helper bg-blue-100" },
 ];
 
+// Öğrenilenler: kullanıcının alışkanlıklarına dair demo içgörüler.
 const learned = [
   {
     title: "Sabahları Daha Üretkensin",
@@ -53,6 +58,7 @@ const learned = [
   },
 ];
 
+// Öneri kartı renk ve ikon eşlemesi.
 const accentMap = {
   purple: {
     icon: Sparkles,
@@ -72,15 +78,41 @@ const accentMap = {
 };
 
 export default function SuggestionsPage() {
+  // Öneri etkileşim state'i: uygulandı/açıklama/gözden geçirme durumları.
+  const [reviewStarted, setReviewStarted] = useLocalStorage(
+    "gorev-takip:suggestions:review-started",
+    false,
+  );
+  const [openReason, setOpenReason] = useLocalStorage(
+    "gorev-takip:suggestions:open-reason",
+    false,
+  );
+  const [appliedSuggestions, setAppliedSuggestions] = useLocalStorage<string[]>(
+    "gorev-takip:suggestions:applied",
+    [],
+  );
+
+  // Öneriyi uygulama: aynı kart tekrar tıklanınca durum geri alınır.
+  const toggleSuggestion = (title: string) => {
+    setAppliedSuggestions((current) =>
+      current.includes(title)
+        ? current.filter((item) => item !== title)
+        : [...current, title],
+    );
+  };
+
   return (
     <main className="space-y-5">
       <section>
         <h1 className="text-[34px] font-semibold leading-tight text-ink">Öneriler</h1>
         <p className="mt-1.5 text-base font-normal text-[#4F4A68]">
-          Bugününü hafifletmek için akıllı yönlendirmeler.
+          {appliedSuggestions.length > 0
+            ? `${appliedSuggestions.length} öneri bugünün akışına uygulandı.`
+            : "Bugününü hafifletmek için akıllı yönlendirmeler."}
         </p>
       </section>
 
+      {/* Ana öneri paneli ve gün özeti. */}
       <section className="grid gap-5 xl:grid-cols-[1.35fr_0.78fr]">
         <Card variant="panel" className="overflow-hidden p-6 xl:p-7" padding="none">
           <div className="grid gap-6 lg:grid-cols-[1fr_280px] lg:items-center xl:grid-cols-[1fr_320px]">
@@ -92,16 +124,29 @@ export default function SuggestionsPage() {
                 Bugünkü planın biraz yoğun görünüyor.
               </h2>
               <p className="mt-4 max-w-[620px] text-base font-normal leading-7 text-[#4F4A68]">
-                Planındaki 1 görevi başka bir güne almanı öneriyoruz. Böylece
-                daha dengeli ve odaklı bir gün geçirebilirsin.
+                {reviewStarted
+                  ? "Görev gözden geçirme modu açık. Önceliği düşük işleri sonraya alabilirsin."
+                  : "Planındaki 1 görevi başka bir güne almanı öneriyoruz. Böylece daha dengeli ve odaklı bir gün geçirebilirsin."}
               </p>
+              {openReason ? (
+                <div className="mt-4 rounded-[18px] border border-primary/15 bg-white/80 p-4 text-sm font-medium leading-6 text-[#4F4A68] shadow-soft">
+                  Gün içinde odak blokları ve idari işler üst üste geliyor. Bir
+                  görevi ertelemek odak dengesini yükseltir.
+                </div>
+              ) : null}
               <div className="mt-5 flex flex-wrap items-center gap-4">
-                <Button>
-                  <CalendarDays size={19} /> Görevleri gözden geçir
+                <Button onClick={() => setReviewStarted((value) => !value)}>
+                  <CalendarDays size={19} />
+                  {reviewStarted ? "Gözden geçiriliyor" : "Görevleri gözden geçir"}
                 </Button>
-                <a className="inline-flex items-center gap-2 text-sm font-semibold text-primary">
-                  Neden öneriliyor? <ArrowRight size={19} />
-                </a>
+                <button
+                  type="button"
+                  onClick={() => setOpenReason((value) => !value)}
+                  className="inline-flex items-center gap-2 text-sm font-semibold text-primary"
+                >
+                  {openReason ? "Açıklamayı kapat" : "Neden öneriliyor?"}
+                  <ArrowRight size={19} />
+                </button>
               </div>
             </div>
             <div className="relative min-h-[190px]">
@@ -156,13 +201,19 @@ export default function SuggestionsPage() {
         </Card>
       </section>
 
+      {/* Uygulanabilir öneri kartları. */}
       <section className="grid gap-5 xl:grid-cols-3">
         {suggestions.map((suggestion) => {
           const style = accentMap[suggestion.accent as keyof typeof accentMap];
           const Icon = style.icon;
+          const applied = appliedSuggestions.includes(suggestion.title);
 
           return (
-            <Card key={suggestion.title} className="p-5" padding="none">
+            <Card
+              key={suggestion.title}
+              className={`p-5 ${applied ? "border-primary/25 bg-lilac/40" : ""}`}
+              padding="none"
+            >
               <div className="flex items-start gap-4">
                 <span
                   className={`grid h-14 w-14 shrink-0 place-items-center rounded-full ${style.iconClass}`}
@@ -195,15 +246,21 @@ export default function SuggestionsPage() {
                 ))}
               </div>
               <button
-                className={`mt-5 flex h-11 w-full items-center justify-center gap-3 rounded-[14px] text-sm font-semibold transition hover:-translate-y-0.5 ${style.button}`}
+                type="button"
+                onClick={() => toggleSuggestion(suggestion.title)}
+                className={`mt-5 flex h-11 w-full items-center justify-center gap-3 rounded-[14px] text-sm font-semibold transition hover:-translate-y-0.5 ${
+                  applied ? "bg-primary-soft text-white shadow-button" : style.button
+                }`}
               >
-                Öneriyi uygula <ArrowRight size={20} />
+                {applied ? "Uygulandı" : "Öneriyi uygula"}
+                {applied ? <Check size={20} /> : <ArrowRight size={20} />}
               </button>
             </Card>
           );
         })}
       </section>
 
+      {/* Öğrenilenler paneli: davranış içgörülerini listeler. */}
       <Card variant="panel" className="relative overflow-hidden p-5" padding="none">
         <div className="relative z-10">
           <h2 className="flex items-center gap-2.5 text-xl font-semibold text-ink">

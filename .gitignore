@@ -4,6 +4,7 @@ dist/
 build/
 .next/
 out/
+tsconfig.tsbuildinfo
 
 # Local environment files
 .env

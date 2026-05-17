@@ -6,6 +6,7 @@ type CardProps = HTMLAttributes<HTMLDivElement> & {
   padding?: "none" | "sm" | "md" | "lg";
 };
 
+// Kart iç boşlukları: sayfa yoğunluğuna göre tekrar kullanılan paddingler.
 const paddingMap = {
   none: "",
   sm: "p-3.5",
@@ -13,6 +14,7 @@ const paddingMap = {
   lg: "p-5 xl:p-6",
 };
 
+// Ortak Card component'i: panel/kart yüzeylerini tek stil sisteminde toplar.
 export function Card({
   className,
   variant = "default",
