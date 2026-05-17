@@ -5,10 +5,18 @@ build/
 .next/
 out/
 tsconfig.tsbuildinfo
+.vercel/
 
 # Local environment files
 .env
 .env.*
+!.env.local.example
+
+# Supabase local state
+.supabase/
+supabase/.branches/
+supabase/.temp/
+supabase/.env
 
 # Logs
 *.log

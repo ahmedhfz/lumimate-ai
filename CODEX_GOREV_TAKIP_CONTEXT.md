@@ -926,9 +926,9 @@ clsx
 tailwind-merge
 ```
 
-Backend/auth entegrasyonu şimdilik gerekmez.
+Backend/auth runtime entegrasyonu şimdilik frontend akışına bağlanmadı.
 
-Mock frontend yapılacak.
+Mock frontend korunur; Supabase tarafı yalnızca migration altyapısı olarak tutulur.
 
 ---
 
@@ -986,3 +986,69 @@ Ama tasarım ve component yapısı ileride şunları kaldırabilecek şekilde ha
 İlk hedef:
 
 > Görsellerdeki tasarımı %100 browser zoom’da düzgün çalışan, temiz component yapısına sahip, production’a yakın bir Next.js frontend olarak kurmak.
+
+---
+
+## 23. Supabase MVP Migration Kararı
+
+Supabase entegrasyonu için ilk checkpoint sadece migration altyapısıdır. Frontend kodunda Supabase client, auth akışı veya API route bağlantısı henüz yoktur.
+
+Migration dosyaları:
+
+```txt
+supabase/migrations/001_core_schema.sql
+supabase/migrations/002_rls_policies.sql
+supabase/migrations/003_seed_ranks.sql
+supabase/migrations/004_bootstrap_user.sql
+```
+
+MVP'de kalan tablolar:
+
+```txt
+ranks
+profiles
+user_settings
+goals
+task_labels
+tasks
+task_label_links
+habits
+habit_logs
+daily_checkins
+daily_plans
+daily_plan_blocks
+streaks
+xp_events
+ai_threads
+ai_messages
+```
+
+Şimdilik çıkarılan tablolar:
+
+```txt
+ai_memories
+ai_suggestions
+integrations
+calendar_events_cache
+audit_logs
+```
+
+RLS kararları:
+
+- Kullanıcıya ait tablolarda temel kural `auth.uid() = user_id` mantığıdır.
+- `profiles` için temel kural `auth.uid() = id` mantığıdır.
+- `profiles_delete_own`, `user_settings_delete_own`, `streaks_delete_own` policy'leri açık değildir.
+- `xp_events` client tarafında sadece okunabilir; insert/update/delete backend/RPC tarafında kalmalıdır.
+- `ai_messages` client tarafında sadece okunabilir; mesaj yazma ileride Next.js API route veya server tarafından yapılmalıdır.
+- Policy dosyası tekrar çalıştırılabilir olacak şekilde `drop policy if exists` kullanır.
+
+Seed ve bootstrap:
+
+- `003_seed_ranks.sql`, Rank 1-20 verisini `/assets/rank/rank-1.svg` ... `/assets/rank/rank-20.svg` ikon yollarıyla ekler.
+- `004_bootstrap_user.sql`, authenticated kullanıcı için `bootstrap_user()` RPC'sini ekler.
+- `bootstrap_user()` ilk girişte profile, user_settings, default Rank 1 ve temel streak kayıtlarını oluşturmak için tasarlanmıştır.
+
+Ignore kararı:
+
+- `.gitignore`, Supabase local state klasörlerini ve lokal env dosyalarını dışarıda bırakır.
+- Migration dosyaları Git'e dahil edilmelidir.

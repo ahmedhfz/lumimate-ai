@@ -1,6 +1,6 @@
 # Görev Takip
 
-Görev Takip; günlük görevleri, plan bloklarını, alışkanlık/streak ilerlemesini, raporları ve kişisel önerileri sakin lila-beyaz bir dashboard içinde gösteren demo Next.js uygulamasıdır. Şu an auth backend yoktur; login ekranındaki "Giriş Yap" aksiyonu doğrudan dashboarda yönlendirir. Dashboard etkileşimlerinin seçili durumları `localStorage` ile tarayıcıda saklanır.
+Görev Takip; günlük görevleri, plan bloklarını, alışkanlık/streak ilerlemesini, raporları ve kişisel önerileri sakin lila-beyaz bir dashboard içinde gösteren demo Next.js uygulamasıdır. Şu an runtime auth/backend entegrasyonu yoktur; login ekranındaki "Giriş Yap" aksiyonu doğrudan dashboarda yönlendirir. Supabase için MVP migration altyapısı eklenmiştir, fakat Supabase client ve frontend bağlantısı henüz kurulmamıştır. Dashboard etkileşimlerinin seçili durumları `localStorage` ile tarayıcıda saklanır.
 
 ## Çalıştırma
 
@@ -25,6 +25,13 @@ npm.cmd run build
 - `.gitignore`: Git dışında bırakılan dosya ve klasörler.
 - `next-env.d.ts`: Next.js tarafından yönetilen TypeScript ortam tipi.
 - `CODEX_GOREV_TAKIP_CONTEXT.md`: Proje bağlamı ve önceki çalışma notları.
+
+### `supabase/migrations`
+
+- `001_core_schema.sql`: MVP veritabanı şeması; rank, profile, settings, görev, alışkanlık, check-in, plan, streak, XP ve AI konuşma tabloları.
+- `002_rls_policies.sql`: MVP tabloları için RLS kuralları; kullanıcı verilerinde `auth.uid()` tabanlı erişim, `xp_events` ve `ai_messages` için client tarafında sadece okuma.
+- `003_seed_ranks.sql`: Rank 1-20 seed verisi ve `/assets/rank/rank-*.svg` ikon yolları.
+- `004_bootstrap_user.sql`: İlk girişte profile, settings, default rank ve temel streak kayıtlarını oluşturan `bootstrap_user()` RPC.
 
 ### `app`
 
@@ -80,5 +87,6 @@ npm.cmd run build
 ## Notlar
 
 - Uygulama şu anda demo verilerle çalışır; kullanıcı etkileşimleri tarayıcı `localStorage` alanında kalıcıdır.
-- Gerçek auth, backend API veya veri tabanı bağlantısı henüz eklenmemiştir.
+- Gerçek auth akışı, Supabase client, backend API route ve canlı veri okuma/yazma bağlantısı henüz eklenmemiştir.
+- Supabase migration dosyaları altyapı checkpoint'idir; local Supabase/psql doğrulaması bu repoda henüz çalıştırılmamıştır.
 - Kod içindeki yorumlar özellikle belirli işi yapan blokları açıklamak için kısa tutulmuştur.
