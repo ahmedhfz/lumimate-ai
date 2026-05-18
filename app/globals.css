@@ -124,6 +124,18 @@ input:focus-visible {
   }
 }
 
+@keyframes auth-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -18px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
 @media (min-width: 1024px) and (max-width: 1535px) {
   /* Laptop ekranlarda dashboard yoğunluğunu sıkılaştırır. */
   .dashboard-density .page-shell {

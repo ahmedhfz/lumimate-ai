@@ -90,9 +90,9 @@ export default function LoginPage() {
         </button>
 
         <p className="mt-7 text-center text-[17px] font-medium text-[#8C7BC8]">
-          Hesabın yok mu?{" "}
-          <Link href="/login" className="font-extrabold text-[#8B5CFF]">
-            Kayıt Ol
+          Hesabınız yok mu?{" "}
+          <Link href="/signup" className="font-extrabold text-[#8B5CFF]">
+            Hesap oluştur
           </Link>
         </p>
       </section>
