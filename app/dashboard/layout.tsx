@@ -1,10 +1,25 @@
-﻿import { DashboardShell } from "@/components/layout/DashboardShell";
+import { redirect } from "next/navigation";
+import { DashboardShell } from "@/components/layout/DashboardShell";
+import { createClient } from "@/lib/supabase/server";
 
-// Dashboard layout: tüm dashboard sayfalarını ortak shell içine alır.
-export default function DashboardLayout({
+export const dynamic = "force-dynamic";
+
+// Dashboard layout: oturum yoksa login ekranına döner, oturum varsa app kayıtlarını hazırlar.
+export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  await supabase.rpc("bootstrap_user");
+
   return <DashboardShell>{children}</DashboardShell>;
 }

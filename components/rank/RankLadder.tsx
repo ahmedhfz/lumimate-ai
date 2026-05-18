@@ -3,9 +3,9 @@ import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/Progress";
 import { AssetImage } from "@/components/ui/AssetImage";
 
-const currentRank = 7;
-const progress = 68;
-const xpRemaining = 640;
+const currentRank = 1;
+const progress = 0;
+const xpRemaining = 100;
 const highlightedRanks = [currentRank, currentRank + 1, currentRank + 2, currentRank + 3]
 
 // RankBadge: gerçek SVG varsa onu, yoksa renkli fallback rozetini gösterir.

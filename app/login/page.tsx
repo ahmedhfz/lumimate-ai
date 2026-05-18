@@ -1,24 +1,153 @@
+"use client";
+
 import Link from "next/link";
+import { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Eye, Lock, Mail } from "lucide-react";
 import { assets } from "@/lib/assets";
+import { createClient } from "@/lib/supabase/client";
+import { AuthToast } from "@/components/ui/AuthToast";
+
+type SubmitState = "idle" | "loading" | "success" | "error";
+type ToastMessage = {
+  type: "error" | "success";
+  title: string;
+  description: string;
+};
+
+const loginMessages: Record<string, ToastMessage> = {
+  missing_fields: {
+    type: "error",
+    title: "Eksik bilgi var",
+    description: "Devam etmek için e-posta ve şifre alanlarını doldur.",
+  },
+  invalid_credentials: {
+    type: "error",
+    title: "Giriş bilgileri hatalı",
+    description: "E-posta veya şifre doğru değil. Bilgilerini kontrol edip tekrar dene.",
+  },
+  email_not_confirmed: {
+    type: "error",
+    title: "E-posta doğrulanmamış",
+    description: "Devam etmek için e-posta adresine gelen doğrulama bağlantısını aç.",
+  },
+  unexpected: {
+    type: "error",
+    title: "Giriş yapılamadı",
+    description: "Bir sorun oluştu. Biraz sonra tekrar dene.",
+  },
+  success: {
+    type: "success",
+    title: "Giriş başarılı",
+    description: "Dashboard hazırlanıyor.",
+  },
+};
+
+function getLoginErrorMessage(error: { code?: string; message?: string }) {
+  const normalizedMessage = error.message?.toLowerCase() || "";
+
+  if (error.code && loginMessages[error.code]) {
+    return loginMessages[error.code];
+  }
+
+  if (
+    normalizedMessage.includes("invalid login credentials") ||
+    normalizedMessage.includes("invalid credentials")
+  ) {
+    return loginMessages.invalid_credentials;
+  }
+
+  if (normalizedMessage.includes("email not confirmed")) {
+    return loginMessages.email_not_confirmed;
+  }
+
+  return {
+    ...loginMessages.unexpected,
+    description: error.message || loginMessages.unexpected.description,
+  };
+}
+
+function isEmailNotConfirmedError(error: { code?: string; message?: string }) {
+  const normalizedMessage = error.message?.toLowerCase() || "";
+  return (
+    error.code === "email_not_confirmed" ||
+    normalizedMessage.includes("email not confirmed") ||
+    normalizedMessage.includes("email not verified")
+  );
+}
 
 export default function LoginPage() {
+  const router = useRouter();
+  const [submitState, setSubmitState] = useState<SubmitState>("idle");
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      setToast(null);
+    }, toast.type === "success" ? 2200 : 4200);
+
+    return () => window.clearTimeout(timeout);
+  }, [toast]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitState("loading");
+    setToast(null);
+
+    const formData = new FormData(event.currentTarget);
+    const email = String(formData.get("email") || "").trim();
+    const password = String(formData.get("password") || "");
+
+    if (!email || !password) {
+      setSubmitState("error");
+      setToast(loginMessages.missing_fields);
+      return;
+    }
+
+    const supabase = createClient();
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error) {
+      setSubmitState("error");
+      setToast(getLoginErrorMessage(error));
+
+      if (isEmailNotConfirmedError(error)) {
+        window.setTimeout(() => {
+          router.push(`/verify-email?mode=signup&email=${encodeURIComponent(email)}`);
+        }, 900);
+      }
+
+      return;
+    }
+
+    setSubmitState("success");
+    setToast(loginMessages.success);
+    router.replace("/dashboard/today");
+    router.refresh();
+  }
+
+  const disabled = submitState === "loading";
+
   return (
     <main className="relative grid min-h-screen overflow-hidden bg-[#f5efff] px-5 py-8 text-[#4D3D8E]">
-      {/* Tam ekran login arka planı: yüklenen webp tasarım görseli. */}
       <img
         src="/assets/login-background.webp"
         alt=""
         className="pointer-events-none absolute inset-0 h-full w-full object-cover"
       />
 
-      {/* Hafif beyaz perde: formun referans görseldeki yumuşak kontrastını korur. */}
       <div className="pointer-events-none absolute inset-0 bg-white/10" />
 
-      {/* Login kartı: referans görseldeki merkezi cam panel. */}
       <section className="relative z-10 m-auto w-full max-w-[458px] rounded-[36px] border border-white/70 bg-white/45 px-8 py-10 shadow-[0_30px_90px_rgba(108,74,190,0.20)] backdrop-blur-[18px] sm:px-9 sm:py-11">
         <div className="text-center">
-          {/* Marka alanı: güncel NoraMate AI full logosunu kullanır. */}
           <div className="mb-5 flex items-center justify-center">
             <img
               src={assets.logoFull}
@@ -35,15 +164,16 @@ export default function LoginPage() {
           </p>
         </div>
 
-        {/* Login formu: şimdilik demo giriş, buton dashboarda yönlendirir. */}
-        <form className="mt-7 space-y-4">
+        <form className="mt-7 space-y-4" onSubmit={handleSubmit}>
           <label className="relative block">
             <Mail
               size={24}
               className="absolute left-6 top-1/2 -translate-y-1/2 text-[#9D78F8]"
             />
             <input
+              name="email"
               type="email"
+              autoComplete="email"
               placeholder="E-Posta"
               className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-5 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
             />
@@ -55,25 +185,41 @@ export default function LoginPage() {
               className="absolute left-6 top-1/2 -translate-y-1/2 text-[#9D78F8]"
             />
             <input
-              type="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
               placeholder="Şifre"
               className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-16 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
             />
-            <Eye
-              size={25}
-              className="absolute right-6 top-1/2 -translate-y-1/2 text-[#9B8CC8]"
-            />
+            <button
+              type="button"
+              aria-label={showPassword ? "Şifreyi gizle" : "Şifreyi göster"}
+              aria-pressed={showPassword}
+              onClick={() => setShowPassword((current) => !current)}
+              className="absolute right-5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[#9B8CC8] transition hover:bg-white/60 hover:text-[#7C4DFF]"
+            >
+              <Eye size={25} />
+            </button>
           </label>
 
-          <Link
-            href="/dashboard/today"
-            className="flex h-[64px] items-center justify-center rounded-[16px] bg-gradient-to-br from-[#B58BFF] to-[#7C4DFF] text-[20px] font-bold text-white shadow-[0_18px_36px_rgba(126,77,255,0.34)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_42px_rgba(126,77,255,0.40)]"
+          <div className="flex justify-end">
+            <Link
+              href="/forgot-password"
+              className="text-[15px] font-bold text-[#8B5CFF] transition hover:text-[#6F3DFF]"
+            >
+              Şifremi unuttum
+            </Link>
+          </div>
+
+          <button
+            type="submit"
+            disabled={disabled}
+            className="flex h-[64px] w-full items-center justify-center rounded-[16px] bg-gradient-to-br from-[#B58BFF] to-[#7C4DFF] text-[20px] font-bold text-white shadow-[0_18px_36px_rgba(126,77,255,0.34)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_42px_rgba(126,77,255,0.40)] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0"
           >
-            Giriş Yap
-          </Link>
+            {disabled ? "Giriş yapılıyor..." : "Giriş Yap"}
+          </button>
         </form>
 
-        {/* Ayırıcı: iki çizgi arasında "veya" etiketi. */}
         <div className="my-7 grid grid-cols-[1fr_auto_1fr] items-center gap-4 text-[18px] font-medium text-[#8C7BC8]">
           <span className="h-px bg-[#D9CDF8]" />
           veya
@@ -96,6 +242,15 @@ export default function LoginPage() {
           </Link>
         </p>
       </section>
+
+      {toast ? (
+        <AuthToast
+          type={toast.type}
+          title={toast.title}
+          description={toast.description}
+          onClose={() => setToast(null)}
+        />
+      ) : null}
     </main>
   );
 }

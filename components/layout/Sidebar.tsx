@@ -17,6 +17,7 @@ import {
 import { cn } from "@/lib/utils";
 import { RankLadder } from "@/components/rank/RankLadder";
 import { assets } from "@/lib/assets";
+import { createClient } from "@/lib/supabase/client";
 
 // Dashboard menüsü: sol sidebar ve mobil üst menü aynı listeyi kullanır.
 const navItems = [
@@ -88,9 +89,12 @@ export function Sidebar() {
   const pathname = usePathname();
   const settingsActive = pathname === "/dashboard/settings";
 
-  // Çıkış aksiyonu: demo oturumu login ekranına geri taşır.
-  const handleLogout = () => {
-    router.push("/login");
+  // Çıkış aksiyonu: Supabase oturumunu kapatır ve login ekranına döner.
+  const handleLogout = async () => {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.replace("/login");
+    router.refresh();
   };
 
   return (
@@ -150,7 +154,7 @@ export function Sidebar() {
           <Brand />
           <div className="flex items-center gap-2">
             <span className="rounded-full bg-lilac px-3 py-1 text-sm font-bold text-primary">
-              Rank 7
+              Rank 1
             </span>
             <button
               type="button"

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Eye, Lock, Mail, UserRound } from "lucide-react";
 import { assets } from "@/lib/assets";
 import { createClient } from "@/lib/supabase/client";
@@ -81,6 +82,7 @@ function getSignupErrorMessage(error: { code?: string; message?: string }) {
 }
 
 export default function SignupPage() {
+  const router = useRouter();
   const [submitState, setSubmitState] = useState<SubmitState>("idle");
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -100,10 +102,11 @@ export default function SignupPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     setSubmitState("loading");
     setToast(null);
 
-    const formData = new FormData(event.currentTarget);
+    const formData = new FormData(form);
     const displayName = String(formData.get("display_name") || "").trim();
     const email = String(formData.get("email") || "").trim();
     const password = String(formData.get("password") || "");
@@ -129,7 +132,7 @@ export default function SignupPage() {
         data: {
           display_name: displayName,
         },
-        emailRedirectTo: `${window.location.origin}/login`,
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard/today`,
       },
     });
 
@@ -139,9 +142,10 @@ export default function SignupPage() {
       return;
     }
 
-    event.currentTarget.reset();
+    form.reset();
     setSubmitState("success");
     setToast(signupMessages.success);
+    router.push(`/verify-email?mode=signup&email=${encodeURIComponent(email)}`);
   }
 
   const disabled = submitState === "loading";
