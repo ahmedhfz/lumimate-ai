@@ -33,6 +33,32 @@ body {
   user-select: none;
 }
 
+html[data-appearance="Sade"] body {
+  background: #fbfaff;
+}
+
+html[data-density="Rahat"] .dashboard-density .page-shell {
+  max-width: 1500px;
+}
+
+html[data-density="Kompakt"] .dashboard-density .page-shell {
+  max-width: 1240px;
+}
+
+html[data-density="Kompakt"] .dashboard-density .soft-card,
+html[data-density="Kompakt"] .dashboard-density .soft-panel {
+  border-radius: 20px;
+}
+
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0.01ms !important;
+}
+
 button,
 input,
 textarea,
@@ -121,6 +147,198 @@ input:focus-visible {
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 639px) {
+  /* Telefonlarda dashboard ölçeğini sakinleştirir; daha az boşluk, daha küçük tipografi. */
+  .dashboard-density .page-shell {
+    max-width: 100%;
+  }
+
+  .dashboard-density .space-y-5 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.625rem !important;
+  }
+
+  .dashboard-density .gap-5 {
+    gap: 0.625rem !important;
+  }
+
+  .dashboard-density .gap-6 {
+    gap: 0.75rem !important;
+  }
+
+  .dashboard-density .gap-4 {
+    gap: 0.625rem !important;
+  }
+
+  .dashboard-density .gap-3 {
+    gap: 0.5rem !important;
+  }
+
+  .dashboard-density .p-5,
+  .dashboard-density .p-6,
+  .dashboard-density .xl\:p-6,
+  .dashboard-density .xl\:p-7,
+  .dashboard-density .xl\:p-8 {
+    padding: 0.625rem !important;
+  }
+
+  .dashboard-density .p-4 {
+    padding: 0.625rem !important;
+  }
+
+  .dashboard-density .p-3 {
+    padding: 0.5rem !important;
+  }
+
+  .dashboard-density .px-5,
+  .dashboard-density .px-6,
+  .dashboard-density .xl\:px-7 {
+    padding-left: 0.625rem !important;
+    padding-right: 0.625rem !important;
+  }
+
+  .dashboard-density .px-4 {
+    padding-left: 0.625rem !important;
+    padding-right: 0.625rem !important;
+  }
+
+  .dashboard-density .py-4 {
+    padding-top: 0.625rem !important;
+    padding-bottom: 0.625rem !important;
+  }
+
+  .dashboard-density .soft-card,
+  .dashboard-density .soft-panel {
+    border-radius: 16px;
+  }
+
+  .dashboard-density .text-\[34px\] {
+    font-size: 22px !important;
+    line-height: 1.65rem !important;
+  }
+
+  .dashboard-density .text-5xl,
+  .dashboard-density .xl\:text-\[56px\] {
+    font-size: 2rem !important;
+    line-height: 2.25rem !important;
+  }
+
+  .dashboard-density .text-3xl {
+    font-size: 1.35rem !important;
+    line-height: 1.75rem !important;
+  }
+
+  .dashboard-density .text-2xl {
+    font-size: 1.0625rem !important;
+    line-height: 1.45rem !important;
+  }
+
+  .dashboard-density .text-xl {
+    font-size: 0.975rem !important;
+    line-height: 1.4rem !important;
+  }
+
+  .dashboard-density .text-lg,
+  .dashboard-density .text-base {
+    font-size: 0.8125rem !important;
+    line-height: 1.25rem !important;
+  }
+
+  .dashboard-density .text-\[15px\],
+  .dashboard-density .text-sm {
+    font-size: 0.75rem !important;
+    line-height: 1.1rem !important;
+  }
+
+  .dashboard-density .text-xs {
+    font-size: 0.6875rem !important;
+    line-height: 1rem !important;
+  }
+
+  .dashboard-density .h-12 {
+    height: 2.375rem !important;
+  }
+
+  .dashboard-density .h-11 {
+    height: 2.25rem !important;
+  }
+
+  .dashboard-density .h-10 {
+    height: 2.125rem !important;
+  }
+
+  .dashboard-density .h-9 {
+    height: 2rem !important;
+  }
+
+  .dashboard-density .w-12 {
+    width: 2.375rem !important;
+  }
+
+  .dashboard-density .w-11 {
+    width: 2.25rem !important;
+  }
+
+  .dashboard-density .w-10 {
+    width: 2.125rem !important;
+  }
+
+  .dashboard-density .w-9 {
+    width: 2rem !important;
+  }
+
+  .dashboard-density .h-14 {
+    height: 2.5rem !important;
+  }
+
+  .dashboard-density .w-14 {
+    width: 2.5rem !important;
+  }
+
+  .dashboard-density .h-16 {
+    height: 2.75rem !important;
+  }
+
+  .dashboard-density .w-16 {
+    width: 2.75rem !important;
+  }
+
+  .dashboard-density .rounded-\[24px\],
+  .dashboard-density .rounded-\[22px\],
+  .dashboard-density .rounded-\[20px\],
+  .dashboard-density .rounded-\[18px\] {
+    border-radius: 14px !important;
+  }
+
+  .dashboard-density .rounded-2xl,
+  .dashboard-density .rounded-\[16px\],
+  .dashboard-density .rounded-\[15px\],
+  .dashboard-density .rounded-\[14px\] {
+    border-radius: 12px !important;
+  }
+
+  .dashboard-density .rounded-button {
+    border-radius: 12px !important;
+  }
+
+  .dashboard-density .shadow-card {
+    box-shadow: 0 12px 34px rgba(65, 40, 130, 0.06) !important;
+  }
+
+  .dashboard-density .shadow-soft,
+  .dashboard-density .shadow-button {
+    box-shadow: 0 8px 22px rgba(65, 40, 130, 0.06) !important;
+  }
+
+  .dashboard-density .min-h-\[250px\] {
+    min-height: auto !important;
+  }
+
+  .dashboard-density .lift-hover:hover,
+  .dashboard-density button:hover {
+    transform: none !important;
   }
 }
 

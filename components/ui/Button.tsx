@@ -35,7 +35,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-button font-medium transition duration-200",
+        "inline-flex min-w-0 items-center justify-center gap-2 rounded-button text-center font-medium transition duration-200",
         sizeMap[size],
         variantMap[variant],
         className,

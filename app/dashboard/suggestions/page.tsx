@@ -27,7 +27,7 @@ import { RobotMascot } from "@/components/mascot/RobotMascot";
 const summaryItems = [
   { label: "İş Yükü", value: 78, icon: CalendarDays, color: "text-primary bg-lilac" },
   { label: "Enerji Seviyesi", value: 72, icon: Zap, color: "text-success bg-green-100" },
-  { label: "Odak Dengesi", value: 64, icon: Target, color: "text-helper bg-blue-100" },
+  { label: "Denge Skoru", value: 64, icon: Target, color: "text-helper bg-blue-100" },
 ];
 
 // Öğrenilenler: kullanıcının alışkanlıklarına dair demo içgörüler.
@@ -45,8 +45,8 @@ const learned = [
     color: "text-success bg-green-100",
   },
   {
-    title: "Akşamları Odak Düşüyor",
-    text: "20:00 sonrası odak seviyen düşüyor. Hafif işler planlamak daha iyi olabilir.",
+    title: "Akşamları Enerji Düşüyor",
+    text: "20:00 sonrası enerjin düşüyor. Hafif işler planlamak daha iyi olabilir.",
     icon: BarChart3,
     color: "text-warning bg-orange-100",
   },
@@ -114,7 +114,7 @@ export default function SuggestionsPage() {
 
       {/* Ana öneri paneli ve gün özeti. */}
       <section className="grid gap-5 xl:grid-cols-[1.35fr_0.78fr]">
-        <Card variant="panel" className="overflow-hidden p-6 xl:p-7" padding="none">
+        <Card variant="panel" className="overflow-hidden p-4 sm:p-6 xl:p-7" padding="none">
           <div className="grid gap-6 lg:grid-cols-[1fr_280px] lg:items-center xl:grid-cols-[1fr_320px]">
             <div>
               <span className="grid h-12 w-12 place-items-center rounded-2xl bg-lilac text-primary">
@@ -134,22 +134,22 @@ export default function SuggestionsPage() {
                   görevi ertelemek odak dengesini yükseltir.
                 </div>
               ) : null}
-              <div className="mt-5 flex flex-wrap items-center gap-4">
-                <Button onClick={() => setReviewStarted((value) => !value)}>
+              <div className="mt-5 grid gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
+                <Button className="w-full sm:w-auto" onClick={() => setReviewStarted((value) => !value)}>
                   <CalendarDays size={19} />
                   {reviewStarted ? "Gözden geçiriliyor" : "Görevleri gözden geçir"}
                 </Button>
                 <button
                   type="button"
                   onClick={() => setOpenReason((value) => !value)}
-                  className="inline-flex items-center gap-2 text-sm font-semibold text-primary"
+                  className="inline-flex items-center justify-center gap-2 text-sm font-semibold text-primary sm:justify-start"
                 >
                   {openReason ? "Açıklamayı kapat" : "Neden öneriliyor?"}
                   <ArrowRight size={19} />
                 </button>
               </div>
             </div>
-            <div className="relative min-h-[190px]">
+            <div className="relative hidden min-h-[190px] sm:block">
               <AssetImage
                 src={assets.calendarCheck}
                 alt="3D takvim ve check illüstrasyonu"
@@ -174,13 +174,13 @@ export default function SuggestionsPage() {
               const Icon = item.icon;
 
               return (
-                <div key={item.label} className="flex items-center gap-4">
+                <div key={item.label} className="flex items-start gap-3 sm:items-center sm:gap-4">
                   <span
                     className={`grid h-12 w-12 place-items-center rounded-full ${item.color}`}
                   >
                     <Icon size={24} />
                   </span>
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1">
                     <div className="mb-2 flex items-center justify-between">
                       <div>
                         <h3 className="text-sm font-semibold text-ink">{item.label}</h3>
@@ -214,9 +214,9 @@ export default function SuggestionsPage() {
               className={`p-5 ${applied ? "border-primary/25 bg-lilac/40" : ""}`}
               padding="none"
             >
-              <div className="flex items-start gap-4">
+              <div className="flex items-start gap-3 sm:gap-4">
                 <span
-                  className={`grid h-14 w-14 shrink-0 place-items-center rounded-full ${style.iconClass}`}
+                  className={`grid h-12 w-12 shrink-0 place-items-center rounded-full sm:h-14 sm:w-14 ${style.iconClass}`}
                 >
                   <Icon size={28} />
                 </span>
@@ -225,7 +225,7 @@ export default function SuggestionsPage() {
                     <h2 className="text-lg font-semibold text-ink">
                       {suggestion.title}
                     </h2>
-                    <MoreVertical size={21} className="text-[#8B92AD]" />
+                    <MoreVertical size={21} className="hidden text-[#8B92AD] sm:block" />
                   </div>
                   <p className="mt-1.5 text-sm font-normal leading-6 text-[#4F4A68]">
                     {suggestion.description}
@@ -236,7 +236,7 @@ export default function SuggestionsPage() {
                 {suggestion.checks.map((check) => (
                   <p
                     key={check}
-                    className="flex items-center gap-3 text-sm font-medium text-[#4F4A68]"
+                    className="flex items-start gap-3 text-sm font-medium text-[#4F4A68]"
                   >
                     <span className="grid h-5 w-5 place-items-center rounded-full bg-primary text-white">
                       <Check size={14} />
@@ -277,7 +277,7 @@ export default function SuggestionsPage() {
               return (
                 <div
                   key={item.title}
-                  className="flex items-center gap-3 rounded-[18px] border border-border bg-white p-4 shadow-soft"
+                  className="flex items-start gap-3 rounded-[18px] border border-border bg-white p-3 shadow-soft sm:items-center sm:p-4"
                 >
                   <span
                     className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${item.color}`}
@@ -298,7 +298,7 @@ export default function SuggestionsPage() {
         <AssetImage
           src={assets.leavesPurple}
           alt="Lila yaprak dekorasyonu"
-          className="absolute bottom-0 right-0 h-32 w-60 rounded-none opacity-60"
+          className="absolute bottom-0 right-0 hidden h-32 w-60 rounded-none opacity-60 sm:block"
           imageClassName="object-cover"
         />
       </Card>

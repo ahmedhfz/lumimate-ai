@@ -72,13 +72,13 @@ export default function ReportsPage() {
 
           return (
             <Card key={kpi.label} className="p-5" padding="none">
-              <div className="flex items-center gap-5">
+              <div className="flex items-center gap-3 sm:gap-5">
                 <span
-                  className={`grid h-16 w-16 place-items-center rounded-[20px] ${kpi.color}`}
+                  className={`grid h-12 w-12 shrink-0 place-items-center rounded-[18px] sm:h-16 sm:w-16 sm:rounded-[20px] ${kpi.color}`}
                 >
-                  <Icon size={32} />
+                  <Icon size={26} className="sm:h-8 sm:w-8" />
                 </span>
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-base font-semibold text-ink">{kpi.label}</h2>
                   <p className="mt-1.5 text-3xl font-semibold text-primary">
                     {kpi.value}
@@ -94,7 +94,7 @@ export default function ReportsPage() {
       {/* Tamamlanan görev grafiği ve en verimli günler listesi. */}
       <section className="grid gap-5 xl:grid-cols-[1.12fr_0.78fr]">
         <Card className="p-5" padding="none">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
               <BarChart3 size={21} className="text-primary" /> Günlere Göre
               Tamamlanan Görevler
@@ -143,7 +143,7 @@ export default function ReportsPage() {
       {/* XP grafiği ve içgörü kartları. */}
       <section className="grid gap-5 xl:grid-cols-[1.12fr_0.78fr]">
         <Card className="p-5" padding="none">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
               <TrendingUp size={21} className="text-primary" /> XP Kazanımı
             </h2>
