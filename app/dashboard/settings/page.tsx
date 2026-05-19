@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 type SettingsTab = "profile" | "experience" | "notifications" | "ai" | "privacy";
@@ -47,9 +48,14 @@ const dashboardDemoKeys = [
   "gorev-takip:suggestions:applied",
   "gorev-takip:today:selected-mood",
   "gorev-takip:today:message",
-  "gorev-takip:today:focus-state",
   "gorev-takip:today:completed-tasks",
   "gorev-takip:today:breathing-started",
+  "gorev-takip:today:modal-open",
+  "gorev-takip:today:editing-task",
+  "gorev-takip:plan:modal-open",
+  "gorev-takip:plan:editing-task",
+  "gorev-takip:topbar-search",
+  "gorev-takip:tasks",
 ];
 
 const defaultSettings: SettingsState = {
@@ -215,6 +221,7 @@ export default function SettingsPage() {
 
     try {
       window.localStorage.setItem(settingsKey, JSON.stringify(settings));
+      window.dispatchEvent(new Event("gorev-takip:settings-changed"));
     } catch {
       // Demo ayarları local state ile çalışmaya devam eder.
     }
@@ -248,8 +255,16 @@ export default function SettingsPage() {
     skipNextPersist.current = true;
     window.localStorage.removeItem(settingsKey);
     setSettings(defaultSettings);
+    window.dispatchEvent(new Event("gorev-takip:settings-changed"));
     setPendingAction(null);
     setLastAction("Ayarlar varsayılana döndü.");
+  };
+
+  const handleLogout = async () => {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.replace("/login");
+    router.refresh();
   };
 
   const activeTabLabel = tabs.find((tab) => tab.id === activeTab)?.label ?? "Ayarlar";
@@ -305,14 +320,14 @@ export default function SettingsPage() {
 
           {activeTab === "profile" ? (
             <div className="grid gap-4 lg:grid-cols-[1fr_220px]">
-              <div className="rounded-[22px] border border-border bg-hero-lilac p-5">
-                <div className="flex items-center gap-4">
+              <div className="rounded-[22px] border border-border bg-hero-lilac p-4 sm:p-5">
+                <div className="flex items-center gap-3 sm:gap-4">
                   <span className="grid h-16 w-16 place-items-center rounded-full bg-primary-soft text-xl font-bold text-white shadow-button">
                     A
                   </span>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-xl font-bold text-ink">Ahmed</p>
-                    <p className="text-sm font-medium text-[#53607C]">ahmed@example.com</p>
+                    <p className="truncate text-sm font-medium text-[#53607C]">ahmed@example.com</p>
                     <span className="mt-2 inline-flex rounded-full bg-lilac px-3 py-1 text-xs font-bold text-primary">
                       Pro Plan
                     </span>
@@ -321,8 +336,8 @@ export default function SettingsPage() {
               </div>
               <Button
                 variant="secondary"
-                className="h-full min-h-24 flex-col text-[#53607C]"
-                onClick={() => router.push("/login")}
+                className="min-h-14 w-full text-[#53607C] sm:h-full sm:min-h-24 sm:flex-col"
+                onClick={handleLogout}
               >
                 <LogOut size={22} />
                 Çıkış yap

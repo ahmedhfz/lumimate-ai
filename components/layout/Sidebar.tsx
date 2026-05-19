@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Bot,
   CalendarDays,
   ChevronRight,
   Flame,
@@ -22,7 +21,6 @@ import { createClient } from "@/lib/supabase/client";
 // Dashboard menüsü: sol sidebar ve mobil üst menü aynı listeyi kullanır.
 const navItems = [
   { label: "Bugün", href: "/dashboard/today", icon: Sun },
-  { label: "Gün Arkadaşım", href: "/dashboard/companion", icon: Bot },
   { label: "Plan", href: "/dashboard/plan", icon: CalendarDays },
   { label: "Streak", href: "/dashboard/streak", icon: Flame },
   { label: "Raporlar", href: "/dashboard/reports", icon: BarChart3 },
@@ -30,13 +28,16 @@ const navItems = [
 ];
 
 // Marka alanı: logoya tıklanınca bugünün dashboarduna gider.
-function Brand() {
+function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <Link href="/dashboard/today" className="flex items-center">
       <img
         src={assets.logoFull}
         alt="NoraMate AI"
-        className="h-14 w-auto max-w-[196px] object-contain"
+        className={cn(
+          "w-auto object-contain",
+          compact ? "h-8 max-w-[132px]" : "h-14 max-w-[196px]",
+        )}
       />
     </Link>
   );
@@ -49,7 +50,7 @@ function NavList({ compact = false }: { compact?: boolean }) {
   return (
     <nav
       className={cn(
-        compact ? "flex items-center gap-1 overflow-x-auto p-1" : "space-y-2",
+        compact ? "theme-scrollbar -mx-1 flex items-center gap-1 overflow-x-auto px-1 pb-0.5" : "space-y-2",
       )}
       aria-label="Ana menü"
     >
@@ -64,7 +65,7 @@ function NavList({ compact = false }: { compact?: boolean }) {
             className={cn(
               "group flex items-center gap-3 rounded-2xl font-medium text-[#53607C] transition duration-200",
               compact
-                ? "min-w-fit px-4 py-3 text-sm"
+                ? "min-w-fit snap-start gap-1.5 rounded-xl px-2.5 py-2 text-[11px]"
                 : "h-10 px-3.5 text-sm",
               active
                 ? "bg-lilac text-primary"
@@ -72,7 +73,7 @@ function NavList({ compact = false }: { compact?: boolean }) {
             )}
           >
             <Icon
-              size={compact ? 19 : 21}
+              size={compact ? 16 : 21}
               strokeWidth={active ? 2.35 : 2}
               className={cn(active ? "text-primary" : "text-[#687492]")}
             />
@@ -124,7 +125,11 @@ export function Sidebar() {
             Ayarlar
           </Link>
           <div className="border-t border-border/80 pt-3">
-            <button className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-lilac">
+            <button
+              type="button"
+              onClick={() => router.push("/dashboard/settings")}
+              className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-lilac"
+            >
               <span className="grid h-10 w-10 place-items-center rounded-full bg-primary-soft text-base font-semibold text-white shadow-button">
                 A
               </span>
@@ -149,20 +154,20 @@ export function Sidebar() {
       </aside>
 
       {/* Mobil header: marka, rank ve yatay menü. */}
-      <div className="sticky top-0 z-40 border-b border-border/80 bg-white/90 p-3 backdrop-blur-xl lg:hidden">
-        <div className="mb-3 flex items-center justify-between">
-          <Brand />
+      <div className="sticky top-0 z-40 border-b border-border/80 bg-white/92 p-2 backdrop-blur-xl lg:hidden">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <Brand compact />
           <div className="flex items-center gap-2">
-            <span className="rounded-full bg-lilac px-3 py-1 text-sm font-bold text-primary">
+            <span className="shrink-0 rounded-full bg-lilac px-2 py-0.5 text-[11px] font-bold text-primary">
               Rank 1
             </span>
             <button
               type="button"
               onClick={handleLogout}
               aria-label="Çıkış yap"
-              className="grid h-9 w-9 place-items-center rounded-full border border-border bg-white text-[#53607C] shadow-soft transition hover:border-primary/30 hover:bg-lilac hover:text-primary"
+              className="grid h-7 w-7 place-items-center rounded-full border border-border bg-white text-[#53607C] shadow-soft transition hover:border-primary/30 hover:bg-lilac hover:text-primary"
             >
-              <LogOut size={17} />
+              <LogOut size={15} />
             </button>
           </div>
         </div>

@@ -38,17 +38,18 @@ export default function StreakPage() {
         </p>
       </section>
 
-      {/* Streak özeti ve son 14 gün takvimi. */}
+      {/* Streak özeti ve son 10 gün takvimi. */}
       <section className="grid gap-5 xl:grid-cols-[0.78fr_1.55fr]">
         <Card
           variant="panel"
-          className="grid min-h-[220px] grid-cols-[0.9fr_1fr] items-center gap-4 p-5 xl:p-6"
+          className="grid min-h-[220px] place-items-center gap-4 p-5 text-center sm:grid-cols-[0.9fr_1fr] sm:text-left xl:p-6"
           padding="none"
         >
           <AssetImage
             src={assets.streakFlame}
             alt="Streak alev görseli"
-            className="h-40 w-full bg-transparent xl:h-44"
+            className="mx-auto h-32 w-32 max-w-none bg-transparent sm:h-40 sm:w-40 xl:h-44 xl:w-44"
+            imageClassName="object-contain p-1"
             fallback={
               <div className="grid h-36 w-36 place-items-center rounded-full bg-gradient-to-br from-[#D8C2FF] to-primary text-white shadow-button">
                 <Flame size={68} fill="currentColor" />
@@ -67,9 +68,9 @@ export default function StreakPage() {
         </Card>
 
         <Card className="p-5 xl:p-6" padding="none">
-          <h2 className="text-lg font-semibold text-ink">Son 14 Gün</h2>
+          <h2 className="text-lg font-semibold text-ink">Son 10 Gün</h2>
           <div className="mt-5 overflow-x-auto pb-1">
-            <div className="grid min-w-[860px] grid-cols-[repeat(14,minmax(0,1fr))] gap-2">
+            <div className="grid min-w-[460px] grid-cols-[repeat(10,minmax(0,1fr))] gap-1.5 sm:min-w-[620px] sm:gap-2">
               {streakDays.map((day) => {
                 const [weekday, date, month] = day.label.split(" ");
                 const stateClass =
@@ -82,7 +83,7 @@ export default function StreakPage() {
                 return (
                   <div
                     key={day.label}
-                    className={`rounded-2xl border p-3 text-center ${
+                    className={`rounded-2xl border p-2 text-center sm:p-3 ${
                       day.today
                         ? "border-primary/25 bg-lilac"
                         : "border-border/85 bg-white/55"
@@ -132,13 +133,13 @@ export default function StreakPage() {
           </h2>
           <div className="mt-5 grid gap-5 sm:grid-cols-[170px_1fr] sm:items-center">
             <div
-              className="grid h-40 w-40 place-items-center rounded-full"
+              className="mx-auto grid h-36 w-36 place-items-center rounded-full sm:h-40 sm:w-40"
               style={{
                 background:
                   "conic-gradient(#6D4AFF 0deg 244deg, #E5DDF8 244deg 360deg)",
               }}
             >
-              <div className="grid h-32 w-32 place-items-center rounded-full bg-white text-center">
+              <div className="grid h-28 w-28 place-items-center rounded-full bg-white text-center sm:h-32 sm:w-32">
                 <div>
                   <p className="text-sm font-medium text-[#77718E]">Seviye</p>
                   <strong className="block text-4xl font-semibold text-ink">
@@ -166,11 +167,11 @@ export default function StreakPage() {
           <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
             <Gift size={21} className="text-primary" /> Sonraki Ödül
           </h2>
-          <div className="mt-5 grid grid-cols-[112px_1fr] items-center gap-5">
+          <div className="mt-5 grid gap-4 text-center sm:grid-cols-[112px_1fr] sm:items-center sm:gap-5 sm:text-left">
             <AssetImage
-              src={assets.rewardFocusMaster}
-              alt="Odak Ustası ödül rozeti"
-              className="h-28 w-28 bg-transparent"
+              src={assets.rewardPlanMaster}
+              alt="Plan Ustası ödül rozeti"
+              className="mx-auto h-24 w-24 bg-transparent sm:h-28 sm:w-28"
               fallback={
                 <div className="grid h-24 w-24 place-items-center rounded-[24px] bg-primary-soft text-white shadow-button">
                   <Medal size={50} />
@@ -178,7 +179,7 @@ export default function StreakPage() {
               }
             />
             <div>
-              <h3 className="text-xl font-semibold text-ink">Odak Ustası</h3>
+              <h3 className="text-xl font-semibold text-ink">Plan Ustası</h3>
               <p className="mt-2 text-sm font-normal leading-6 text-[#4F4A68]">
                 15 gün üst üste planlarını tamamla.
               </p>
@@ -204,15 +205,15 @@ export default function StreakPage() {
               return (
                 <div
                   key={habit.title}
-                  className="flex items-center gap-3 border-b border-border px-4 py-3 last:border-b-0"
+                  className="flex items-center gap-3 border-b border-border px-3 py-3 last:border-b-0 sm:px-4"
                 >
                   <span className="grid h-9 w-9 place-items-center rounded-xl bg-lilac text-primary">
                     <Icon size={21} />
                   </span>
-                  <span className="flex-1 text-sm font-medium text-ink">
+                  <span className="min-w-0 flex-1 text-sm font-medium text-ink">
                     {habit.title}
                   </span>
-                  <span className="text-sm font-semibold text-primary">
+                  <span className="shrink-0 text-sm font-semibold text-primary">
                     {habit.days} gün 🔥
                   </span>
                 </div>
@@ -236,7 +237,7 @@ export default function StreakPage() {
           className="absolute inset-0 h-full w-full rounded-card opacity-80"
           imageClassName="object-cover"
         />
-        <div className="relative z-10 grid gap-5 p-6 lg:grid-cols-[1fr_300px_120px] lg:items-center">
+        <div className="relative z-10 grid gap-4 p-4 sm:p-6 lg:grid-cols-[1fr_300px_120px] lg:items-center">
           <div>
             <h2 className="max-w-[620px] text-2xl font-semibold leading-tight text-ink">
               Disiplin, motivasyonun bittiği yerde devam eder. 💜
@@ -254,7 +255,7 @@ export default function StreakPage() {
               Gününü netleştirmen yeterli. 💜
             </p>
           </div>
-          <RobotMascot small className="mx-auto" />
+          <RobotMascot small className="mx-auto hidden sm:grid" />
         </div>
       </Card>
     </main>

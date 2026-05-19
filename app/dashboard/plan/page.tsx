@@ -1,386 +1,486 @@
 "use client";
 
+import { useState } from "react";
 import {
   BarChart3,
   CalendarDays,
-  Clock3,
-  Dumbbell,
+  Check,
+  Edit3,
   Grid2X2,
-  Heart,
-  Mail,
-  Play,
+  Plus,
   Sparkles,
-  Zap,
+  Trash2,
+  X,
 } from "lucide-react";
-import { planBlocks } from "@/lib/mock-data";
 import { useLocalStorage } from "@/lib/use-local-storage";
 import { cn } from "@/lib/utils";
+import {
+  AppTask,
+  createInitialTasks,
+  createTaskId,
+  formatDateLabel,
+  getMonthDays,
+  getTodayDateKey,
+  getWeekDays,
+  normalizeTask,
+  priorityLabel,
+  scopeLabel,
+  sortTasksByTime,
+  taskColorAccent,
+  taskStorageKey,
+  TaskFormValues,
+} from "@/lib/task-data";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { RobotMascot } from "@/components/mascot/RobotMascot";
+import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 
-// Plan blok renkleri: günlük akış kartlarındaki ikon zeminleri.
-const accentMap = {
-  purple: "bg-primary-soft text-white",
-  blue: "bg-blue-100 text-helper",
-  green: "bg-green-100 text-success",
-  orange: "bg-orange-100 text-warning",
-  pink: "bg-pink-100 text-rose",
-};
+type PlanViewMode = "weekly" | "monthly";
 
-// Plan blok ikonları: accent anahtarından ikon seçimi.
-const blockIcons = {
-  purple: Zap,
-  blue: Mail,
-  green: BarChart3,
-  orange: Dumbbell,
-  pink: Heart,
-};
+function PlanSummary({ tasks }: { tasks: AppTask[] }) {
+  const completedCount = tasks.filter((task) => task.status === "done").length;
+  const completionRate = tasks.length ? Math.round((completedCount / tasks.length) * 100) : 0;
 
-// Haftalık görünüm başlıkları: demo haftanın günleri.
-const weekDays = [
-  { day: "Pzt", date: "19 May" },
-  { day: "Sal", date: "20 May" },
-  { day: "Çar", date: "21 May" },
-  { day: "Per", date: "22 May", today: true },
-  { day: "Cum", date: "23 May" },
-  { day: "Cmt", date: "24 May" },
-  { day: "Paz", date: "25 May" },
-];
-
-// Haftalık takvim etkinlikleri: demo blokları gün ve saatlere dağıtır.
-const weeklyEvents = [
-  { day: 0, start: "08:00", end: "10:00", title: "Odak Zamanı", type: "focus" },
-  { day: 0, start: "10:30", end: "12:30", title: "Proje Çalışması", type: "focus" },
-  { day: 0, start: "12:30", end: "13:30", title: "Öğle Arası", type: "meal" },
-  { day: 0, start: "14:00", end: "15:00", title: "Toplantı", type: "meeting" },
-  { day: 0, start: "18:00", end: "19:00", title: "Spor", type: "health" },
-  { day: 1, start: "08:00", end: "10:00", title: "Odak Zamanı", type: "focus" },
-  { day: 1, start: "10:30", end: "12:30", title: "Proje Çalışması", type: "focus" },
-  { day: 1, start: "14:00", end: "15:30", title: "Odak Zamanı", type: "focus" },
-  { day: 1, start: "16:00", end: "17:00", title: "Toplantı", type: "meeting" },
-  { day: 1, start: "18:00", end: "19:00", title: "Spor", type: "health" },
-  { day: 2, start: "08:00", end: "10:00", title: "Odak Zamanı", type: "focus" },
-  { day: 2, start: "10:30", end: "12:30", title: "Proje Çalışması", type: "focus" },
-  { day: 2, start: "14:00", end: "14:30", title: "Toplantı", type: "meeting" },
-  { day: 2, start: "16:00", end: "17:30", title: "Odak Zamanı", type: "focus" },
-  { day: 2, start: "18:00", end: "19:00", title: "Spor", type: "health" },
-  { day: 3, start: "08:00", end: "10:00", title: "Odak Zamanı", type: "focus" },
-  { day: 3, start: "10:30", end: "12:30", title: "Proje Çalışması", type: "focus" },
-  { day: 3, start: "13:30", end: "15:30", title: "Proje Çalışması", type: "focus" },
-  { day: 3, start: "16:00", end: "17:00", title: "E-posta & İdari İşler", type: "admin" },
-  { day: 3, start: "18:00", end: "19:00", title: "Spor", type: "health" },
-  { day: 4, start: "08:00", end: "10:00", title: "Odak Zamanı", type: "focus" },
-  { day: 4, start: "10:30", end: "12:30", title: "Spor", type: "health" },
-  { day: 4, start: "12:30", end: "13:30", title: "Öğle Arası", type: "meal" },
-  { day: 4, start: "13:30", end: "15:30", title: "Odak Zamanı", type: "focus" },
-  { day: 4, start: "16:00", end: "17:30", title: "Odak Zamanı", type: "focus" },
-  { day: 6, start: "16:00", end: "17:00", title: "Planlama", type: "meal" },
-  { day: 6, start: "17:30", end: "18:30", title: "Kişisel Gelişim", type: "personal" },
-];
-
-// Etkinlik kategori stilleri: haftalık takvim bloklarının renkleri.
-const categoryStyles = {
-  focus: "border-primary/18 bg-lilac text-primary",
-  meeting: "border-helper/20 bg-blue-50 text-helper",
-  admin: "border-helper/18 bg-blue-50 text-helper",
-  health: "border-success/20 bg-green-50 text-success",
-  meal: "border-warning/20 bg-orange-50 text-warning",
-  personal: "border-[#A855F7]/20 bg-purple-50 text-[#7C3AED]",
-};
-
-// Günlük görünüm: gün içi bloklar, sıradaki blok ve özet kartları.
-function DailyPlanView({
-  activeBlock,
-  onStartBlock,
-}: {
-  activeBlock: boolean;
-  onStartBlock: () => void;
-}) {
   return (
-    <>
-      <Card className="p-5" padding="none">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
-            <CalendarDays size={21} className="text-primary" /> Günlük Akış
-          </h2>
-          <span className="text-sm font-medium text-[#77718E]">
-            22 Mayıs Perşembe
-          </span>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-3 rounded-[18px] bg-hero-lilac p-3 text-center md:grid-cols-4">
-          {[
-            ["Toplam Blok", "5"],
-            ["Odak Süresi", "3s 30d"],
-            ["Boş Aralık", "2"],
-            ["Tamamlama", "%67"],
-          ].map((item, index) => (
-            <div
-              key={item[0]}
-              className={
-                index % 2
-                  ? "border-l border-[#D8CCE9] md:border-l"
-                  : "md:border-l md:first:border-l-0"
-              }
-            >
-              <p className="text-[11px] font-medium text-[#77718E]">
-                {item[0]}
-              </p>
-              <strong className="mt-1 block text-lg font-semibold text-primary">
-                {item[1]}
-              </strong>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-          {planBlocks.map((block) => {
-            const Icon = blockIcons[block.accent as keyof typeof blockIcons];
-
-            return (
-              <div
-                key={block.title}
-                className="min-h-[170px] rounded-[18px] border border-border/80 bg-white/70 p-3"
-              >
-                <div className="flex items-start justify-between gap-2 border-b border-border/70 pb-3">
-                  <span
-                    className={`grid h-10 w-10 shrink-0 place-items-center rounded-2xl ${
-                      accentMap[block.accent as keyof typeof accentMap]
-                    }`}
-                  >
-                    <Icon size={20} />
-                  </span>
-                  <span className="rounded-full bg-lilac px-2.5 py-1 text-[11px] font-semibold text-primary">
-                    {block.time}
-                  </span>
-                </div>
-
-                <div className="mt-3">
-                  <h3 className="text-sm font-semibold text-ink">
-                    {block.title}
-                  </h3>
-                  <p className="mt-1 text-xs font-normal leading-5 text-[#77718E]">
-                    {block.description}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </Card>
-
-      <section className="grid gap-4 xl:grid-cols-3">
-        <Card className="p-5" padding="none">
-          <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
-            <Clock3 size={21} className="text-primary" /> Sıradaki Blok
-          </h2>
-          <div className="mt-4 rounded-[18px] bg-hero-lilac p-4">
-            <div className="flex items-center gap-3">
-              <span className="grid h-11 w-11 place-items-center rounded-full bg-primary-soft text-white shadow-button">
-                <Zap size={22} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-semibold text-ink">Odak Zamanı</h3>
-                <p className="text-xs font-medium text-[#4F4A68]">
-                  08:00 - 10:00
-                </p>
-              </div>
-              <Button
-                variant={activeBlock ? "soft" : "secondary"}
-                size="sm"
-                className="shrink-0"
-                onClick={onStartBlock}
-              >
-                <Play size={17} /> {activeBlock ? "Başladı" : "Başla"}
-              </Button>
+    <section className="grid gap-3 sm:grid-cols-3">
+      {[
+        ["Toplam görev", String(tasks.length)],
+        ["Tamamlanan", String(completedCount)],
+        ["Tamamlama", `%${completionRate}`],
+      ].map((item) => (
+        <Card key={item[0]} className="p-4" padding="none">
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-lilac text-primary">
+              <BarChart3 size={20} />
+            </span>
+            <div>
+              <p className="text-xs font-medium text-[#77718E]">{item[0]}</p>
+              <strong className="mt-1 block text-xl font-semibold text-primary">{item[1]}</strong>
             </div>
           </div>
         </Card>
-
-        <Card className="p-5" padding="none">
-          <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
-            <Clock3 size={21} className="text-primary" /> Boş Zaman
-          </h2>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {["12:30 - 14:00", "15:30 - 16:30"].map((time) => (
-              <span
-                key={time}
-                className="rounded-xl border border-border bg-lilac px-3 py-2 text-xs font-semibold text-primary"
-              >
-                {time}
-              </span>
-            ))}
-          </div>
-        </Card>
-
-        <Card className="p-5" padding="none">
-          <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
-            <BarChart3 size={21} className="text-primary" /> Haftalık Özet
-          </h2>
-          <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-            {[
-              ["Blok", "18"],
-              ["Süre", "12s 30d"],
-              ["Tamamlanan", "12"],
-              ["Oran", "%67"],
-            ].map((item) => (
-              <div key={item[0]} className="rounded-xl bg-lilac/70 p-3">
-                <p className="text-xs font-medium text-[#77718E]">{item[0]}</p>
-                <p className="mt-1 font-semibold text-primary">{item[1]}</p>
-              </div>
-            ))}
-          </div>
-        </Card>
-      </section>
-    </>
+      ))}
+    </section>
   );
 }
 
-// Haftalık görünüm: gün sütunları içinde etkinlik bloklarını listeler.
-function WeeklyCalendarView() {
+function WeeklyCalendarView({
+  tasks,
+  weekDays,
+  selectedDate,
+  onSelectDate,
+  onOpenDay,
+}: {
+  tasks: AppTask[];
+  weekDays: ReturnType<typeof getWeekDays>;
+  selectedDate: string;
+  onSelectDate: (dateKey: string) => void;
+  onOpenDay: (dateKey: string) => void;
+}) {
   return (
     <Card className="p-5" padding="none">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
-          <Grid2X2 size={21} className="text-primary" /> Haftalık Akış
+          <Grid2X2 size={21} className="text-primary" /> Haftalık akış
         </h2>
-        <span className="text-sm font-medium text-[#77718E]">19 - 25 Mayıs</span>
+        <span className="text-sm font-medium text-[#77718E]">
+          Günlere tıklayarak görev çizelgesini aç.
+        </span>
       </div>
 
-      <div className="mt-4 overflow-x-auto pb-1">
-        <div className="grid min-w-[880px] grid-cols-7 gap-3">
-          {weekDays.map((day, dayIndex) => {
-            const dayEvents = weeklyEvents
-              .filter((event) => event.day === dayIndex)
-              .slice(0, 5);
-            const extraCount =
-              weeklyEvents.filter((event) => event.day === dayIndex).length -
-              dayEvents.length;
+      <div className="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+        {weekDays.map((day) => {
+          const dayTasks = sortTasksByTime(tasks.filter((task) => task.dueDate === day.key));
+          const selected = selectedDate === day.key;
 
-            return (
-              <div
-                key={day.day}
-                className={cn(
-                  "min-h-[290px] rounded-[18px] border border-border/80 bg-white/70 p-3",
-                  day.today && "border-primary/25 bg-lilac/60",
-                )}
-              >
-                <div className="flex items-start justify-between gap-2 border-b border-border/70 pb-3">
-                  <div>
-                    <div className="font-semibold text-ink">{day.day}</div>
-                    <div className="mt-0.5 text-xs font-medium text-[#77718E]">
-                      {day.date}
-                    </div>
-                  </div>
-                  {day.today ? (
-                    <span className="grid h-6 w-6 place-items-center rounded-full bg-primary text-[11px] font-bold text-white">
-                      22
-                    </span>
-                  ) : null}
+          return (
+            <button
+              type="button"
+              key={day.key}
+              onClick={() => {
+                onSelectDate(day.key);
+                onOpenDay(day.key);
+              }}
+              className={cn(
+                "flex min-h-[170px] flex-col rounded-[18px] border border-border/80 bg-white/70 p-3 text-left transition hover:border-primary/30 hover:bg-lilac/35 xl:min-h-[290px]",
+                day.today && "border-primary/25 bg-lilac/60",
+                selected && "ring-2 ring-primary/20",
+              )}
+            >
+              <div className="flex items-start justify-between gap-2 border-b border-border/70 pb-3">
+                <div>
+                  <div className="text-sm font-semibold capitalize text-ink">{day.day}</div>
+                  <div className="mt-0.5 text-xs font-medium text-[#77718E]">{day.date}</div>
                 </div>
+                <span className="grid h-6 min-w-6 place-items-center rounded-full bg-primary/10 px-1.5 text-[11px] font-bold text-primary">
+                  {dayTasks.length}
+                </span>
+              </div>
 
-                <div className="mt-3 space-y-2">
-                  {dayEvents.map((event) => (
+              <div className="mt-3 space-y-2">
+                {dayTasks.length > 0 ? (
+                  dayTasks.slice(0, 6).map((task) => (
                     <div
-                      key={`${event.day}-${event.start}-${event.title}`}
+                      key={task.id}
                       className={cn(
                         "rounded-xl border px-2.5 py-2",
-                        categoryStyles[event.type as keyof typeof categoryStyles],
+                        task.status === "done" ? "border-success/20 bg-green-50 text-success" : taskColorAccent[task.color],
                       )}
                     >
-                      <div className="truncate text-[11px] font-semibold leading-4">
-                        {event.title}
-                      </div>
+                      <div className="truncate text-[11px] font-semibold leading-4">{task.title}</div>
                       <div className="mt-0.5 text-[10px] font-medium opacity-75">
-                        {event.start} - {event.end}
+                        {task.startTime} - {task.endTime}
                       </div>
                     </div>
-                  ))}
-                  {extraCount > 0 ? (
-                    <div className="rounded-xl border border-border bg-white px-2.5 py-2 text-[11px] font-semibold text-[#77718E]">
-                      +{extraCount} blok daha
-                    </div>
-                  ) : null}
-                </div>
+                  ))
+                ) : (
+                  <div className="rounded-xl border border-border bg-white px-2.5 py-2 text-[11px] font-semibold text-[#77718E]">
+                    Plan yok
+                  </div>
+                )}
               </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="mt-4 flex flex-wrap gap-3 border-t border-border/80 pt-3 text-xs font-medium text-[#4F4A68]">
-        {[
-          ["Odak", "bg-primary"],
-          ["Toplantı", "bg-helper"],
-          ["İdari iş", "bg-blue-200"],
-          ["Sağlık", "bg-success"],
-          ["Yemek", "bg-warning"],
-        ].map(([label, color]) => (
-          <span key={label} className="inline-flex items-center gap-2">
-            <span className={`h-2.5 w-2.5 rounded-full ${color}`} />
-            {label}
-          </span>
-        ))}
+            </button>
+          );
+        })}
       </div>
     </Card>
   );
 }
 
+function MonthlyCalendarView({
+  tasks,
+  monthDays,
+  selectedDate,
+  onSelectDate,
+  onOpenDay,
+}: {
+  tasks: AppTask[];
+  monthDays: ReturnType<typeof getMonthDays>;
+  selectedDate: string;
+  onSelectDate: (dateKey: string) => void;
+  onOpenDay: (dateKey: string) => void;
+}) {
+  return (
+    <Card className="p-5" padding="none">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
+          <CalendarDays size={21} className="text-primary" /> Aylık görünüm
+        </h2>
+        <span className="text-sm font-medium text-[#77718E]">
+          Ay içindeki görev yoğunluğunu sade şekilde gösterir.
+        </span>
+      </div>
+
+      <div className="mt-4 grid grid-cols-7 gap-2">
+        {monthDays.slice(0, 7).map((day) => (
+          <div key={`weekday-${day.key}`} className="px-2 text-center text-[11px] font-semibold capitalize text-[#77718E]">
+            {day.weekday}
+          </div>
+        ))}
+        {monthDays.map((day) => {
+          const dayTasks = sortTasksByTime(tasks.filter((task) => task.dueDate === day.key));
+          const selected = selectedDate === day.key;
+
+          return (
+            <button
+              type="button"
+              key={day.key}
+              onClick={() => {
+                onSelectDate(day.key);
+                onOpenDay(day.key);
+              }}
+              className={cn(
+                "min-h-[116px] rounded-[16px] border border-border/80 bg-white/70 p-2 text-left transition hover:border-primary/30 hover:bg-lilac/35",
+                !day.currentMonth && "opacity-45",
+                day.today && "border-primary/30 bg-lilac/70",
+                selected && "ring-2 ring-primary/20",
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-ink">{day.dayNumber}</span>
+                {dayTasks.length ? (
+                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">
+                    {dayTasks.length}
+                  </span>
+                ) : null}
+              </div>
+              <div className="mt-2 space-y-1.5">
+                {dayTasks.slice(0, 2).map((task) => (
+                  <div key={task.id} className="truncate rounded-lg bg-lilac px-2 py-1 text-[10px] font-semibold text-primary">
+                    {task.title}
+                  </div>
+                ))}
+                {dayTasks.length > 2 ? (
+                  <div className="text-[10px] font-semibold text-[#77718E]">+{dayTasks.length - 2} görev</div>
+                ) : null}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+function DayScheduleModal({
+  dateKey,
+  tasks,
+  onClose,
+  onAddTask,
+  onEditTask,
+  onToggleTask,
+  onDeleteTask,
+}: {
+  dateKey: string;
+  tasks: AppTask[];
+  onClose: () => void;
+  onAddTask: (dateKey: string) => void;
+  onEditTask: (task: AppTask) => void;
+  onToggleTask: (taskId: string) => void;
+  onDeleteTask: (taskId: string) => void;
+}) {
+  const sortedTasks = sortTasksByTime(tasks);
+
+  return (
+    <div className="fixed inset-0 z-40 grid items-end bg-[#17133A]/28 px-0 py-0 backdrop-blur-sm sm:place-items-center sm:px-4 sm:py-6">
+      <div className="theme-scrollbar max-h-[92vh] w-full max-w-[820px] overflow-y-auto rounded-t-[24px] border border-border bg-white p-4 shadow-[0_28px_90px_rgba(65,40,130,0.22)] sm:max-h-full sm:rounded-[24px] sm:p-5">
+        <div className="flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.03em] text-primary">
+              Gün çizelgesi
+            </p>
+            <h2 className="mt-1 text-2xl font-semibold capitalize text-ink">
+              {formatDateLabel(dateKey)}
+            </h2>
+          </div>
+          <div className="flex w-full gap-2 sm:w-auto">
+            <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => onAddTask(dateKey)}>
+              <Plus size={18} /> Görev ekle
+            </Button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Kapat"
+              className="grid h-11 w-11 place-items-center rounded-[16px] border border-border text-[#53607C] transition hover:border-primary/30 hover:bg-lilac hover:text-primary"
+            >
+              <X size={20} />
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-5 space-y-3">
+          {sortedTasks.length > 0 ? (
+            sortedTasks.map((task) => (
+              <div
+                key={task.id}
+                className="grid gap-3 rounded-[18px] border border-border bg-hero-lilac p-3 sm:grid-cols-[92px_1fr]"
+              >
+                <div className="rounded-[14px] bg-white px-3 py-2 text-center shadow-soft">
+                  <div className="text-sm font-bold text-primary">{task.startTime}</div>
+                  <div className="text-xs font-semibold text-[#77718E]">{task.endTime}</div>
+                </div>
+                <div className={cn("rounded-[16px] border p-3", taskColorAccent[task.color])}>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-ink">{task.title}</h3>
+                      <p className="mt-1 text-sm font-medium text-[#53607C]">
+                        {task.description || "Açıklama eklenmedi."}
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-semibold text-[#53607C]">
+                        <span className="rounded-full bg-white/80 px-2 py-1">{task.category}</span>
+                        <span className="rounded-full bg-white/80 px-2 py-1">{scopeLabel[task.scope]}</span>
+                        <span className="rounded-full bg-white/80 px-2 py-1">{priorityLabel[task.priority]}</span>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onToggleTask(task.id)}
+                        className={cn(
+                          "inline-flex h-9 items-center justify-center gap-1.5 rounded-[12px] px-3 text-xs font-semibold transition",
+                          task.status === "done"
+                            ? "bg-success text-white"
+                            : "border border-white/80 bg-white text-[#53607C] hover:text-primary",
+                        )}
+                      >
+                        <Check size={15} />
+                        {task.status === "done" ? "Bitti" : "Bitir"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onEditTask(task)}
+                        aria-label="Düzenle"
+                        className="grid h-9 w-9 place-items-center rounded-[12px] border border-white/80 bg-white text-[#53607C] transition hover:text-primary"
+                      >
+                        <Edit3 size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteTask(task.id)}
+                        aria-label="Sil"
+                        className="grid h-9 w-9 place-items-center rounded-[12px] border border-white/80 bg-white text-[#53607C] transition hover:text-rose"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="rounded-[18px] border border-dashed border-primary/25 bg-lilac/45 p-5 text-sm font-medium text-[#53607C]">
+              Bu gün için görev yok. Bu çizelgeye görev ekleyerek günü planla.
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function PlanPage() {
-  // Plan sayfası state'i: görünüm modu ve demo aksiyon geri bildirimi.
-  const [viewMode, setViewMode] = useLocalStorage<"daily" | "weekly">(
-    "gorev-takip:plan:view-mode",
-    "daily",
-  );
-  const [activeBlock, setActiveBlock] = useLocalStorage(
-    "gorev-takip:plan:active-block",
-    false,
-  );
+  const todayKey = getTodayDateKey();
+  const [tasks, setTasks] = useLocalStorage<AppTask[]>(taskStorageKey, createInitialTasks(todayKey));
+  const [selectedDate, setSelectedDate] = useLocalStorage("gorev-takip:plan:selected-date", todayKey);
+  const [viewMode, setViewMode] = useLocalStorage<PlanViewMode | "daily">("gorev-takip:plan:view-mode", "weekly");
   const [planSuggestion, setPlanSuggestion] = useLocalStorage(
     "gorev-takip:plan:suggestion",
-    "Gününü ve haftanı sakin şekilde düzenle.",
+    "Haftanı ve ayını sakin şekilde düzenle.",
   );
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [scheduleDate, setScheduleDate] = useState<string | null>(null);
+
+  const activeView: PlanViewMode = viewMode === "monthly" ? "monthly" : "weekly";
+  const normalizedTasks = tasks.map(normalizeTask);
+  const weekDays = getWeekDays(selectedDate);
+  const monthDays = getMonthDays(selectedDate);
+  const weekDateKeys = new Set(weekDays.map((day) => day.key));
+  const monthDateKeys = new Set(monthDays.filter((day) => day.currentMonth).map((day) => day.key));
+  const visibleTasks = sortTasksByTime(
+    normalizedTasks.filter((task) =>
+      activeView === "weekly" ? weekDateKeys.has(task.dueDate) : monthDateKeys.has(task.dueDate),
+    ),
+  );
+  const editingTask = normalizedTasks.find((task) => task.id === editingTaskId) ?? null;
+  const scheduleTasks = scheduleDate
+    ? sortTasksByTime(normalizedTasks.filter((task) => task.dueDate === scheduleDate))
+    : [];
+
+  const openCreateModal = (dateKey = selectedDate) => {
+    setSelectedDate(dateKey);
+    setEditingTaskId(null);
+    setModalOpen(true);
+  };
+
+  const openEditModal = (task: AppTask) => {
+    setEditingTaskId(task.id);
+    setSelectedDate(task.dueDate);
+    setModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setModalOpen(false);
+    setEditingTaskId(null);
+  };
+
+  const saveTask = (values: TaskFormValues) => {
+    if (editingTask) {
+      setTasks((current) =>
+        current.map((task) =>
+          task.id === editingTask.id
+            ? {
+                ...task,
+                ...values,
+                status: values.status ?? task.status,
+                completedAt: values.status === "done" ? task.completedAt ?? new Date().toISOString() : undefined,
+              }
+            : task,
+        ),
+      );
+      setPlanSuggestion("Plan bloğu güncellendi.");
+    } else {
+      setTasks((current) => [
+        ...current,
+        {
+          ...values,
+          id: createTaskId(),
+          status: values.status ?? "todo",
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+      setPlanSuggestion("Yeni görev takvime eklendi.");
+    }
+
+    closeModal();
+  };
+
+  const toggleTask = (taskId: string) => {
+    setTasks((current) =>
+      current.map((task) =>
+        task.id === taskId
+          ? {
+              ...task,
+              status: task.status === "done" ? "todo" : "done",
+              completedAt: task.status === "done" ? undefined : new Date().toISOString(),
+            }
+          : task,
+      ),
+    );
+  };
+
+  const deleteTask = (taskId: string) => {
+    setTasks((current) => current.filter((task) => task.id !== taskId));
+    setPlanSuggestion("Plan bloğu kaldırıldı.");
+  };
 
   return (
     <main className="space-y-5">
-      <section className="flex max-w-[720px] flex-col gap-4">
+      <section className="flex max-w-[920px] flex-col gap-4">
         <div>
           <h1 className="text-[34px] font-semibold leading-tight text-ink">Plan</h1>
-          <p className="mt-1.5 text-base font-normal text-[#4F4A68]">
-            {planSuggestion}
-          </p>
+          <p className="mt-1.5 text-base font-normal text-[#4F4A68]">{planSuggestion}</p>
         </div>
-        <div className="flex flex-wrap gap-3">
-          <div className="grid h-12 min-w-[254px] grid-cols-2 rounded-[16px] border border-border bg-white p-1 shadow-soft">
+        <div className="grid gap-3 sm:flex sm:flex-wrap">
+          <div className="grid h-12 w-full grid-cols-2 rounded-[16px] border border-border bg-white p-1 shadow-soft sm:w-auto sm:min-w-[254px]">
             <button
-              onClick={() => setViewMode("daily")}
-              className={cn(
-                "inline-flex items-center justify-center gap-2 rounded-[13px] px-4 text-sm font-medium transition",
-                viewMode === "daily"
-                  ? "bg-primary-soft text-white shadow-button"
-                  : "text-[#4F4A68] hover:bg-lilac hover:text-primary",
-              )}
-            >
-              <CalendarDays size={18} /> Günlük
-            </button>
-            <button
+              type="button"
               onClick={() => setViewMode("weekly")}
               className={cn(
                 "inline-flex items-center justify-center gap-2 rounded-[13px] px-4 text-sm font-medium transition",
-                viewMode === "weekly"
-                  ? "bg-primary-soft text-white shadow-button"
-                  : "text-[#4F4A68] hover:bg-lilac hover:text-primary",
+                activeView === "weekly" ? "bg-primary-soft text-white shadow-button" : "text-[#4F4A68] hover:bg-lilac hover:text-primary",
               )}
             >
               <Grid2X2 size={18} /> Haftalık
             </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("monthly")}
+              className={cn(
+                "inline-flex items-center justify-center gap-2 rounded-[13px] px-4 text-sm font-medium transition",
+                activeView === "monthly" ? "bg-primary-soft text-white shadow-button" : "text-[#4F4A68] hover:bg-lilac hover:text-primary",
+              )}
+            >
+              <CalendarDays size={18} /> Aylık
+            </button>
           </div>
+          <label className="flex h-12 w-full items-center gap-2 rounded-[16px] border border-border bg-white px-3 text-sm font-semibold text-[#4F4A68] shadow-soft sm:w-auto">
+            <CalendarDays size={18} className="text-primary" />
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(event) => setSelectedDate(event.target.value)}
+              className="min-w-0 flex-1 bg-transparent outline-none"
+            />
+          </label>
           <Button
             variant="secondary"
+            className="w-full sm:w-auto"
             onClick={() =>
               setPlanSuggestion(
-                "Bugün için odağı sabaha aldım, boş aralıkları korudum ve akşamı hafiflettim.",
+                activeView === "weekly"
+                  ? "Haftalık akışını hafif tuttum; yoğun günleri görünür bıraktım."
+                  : "Aylık görünümde yoğun günleri ayırdım ve boşlukları korudum.",
               )
             }
           >
@@ -389,31 +489,57 @@ export default function PlanPage() {
         </div>
       </section>
 
-      {viewMode === "daily" ? (
-        <DailyPlanView
-          activeBlock={activeBlock}
-          onStartBlock={() => {
-            setActiveBlock(true);
-            setPlanSuggestion("Odak bloğu başladı. Bir sonraki adım netleşti.");
-          }}
+      <PlanSummary tasks={visibleTasks} />
+
+      {activeView === "weekly" ? (
+        <WeeklyCalendarView
+          tasks={visibleTasks}
+          weekDays={weekDays}
+          selectedDate={selectedDate}
+          onSelectDate={setSelectedDate}
+          onOpenDay={setScheduleDate}
         />
       ) : (
-        <WeeklyCalendarView />
+        <MonthlyCalendarView
+          tasks={visibleTasks}
+          monthDays={monthDays}
+          selectedDate={selectedDate}
+          onSelectDate={setSelectedDate}
+          onOpenDay={setScheduleDate}
+        />
       )}
 
-      <Card variant="panel" className="overflow-hidden px-6 py-4" padding="none">
-        <div className="relative z-10 flex items-center gap-4">
+      <Card variant="panel" className="overflow-hidden px-4 py-4 sm:px-6" padding="none">
+        <div className="relative z-10 flex items-start gap-3 sm:items-center sm:gap-4">
           <RobotMascot small className="hidden sm:grid" />
           <div>
-            <h2 className="text-xl font-semibold text-ink">
-              Planını hafif tutmak da ilerlemedir.
-            </h2>
+            <h2 className="text-xl font-semibold text-ink">Planını hafif tutmak da ilerlemedir.</h2>
             <p className="mt-1 text-sm font-normal text-[#4F4A68]">
-              Küçük adımlar, büyük dönüşümler getirir.
+              Günlük detaylar Bugün sayfasında, büyük resim burada.
             </p>
           </div>
         </div>
       </Card>
+
+      <TaskFormModal
+        open={modalOpen}
+        mode={editingTask ? "edit" : "create"}
+        task={editingTask}
+        defaultDate={selectedDate}
+        onClose={closeModal}
+        onSubmit={saveTask}
+      />
+      {scheduleDate ? (
+        <DayScheduleModal
+          dateKey={scheduleDate}
+          tasks={scheduleTasks}
+          onClose={() => setScheduleDate(null)}
+          onAddTask={openCreateModal}
+          onEditTask={openEditModal}
+          onToggleTask={toggleTask}
+          onDeleteTask={deleteTask}
+        />
+      ) : null}
     </main>
   );
 }

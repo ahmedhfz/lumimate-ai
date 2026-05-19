@@ -33,7 +33,7 @@ export const miniPlan = [
 // Plan sayfasındaki günlük zaman blokları.
 export const planBlocks = [
   {
-    title: "Odak Zamanı",
+    title: "Derin Çalışma",
     time: "08:00 - 10:00",
     description: "Derin çalışma ve proje ilerletme.",
     accent: "purple",
@@ -75,12 +75,8 @@ export const weekStrip = [
   { day: "Paz", date: "25 May", blocks: 2 },
 ];
 
-// Streak takvimindeki son 14 gün durumu.
+// Streak takvimindeki son 10 gün durumu.
 export const streakDays = [
-  "Per 9 May",
-  "Cum 10 May",
-  "Cmt 11 May",
-  "Paz 12 May",
   "Pzt 13 May",
   "Sal 14 May",
   "Çar 15 May",
@@ -93,8 +89,8 @@ export const streakDays = [
   "Çar 22 May",
 ].map((label, index) => ({
   label,
-  state: index === 3 || index === 7 ? "partial" : index === 10 ? "missed" : "done",
-  today: index === 13,
+  state: index === 3 || index === 7 ? "partial" : index === 6 ? "missed" : "done",
+  today: index === 9,
 }));
 
 // Alışkanlık serileri: streak sayfasındaki küçük liste.
