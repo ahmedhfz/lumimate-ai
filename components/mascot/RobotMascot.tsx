@@ -13,7 +13,7 @@ export function RobotMascot({ small = false, className }: RobotMascotProps) {
   return (
     <AssetImage
       src={small ? assets.robotSmall : assets.robot}
-      alt="NoraMate AI robot maskotu"
+      alt="LumiMate robot maskotu"
       className={cn(
         small ? "h-20 w-20 rounded-[22px]" : "h-40 w-44 xl:h-48 xl:w-52",
         "bg-transparent",

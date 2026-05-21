@@ -85,18 +85,18 @@ function TaskIcon({ task }: { task: AppTask }) {
 export default function TodayPage() {
   const todayKey = getTodayDateKey();
   const [tasks, setTasks] = useLocalStorage<AppTask[]>(taskStorageKey, createInitialTasks(todayKey));
-  const [assistantDraft, setAssistantDraft] = useLocalStorage("gorev-takip:companion:draft", "");
+  const [assistantDraft, setAssistantDraft] = useLocalStorage("lumimate:companion:draft", "");
   const [assistantMessages, setAssistantMessages] = useLocalStorage<ChatMessage[]>(
-    "gorev-takip:companion:messages",
+    "lumimate:companion:messages",
     initialMessages,
   );
-  const [selectedMood, setSelectedMood] = useLocalStorage("gorev-takip:today:selected-mood", "İyi");
+  const [selectedMood, setSelectedMood] = useLocalStorage("lumimate:today:selected-mood", "İyi");
   const [breathingStarted, setBreathingStarted] = useLocalStorage(
-    "gorev-takip:today:breathing-started",
+    "lumimate:today:breathing-started",
     false,
   );
   const [notificationsMuted, setNotificationsMuted] = useLocalStorage(
-    "gorev-takip:today:notifications-muted",
+    "lumimate:today:notifications-muted",
     false,
   );
   const [modalOpen, setModalOpen] = useState(false);

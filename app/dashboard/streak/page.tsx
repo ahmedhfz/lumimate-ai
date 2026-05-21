@@ -168,16 +168,9 @@ export default function StreakPage() {
             <Gift size={21} className="text-primary" /> Sonraki Ödül
           </h2>
           <div className="mt-5 grid gap-4 text-center sm:grid-cols-[112px_1fr] sm:items-center sm:gap-5 sm:text-left">
-            <AssetImage
-              src={assets.rewardPlanMaster}
-              alt="Plan Ustası ödül rozeti"
-              className="mx-auto h-24 w-24 bg-transparent sm:h-28 sm:w-28"
-              fallback={
-                <div className="grid h-24 w-24 place-items-center rounded-[24px] bg-primary-soft text-white shadow-button">
-                  <Medal size={50} />
-                </div>
-              }
-            />
+            <div className="mx-auto grid h-24 w-24 place-items-center rounded-[24px] bg-primary-soft text-white shadow-button sm:h-28 sm:w-28">
+              <Medal size={50} />
+            </div>
             <div>
               <h3 className="text-xl font-semibold text-ink">Plan Ustası</h3>
               <p className="mt-2 text-sm font-normal leading-6 text-[#4F4A68]">
@@ -229,14 +222,8 @@ export default function StreakPage() {
         </Card>
       </section>
 
-      {/* Motivasyon paneli: görsel arka plan ve günlük öneri. */}
+      {/* Motivasyon paneli: günlük öneri. */}
       <Card variant="panel" className="relative overflow-hidden p-0" padding="none">
-        <AssetImage
-          src={assets.landscapePurple}
-          alt="Lila manzara"
-          className="absolute inset-0 h-full w-full rounded-card opacity-80"
-          imageClassName="object-cover"
-        />
         <div className="relative z-10 grid gap-4 p-4 sm:p-6 lg:grid-cols-[1fr_300px_120px] lg:items-center">
           <div>
             <h2 className="max-w-[620px] text-2xl font-semibold leading-tight text-ink">

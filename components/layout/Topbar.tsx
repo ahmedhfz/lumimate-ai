@@ -21,7 +21,7 @@ const pageResults = [
 ];
 
 export function Topbar() {
-  const [query, setQuery] = useLocalStorage("gorev-takip:topbar-search", "");
+  const [query, setQuery] = useLocalStorage("lumimate:topbar-search", "");
   const [tasks] = useLocalStorage<AppTask[]>(taskStorageKey, createInitialTasks(getTodayDateKey()));
   const normalizedQuery = query.trim().toLocaleLowerCase("tr-TR");
 
