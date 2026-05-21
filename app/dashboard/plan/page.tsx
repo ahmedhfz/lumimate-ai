@@ -341,10 +341,10 @@ function DayScheduleModal({
 export default function PlanPage() {
   const todayKey = getTodayDateKey();
   const [tasks, setTasks] = useLocalStorage<AppTask[]>(taskStorageKey, createInitialTasks(todayKey));
-  const [selectedDate, setSelectedDate] = useLocalStorage("gorev-takip:plan:selected-date", todayKey);
-  const [viewMode, setViewMode] = useLocalStorage<PlanViewMode | "daily">("gorev-takip:plan:view-mode", "weekly");
+  const [selectedDate, setSelectedDate] = useLocalStorage("lumimate:plan:selected-date", todayKey);
+  const [viewMode, setViewMode] = useLocalStorage<PlanViewMode | "daily">("lumimate:plan:view-mode", "weekly");
   const [planSuggestion, setPlanSuggestion] = useLocalStorage(
-    "gorev-takip:plan:suggestion",
+    "lumimate:plan:suggestion",
     "Haftanı ve ayını sakin şekilde düzenle.",
   );
   const [modalOpen, setModalOpen] = useState(false);

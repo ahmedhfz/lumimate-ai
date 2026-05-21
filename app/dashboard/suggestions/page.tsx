@@ -80,15 +80,15 @@ const accentMap = {
 export default function SuggestionsPage() {
   // Öneri etkileşim state'i: uygulandı/açıklama/gözden geçirme durumları.
   const [reviewStarted, setReviewStarted] = useLocalStorage(
-    "gorev-takip:suggestions:review-started",
+    "lumimate:suggestions:review-started",
     false,
   );
   const [openReason, setOpenReason] = useLocalStorage(
-    "gorev-takip:suggestions:open-reason",
+    "lumimate:suggestions:open-reason",
     false,
   );
   const [appliedSuggestions, setAppliedSuggestions] = useLocalStorage<string[]>(
-    "gorev-takip:suggestions:applied",
+    "lumimate:suggestions:applied",
     [],
   );
 
@@ -295,12 +295,6 @@ export default function SuggestionsPage() {
             })}
           </div>
         </div>
-        <AssetImage
-          src={assets.leavesPurple}
-          alt="Lila yaprak dekorasyonu"
-          className="absolute bottom-0 right-0 hidden h-32 w-60 rounded-none opacity-60 sm:block"
-          imageClassName="object-cover"
-        />
       </Card>
     </main>
   );

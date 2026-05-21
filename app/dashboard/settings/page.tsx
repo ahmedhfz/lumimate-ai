@@ -32,30 +32,30 @@ type SettingsState = {
   miniPlanSteps: number;
 };
 
-const settingsKey = "noramate-ai:settings";
-const companionMessagesKey = "gorev-takip:companion:messages";
+const settingsKey = "lumimate:settings";
+const companionMessagesKey = "lumimate:companion:messages";
 
 const dashboardDemoKeys = [
-  "gorev-takip:companion:selected-mood",
-  "gorev-takip:companion:draft",
-  "gorev-takip:companion:checked-plan",
-  "gorev-takip:companion:messages",
-  "gorev-takip:plan:view-mode",
-  "gorev-takip:plan:active-block",
-  "gorev-takip:plan:suggestion",
-  "gorev-takip:suggestions:review-started",
-  "gorev-takip:suggestions:open-reason",
-  "gorev-takip:suggestions:applied",
-  "gorev-takip:today:selected-mood",
-  "gorev-takip:today:message",
-  "gorev-takip:today:completed-tasks",
-  "gorev-takip:today:breathing-started",
-  "gorev-takip:today:modal-open",
-  "gorev-takip:today:editing-task",
-  "gorev-takip:plan:modal-open",
-  "gorev-takip:plan:editing-task",
-  "gorev-takip:topbar-search",
-  "gorev-takip:tasks",
+  "lumimate:companion:selected-mood",
+  "lumimate:companion:draft",
+  "lumimate:companion:checked-plan",
+  "lumimate:companion:messages",
+  "lumimate:plan:view-mode",
+  "lumimate:plan:active-block",
+  "lumimate:plan:suggestion",
+  "lumimate:suggestions:review-started",
+  "lumimate:suggestions:open-reason",
+  "lumimate:suggestions:applied",
+  "lumimate:today:selected-mood",
+  "lumimate:today:message",
+  "lumimate:today:completed-tasks",
+  "lumimate:today:breathing-started",
+  "lumimate:today:modal-open",
+  "lumimate:today:editing-task",
+  "lumimate:plan:modal-open",
+  "lumimate:plan:editing-task",
+  "lumimate:topbar-search",
+  "lumimate:tasks",
 ];
 
 const defaultSettings: SettingsState = {
@@ -221,7 +221,7 @@ export default function SettingsPage() {
 
     try {
       window.localStorage.setItem(settingsKey, JSON.stringify(settings));
-      window.dispatchEvent(new Event("gorev-takip:settings-changed"));
+      window.dispatchEvent(new Event("lumimate:settings-changed"));
     } catch {
       // Demo ayarları local state ile çalışmaya devam eder.
     }
@@ -255,7 +255,7 @@ export default function SettingsPage() {
     skipNextPersist.current = true;
     window.localStorage.removeItem(settingsKey);
     setSettings(defaultSettings);
-    window.dispatchEvent(new Event("gorev-takip:settings-changed"));
+    window.dispatchEvent(new Event("lumimate:settings-changed"));
     setPendingAction(null);
     setLastAction("Ayarlar varsayılana döndü.");
   };
@@ -274,7 +274,7 @@ export default function SettingsPage() {
       <section>
         <h1 className="text-[34px] font-semibold leading-tight text-ink">Ayarlar</h1>
         <p className="mt-1.5 text-base font-normal text-[#4F4A68]">
-          NoraMate AI deneyimini kişiselleştir.
+          LumiMate deneyimini kişiselleştir.
         </p>
       </section>
 

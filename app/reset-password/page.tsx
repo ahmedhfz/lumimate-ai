@@ -123,7 +123,7 @@ export default function ResetPasswordPage() {
           <div className="mb-5 flex items-center justify-center">
             <img
               src={assets.logoFull}
-              alt="NoraMate AI"
+              alt="LumiMate"
               className="h-20 w-auto max-w-[300px] object-contain"
             />
           </div>

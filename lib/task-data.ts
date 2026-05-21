@@ -25,7 +25,7 @@ export type TaskFormValues = Omit<AppTask, "id" | "createdAt" | "completedAt" | 
   status?: TaskStatus;
 };
 
-export const taskStorageKey = "gorev-takip:tasks";
+export const taskStorageKey = "lumimate:tasks";
 
 export const categoryOptions = [
   "İş",

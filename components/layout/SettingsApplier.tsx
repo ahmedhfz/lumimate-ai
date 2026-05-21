@@ -8,7 +8,7 @@ type StoredSettings = {
   reduceMotion?: boolean;
 };
 
-const settingsKey = "noramate-ai:settings";
+const settingsKey = "lumimate:settings";
 
 function applySettings() {
   let settings: StoredSettings = {};
@@ -38,11 +38,11 @@ export function SettingsApplier() {
     const handleSettingsChanged = () => applySettings();
 
     window.addEventListener("storage", handleStorage);
-    window.addEventListener("gorev-takip:settings-changed", handleSettingsChanged);
+    window.addEventListener("lumimate:settings-changed", handleSettingsChanged);
 
     return () => {
       window.removeEventListener("storage", handleStorage);
-      window.removeEventListener("gorev-takip:settings-changed", handleSettingsChanged);
+      window.removeEventListener("lumimate:settings-changed", handleSettingsChanged);
     };
   }, []);
 

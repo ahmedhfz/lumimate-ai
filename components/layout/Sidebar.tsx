@@ -33,7 +33,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
     <Link href="/dashboard/today" className="flex items-center">
       <img
         src={assets.logoFull}
-        alt="NoraMate AI"
+        alt="LumiMate"
         className={cn(
           "w-auto object-contain",
           compact ? "h-8 max-w-[132px]" : "h-14 max-w-[196px]",
