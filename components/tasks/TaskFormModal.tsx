@@ -4,13 +4,12 @@ import { FormEvent, useEffect, useState } from "react";
 import { CalendarDays, Clock3, FileText, Flag, Layers3, Tag, X } from "lucide-react";
 import {
   AppTask,
+  TaskFormValues,
   categoryDefaultColor,
   categoryOptions,
   getTodayDateKey,
   priorityOptions,
-  scopeOptions,
   taskColorOptions,
-  TaskFormValues,
 } from "@/lib/task-data";
 import { Button } from "@/components/ui/Button";
 
@@ -20,7 +19,7 @@ type TaskFormModalProps = {
   task?: AppTask | null;
   defaultDate?: string;
   onClose: () => void;
-  onSubmit: (values: TaskFormValues) => void;
+  onSubmit: (values: TaskFormValues) => void | Promise<void>;
 };
 
 const emptyForm = (defaultDate = getTodayDateKey()): TaskFormValues => ({
@@ -28,12 +27,26 @@ const emptyForm = (defaultDate = getTodayDateKey()): TaskFormValues => ({
   description: "",
   category: "İş",
   color: "blue",
-  scope: "task",
   priority: "medium",
   dueDate: defaultDate,
   startTime: "09:00",
   endTime: "10:00",
 });
+
+function getSubmitErrorMessage(error: unknown) {
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  if (error && typeof error === "object" && "message" in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === "string" && message.trim()) {
+      return message;
+    }
+  }
+
+  return "Görev kaydedilemedi.";
+}
 
 export function TaskFormModal({
   open,
@@ -45,13 +58,13 @@ export function TaskFormModal({
 }: TaskFormModalProps) {
   const [values, setValues] = useState<TaskFormValues>(() => emptyForm(defaultDate));
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!open) {
-      return;
-    }
+    if (!open) return;
 
     setError("");
+    setSubmitting(false);
     setValues(
       task
         ? {
@@ -59,7 +72,6 @@ export function TaskFormModal({
             description: task.description,
             category: task.category,
             color: task.color ?? categoryDefaultColor[task.category] ?? "purple",
-            scope: task.scope,
             priority: task.priority,
             dueDate: task.dueDate,
             startTime: task.startTime,
@@ -70,15 +82,13 @@ export function TaskFormModal({
     );
   }, [defaultDate, open, task]);
 
-  if (!open) {
-    return null;
-  }
+  if (!open) return null;
 
   const updateValue = <K extends keyof TaskFormValues>(key: K, value: TaskFormValues[K]) => {
     setValues((current) => ({ ...current, [key]: value }));
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (!values.title.trim()) {
@@ -91,11 +101,17 @@ export function TaskFormModal({
       return;
     }
 
-    onSubmit({
-      ...values,
-      title: values.title.trim(),
-      description: values.description.trim(),
-    });
+    try {
+      setSubmitting(true);
+      await onSubmit({
+        ...values,
+        title: values.title.trim(),
+        description: values.description.trim(),
+      });
+    } catch (submitError) {
+      setError(getSubmitErrorMessage(submitError));
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -110,7 +126,7 @@ export function TaskFormModal({
               {mode === "edit" ? "Görevi düzenle" : "Görev ekle"}
             </h2>
             <p className="mt-1 text-sm font-normal text-[#53607C]">
-              Tarih, saat, açıklama, kapsam ve kategori bilgilerini belirle.
+              Tarih, saat, açıklama, kategori ve öncelik bilgisini belirle.
             </p>
           </div>
           <button
@@ -190,7 +206,7 @@ export function TaskFormModal({
             </label>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className="block">
               <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#53607C]">
                 <Tag size={18} className="text-primary" />
@@ -212,31 +228,12 @@ export function TaskFormModal({
             </label>
             <label className="block">
               <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#53607C]">
-                <Layers3 size={18} className="text-primary" />
-                Kapsam
-              </span>
-              <select
-                value={values.scope}
-                onChange={(event) => updateValue("scope", event.target.value as TaskFormValues["scope"])}
-                className="h-12 w-full rounded-[16px] border border-border bg-lilac/35 px-3 text-sm font-semibold text-ink outline-none focus:border-primary/40"
-              >
-                {scopeOptions.map((scope) => (
-                  <option key={scope.value} value={scope.value}>
-                    {scope.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#53607C]">
                 <Flag size={18} className="text-primary" />
                 Öncelik
               </span>
               <select
                 value={values.priority}
-                onChange={(event) =>
-                  updateValue("priority", event.target.value as TaskFormValues["priority"])
-                }
+                onChange={(event) => updateValue("priority", event.target.value as TaskFormValues["priority"])}
                 className="h-12 w-full rounded-[16px] border border-border bg-lilac/35 px-3 text-sm font-semibold text-ink outline-none focus:border-primary/40"
               >
                 {priorityOptions.map((priority) => (
@@ -285,8 +282,8 @@ export function TaskFormModal({
           <Button type="button" variant="secondary" className="w-full sm:w-auto" onClick={onClose}>
             Vazgeç
           </Button>
-          <Button type="submit" className="w-full sm:w-auto">
-            {mode === "edit" ? "Değişiklikleri kaydet" : "Görevi ekle"}
+          <Button type="submit" className="w-full sm:w-auto" disabled={submitting}>
+            {submitting ? "Kaydediliyor" : mode === "edit" ? "Değişiklikleri kaydet" : "Görevi ekle"}
           </Button>
         </div>
       </form>

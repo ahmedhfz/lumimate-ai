@@ -5,7 +5,6 @@ import { useEffect } from "react";
 type StoredSettings = {
   appearanceMode?: "Lila Soft" | "Sade" | "Sistem";
   density?: "Rahat" | "Dengeli" | "Kompakt";
-  reduceMotion?: boolean;
 };
 
 const settingsKey = "lumimate:settings";
@@ -22,7 +21,7 @@ function applySettings() {
 
   document.documentElement.dataset.appearance = settings.appearanceMode ?? "Lila Soft";
   document.documentElement.dataset.density = settings.density ?? "Dengeli";
-  document.documentElement.dataset.reduceMotion = settings.reduceMotion ? "true" : "false";
+  delete document.documentElement.dataset.reduceMotion;
 }
 
 export function SettingsApplier() {

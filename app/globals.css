@@ -9,6 +9,12 @@
     "Segoe UI", sans-serif;
 }
 
+@property --summary-progress-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -48,15 +54,6 @@ html[data-density="Kompakt"] .dashboard-density .page-shell {
 html[data-density="Kompakt"] .dashboard-density .soft-card,
 html[data-density="Kompakt"] .dashboard-density .soft-panel {
   border-radius: 20px;
-}
-
-html[data-reduce-motion="true"] *,
-html[data-reduce-motion="true"] *::before,
-html[data-reduce-motion="true"] *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
-  scroll-behavior: auto !important;
-  transition-duration: 0.01ms !important;
 }
 
 button,
@@ -110,6 +107,18 @@ input:focus-visible {
     text-wrap: balance;
   }
 
+  .summary-progress-ring {
+    background: conic-gradient(
+      #6d4aff 0deg var(--summary-progress-angle),
+      #e5ddf8 var(--summary-progress-angle) 360deg
+    );
+    box-shadow: inset 0 0 0 1px rgba(109, 74, 255, 0.04);
+    transition:
+      --summary-progress-angle 980ms cubic-bezier(0.22, 1, 0.36, 1),
+      filter 420ms ease,
+      transform 420ms ease;
+  }
+
   .theme-scrollbar {
     scrollbar-color: rgba(124, 85, 255, 0.52) rgba(243, 237, 255, 0.82);
     scrollbar-width: thin;
@@ -135,18 +144,6 @@ input:focus-visible {
 
   .theme-scrollbar::-webkit-scrollbar-thumb:hover {
     background: linear-gradient(180deg, rgba(166, 118, 255, 1), rgba(90, 49, 230, 0.92));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  /* Hareket hassasiyeti olan kullanıcılar için animasyonları azaltır. */
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
   }
 }
 

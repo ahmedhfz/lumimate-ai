@@ -1,15 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { CalendarDays, CheckSquare, Search, X } from "lucide-react";
-import { useLocalStorage } from "@/lib/use-local-storage";
-import {
-  AppTask,
-  createInitialTasks,
-  getTodayDateKey,
-  scopeLabel,
-  taskStorageKey,
-} from "@/lib/task-data";
+import { scopeLabel } from "@/lib/task-data";
+import { useDashboardTasks } from "@/lib/use-dashboard-data";
 
 const pageResults = [
   { title: "Bugün", href: "/dashboard/today", description: "Günlük görevler ve odak akışı" },
@@ -21,8 +16,8 @@ const pageResults = [
 ];
 
 export function Topbar() {
-  const [query, setQuery] = useLocalStorage("lumimate:topbar-search", "");
-  const [tasks] = useLocalStorage<AppTask[]>(taskStorageKey, createInitialTasks(getTodayDateKey()));
+  const [query, setQuery] = useState("");
+  const { tasks } = useDashboardTasks();
   const normalizedQuery = query.trim().toLocaleLowerCase("tr-TR");
 
   const filteredPages = normalizedQuery
@@ -48,12 +43,9 @@ export function Topbar() {
   }).format(new Date());
 
   return (
-    <header className="mb-3 flex min-w-0 flex-col gap-2 sm:mb-6 lg:absolute lg:right-0 lg:top-0 lg:z-20 lg:mb-0 lg:flex-row lg:items-center lg:justify-end">
+    <header className="mb-3 flex min-w-0 flex-col gap-2 sm:mb-6 lg:flex-row lg:items-center lg:justify-end">
       <div className="relative block w-full lg:w-[250px] xl:w-[320px]">
-        <Search
-          size={19}
-          className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7780A0]"
-        />
+        <Search size={19} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7780A0]" />
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}

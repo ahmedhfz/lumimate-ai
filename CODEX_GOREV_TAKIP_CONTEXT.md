@@ -1,5 +1,24 @@
 # Görev Takip — Codex Proje Bağlamı
 
+## 2026-05-22 Guncel Teknik Durum
+
+- Dashboard auth akisi korunuyor; login/signup/callback tarafina bu fazda dokunulmadi.
+- Gorev, plan, rapor, streak, rank ve oneriler demo/mock veri yerine Supabase verisinden beslenir.
+- Gorev CRUD akisi `tasks`, kategori/renk akisi `task_labels` ve `task_label_links` tablolarina baglidir.
+- Gorev ekleme/duzenleme/tamamlama/silme islemleri artik tarayicida cok adimli yazilmaz; `create_task_with_label`, `update_task_with_label`, `set_task_completion` ve `delete_task_with_progress` RPC'leri ile atomik calisir.
+- Gorev tamamlama, tamamlanmis gorevi duzenleme ve silme RPC'leri `tasks`, `xp_events`, `profiles.total_xp/current_rank_id` ve `streaks` alanlarini birlikte gunceller.
+- Today/Plan checkbox tamamlama UI'i optimistic calisir; gorev aninda isaretlenir, DB hatasinda eski state'e doner ve liste tekrar loading ekranina dusmez.
+- Ayarlar ekranindaki uygulama ici "Animasyonlari azalt" secenegi kaldirildi; bu uygulamada OS/browser `prefers-reduced-motion` da metrik animasyonlarini kapatmaz.
+- Dashboard Topbar artik absolute overlay degil normal akis icinde durur; bu, bazi genisliklerde "Gorev ekle" gibi header aksiyonlarinin ustune binmesini engeller.
+- `lib/mock-data.ts`, `createInitialTasks`, `taskStorageKey`, sabit Ahmed/Pro Plan/4.250 XP gibi demo kalintilari uygulama kodundan kaldirildi.
+- Yeni kullanici icin sahte gorev olusturulmaz; `bootstrap_user()` sadece profil, settings, streak ve varsayilan gorev etiketlerini hazirlar.
+- Supabase Data API icin `authenticated` role tablo grantleri `006_grant_authenticated_data_api_access.sql` ile verildi; RLS policyleri satir guvenligini korur.
+- `007_task_atomic_rpc_and_progress.sql` canli Supabase projesine uygulandi; RPC execute yetkileri ve `xp_events_task_completed_unique_idx` index'i Supabase MCP ile dogrulandi.
+- Ayarlar ekrani bilerek DB semasina tasinmadi; ayarlar netlesene kadar local tercih olarak kalir.
+- Supabase auth local config `site_url` artik `https://lumimateai.com`; redirect allow-list `lumimateai.com`, `www.lumimateai.com`, localhost:3000 ve localhost:3001 callback adreslerini icerir.
+- AI chat gercek entegrasyonu bu fazda yapilmadi; Today icindeki kisa yonlendirme UI-only calisir.
+- Degisikliklerden sonra `npm.cmd run lint` ve `npm.cmd run build` basarili calisti.
+
 Bu dosya, Codex’in Görev Takip uygulamasını geliştirirken bilmesi gereken ürün, tasarım ve teknik kararları özetler.
 
 ---
@@ -239,14 +258,14 @@ Aktif menü:
 ```txt
 Ayarlar
 
-Ahmed
-Pro Plan
+Gercek kullanici adi
+Rank bilgisi
 ```
 
 Profil:
 - Mor yuvarlak avatar içinde `A`
-- Ahmed
-- Pro Plan + küçük crown icon
+- Supabase profilinden gelen kullanici adi
+- Supabase rank bilgisinden gelen rank etiketi
 - Sağda chevron
 
 ---
@@ -420,7 +439,7 @@ Ana dashboard sayfası.
 Header:
 
 ```txt
-Günaydın Ahmed 👋
+Günaydın {kullanıcı adı}
 Bugünü birlikte sadeleştirelim.
 ```
 
@@ -727,7 +746,7 @@ Ritmini gör, kendini daha iyi tanı.
 Top KPI:
 - Haftalık Tamamlanma — 86%
 - Ortalama Günlük Skor — 86/100
-- Toplam XP — 4.250 XP
+- Toplam XP — Supabase profil/gorev verisinden hesaplanan XP
 
 Bar chart:
 

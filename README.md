@@ -1,8 +1,10 @@
-# Görev Takip
+# Gorev Takip
 
-Görev Takip; günlük görevleri, plan bloklarını, alışkanlık/streak ilerlemesini, raporları ve kişisel önerileri sakin lila-beyaz bir dashboard içinde gösteren demo Next.js uygulamasıdır. Şu an runtime auth/backend entegrasyonu yoktur; login ekranındaki "Giriş Yap" aksiyonu doğrudan dashboarda yönlendirir. Supabase için MVP migration altyapısı eklenmiştir, fakat Supabase client ve frontend bağlantısı henüz kurulmamıştır. Dashboard etkileşimlerinin seçili durumları `localStorage` ile tarayıcıda saklanır.
+Gorev Takip; gunluk gorev, plan, streak, rapor, rank/XP ve onerileri sakin lila-beyaz bir dashboard icinde birlestiren Next.js uygulamasidir.
 
-## Çalıştırma
+Dashboard artik demo gorev verisiyle calismaz. Auth akisi mevcut Supabase oturumu uzerinden korunur; dashboard icinde gorev, plan, rapor, streak, rank ve profil gostergeleri Supabase tablolarindan beslenir. Ayarlar ekrani bu fazda bilincli olarak bagimsiz birakilmistir ve yalnizca tarayici tercihi olarak saklanir.
+
+## Calistirma
 
 ```powershell
 npm.cmd install
@@ -11,82 +13,65 @@ npm.cmd run lint
 npm.cmd run build
 ```
 
-## Dosya ve Klasör Amaçları
+Gerekli ortam degiskenleri:
 
-### Kök Dosyalar
+```txt
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+```
 
-- `package.json`: Proje scriptleri ve bağımlılıkları.
-- `package-lock.json`: npm bağımlılık kilidi.
-- `tsconfig.json`: TypeScript ve `@/*` path alias ayarları.
-- `next.config.ts`: Next.js strict mode ve geliştirme göstergesi ayarları.
-- `tailwind.config.ts`: Renk, gölge, radius ve özel background tema ayarları.
-- `postcss.config.mjs`: Tailwind ve autoprefixer PostCSS pipeline ayarı.
-- `.eslintrc.json`: Next/TypeScript lint yapılandırması.
-- `.gitignore`: Git dışında bırakılan dosya ve klasörler.
-- `next-env.d.ts`: Next.js tarafından yönetilen TypeScript ortam tipi.
-- `CODEX_GOREV_TAKIP_CONTEXT.md`: Proje bağlamı ve önceki çalışma notları.
+## Mevcut Veri Akisi
 
-### `supabase/migrations`
+- `app/dashboard/layout.tsx`: Oturum kontrolunu yapar, oturum yoksa `/login` sayfasina yonlendirir ve `bootstrap_user()` RPC ile kullanici kayitlarini hazirlar.
+- `lib/dashboard-data.ts`: Supabase gorev, etiket, profil, rank, rapor, streak ve oneriler icin ortak veri donusum ve CRUD katmani.
+- `lib/use-dashboard-data.ts`: Client dashboard sayfalarinin kullandigi gorev/profil hooklari.
+- `tasks`: Bugun ve Plan ekranlarindaki gorevlerin ana kaynagi.
+- `task_labels` + `task_label_links`: Gorev kategori ve renk bilgisinin kaynagi.
+- `profiles` + `ranks`: Profil, rank ve XP gostergelerinin kaynagi.
+- `habit_logs`, `daily_checkins`, `streaks`, `xp_events`: Mevcut semada durur; bu fazda rapor/streak tarafinda oncelik tamamlanan gorev verisindedir.
 
-- `001_core_schema.sql`: MVP veritabanı şeması; rank, profile, settings, görev, alışkanlık, check-in, plan, streak, XP ve AI konuşma tabloları.
-- `002_rls_policies.sql`: MVP tabloları için RLS kuralları; kullanıcı verilerinde `auth.uid()` tabanlı erişim, `xp_events` ve `ai_messages` için client tarafında sadece okuma.
-- `003_seed_ranks.sql`: Rank 1-20 seed verisi ve `/assets/rank/rank-*.svg` ikon yolları.
-- `004_bootstrap_user.sql`: İlk girişte profile, settings, default rank ve temel streak kayıtlarını oluşturan `bootstrap_user()` RPC.
+## Supabase Migrations
 
-### `app`
+- `001_core_schema.sql`: Rank, profile, settings, gorev, aliskanlik, check-in, plan, streak, XP ve AI konusma tablolarini olusturur.
+- `002_rls_policies.sql`: Kullanici verileri icin RLS policylerini tanimlar.
+- `003_seed_ranks.sql`: Rank 1-20 seed verisini ekler.
+- `004_bootstrap_user.sql`: Ilk dashboard girisinde profil, settings ve temel streak kayitlarini olusturur.
+- `005_bootstrap_default_task_labels.sql`: Demo gorev uretmeden yeni kullanici icin varsayilan gorev etiketlerini olusturur.
+- `006_grant_authenticated_data_api_access.sql`: RLS policyleri aktif kalirken `authenticated` role icin Data API tablo yetkilerini verir.
+- `007_task_atomic_rpc_and_progress.sql`: Gorev ekleme/duzenleme/tamamlama/silme islemlerini atomik RPC'lere alir; task tamamlaninca `xp_events`, profil XP/rank ve `streaks` birlikte guncellenir.
 
-- `app/layout.tsx`: Tüm uygulamanın HTML iskeleti ve metadata tanımı.
-- `app/page.tsx`: Ana rotayı `/login` sayfasına yönlendirir.
-- `app/globals.css`: Tailwind katmanları, global body stili, ortak kart/panel classları ve responsive yoğunluk ayarları.
-- `app/login/page.tsx`: Login ve ürün tanıtım ekranı; şimdilik demo yönlendirme kullanır.
+## Supabase Auth Domain
 
-### `app/dashboard`
+`supabase/config.toml` icindeki Auth `site_url` degeri `https://lumimateai.com` olarak tutulur. Redirect allow-list icinde `lumimateai.com`, `www.lumimateai.com`, `localhost:3000` ve `localhost:3001` callback adresleri vardir.
 
-- `app/dashboard/layout.tsx`: Dashboard sayfalarını ortak shell içine sarar.
-- `app/dashboard/today/page.tsx`: Günlük özet, mood seçimi, görev tamamlama, odak bloğu ve nefes molası etkileşimleri.
-- `app/dashboard/companion/page.tsx`: Gün arkadaşım sohbeti, hızlı promptlar, ruh hali seçimi ve mini plan etkileşimleri.
-- `app/dashboard/plan/page.tsx`: Günlük/haftalık plan görünümü, sade plan önerisi ve odak bloğu başlatma davranışı.
-- `app/dashboard/streak/page.tsx`: Streak özeti, son 14 gün, XP ilerlemesi, ödül ve alışkanlık serileri.
-- `app/dashboard/reports/page.tsx`: KPI kartları, tamamlanan görev grafiği, XP grafiği ve içgörüler.
-- `app/dashboard/suggestions/page.tsx`: Uygulanabilir öneriler, neden açıklaması ve öneri uygulama state'i.
+## Dashboard Sayfalari
 
-### `components/layout`
+- `today`: Bugunun gorevlerini Supabase `tasks` tablosundan okur; gorev ekleme, duzenleme, silme ve tamamlama DB'ye yazilir.
+- `plan`: Haftalik/aylik plan gorunumu `tasks` tarih araligindan uretilir.
+- `reports`: Haftalik KPI, grafik ve icgoruler tamamlanan gorevlerden hesaplanir.
+- `streak`: Son 10 gun ve streak degeri tamamlanan gorev gunlerinden hesaplanir.
+- `suggestions`: Statik oneriler yerine gercek gorev yogunlugundan hesaplanan oneriler gosterir.
+- `settings`: Profil karti Supabase profil/auth bilgisinden gelir; ayar tercihleri bu fazda local kalir.
 
-- `DashboardShell.tsx`: Sidebar, topbar ve dashboard içerik alanını hizalayan ana layout.
-- `Sidebar.tsx`: Desktop/mobil navigasyon, rank kartı, kullanıcı alanı ve çıkış aksiyonu.
-- `Topbar.tsx`: Arama inputu ve demo tarih etiketi.
+## Demo Kalintisi Temizligi
 
-### `components/ui`
+- `lib/mock-data.ts` silindi.
+- `createInitialTasks` ve `taskStorageKey` kaldirildi.
+- `Ahmed`, `ahmed@example.com`, `Pro Plan`, sabit rank/XP/chart/streak/suggestion verileri uygulama kodundan kaldirildi.
+- Gorevler icin `localStorage` yerine Supabase `tasks` ve `task_labels` kullanilir.
+- Gorev yazma akisi tarayicida cok adimli insert/update/delete yapmaz; `create_task_with_label`, `update_task_with_label`, `set_task_completion` ve `delete_task_with_progress` RPC'lerini kullanir.
+- Checkbox tamamlama UI'i optimistic calisir; gorev aninda isaretlenir, DB hatasi olursa eski haline doner.
+- AI chat gercek entegrasyonu bu fazda yapilmadi; Today icindeki kisa yonlendirme UI-only tutulur.
 
-- `Button.tsx`: Ortak buton component'i; variant ve size seçenekleri sağlar.
-- `Card.tsx`: Ortak kart/panel component'i; yüzey ve padding varyantlarını toplar.
-- `Progress.tsx`: 0-100 arası progress bar görselleştirmesi.
-- `AssetImage.tsx`: Public asset görsellerini fallback ile güvenli gösterir.
+## Dogrulama
 
-### Diğer Componentler
+Son kontrol adimlari:
 
-- `components/mascot/RobotMascot.tsx`: Büyük/küçük robot maskot görselini gösterir.
-- `components/rank/RankLadder.tsx`: Sidebar rank ilerlemesi ve rank rozetleri.
-- `components/reports/ReportsCharts.tsx`: Recharts ile tamamlanan görev ve XP grafikleri.
+```powershell
+npm.cmd run lint
+npm.cmd run build
+```
 
-### `lib`
-
-- `lib/mock-data.ts`: Sayfalarda kullanılan demo tarih, görev, plan, streak, chart ve öneri verileri.
-- `lib/assets.ts`: Public klasöründeki görsel asset yollarını tek yerde toplar.
-- `lib/utils.ts`: Tailwind class birleştirme helper'ı.
-- `lib/use-local-storage.ts`: Client state'i `localStorage` ile kalıcı tutan ortak hook.
-
-### `public/assets`
-
-- `robot.svg`, `robot-small.svg`: Dashboard ve sohbet ekranlarında kullanılan robot maskotlar.
-- `streak-flame.svg`: Streak ekranı ana görseli.
-- `calendar-check.svg`: Öneriler ekranı takvim/check görseli.
-- `rank/rank-1.svg` ... `rank/rank-20.svg`: Rank rozet görselleri.
-- `.gitkeep`: Boş klasörlerin Git içinde kalması için yer tutucu.
-
-## Notlar
-
-- Uygulama şu anda demo verilerle çalışır; kullanıcı etkileşimleri tarayıcı `localStorage` alanında kalıcıdır.
-- Gerçek auth akışı, Supabase client, backend API route ve canlı veri okuma/yazma bağlantısı henüz eklenmemiştir.
-- Supabase migration dosyaları altyapı checkpoint'idir; local Supabase/psql doğrulaması bu repoda henüz çalıştırılmamıştır.
-- Kod içindeki yorumlar özellikle belirli işi yapan blokları açıklamak için kısa tutulmuştur.
+Supabase MCP ile canli `bootstrap_user()` fonksiyonunun varsayilan `task_labels` seed ettigi dogrulandi.
+Supabase MCP ile `authenticated` role icin `tasks`, `task_labels`, `task_label_links`, `profiles` ve `ranks` tablo yetkileri dogrulandi.
+Supabase MCP ile `create_task_with_label`, `update_task_with_label`, `set_task_completion`, `delete_task_with_progress` RPC execute yetkileri ve `xp_events_task_completed_unique_idx` index'i dogrulandi.

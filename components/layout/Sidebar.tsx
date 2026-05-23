@@ -10,13 +10,13 @@ import {
   Settings,
   Sun,
   BarChart3,
-  Crown,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RankLadder } from "@/components/rank/RankLadder";
 import { assets } from "@/lib/assets";
 import { createClient } from "@/lib/supabase/client";
+import { useDashboardProfile } from "@/lib/use-dashboard-data";
 
 // Dashboard menüsü: sol sidebar ve mobil üst menü aynı listeyi kullanır.
 const navItems = [
@@ -88,7 +88,11 @@ function NavList({ compact = false }: { compact?: boolean }) {
 export function Sidebar() {
   const router = useRouter();
   const pathname = usePathname();
+  const profile = useDashboardProfile();
   const settingsActive = pathname === "/dashboard/settings";
+  const displayName = profile?.displayName ?? "Kullanıcı";
+  const initials = profile?.initials ?? "K";
+  const rankLabel = profile ? `Rank ${profile.currentRank}` : "Rank";
 
   // Çıkış aksiyonu: Supabase oturumunu kapatır ve login ekranına döner.
   const handleLogout = async () => {
@@ -131,12 +135,12 @@ export function Sidebar() {
               className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-lilac"
             >
               <span className="grid h-10 w-10 place-items-center rounded-full bg-primary-soft text-base font-semibold text-white shadow-button">
-                A
+                {initials}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-ink">Ahmed</span>
+                <span className="block truncate text-sm font-semibold text-ink">{displayName}</span>
                 <span className="flex items-center gap-1 text-xs font-medium text-primary">
-                  Pro Plan <Crown size={15} fill="#F6A23A" className="text-warning" />
+                  {rankLabel}
                 </span>
               </span>
               <ChevronRight size={21} className="text-[#74809C]" />
@@ -159,7 +163,7 @@ export function Sidebar() {
           <Brand compact />
           <div className="flex items-center gap-2">
             <span className="shrink-0 rounded-full bg-lilac px-2 py-0.5 text-[11px] font-bold text-primary">
-              Rank 1
+              {rankLabel}
             </span>
             <button
               type="button"
