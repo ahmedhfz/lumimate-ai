@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, Lock, Mail, UserRound } from "lucide-react";
 import { assets } from "@/lib/assets";
@@ -88,18 +88,6 @@ export default function SignupPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  useEffect(() => {
-    if (!toast) {
-      return;
-    }
-
-    const timeout = window.setTimeout(() => {
-      setToast(null);
-    }, toast.type === "success" ? 5200 : 4200);
-
-    return () => window.clearTimeout(timeout);
-  }, [toast]);
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -131,6 +119,8 @@ export default function SignupPage() {
       options: {
         data: {
           display_name: displayName,
+          full_name: displayName,
+          name: displayName,
         },
         emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard/today`,
       },

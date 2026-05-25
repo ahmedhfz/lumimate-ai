@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { RobotMascot } from "@/components/mascot/RobotMascot";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
+import { presenceExitMs } from "@/components/ui/use-presence-transition";
 
 type PlanViewMode = "weekly" | "monthly";
 
@@ -208,9 +209,24 @@ function DayScheduleModal({
   onToggleTask: (task: AppTask) => void;
   onDeleteTask: (taskId: string) => void;
 }) {
+  const [closing, setClosing] = useState(false);
+
+  const requestClose = () => {
+    if (closing) return;
+
+    setClosing(true);
+    window.setTimeout(onClose, presenceExitMs);
+  };
+
   return (
-    <div className="fixed inset-0 z-40 grid items-end bg-[#17133A]/28 px-0 py-0 backdrop-blur-sm sm:place-items-center sm:px-4 sm:py-6">
-      <div className="theme-scrollbar max-h-[92vh] w-full max-w-[820px] overflow-y-auto rounded-t-[24px] border border-border bg-white p-4 shadow-[0_28px_90px_rgba(65,40,130,0.22)] sm:max-h-full sm:rounded-[24px] sm:p-5">
+    <div
+      className="premium-modal-backdrop fixed inset-0 z-40 grid items-end bg-[#17133A]/28 px-0 py-0 backdrop-blur-sm sm:place-items-center sm:px-4 sm:py-6"
+      data-state={closing ? "closing" : "open"}
+    >
+      <div
+        className="premium-modal-surface theme-scrollbar max-h-[92vh] w-full max-w-[820px] overflow-y-auto rounded-t-[24px] border border-border bg-white p-4 shadow-[0_28px_90px_rgba(65,40,130,0.22)] sm:max-h-full sm:rounded-[24px] sm:p-5"
+        data-state={closing ? "closing" : "open"}
+      >
         <div className="flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-sm font-semibold uppercase tracking-[0.03em] text-primary">Gün çizelgesi</p>
@@ -222,7 +238,7 @@ function DayScheduleModal({
             </Button>
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="Kapat"
               className="grid h-11 w-11 place-items-center rounded-[16px] border border-border text-[#53607C] transition hover:border-primary/30 hover:bg-lilac hover:text-primary"
             >

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { MailCheck, Send } from "lucide-react";
 import { assets } from "@/lib/assets";
 import { createClient } from "@/lib/supabase/client";
@@ -42,15 +42,6 @@ export function VerifyEmailClient({
   const [email, setEmail] = useState(initialEmail);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
-
-  useEffect(() => {
-    if (!toast) {
-      return;
-    }
-
-    const timeout = window.setTimeout(() => setToast(null), 4600);
-    return () => window.clearTimeout(timeout);
-  }, [toast]);
 
   async function handleResend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -7,6 +7,11 @@
   color-scheme: light;
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     "Segoe UI", sans-serif;
+  --motion-premium: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-fast: 180ms;
+  --motion-base: 260ms;
+  --motion-slow: 920ms;
 }
 
 @property --summary-progress-angle {
@@ -101,6 +106,46 @@ input:focus-visible {
 
   .lift-hover {
     @apply transition duration-200 ease-out hover:-translate-y-0.5 hover:shadow-card;
+  }
+
+  .premium-toast {
+    animation: auth-toast-in 360ms var(--motion-premium) both;
+    will-change: opacity, transform, filter;
+  }
+
+  .premium-toast[data-state="closing"] {
+    animation: auth-toast-out 220ms ease-in both;
+  }
+
+  .premium-modal-backdrop {
+    animation: premium-backdrop-in 300ms ease-out both;
+    will-change: opacity;
+  }
+
+  .premium-modal-backdrop[data-state="closing"] {
+    animation: premium-backdrop-out 220ms ease-in both;
+  }
+
+  .premium-modal-surface {
+    animation: premium-modal-in 420ms var(--motion-premium) both;
+    transform-origin: center bottom;
+    will-change: opacity, transform, filter;
+  }
+
+  .premium-modal-surface[data-state="closing"] {
+    animation: premium-modal-out 220ms ease-in both;
+  }
+
+  .premium-progress-bar {
+    transform-origin: left center;
+    transition:
+      transform 1400ms var(--motion-soft),
+      filter 420ms ease;
+    will-change: transform;
+  }
+
+  .premium-progress-shine {
+    animation: premium-progress-shine 1600ms var(--motion-soft) infinite;
   }
 
   .text-balance {
@@ -342,12 +387,125 @@ input:focus-visible {
 @keyframes auth-toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -18px) scale(0.98);
+    filter: blur(6px);
+    transform: translate(-50%, -26px) scale(0.965);
   }
 
   to {
     opacity: 1;
+    filter: blur(0);
     transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes auth-toast-out {
+  from {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate(-50%, 0) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    filter: blur(5px);
+    transform: translate(-50%, -18px) scale(0.975);
+  }
+}
+
+@keyframes premium-backdrop-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes premium-backdrop-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes premium-modal-in {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(34px) scale(0.965);
+  }
+
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes premium-modal-out {
+  from {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(22px) scale(0.975);
+  }
+}
+
+@keyframes premium-progress-shine {
+  0% {
+    opacity: 0;
+    transform: translateX(-120%);
+  }
+
+  28% {
+    opacity: 0.5;
+  }
+
+  62% {
+    opacity: 0.18;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(160%);
+  }
+}
+
+@keyframes toast-life {
+  from {
+    transform: scaleX(1);
+  }
+
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .premium-toast,
+  .premium-modal-backdrop,
+  .premium-modal-surface,
+  .premium-progress-shine {
+    animation-duration: 120ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .premium-progress-bar,
+  .summary-progress-ring {
+    transition-duration: 180ms !important;
   }
 }
 

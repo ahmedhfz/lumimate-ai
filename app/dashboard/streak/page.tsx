@@ -1,5 +1,6 @@
 "use client";
 
+import { type CSSProperties } from "react";
 import { ArrowRight, Check, Circle, Flame, Gift, Medal, Sparkles, Star } from "lucide-react";
 import Link from "next/link";
 import { assets } from "@/lib/assets";
@@ -35,6 +36,9 @@ export default function StreakPage() {
       nextRankMinXp: 100,
     },
   );
+  const rankProgressStyle = {
+    "--summary-progress-angle": `${rankProgress * 3.6}deg`,
+  } as CSSProperties;
 
   return (
     <main className="space-y-5">
@@ -97,7 +101,7 @@ export default function StreakPage() {
             <Sparkles size={21} className="text-primary" /> XP İlerlemesi
           </h2>
           <div className="mt-5 grid gap-5 sm:grid-cols-[170px_1fr] sm:items-center">
-            <div className="mx-auto grid h-36 w-36 place-items-center rounded-full sm:h-40 sm:w-40" style={{ background: `conic-gradient(#6D4AFF 0deg ${rankProgress * 3.6}deg, #E5DDF8 ${rankProgress * 3.6}deg 360deg)` }}>
+            <div className="summary-progress-ring mx-auto grid h-36 w-36 place-items-center rounded-full sm:h-40 sm:w-40" style={rankProgressStyle}>
               <div className="grid h-28 w-28 place-items-center rounded-full bg-white text-center sm:h-32 sm:w-32">
                 <div>
                   <p className="text-sm font-medium text-[#77718E]">Rank</p>

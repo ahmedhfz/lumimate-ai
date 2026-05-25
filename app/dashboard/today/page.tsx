@@ -111,7 +111,7 @@ export default function TodayPage() {
 
   return (
     <main className="space-y-5">
-      <section className="flex max-w-[920px] flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <section className="flex max-w-[760px] flex-col gap-3 sm:items-start">
         <div>
           <h1 className="text-[34px] font-semibold leading-tight tracking-normal text-ink">
             Günaydın {firstName}

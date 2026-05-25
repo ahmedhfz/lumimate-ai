@@ -12,6 +12,7 @@ import {
   taskColorOptions,
 } from "@/lib/task-data";
 import { Button } from "@/components/ui/Button";
+import { usePresenceTransition } from "@/components/ui/use-presence-transition";
 
 type TaskFormModalProps = {
   open: boolean;
@@ -59,6 +60,7 @@ export function TaskFormModal({
   const [values, setValues] = useState<TaskFormValues>(() => emptyForm(defaultDate));
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const { render, closing } = usePresenceTransition(open);
 
   useEffect(() => {
     if (!open) return;
@@ -82,7 +84,7 @@ export function TaskFormModal({
     );
   }, [defaultDate, open, task]);
 
-  if (!open) return null;
+  if (!render) return null;
 
   const updateValue = <K extends keyof TaskFormValues>(key: K, value: TaskFormValues[K]) => {
     setValues((current) => ({ ...current, [key]: value }));
@@ -115,10 +117,14 @@ export function TaskFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 grid items-end bg-[#17133A]/28 px-0 py-0 backdrop-blur-sm sm:place-items-center sm:px-4 sm:py-6">
+    <div
+      className="premium-modal-backdrop fixed inset-0 z-50 grid items-end bg-[#17133A]/28 px-0 py-0 backdrop-blur-sm sm:place-items-center sm:px-4 sm:py-6"
+      data-state={closing ? "closing" : "open"}
+    >
       <form
         onSubmit={handleSubmit}
-        className="theme-scrollbar max-h-[92vh] w-full max-w-[620px] overflow-y-auto rounded-t-[20px] border border-border bg-white p-3 shadow-[0_28px_90px_rgba(65,40,130,0.22)] sm:max-h-full sm:rounded-[24px] sm:p-5"
+        data-state={closing ? "closing" : "open"}
+        className="premium-modal-surface theme-scrollbar max-h-[92vh] w-full max-w-[620px] overflow-y-auto rounded-t-[20px] border border-border bg-white p-3 shadow-[0_28px_90px_rgba(65,40,130,0.22)] sm:max-h-full sm:rounded-[24px] sm:p-5"
       >
         <div className="flex items-start justify-between gap-4">
           <div>

@@ -149,6 +149,16 @@ function getInitials(name: string, email: string) {
     .join("") || "K";
 }
 
+function getAuthDisplayName(metadata: Record<string, unknown> | undefined) {
+  const candidates = [
+    metadata?.display_name,
+    metadata?.full_name,
+    metadata?.name,
+  ];
+
+  return candidates.find((value): value is string => typeof value === "string" && value.trim().length > 0)?.trim();
+}
+
 function addDays(date: Date, amount: number) {
   const next = new Date(date);
   next.setDate(next.getDate() + amount);
@@ -332,8 +342,14 @@ export async function fetchDashboardProfile(supabase: SupabaseAnyClient): Promis
   const currentRank =
     sortedRanks.filter((rank) => rank.min_xp <= totalXp).sort((a, b) => b.min_xp - a.min_xp)[0] ?? sortedRanks[0];
   const nextRank = sortedRanks.find((rank) => rank.min_xp > totalXp) ?? null;
-  const displayName = profile?.display_name || user.email?.split("@")[0] || "Kullanıcı";
+  const authDisplayName = getAuthDisplayName(user.user_metadata);
+  const displayName = profile?.display_name || authDisplayName || user.email?.split("@")[0] || "Kullanıcı";
   const email = user.email ?? "";
+
+  if (!profile?.display_name && authDisplayName) {
+    // Eski kullanıcılarda profil adı boş kalmış olabilir; auth metadata ile sessizce tamamlıyoruz.
+    await supabase.from("profiles").update({ display_name: authDisplayName }).eq("id", user.id);
+  }
 
   return {
     displayName,
