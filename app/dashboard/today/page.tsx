@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   BarChart3,
@@ -38,6 +38,95 @@ const quickPrompts = [
 
 const initialAssistantText = "Bugün için tek hedef: sıradaki küçük adımı seç ve ilerlet.";
 
+type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  animate?: boolean;
+};
+
+function renderInlineFormatting(text: string) {
+  const parts = [];
+  let cursor = 0;
+  let index = 0;
+
+  while (cursor < text.length) {
+    const boldStart = text.indexOf("**", cursor);
+
+    if (boldStart === -1) {
+      parts.push(text.slice(cursor));
+      break;
+    }
+
+    if (boldStart > cursor) {
+      parts.push(text.slice(cursor, boldStart));
+    }
+
+    const boldEnd = text.indexOf("**", boldStart + 2);
+    const boldText = boldEnd === -1 ? text.slice(boldStart + 2) : text.slice(boldStart + 2, boldEnd);
+
+    if (boldText) {
+      parts.push(
+        <strong key={`bold-${index}`} className="font-semibold text-ink">
+          {boldText}
+        </strong>,
+      );
+      index += 1;
+    }
+
+    cursor = boldEnd === -1 ? text.length : boldEnd + 2;
+  }
+
+  return parts;
+}
+
+function MessageText({ content, cursor = false }: { content: string; cursor?: boolean }) {
+  const lines = content.split("\n");
+
+  return (
+    <span className="block whitespace-pre-wrap break-words">
+      {lines.map((line, index) => (
+        <span key={`${line}-${index}`} className={index > 0 ? "mt-1.5 block" : "block"}>
+          {renderInlineFormatting(line)}
+        </span>
+      ))}
+      {cursor ? <span className="ml-0.5 inline-block h-4 w-1 translate-y-0.5 animate-pulse rounded-full bg-primary" /> : null}
+    </span>
+  );
+}
+
+function TypewriterMessage({
+  content,
+  onDone,
+  onTick,
+}: {
+  content: string;
+  onDone: () => void;
+  onTick: () => void;
+}) {
+  const [visibleText, setVisibleText] = useState("");
+
+  useEffect(() => {
+    setVisibleText("");
+    let index = 0;
+
+    const intervalId = window.setInterval(() => {
+      index += 1;
+      setVisibleText(content.slice(0, index));
+      onTick();
+
+      if (index >= content.length) {
+        window.clearInterval(intervalId);
+        onDone();
+      }
+    }, 16);
+
+    return () => window.clearInterval(intervalId);
+  }, [content, onDone, onTick]);
+
+  return <MessageText content={visibleText} cursor={visibleText.length < content.length} />;
+}
+
 function TaskIcon({ task }: { task: AppTask }) {
   return (
     <span
@@ -55,7 +144,12 @@ export default function TodayPage() {
   const profile = useDashboardProfile();
   const { tasks, loading, error, saveTask, toggleTask, deleteTask } = useDashboardTasks();
   const [assistantDraft, setAssistantDraft] = useState("");
-  const [assistantText, setAssistantText] = useState(initialAssistantText);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
+    { id: "initial-assistant-message", role: "assistant", content: initialAssistantText },
+  ]);
+  const [assistantLoading, setAssistantLoading] = useState(false);
+  const [assistantError, setAssistantError] = useState("");
+  const chatScrollRef = useRef<HTMLDivElement>(null);
   const [breathingStarted, setBreathingStarted] = useState(false);
   const [notificationsMuted, setNotificationsMuted] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -81,6 +175,25 @@ export default function TodayPage() {
     "--summary-progress-angle": `${completionRate * 3.6}deg`,
   } as CSSProperties;
 
+  const scrollChatToBottom = useCallback(() => {
+    const chatScroll = chatScrollRef.current;
+    if (!chatScroll) return;
+
+    window.requestAnimationFrame(() => {
+      chatScroll.scrollTop = chatScroll.scrollHeight;
+    });
+  }, []);
+
+  useEffect(() => {
+    scrollChatToBottom();
+  }, [assistantLoading, chatMessages, scrollChatToBottom]);
+
+  const finishMessageAnimation = useCallback((messageId: string) => {
+    setChatMessages((messages) =>
+      messages.map((message) => message.id === messageId ? { ...message, animate: false } : message),
+    );
+  }, []);
+
   const openCreateModal = () => {
     setEditingTaskId(null);
     setModalOpen(true);
@@ -101,12 +214,39 @@ export default function TodayPage() {
     closeModal();
   };
 
-  const sendAssistantMessage = (text = assistantDraft) => {
+  const sendAssistantMessage = async (text = assistantDraft) => {
     const cleanText = text.trim();
-    if (!cleanText) return;
+    if (!cleanText || assistantLoading) return;
 
-    setAssistantText("Bunu bugünün akışına not aldım. Şimdi en küçük uygulanabilir adımı seç.");
+    setAssistantError("");
     setAssistantDraft("");
+    setAssistantLoading(true);
+    setChatMessages((messages) => [
+      ...messages,
+      { id: `user-${Date.now()}`, role: "user", content: cleanText },
+    ]);
+
+    try {
+      const response = await fetch("/api/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: cleanText }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { reply?: string; error?: string };
+
+      if (!response.ok || !data.reply) {
+        throw new Error(data.error || "AI cevabı alınamadı.");
+      }
+
+      setChatMessages((messages) => [
+        ...messages,
+        { id: `assistant-${Date.now()}`, role: "assistant", content: data.reply ?? "", animate: true },
+      ]);
+    } catch (sendError) {
+      setAssistantError(sendError instanceof Error ? sendError.message : "AI cevabı alınamadı.");
+    } finally {
+      setAssistantLoading(false);
+    }
   };
 
   return (
@@ -140,7 +280,7 @@ export default function TodayPage() {
                   <Bot size={22} className="text-primary" /> Gün Arkadaşım
                 </h2>
                 <p className="mt-1 text-sm font-normal text-[#4F4A68]">
-                  Gerçek AI bu fazda kapalı; bu alan sadece kısa yönlendirme verir.
+                  Bugünün görevlerine göre kısa ve uygulanabilir yönlendirme verir.
                 </p>
               </div>
             </div>
@@ -154,7 +294,8 @@ export default function TodayPage() {
                     key={item.label}
                     type="button"
                     onClick={() => sendAssistantMessage(item.text)}
-                    className="inline-flex h-10 items-center justify-center gap-2 rounded-[14px] border border-border bg-white text-sm font-semibold text-ink transition hover:border-primary/30 hover:text-primary"
+                    disabled={assistantLoading}
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-[14px] border border-border bg-white text-sm font-semibold text-ink transition hover:border-primary/30 hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Icon size={18} className="text-primary" />
                     {item.label}
@@ -163,14 +304,58 @@ export default function TodayPage() {
               })}
             </div>
 
-            <div className="mt-4 rounded-[20px] bg-hero-lilac p-4">
-              <div className="flex items-start gap-3">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-primary shadow-soft">
-                  <Bot size={17} />
-                </span>
-                <p className="text-sm font-medium leading-6 text-[#4F4A68]">{assistantText}</p>
+            <div
+              ref={chatScrollRef}
+              className="mt-4 h-[360px] overflow-y-auto rounded-[20px] border border-primary/10 bg-hero-lilac p-4"
+            >
+              <div className="flex flex-col gap-3">
+                {chatMessages.map((message) => (
+                  <div
+                    key={message.id}
+                    className={`flex items-start gap-3 ${message.role === "user" ? "justify-end" : ""}`}
+                  >
+                    {message.role === "assistant" ? (
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-primary shadow-soft">
+                        <Bot size={17} />
+                      </span>
+                    ) : null}
+                    <div
+                      className={`max-w-[88%] rounded-[18px] px-4 py-3 text-sm font-medium leading-6 ${
+                        message.role === "user"
+                          ? "bg-primary-soft text-white shadow-button"
+                          : "bg-white text-[#4F4A68] shadow-soft"
+                      }`}
+                    >
+                      {message.role === "assistant" && message.animate ? (
+                        <TypewriterMessage
+                          content={message.content}
+                          onDone={() => finishMessageAnimation(message.id)}
+                          onTick={scrollChatToBottom}
+                        />
+                      ) : (
+                        <MessageText content={message.content} />
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {assistantLoading ? (
+                  <div className="flex items-start gap-3">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-primary shadow-soft">
+                      <Bot size={17} />
+                    </span>
+                    <div className="rounded-[18px] bg-white px-4 py-3 text-sm font-semibold text-[#4F4A68] shadow-soft">
+                      Düşünüyorum...
+                    </div>
+                  </div>
+                ) : null}
               </div>
             </div>
+
+            {assistantError ? (
+              <p className="mt-2 rounded-[14px] bg-pink-50 px-3 py-2 text-xs font-semibold text-rose">
+                {assistantError}
+              </p>
+            ) : null}
 
             <div className="mt-3 flex h-11 items-center gap-2 rounded-[16px] border border-border bg-white px-3 shadow-soft">
               <MessageCircle size={18} className="shrink-0 text-[#7780A0]" />
@@ -181,13 +366,15 @@ export default function TodayPage() {
                   if (event.key === "Enter") sendAssistantMessage();
                 }}
                 placeholder="Bugün ne yapayım?"
+                disabled={assistantLoading}
                 className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none placeholder:text-[#98A0B9]"
               />
               <button
                 type="button"
                 onClick={() => sendAssistantMessage()}
                 aria-label="Mesaj gönder"
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary-soft text-white shadow-button transition hover:-translate-y-0.5"
+                disabled={assistantLoading || !assistantDraft.trim()}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary-soft text-white shadow-button transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Send size={16} fill="currentColor" />
               </button>
