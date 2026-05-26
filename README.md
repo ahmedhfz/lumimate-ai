@@ -18,9 +18,9 @@ feature/gemini-api
 
 Şu anki ana öncelik:
 
-> Today sayfasındaki UI-only asistanı gerçek Gemini destekli üretkenlik asistanına çevirmek.
+> Gemini destekli Today asistanını gerçek kullanıcı akışında stabilize etmek.
 
-Bu faz bitmeden alakasız feature başlanmamalıdır. Calendar, payment, native mobile, advanced analytics veya büyük redesign işleri bu aşamada ertelenmelidir.
+Bu faz kod tarafında kurulmuş durumda. Main'e almadan önce odak; gerçek kullanıcı akışını doğrulamak, AI cevap kalitesini iyileştirmek ve auth/security backlog'unu kontrollü şekilde sıraya almaktır. Calendar, payment, native mobile, advanced analytics veya büyük redesign işleri bu core loop stabil olmadan başlatılmamalıdır.
 
 ## Mevcut Durum
 
@@ -32,6 +32,7 @@ Bu faz bitmeden alakasız feature başlanmamalıdır. Calendar, payment, native 
 - Today, Plan, Reports, Streak, Suggestions ve Settings sayfaları var.
 - Görev ekleme, düzenleme, silme ve tamamlama UI'ı var.
 - Today sayfasında asistan kartı ve hızlı prompt butonları var.
+- Today asistanı sayfa açılışında bugünün son sohbet geçmişini geri yükleyebiliyor.
 
 Auth / Veri:
 
@@ -52,12 +53,13 @@ Backend / Database:
 - Görev ekleme, düzenleme, silme ve tamamlama işlemleri Supabase RPC fonksiyonlarıyla yapılıyor.
 - XP/rank/streak ilerlemesi database logic tarafında yeniden hesaplanıyor.
 - AI tabloları mevcut: `ai_threads`, `ai_messages`.
+- AI chat RLS/grant hardening migration'ları hosted Supabase migration history ile hizalıdır.
 
-## Devam Eden İş
+## Aktif Faz Durumu
 
 ### Gemini Today Assistant MVP
 
-Branch adı `feature/gemini-api`. İlk gerçek AI entegrasyon kodu kurulmuş durumda.
+Branch adı `feature/gemini-api`. İlk gerçek AI entegrasyon kodu kurulmuş ve PR doğrulama aşamasına gelmiş durumda.
 
 Mevcut asistan davranışı:
 
@@ -67,16 +69,17 @@ Mevcut asistan davranışı:
 - Varsayılan model `gemini-2.5-flash`; gerekirse `GEMINI_MODEL` ile değiştirilebilir.
 - Kullanıcı mesajı ve asistan cevabı `ai_messages` tablosuna yazılıyor.
 - Today için kullanıcı başına günlük `ai_threads` kaydı oluşturuluyor veya tekrar kullanılıyor.
+- Sayfa açılışında bugünün son 10 user/assistant mesajı transcript'e geri yükleniyor.
 - UI'da loading, error, disabled send state ve 360px scrollable sohbet alanı var.
 - Asistan görevleri otomatik değiştirmiyor; öneri ve yönlendirme üretiyor.
 
-## Bu Fazın Bitti Sayılması İçin Gerekenler
+## Bu Fazın Durumu
 
-Gemini Today assistant MVP kod tarafında büyük ölçüde tamamlandı. Production açısından bitmiş sayılması için aşağıdakiler doğrulanmalıdır:
+Gemini Today assistant MVP kod tarafında tamamlandı ve main öncesi doğrulama büyük ölçüde yapıldı.
 
-- `/api/ai/chat` deploy edilen ortamda başarılı cevap dönüyor.
-- Gemini API key sadece server-side kullanılıyor ve client bundle'a sızmıyor.
-- `GEMINI_MODEL` geçerli bir Gemini model adıyla çalışıyor.
+- `/api/ai/chat` route'u var ve build çıktısında görünüyor.
+- Gemini API key sadece server-side `GEMINI_API_KEY` üzerinden okunuyor.
+- `GEMINI_MODEL` varsayılan olarak `gemini-2.5-flash`.
 - Asistan anlamlı kullanıcı context'i alıyor:
   - profil
   - bugünkü görevler
@@ -85,59 +88,34 @@ Gemini Today assistant MVP kod tarafında büyük ölçüde tamamlandı. Product
   - mevcut XP
   - mevcut rank
   - mevcut streak
-- Kullanıcı mesajları `ai_messages` tablosuna kaydediliyor.
-- Asistan cevapları `ai_messages` tablosuna kaydediliyor.
+- Kullanıcı mesajları ve asistan cevapları `ai_messages` tablosuna kaydediliyor.
 - Günlük thread `ai_threads` içinde oluşturuluyor veya tekrar kullanılıyor.
-- UI'da loading state var.
-- UI'da error state var.
-- Asistan kısa ve net Türkçe cevap veriyor.
-- Asistan context'te olmayan görevleri uydurmuyor.
-- `008_ai_messages_write_access.sql` migration'ı ilgili Supabase ortamında uygulanmış durumda.
-- `npm.cmd run lint` geçiyor.
-- `npm.cmd run build` geçiyor.
+- Today UI loading, error ve disabled-send state'lerini gösteriyor.
+- Auth'lu manuel smoke testte mesaj yazma, history yükleme ve refresh sonrası son 10 mesajı geri getirme akışı doğrulandı.
+- `npm.cmd run lint` ve `npm.cmd run build` geçti.
 
 ## Hemen Sonraki İşler
 
-### 1. Supabase ve Env Doğrulaması
+### 1. AI Cevap Kalitesi
 
-- `008_ai_messages_write_access.sql` migration'ı local ve hosted Supabase ortamında uygulanmalı.
-- `.env.local` ve Vercel ortamlarında `GEMINI_API_KEY` tanımlanmalı.
-- Opsiyonel `GEMINI_MODEL` değeri geçerli bir model adıyla, tercihen `gemini-2.5-flash`, tutulmalı.
+- Yoğun gün, boş gün ve tüm görevlerin tamamlandığı gün senaryoları test edilmeli.
+- Asistanın görev uydurmadığı ve kısa kaldığı manuel olarak kontrol edilmeli.
+- "Bugünümü sadeleştir" cevabı tek uygulanabilir aksiyona indirgenmeli.
 
-### 2. Canlı AI Smoke Test
+### 2. Auth Backlog
 
-- Oturum açmış kullanıcıyla Today ekranından mesaj gönder.
-- UI loading ve error state'lerini kontrol et.
-- `ai_threads` içinde bugünün thread kaydını doğrula.
-- `ai_messages` içinde user ve assistant kayıtlarını doğrula.
-- Aynı gün ikinci mesajda aynı thread'in tekrar kullanıldığını doğrula.
+- Supabase leaked password protection production öncesi Dashboard'dan açılmalı.
+- Google OAuth provider'ı Supabase Auth üzerinden eklenecek.
+- Google OAuth için local, preview ve production redirect URL'leri doğrulanmalı.
+- Login ekranındaki Google butonu gerçek OAuth akışına bağlanmadan tamamlanmış kabul edilmemeli.
 
-### 3. Sohbet Geçmişini Geri Yükle
+### 3. Rank Asset Kararı
 
-Şu an API geçmişi Gemini context'i için okuyor, fakat Today UI sayfa açılışında önceki günlük transcript'i henüz geri yüklemiyor.
+- Rank SVG'leri geri mi gelecek, yoksa fallback badge kalıcı mı olacak netleştirilmeli.
 
-Hedef:
+### 4. Settings Senkronizasyonu
 
-```txt
-Sayfa açılışı -> bugünün ai_thread kaydı -> son ai_messages -> Today transcript
-```
-
-### 4. Supabase Migration Denetimi
-
-`task_labels` tablosunun şu kullanımı destekleyip desteklemediği kontrol edilmelidir:
-
-```sql
-on conflict (user_id, lower(name))
-```
-
-Gerekli unique expression index yoksa yeni migration eklenmelidir. Eski migration dosyaları değiştirilmemelidir.
-
-Beklenen migration fikri:
-
-```sql
-create unique index if not exists task_labels_user_lower_name_idx
-on public.task_labels (user_id, lower(name));
-```
+- Appearance, density, notification, AI tone ve privacy ayarları localStorage yerine `user_settings` tablosuna taşınmalı.
 
 ### İlk AI Kullanım Senaryosu
 
@@ -206,7 +184,7 @@ Rules:
 
 ## Şimdilik Başlanmayacak İşler
 
-Gemini Today assistant MVP tamamlanmadan şunlara başlanmamalıdır:
+Günlük AI planlama loop'u ve core task/progress akışı stabil olmadan şunlara başlanmamalıdır:
 
 - Calendar integration
 - Native mobile app
@@ -223,6 +201,8 @@ Gemini Today assistant MVP tamamlanmadan şunlara başlanmamalıdır:
 ## Sonraki Ürün Fazları
 
 ### Phase 1 - Core Stabilization
+
+Durum: Devam ediyor.
 
 Amaç:
 
@@ -249,6 +229,8 @@ Bitti sayılması için:
 
 ### Phase 2 - Gemini Chat MVP
 
+Durum: Kod tarafında tamamlandı, PR ve gerçek kullanım doğrulaması aşamasında.
+
 Amaç:
 
 ```txt
@@ -257,13 +239,14 @@ Today asistanını gerçek hale getirmek.
 
 İşler:
 
-- `/api/ai/chat` ekle.
-- Gemini'yi server-side çağır.
-- Chat mesajlarını kaydet.
-- Today sayfasına entegrasyon ekle.
-- Loading/error UI ekle.
-- Temel context injection ekle.
-- İlk AI kullanımını ekle: "Bugünümü sadeleştir."
+- `/api/ai/chat` eklendi.
+- Gemini server-side çağrılıyor.
+- Chat mesajları kaydediliyor.
+- Today sayfasına entegrasyon eklendi.
+- Loading/error UI eklendi.
+- Temel context injection eklendi.
+- İlk AI kullanımı eklendi: "Bugünümü sadeleştir."
+- Sayfa açılışında bugünün sohbet geçmişi geri yükleniyor.
 
 Bitti sayılması için:
 
@@ -271,6 +254,7 @@ Bitti sayılması için:
 - Asistan gerçek task verisini kullanarak cevap veriyor.
 - Mesajlar kalıcı olarak kaydediliyor.
 - Build geçiyor.
+- Auth'lu smoke test geçiyor.
 
 ### Phase 3 - AI Daily Plan
 
@@ -582,10 +566,10 @@ npm.cmd run build
 Öncelik sırası:
 
 1. Mevcut task/progress sistemini stabilize et.
-2. Gerçek Gemini chat endpoint'i oluştur.
-3. Today asistanını endpoint'e bağla.
-4. AI mesajlarını kaydet.
-5. "Bugünümü sadeleştir" özelliğini işe yarar hale getir.
+2. Gemini Today assistant cevap kalitesini gerçek senaryolarla iyileştir.
+3. Auth backlog'u planla: leaked password protection + Google OAuth.
+4. Settings verisini Supabase'e taşı.
+5. Rank asset stratejisini netleştir.
 6. AI daily plan üret.
 7. Onboarding ekle.
 8. Mobile/PWA iyileştir.
@@ -595,5 +579,5 @@ npm.cmd run build
 Şu anki en yakın odak:
 
 ```txt
-Gemini destekli Today assistant MVP
+Gemini destekli Today assistant MVP'yi stabilize etmek
 ```

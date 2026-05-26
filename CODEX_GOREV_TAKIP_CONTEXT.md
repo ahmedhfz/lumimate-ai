@@ -26,7 +26,7 @@ Bu dosya eski mock/prototip kararlarını taşımamalı. Güncel kodla çelişen
 
 ---
 
-## 2026-05-24 Güncel Teknik Durum
+## 2026-05-26 Güncel Teknik Durum
 
 - Aktif uygulama Next.js App Router, React, TypeScript ve Tailwind CSS ile çalışır.
 - Aktif branch bu güncelleme sırasında `feature/gemini-api`.
@@ -57,7 +57,7 @@ Bu dosya eski mock/prototip kararlarını taşımamalı. Güncel kodla çelişen
 - `/dashboard/companion` şimdilik `/dashboard/today` ekranına redirect eder.
 - Today sohbet alanı sabit 360px yüksekliğinde scrollable transcript olarak çalışır.
 - Rank UI aktif rank için `/assets/rank/rank-{n}.svg` arar; asset yoksa fallback badge gösterir.
-- Bu güncelleme sırasında çalışma ağacında `public/assets/rank/rank-*.svg` dosyaları silinmiş durumdaydı. Bu görevde geri alınmadı.
+- Rank SVG asset dosyaları bu branch kapsamında kaldırılmış durumda; UI fallback badge gösterir. Gerçek asset stratejisi ayrıca netleştirilmeli.
 
 ---
 
@@ -67,6 +67,7 @@ Bu dosya eski mock/prototip kararlarını taşımamalı. Güncel kodla çelişen
 
 - Supabase hardening migration dosyaları hosted migration history ile aynı version adlarına hizalandı: `20260525184220_harden_ai_message_thread_ownership.sql`, `20260525184509_restrict_ai_table_grants.sql`, `20260525184542_restrict_public_helper_function_execute.sql`, `20260525185240_private_security_definer_rpc_wrappers.sql`, `20260525185248_add_missing_foreign_key_indexes.sql`.
 - Repo-local agent skill cache dosyalarının ürün PR'ına karışmaması için `.agents/` ve `skills-lock.json` `.gitignore` içine alındı.
+- README'deki stale Gemini MVP maddeleri temizlendi; sohbet geçmişi geri yükleme, auth backlog ve mevcut öncelik sırası güncel duruma çekildi.
 
 ### 2026-05-25
 
@@ -236,7 +237,7 @@ Security:
 
 ## Bilinen Riskler
 
-- Rank SVG asset dosyaları çalışma ağacında silinmiş görünüyor. UI fallback gösterir ama gerçek asset stratejisi netleşmeli.
+- Rank SVG asset dosyaları branch kapsamında kaldırıldı. UI fallback gösterir ama gerçek asset stratejisi netleşmeli.
 - Settings tercihleri localStorage'da kaldığı için cihazlar arası senkronize değildir.
 - Reports/Streak hesapları şimdilik ağırlıklı olarak `tasks.due_date` ve `status` üzerinden yapılır; production'da `completed_at`, timezone ve habit verisiyle daha netleştirilmeli.
 - Gemini entegrasyonu `GEMINI_API_KEY` olmadan çalışmaz; local/dev ortamında env eksikse Today sohbeti hata state'i gösterir.
@@ -251,11 +252,10 @@ Security:
 
 ## Sonraki Mantıklı Adımlar
 
-1. `task_labels` için `on conflict (user_id, lower(name))` kullanımını migration/index açısından denetle; eksikse yeni migration ekle.
-2. AI cevap kalitesini manuel testlerle iyileştir; özellikle yoğun gün, boş gün ve tüm görevler tamamlanmış gün senaryolarını denetle.
+1. AI cevap kalitesini manuel testlerle iyileştir; özellikle yoğun gün, boş gün ve tüm görevler tamamlanmış gün senaryolarını denetle.
+2. Auth backlog: Supabase leaked password protection ayarını production öncesi aç; aynı fazda Google OAuth provider'ını Supabase Auth üzerinden ekle, redirect URL'leri ve local/production login akışını doğrula.
 3. Rank asset stratejisini netleştir: gerçek SVG'ler geri mi gelecek, yoksa fallback badge kalıcı mı olacak?
 4. Settings verisini Supabase `user_settings` tablosuna taşı.
-5. Auth backlog: Supabase leaked password protection ayarını production öncesi aç; aynı fazda Google OAuth provider'ını Supabase Auth üzerinden ekle, redirect URL'leri ve local/production login akışını doğrula.
 
 ---
 
