@@ -12,21 +12,23 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { getTodayDateKey } from "@/lib/task-data";
 
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
 const MAX_MESSAGE_LENGTH = 1200;
+const MAX_HISTORY_MESSAGES = 10;
 
 function cleanUserMessage(value: unknown) {
   return typeof value === "string" ? value.trim().slice(0, MAX_MESSAGE_LENGTH) : "";
 }
 
-export async function POST(request: Request) {
-  const body = await request.json().catch(() => null);
-  const message = cleanUserMessage(body?.message);
+function logAiChatError(scope: string, error: unknown) {
+  console.error(`[api/ai/chat] ${scope}`, error);
+}
 
-  if (!message) {
-    return NextResponse.json({ error: "Mesaj bos olamaz." }, { status: 400 });
-  }
+function errorResponse(message: string, status: number) {
+  return NextResponse.json({ error: message }, { status });
+}
 
+async function getAuthenticatedUser() {
   const supabase = await createClient();
   const {
     data: { user },
@@ -34,35 +36,118 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser();
 
   if (userError || !user) {
-    return NextResponse.json({ error: "Oturum bulunamadi." }, { status: 401 });
+    if (userError) logAiChatError("auth.getUser", userError);
+    return { supabase, user: null };
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  return { supabase, user };
+}
 
-  if (!apiKey) {
-    return NextResponse.json({ error: "Gemini API anahtari tanimli degil." }, { status: 500 });
-  }
-
+async function getTodayThreadId(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
   const todayKey = getTodayDateKey();
-  const [{ tasks }, profile] = await Promise.all([
-    fetchTaskBundle(supabase),
-    fetchDashboardProfile(supabase),
-  ]);
 
   const { data: existingThread, error: threadReadError } = await supabase
     .from("ai_threads")
     .select("id")
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .eq("thread_date", todayKey)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
 
   if (threadReadError) {
-    return NextResponse.json({ error: "Sohbet oturumu okunamadi." }, { status: 500 });
+    logAiChatError("ai_threads.read", threadReadError);
+    return { threadId: null, error: "Sohbet oturumu okunamadi." };
   }
 
-  let threadId = existingThread?.id as string | undefined;
+  return { threadId: existingThread?.id as string | undefined, error: null };
+}
+
+export async function GET() {
+  const { supabase, user } = await getAuthenticatedUser();
+
+  if (!user) {
+    return errorResponse("Oturum bulunamadi.", 401);
+  }
+
+  const { threadId, error } = await getTodayThreadId(supabase, user.id);
+
+  if (error) {
+    return errorResponse(error, 500);
+  }
+
+  if (!threadId) {
+    return NextResponse.json({ threadId: null, messages: [] });
+  }
+
+  const { data: messages, error: messagesReadError } = await supabase
+    .from("ai_messages")
+    .select("id,role,content,created_at")
+    .eq("user_id", user.id)
+    .eq("thread_id", threadId)
+    .in("role", ["user", "assistant"])
+    .order("created_at", { ascending: false })
+    .limit(MAX_HISTORY_MESSAGES);
+
+  if (messagesReadError) {
+    logAiChatError("ai_messages.history_read", messagesReadError);
+    return errorResponse("Sohbet gecmisi okunamadi.", 500);
+  }
+
+  return NextResponse.json({
+    threadId,
+    messages: (messages ?? []).reverse().map((message) => ({
+      id: message.id,
+      role: message.role,
+      content: message.content,
+      createdAt: message.created_at,
+    })),
+  });
+}
+
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => null);
+  const { supabase, user } = await getAuthenticatedUser();
+
+  if (!user) {
+    return errorResponse("Oturum bulunamadi.", 401);
+  }
+
+  const message = cleanUserMessage(body?.message);
+
+  if (!message) {
+    return errorResponse("Mesaj bos olamaz.", 400);
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  if (!apiKey) {
+    logAiChatError("missing GEMINI_API_KEY", "GEMINI_API_KEY is not configured.");
+    return errorResponse("AI servisi su an yapilandirilmamis.", 500);
+  }
+
+  const todayKey = getTodayDateKey();
+
+  let tasks: Awaited<ReturnType<typeof fetchTaskBundle>>["tasks"];
+  let profile: Awaited<ReturnType<typeof fetchDashboardProfile>>;
+
+  try {
+    [{ tasks }, profile] = await Promise.all([
+      fetchTaskBundle(supabase),
+      fetchDashboardProfile(supabase),
+    ]);
+  } catch (contextError) {
+    logAiChatError("today_context", contextError);
+    return errorResponse("Bugun baglami okunamadi.", 500);
+  }
+
+  const todayThread = await getTodayThreadId(supabase, user.id);
+
+  if (todayThread.error) {
+    return errorResponse(todayThread.error, 500);
+  }
+
+  let threadId = todayThread.threadId;
 
   if (!threadId) {
     const { data: createdThread, error: threadCreateError } = await supabase
@@ -76,7 +161,8 @@ export async function POST(request: Request) {
       .single();
 
     if (threadCreateError) {
-      return NextResponse.json({ error: "Sohbet oturumu olusturulamadi." }, { status: 500 });
+      logAiChatError("ai_threads.create", threadCreateError);
+      return errorResponse("Sohbet oturumu olusturulamadi.", 500);
     }
 
     threadId = createdThread.id as string;
@@ -88,10 +174,11 @@ export async function POST(request: Request) {
     .eq("user_id", user.id)
     .eq("thread_id", threadId)
     .order("created_at", { ascending: false })
-    .limit(8);
+    .limit(MAX_HISTORY_MESSAGES);
 
   if (messagesReadError) {
-    return NextResponse.json({ error: "Sohbet gecmisi okunamadi." }, { status: 500 });
+    logAiChatError("ai_messages.context_read", messagesReadError);
+    return errorResponse("Sohbet gecmisi okunamadi.", 500);
   }
 
   const { error: userMessageError } = await supabase.from("ai_messages").insert({
@@ -104,7 +191,8 @@ export async function POST(request: Request) {
   });
 
   if (userMessageError) {
-    return NextResponse.json({ error: "Mesaj kaydedilemedi." }, { status: 500 });
+    logAiChatError("ai_messages.user_insert", userMessageError);
+    return errorResponse("Mesaj kaydedilemedi.", 500);
   }
 
   const taskContext = buildTodayTaskContext(tasks);
@@ -112,40 +200,49 @@ export async function POST(request: Request) {
   const userContext = buildTodayUserContext({ profile, taskContext, streak });
   const history = toGeminiHistory(((previousMessages ?? []) as AiMessageRow[]).reverse(), message, userContext);
 
-  const geminiResponse = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: TODAY_ASSISTANT_SYSTEM_INSTRUCTION }],
-        },
-        contents: history,
-        generationConfig: {
-          temperature: 0.5,
-          maxOutputTokens: 420,
-        },
-      }),
-    },
-  );
+  let geminiData: GeminiResponse;
+  let geminiResponse: Response;
 
-  const geminiData = (await geminiResponse.json().catch(() => ({}))) as GeminiResponse;
+  try {
+    geminiResponse = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: TODAY_ASSISTANT_SYSTEM_INSTRUCTION }],
+          },
+          contents: history,
+          generationConfig: {
+            temperature: 0.5,
+            maxOutputTokens: 420,
+          },
+        }),
+      },
+    );
+    geminiData = (await geminiResponse.json().catch(() => ({}))) as GeminiResponse;
+  } catch (providerError) {
+    logAiChatError("gemini.fetch", providerError);
+    return errorResponse("AI cevabi alinamadi.", 502);
+  }
 
   if (!geminiResponse.ok) {
-    return NextResponse.json(
-      { error: geminiData.error?.message || "Gemini cevabi alinamadi." },
-      { status: 502 },
-    );
+    logAiChatError("gemini.provider_error", {
+      status: geminiResponse.status,
+      message: geminiData.error?.message,
+    });
+    return errorResponse("AI cevabi alinamadi.", 502);
   }
 
   const reply = extractGeminiText(geminiData);
 
   if (!reply) {
-    return NextResponse.json({ error: "Gemini bos cevap dondu." }, { status: 502 });
+    logAiChatError("gemini.empty_reply", geminiData);
+    return errorResponse("AI cevabi alinamadi.", 502);
   }
 
   const { error: assistantMessageError } = await supabase.from("ai_messages").insert({
@@ -159,7 +256,8 @@ export async function POST(request: Request) {
   });
 
   if (assistantMessageError) {
-    return NextResponse.json({ error: "AI cevabi kaydedilemedi." }, { status: 500 });
+    logAiChatError("ai_messages.assistant_insert", assistantMessageError);
+    return errorResponse("AI cevabi kaydedilemedi.", 500);
   }
 
   return NextResponse.json({ reply, threadId });

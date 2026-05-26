@@ -37,12 +37,23 @@ const quickPrompts = [
 ];
 
 const initialAssistantText = "Bugün için tek hedef: sıradaki küçük adımı seç ve ilerlet.";
+const SUMMARY_PROGRESS_ANIMATION_MS = 2200;
 
 type ChatMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
   animate?: boolean;
+};
+
+type ChatHistoryResponse = {
+  messages?: {
+    id: string;
+    role: "user" | "assistant";
+    content: string;
+    createdAt: string;
+  }[];
+  error?: string;
 };
 
 function renderInlineFormatting(text: string) {
@@ -159,10 +170,22 @@ export default function TodayPage() {
   const completedCount = todayTasks.filter((task) => task.status === "done").length;
   const remainingCount = Math.max(todayTasks.length - completedCount, 0);
   const completionRate = todayTasks.length ? Math.round((completedCount / todayTasks.length) * 100) : 0;
-  const animatedCompletionRate = useAnimatedNumber(completionRate, { duration: 920 });
-  const animatedCompletedCount = useAnimatedNumber(completedCount, { duration: 920 });
-  const animatedRemainingCount = useAnimatedNumber(remainingCount, { duration: 920 });
-  const animatedTotalTasks = useAnimatedNumber(todayTasks.length, { duration: 920 });
+  const animatedCompletionRate = useAnimatedNumber(completionRate, {
+    duration: SUMMARY_PROGRESS_ANIMATION_MS,
+    easing: "easeInOut",
+  });
+  const animatedCompletedCount = useAnimatedNumber(completedCount, {
+    duration: SUMMARY_PROGRESS_ANIMATION_MS,
+    easing: "easeInOut",
+  });
+  const animatedRemainingCount = useAnimatedNumber(remainingCount, {
+    duration: SUMMARY_PROGRESS_ANIMATION_MS,
+    easing: "easeInOut",
+  });
+  const animatedTotalTasks = useAnimatedNumber(todayTasks.length, {
+    duration: SUMMARY_PROGRESS_ANIMATION_MS,
+    easing: "easeInOut",
+  });
   const tempo = remainingCount > completedCount + 2 ? "Yoğun" : remainingCount === 0 ? "Sakin" : "Orta";
   const editingTask = tasks.find((task) => task.id === editingTaskId) ?? null;
   const displayName = profile?.displayName ?? "Kullanıcı";
@@ -172,7 +195,7 @@ export default function TodayPage() {
   const displayedRemainingCount = Math.round(animatedRemainingCount);
   const displayedTotalTasks = Math.round(animatedTotalTasks);
   const summaryProgressStyle = {
-    "--summary-progress-angle": `${completionRate * 3.6}deg`,
+    "--summary-progress-angle": `${animatedCompletionRate * 3.6}deg`,
   } as CSSProperties;
 
   const scrollChatToBottom = useCallback(() => {
@@ -192,6 +215,47 @@ export default function TodayPage() {
     setChatMessages((messages) =>
       messages.map((message) => message.id === messageId ? { ...message, animate: false } : message),
     );
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadTodayChatHistory() {
+      try {
+        const response = await fetch("/api/ai/chat", { signal: controller.signal });
+        const data = (await response.json().catch(() => ({}))) as ChatHistoryResponse;
+
+        if (!response.ok) {
+          throw new Error(data.error || "Sohbet geçmişi yüklenemedi.");
+        }
+
+        const messages = (data.messages ?? []).filter(
+          (message): message is NonNullable<ChatHistoryResponse["messages"]>[number] =>
+            message.role === "user" || message.role === "assistant",
+        );
+
+        if (!messages.length) return;
+
+        setChatMessages((currentMessages) =>
+          currentMessages.length === 1 && currentMessages[0]?.id === "initial-assistant-message"
+            ? messages.map((message) => ({
+                id: message.id,
+                role: message.role,
+                content: message.content,
+              }))
+            : currentMessages,
+        );
+      } catch (historyError) {
+        if (historyError instanceof DOMException && historyError.name === "AbortError") return;
+
+        console.error("[today/chat] history load failed", historyError);
+        setAssistantError("Sohbet geçmişi yüklenemedi.");
+      }
+    }
+
+    loadTodayChatHistory();
+
+    return () => controller.abort();
   }, []);
 
   const openCreateModal = () => {
@@ -467,7 +531,7 @@ export default function TodayPage() {
                 <div className="grid place-items-center border-r border-border p-4 text-center">
                   <p className="text-xs font-medium text-[#77718E]">Tamamlanma</p>
                   <div
-                    className="summary-progress-ring mt-3 grid h-24 w-24 place-items-center rounded-full"
+                    className="summary-progress-ring summary-progress-ring-live mt-3 grid h-24 w-24 place-items-center rounded-full"
                     style={summaryProgressStyle}
                   >
                     <div className="grid h-[72px] w-[72px] place-items-center rounded-full bg-white text-2xl font-semibold text-ink">
