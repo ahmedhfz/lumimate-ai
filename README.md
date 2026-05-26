@@ -1,6 +1,6 @@
 # Görev Takip
 
-Görev Takip; günlük görevleri, plan bloklarını, alışkanlık/streak ilerlemesini, raporları ve kişisel önerileri sakin lila-beyaz bir dashboard içinde gösteren demo Next.js uygulamasıdır. Şu an runtime auth/backend entegrasyonu yoktur; login ekranındaki "Giriş Yap" aksiyonu doğrudan dashboarda yönlendirir. Supabase için MVP migration altyapısı eklenmiştir, fakat Supabase client ve frontend bağlantısı henüz kurulmamıştır. Dashboard etkileşimlerinin seçili durumları `localStorage` ile tarayıcıda saklanır.
+Görev Takip; günlük görevleri, plan bloklarını, alışkanlık/streak ilerlemesini, raporları ve kişisel önerileri sakin lila-beyaz bir dashboard içinde gösteren Next.js uygulamasıdır. Supabase Auth ile e-posta/şifre, signup OTP, recovery OTP ve Google OAuth akışları kullanılır. Auth sonrası ana çalışma alanı `/dashboard/today` rotasıdır. Dashboard etkileşimlerinin seçili durumları hâlâ ağırlıklı olarak `localStorage` ile tarayıcıda saklanır; kalıcı görev/veri CRUD entegrasyonu MVP kapsamının sonraki adımıdır.
 
 ## Çalıştırma
 
@@ -38,7 +38,12 @@ npm.cmd run build
 - `app/layout.tsx`: Tüm uygulamanın HTML iskeleti ve metadata tanımı.
 - `app/page.tsx`: Ana rotayı `/login` sayfasına yönlendirir.
 - `app/globals.css`: Tailwind katmanları, global body stili, ortak kart/panel classları ve responsive yoğunluk ayarları.
-- `app/login/page.tsx`: Login ve ürün tanıtım ekranı; şimdilik demo yönlendirme kullanır.
+- `app/login/page.tsx`: E-posta/şifre ve Google OAuth login ekranı; başarılı girişte `/dashboard/today` rotasına yönlendirir.
+- `app/signup/page.tsx`: E-posta/şifre signup ve Google OAuth kayıt ekranı; e-posta signup sonrası `/verify-email` OTP ekranına gider.
+- `app/verify-email/page.tsx`: Signup confirmation için 6 haneli OTP doğrulama ekranı.
+- `app/forgot-password/page.tsx`: Şifre yenileme için e-posta -> 6 haneli recovery OTP -> yeni şifre akışını tek ekranda yönetir.
+- `app/reset-password/page.tsx`: Eski recovery linkleri için geriye dönük fallback ekranı.
+- `app/auth/callback/route.ts`: Supabase OAuth/recovery callback kodunu session'a çevirir ve güvenli `next` yönlendirmesi yapar.
 
 ### `app/dashboard`
 
@@ -86,7 +91,9 @@ npm.cmd run build
 
 ## Notlar
 
-- Uygulama şu anda demo verilerle çalışır; kullanıcı etkileşimleri tarayıcı `localStorage` alanında kalıcıdır.
-- Gerçek auth akışı, Supabase client, backend API route ve canlı veri okuma/yazma bağlantısı henüz eklenmemiştir.
-- Supabase migration dosyaları altyapı checkpoint'idir; local Supabase/psql doğrulaması bu repoda henüz çalıştırılmamıştır.
+- Uygulama auth tarafında Supabase hosted proje ile çalışır; secret, Google Client Secret, SMTP password ve service role key repoya yazılmamalıdır.
+- Signup ve şifre yenileme e-postaları link yerine 6 haneli OTP kodu kullanacak şekilde Supabase Email Templates üzerinden yönetilir.
+- Google OAuth provider ayarı Supabase Dashboard/Auth config tarafındadır; local test için `http://localhost:3000/**` ve `http://localhost:3001/**` redirect allow-list'te bulunmalıdır.
+- Dashboard verilerinin önemli bir kısmı hâlâ demo/local state ağırlıklıdır; canlı CRUD entegrasyonu ayrı bir çalışma olarak ele alınmalıdır.
+- Supabase migration dosyaları altyapı checkpoint'idir; hosted migration/RLS değişiklikleri PR öncesi ayrıca doğrulanmalıdır.
 - Kod içindeki yorumlar özellikle belirli işi yapan blokları açıklamak için kısa tutulmuştur.
