@@ -41,6 +41,11 @@ const signupMessages: Record<string, ToastMessage> = {
     title: "E-posta geçerli değil",
     description: "Lütfen geçerli bir e-posta adresi yaz.",
   },
+  oauth_failed: {
+    type: "error",
+    title: "Google kaydı başlatılamadı",
+    description: "Google ile devam etme akışı başlatılamadı. Biraz sonra tekrar dene.",
+  },
   unexpected: {
     type: "error",
     title: "Kayıt tamamlanamadı",
@@ -49,7 +54,7 @@ const signupMessages: Record<string, ToastMessage> = {
   success: {
     type: "success",
     title: "Hesap oluşturuldu",
-    description: "E-posta doğrulaması gerekiyorsa gelen kutunu kontrol et.",
+    description: "6 haneli doğrulama kodunu e-posta adresine gönderdik.",
   },
 };
 
@@ -81,9 +86,14 @@ function getSignupErrorMessage(error: { code?: string; message?: string }) {
   };
 }
 
+function getOAuthRedirectUrl() {
+  return `${window.location.origin}/auth/callback?next=/dashboard/today`;
+}
+
 export default function SignupPage() {
   const router = useRouter();
   const [submitState, setSubmitState] = useState<SubmitState>("idle");
+  const [oauthState, setOauthState] = useState<SubmitState>("idle");
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -132,7 +142,7 @@ export default function SignupPage() {
         data: {
           display_name: displayName,
         },
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard/today`,
+        emailRedirectTo: getOAuthRedirectUrl(),
       },
     });
 
@@ -145,10 +155,33 @@ export default function SignupPage() {
     form.reset();
     setSubmitState("success");
     setToast(signupMessages.success);
-    router.push(`/verify-email?mode=signup&email=${encodeURIComponent(email)}`);
+    router.push(`/verify-email?email=${encodeURIComponent(email)}`);
   }
 
-  const disabled = submitState === "loading";
+  async function handleGoogleSignIn() {
+    setOauthState("loading");
+    setToast(null);
+
+    const supabase = createClient();
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: getOAuthRedirectUrl(),
+      },
+    });
+
+    if (error) {
+      setOauthState("error");
+      setToast({
+        ...signupMessages.oauth_failed,
+        description: error.message || signupMessages.oauth_failed.description,
+      });
+    }
+  }
+
+  const emailLoading = submitState === "loading";
+  const oauthLoading = oauthState === "loading";
+  const disabled = emailLoading || oauthLoading;
 
   return (
     <main className="relative grid min-h-screen overflow-hidden bg-[#f5efff] px-5 py-8 text-[#4D3D8E]">
@@ -178,7 +211,23 @@ export default function SignupPage() {
           </p>
         </div>
 
-        <form className="mt-7 space-y-4" onSubmit={handleSubmit}>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={handleGoogleSignIn}
+          className="mt-7 flex h-[64px] w-full items-center justify-center gap-5 rounded-full border border-[#CDB9FF] bg-white/42 text-[18px] font-bold text-[#4E438C] transition hover:bg-white/62 hover:shadow-[0_14px_32px_rgba(108,74,190,0.12)] disabled:cursor-not-allowed disabled:opacity-70"
+        >
+          <img src="/assets/icons8-google.svg" alt="" className="h-8 w-8" />
+          {oauthLoading ? "Google'a yönlendiriliyor..." : "Google ile Devam Et"}
+        </button>
+
+        <div className="my-7 grid grid-cols-[1fr_auto_1fr] items-center gap-4 text-[18px] font-medium text-[#8C7BC8]">
+          <span className="h-px bg-[#D9CDF8]" />
+          veya
+          <span className="h-px bg-[#D9CDF8]" />
+        </div>
+
+        <form className="space-y-4" onSubmit={handleSubmit}>
           <label className="relative block">
             <UserRound
               size={24}
@@ -189,7 +238,8 @@ export default function SignupPage() {
               type="text"
               autoComplete="name"
               placeholder="Ad Soyad"
-              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-5 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
+              disabled={oauthLoading}
+              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-5 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82 disabled:cursor-not-allowed disabled:opacity-70"
             />
           </label>
 
@@ -203,7 +253,8 @@ export default function SignupPage() {
               type="email"
               autoComplete="email"
               placeholder="E-Posta"
-              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-5 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
+              disabled={oauthLoading}
+              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-5 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82 disabled:cursor-not-allowed disabled:opacity-70"
             />
           </label>
 
@@ -217,14 +268,16 @@ export default function SignupPage() {
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
               placeholder="Şifre"
-              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-16 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
+              disabled={oauthLoading}
+              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-16 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82 disabled:cursor-not-allowed disabled:opacity-70"
             />
             <button
               type="button"
               aria-label={showPassword ? "Şifreyi gizle" : "Şifreyi göster"}
               aria-pressed={showPassword}
+              disabled={disabled}
               onClick={() => setShowPassword((current) => !current)}
-              className="absolute right-5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[#9B8CC8] transition hover:bg-white/60 hover:text-[#7C4DFF]"
+              className="absolute right-5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[#9B8CC8] transition hover:bg-white/60 hover:text-[#7C4DFF] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Eye size={25} />
             </button>
@@ -240,14 +293,16 @@ export default function SignupPage() {
               type={showConfirmPassword ? "text" : "password"}
               autoComplete="new-password"
               placeholder="Şifreyi Onayla"
-              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-16 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
+              disabled={oauthLoading}
+              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-16 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82 disabled:cursor-not-allowed disabled:opacity-70"
             />
             <button
               type="button"
               aria-label={showConfirmPassword ? "Şifre onayını gizle" : "Şifre onayını göster"}
               aria-pressed={showConfirmPassword}
+              disabled={disabled}
               onClick={() => setShowConfirmPassword((current) => !current)}
-              className="absolute right-5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[#9B8CC8] transition hover:bg-white/60 hover:text-[#7C4DFF]"
+              className="absolute right-5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[#9B8CC8] transition hover:bg-white/60 hover:text-[#7C4DFF] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Eye size={25} />
             </button>
@@ -258,7 +313,7 @@ export default function SignupPage() {
             disabled={disabled}
             className="flex h-[64px] w-full items-center justify-center rounded-[16px] bg-gradient-to-br from-[#B58BFF] to-[#7C4DFF] text-[20px] font-bold text-white shadow-[0_18px_36px_rgba(126,77,255,0.34)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_42px_rgba(126,77,255,0.40)] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0"
           >
-            {disabled ? "Oluşturuluyor..." : "Hesap Oluştur"}
+            {emailLoading ? "Oluşturuluyor..." : "Hesap Oluştur"}
           </button>
         </form>
 

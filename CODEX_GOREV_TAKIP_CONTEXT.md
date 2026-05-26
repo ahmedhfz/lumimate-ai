@@ -991,7 +991,7 @@ Ama tasarım ve component yapısı ileride şunları kaldırabilecek şekilde ha
 
 ## 23. Supabase MVP Migration Kararı
 
-Supabase entegrasyonu için ilk checkpoint sadece migration altyapısıdır. Frontend kodunda Supabase client, auth akışı veya API route bağlantısı henüz yoktur.
+Bu bölüm ilk Supabase checkpoint kararını belgelemek için tutulur. Güncel durumda frontend artık Supabase Auth client'ını kullanır; migration/RLS altyapısı ise aşağıdaki MVP şema kararlarını taşımaya devam eder.
 
 Migration dosyaları:
 
@@ -1052,3 +1052,33 @@ Ignore kararı:
 
 - `.gitignore`, Supabase local state klasörlerini ve lokal env dosyalarını dışarıda bırakır.
 - Migration dosyaları Git'e dahil edilmelidir.
+
+---
+
+## 24. Auth E-Posta Akışı
+
+2026-05-26 itibarıyla hedef Supabase Auth davranışı:
+
+- Signup confirmation link tabanlı değil, 6 haneli OTP kodu tabanlıdır.
+- Signup sonrası kullanıcı `/verify-email?email=<email>` ekranına gider.
+- `/verify-email` sadece signup OTP doğrulaması yapar ve `supabase.auth.verifyOtp({ email, token, type: "signup" })` kullanır.
+- `/verify-email` resend için `supabase.auth.resend({ type: "signup", email })` kullanır ve client tarafında cooldown uygular.
+- Forgot password link tabanlı değildir; `/forgot-password` içinde e-posta -> recovery OTP -> yeni şifre adımları tek ekranda ilerler.
+- `/forgot-password`, kod göndermek için `resetPasswordForEmail(email)`, kod doğrulamak için `verifyOtp({ email, token, type: "recovery" })`, şifre değiştirmek için `updateUser({ password })` kullanır.
+- `/reset-password`, eski recovery linkleri için fallback olarak korunur.
+- Normal email/password login mail göndermemeli; başarılı giriş sonrası `/dashboard/today` route'una yönlendirmelidir.
+- Supabase hosted email template ayarı Dashboard'dan yapılmalıdır: confirmation ve recovery template'leri `{{ .Token }}` kullanmalı; recovery template içinde `{{ .ConfirmationURL }}` kullanılmamalıdır.
+
+---
+
+## 25. Google OAuth Akışı
+
+2026-05-26 itibarıyla hedef Google Auth davranışı:
+
+- Login ve signup ekranlarında Google butonları `supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo } })` çağırır.
+- `redirectTo` değeri `${window.location.origin}/auth/callback?next=/dashboard/today` olmalıdır.
+- `/auth/callback` mevcut `exchangeCodeForSession(code)` akışını korur.
+- Callback `next` parametresinde sadece `/` ile başlayan ve `//` olmayan relative path kabul eder; geçersiz değerlerde fallback `/dashboard/today` olur.
+- Supabase hosted redirect allow-list production callback/reset URL'lerini ve local OAuth testi için `http://localhost:3000/**`, `http://localhost:3001/**` wildcard URL'lerini içermelidir.
+- Dashboard layout `bootstrap_user` RPC çağrısını sürdürür. Hosted fonksiyon profil kayıtlarını email yerine `auth.uid()` / `profiles.id` üzerinden idempotent oluşturur.
+- Google Client ID/Secret repoya, `.env.local.example` içine veya client koda yazılmamalıdır; provider ayarı Supabase hosted Auth config üzerinde tutulur.
