@@ -1,157 +1,113 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Mail, MailCheck, RotateCcw, ShieldCheck } from "lucide-react";
+import { FormEvent, useEffect, useState } from "react";
+import { MailCheck, Send } from "lucide-react";
 import { assets } from "@/lib/assets";
 import { createClient } from "@/lib/supabase/client";
 import { AuthToast } from "@/components/ui/AuthToast";
 
+type VerifyMode = "signup" | "recovery";
 type ToastMessage = {
   type: "error" | "success";
   title: string;
   description: string;
 };
 
-const RESEND_COOLDOWN_SECONDS = 45;
-
 const verifyMessages = {
   missing_email: {
     type: "error",
     title: "E-posta gerekli",
-    description: "Doğrulama kodu için e-posta adresini yaz.",
+    description: "Doğrulama bağlantısı göndermek için e-posta adresini yaz.",
   },
-  missing_code: {
-    type: "error",
-    title: "Kod eksik",
-    description: "E-postana gelen 6 haneli doğrulama kodunu gir.",
-  },
-  invalid_code: {
-    type: "error",
-    title: "Kod geçerli değil",
-    description: "Kod geçersiz veya süresi dolmuş olabilir.",
-  },
-  verified: {
+  sent: {
     type: "success",
-    title: "E-posta doğrulandı",
-    description: "Dashboard hazırlanıyor.",
+    title: "Doğrulama e-postası gönderildi",
+    description: "Gelen kutunu kontrol et. Bağlantı birkaç dakika içinde ulaşabilir.",
   },
-  resend_sent: {
-    type: "success",
-    title: "Yeni kod gönderildi",
-    description: "Gelen kutunu kontrol et. Kod birkaç dakika içinde ulaşabilir.",
-  },
-  resend_failed: {
+  failed: {
     type: "error",
-    title: "Kod gönderilemedi",
-    description: "Kod gönderilemedi. Biraz sonra tekrar dene.",
+    title: "E-posta gönderilemedi",
+    description: "Biraz sonra tekrar dene.",
   },
 } satisfies Record<string, ToastMessage>;
 
-function normalizeCode(value: string) {
-  return value.replace(/\D/g, "").slice(0, 6);
-}
-
-export function VerifyEmailClient({ initialEmail }: { initialEmail: string }) {
-  const router = useRouter();
+export function VerifyEmailClient({
+  initialEmail,
+  mode,
+}: {
+  initialEmail: string;
+  mode: VerifyMode;
+}) {
   const [email, setEmail] = useState(initialEmail);
-  const [code, setCode] = useState("");
-  const [verifying, setVerifying] = useState(false);
-  const [resending, setResending] = useState(false);
-  const [cooldown, setCooldown] = useState(0);
+  const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
-
-  const cleanEmail = useMemo(() => email.trim(), [email]);
-  const canResend = Boolean(cleanEmail) && cooldown === 0 && !resending;
 
   useEffect(() => {
     if (!toast) {
       return;
     }
 
-    const timeout = window.setTimeout(() => setToast(null), toast.type === "success" ? 2600 : 4600);
+    const timeout = window.setTimeout(() => setToast(null), 4600);
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
-  useEffect(() => {
-    if (cooldown <= 0) {
-      return;
-    }
-
-    const timeout = window.setTimeout(() => {
-      setCooldown((current) => Math.max(0, current - 1));
-    }, 1000);
-
-    return () => window.clearTimeout(timeout);
-  }, [cooldown]);
-
-  async function handleVerify(event: FormEvent<HTMLFormElement>) {
+  async function handleResend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const cleanEmail = email.trim();
 
     if (!cleanEmail) {
       setToast(verifyMessages.missing_email);
       return;
     }
 
-    if (code.length !== 6) {
-      setToast(verifyMessages.missing_code);
-      return;
-    }
-
-    setVerifying(true);
+    setLoading(true);
     setToast(null);
 
     const supabase = createClient();
-    const { error } = await supabase.auth.verifyOtp({
-      email: cleanEmail,
-      token: code,
-      type: "signup",
-    });
+    const redirectTo =
+      mode === "recovery"
+        ? `${window.location.origin}/auth/callback?next=/reset-password`
+        : `${window.location.origin}/auth/callback?next=/dashboard/today`;
 
-    setVerifying(false);
+    const { error } =
+      mode === "recovery"
+        ? await supabase.auth.resetPasswordForEmail(cleanEmail, {
+            redirectTo,
+          })
+        : await supabase.auth.resend({
+            type: "signup",
+            email: cleanEmail,
+            options: {
+              emailRedirectTo: redirectTo,
+            },
+          });
 
-    if (error) {
-      setToast(verifyMessages.invalid_code);
-      return;
-    }
-
-    setToast(verifyMessages.verified);
-    window.setTimeout(() => {
-      router.replace("/dashboard/today");
-      router.refresh();
-    }, 450);
-  }
-
-  async function handleResend() {
-    if (!cleanEmail) {
-      setToast(verifyMessages.missing_email);
-      return;
-    }
-
-    if (!canResend) {
-      return;
-    }
-
-    setResending(true);
-    setToast(null);
-
-    const supabase = createClient();
-    const { error } = await supabase.auth.resend({
-      type: "signup",
-      email: cleanEmail,
-    });
-
-    setResending(false);
+    setLoading(false);
 
     if (error) {
-      setToast(verifyMessages.resend_failed);
+      setToast({
+        ...verifyMessages.failed,
+        description: error.message || verifyMessages.failed.description,
+      });
       return;
     }
 
-    setCooldown(RESEND_COOLDOWN_SECONDS);
-    setToast(verifyMessages.resend_sent);
+    setToast(verifyMessages.sent);
   }
+
+  const copy =
+    mode === "recovery"
+      ? {
+          title: "E-postanı doğrula",
+          body: "Şifre yenileme bağlantısını gönderdik. Bağlantıyı açınca yeni şifre belirleme ekranına geçeceksin.",
+          cta: "Şifre e-postasını tekrar gönder",
+        }
+      : {
+          title: "E-postanı doğrula",
+          body: "Hesabını tamamlamak için gelen kutundaki doğrulama bağlantısını aç.",
+          cta: "Doğrulama e-postasını tekrar gönder",
+        };
 
   return (
     <main className="relative grid min-h-screen overflow-hidden bg-[#f5efff] px-5 py-8 text-[#4D3D8E]">
@@ -172,79 +128,38 @@ export function VerifyEmailClient({ initialEmail }: { initialEmail: string }) {
             />
           </div>
           <div className="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-full bg-white/70 text-[#7C4DFF] shadow-[0_16px_38px_rgba(126,77,255,0.18)]">
-            <ShieldCheck size={31} />
+            <MailCheck size={31} />
           </div>
           <h2 className="text-[25px] font-bold leading-tight text-[#40337E] sm:text-[27px]">
-            E-postanı doğrula
+            {copy.title}
           </h2>
           <p className="mt-3 text-[16px] font-medium leading-relaxed text-[#8C7BC8]">
-            6 haneli doğrulama kodunu e-posta adresine gönderdik.
+            {copy.body}
           </p>
         </div>
 
-        <form className="mt-7 space-y-4" onSubmit={handleVerify}>
-          <label className="relative block">
-            <Mail
-              size={24}
-              className="absolute left-6 top-1/2 -translate-y-1/2 text-[#9D78F8]"
-            />
-            <input
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="E-Posta"
-              className="h-[60px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-5 text-[17px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
-            />
-          </label>
-
-          <label className="relative block">
-            <MailCheck
-              size={24}
-              className="absolute left-6 top-1/2 -translate-y-1/2 text-[#9D78F8]"
-            />
-            <input
-              value={code}
-              onChange={(event) => setCode(normalizeCode(event.target.value))}
-              onPaste={(event) => {
-                event.preventDefault();
-                setCode(normalizeCode(event.clipboardData.getData("text")));
-              }}
-              inputMode="numeric"
-              pattern="[0-9]*"
-              autoComplete="one-time-code"
-              maxLength={6}
-              placeholder="6 haneli kod"
-              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-5 text-center text-[24px] font-extrabold tracking-[0.28em] text-[#43367D] outline-none transition placeholder:text-left placeholder:text-[17px] placeholder:font-semibold placeholder:tracking-normal placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
-            />
-          </label>
-
+        <form className="mt-7 space-y-4" onSubmit={handleResend}>
+          <input
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="E-Posta"
+            className="h-[60px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 px-5 text-[17px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
+          />
           <button
             type="submit"
-            disabled={verifying}
-            className="flex h-[60px] w-full items-center justify-center rounded-[16px] bg-gradient-to-br from-[#B58BFF] to-[#7C4DFF] text-[18px] font-bold text-white shadow-[0_18px_36px_rgba(126,77,255,0.34)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_42px_rgba(126,77,255,0.40)] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0"
+            disabled={loading}
+            className="flex h-[60px] w-full items-center justify-center gap-2 rounded-[16px] bg-gradient-to-br from-[#B58BFF] to-[#7C4DFF] text-[18px] font-bold text-white shadow-[0_18px_36px_rgba(126,77,255,0.34)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_42px_rgba(126,77,255,0.40)] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0"
           >
-            {verifying ? "Doğrulanıyor..." : "Kodu doğrula"}
+            <Send size={19} />
+            {loading ? "Gönderiliyor..." : copy.cta}
           </button>
         </form>
 
-        <button
-          type="button"
-          onClick={handleResend}
-          disabled={!canResend}
-          className="mt-4 flex h-[50px] w-full items-center justify-center gap-2 rounded-[16px] border border-[#D8C8FF] bg-white/55 text-[15px] font-extrabold text-[#7C4DFF] transition hover:bg-white/75 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <RotateCcw size={17} />
-          {resending
-            ? "Gönderiliyor..."
-            : cooldown > 0
-              ? `Yeni kod için ${cooldown}s`
-              : "Yeni kod gönder"}
-        </button>
-
         <p className="mt-7 text-center text-[16px] font-medium text-[#8C7BC8]">
-          Hesabın doğrulandı mı?{" "}
+          Doğruladıktan sonra{" "}
           <Link href="/login" className="font-extrabold text-[#8B5CFF]">
-            Giriş yap
+            giriş yap
           </Link>
         </p>
       </section>

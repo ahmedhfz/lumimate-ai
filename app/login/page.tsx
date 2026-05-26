@@ -29,12 +29,7 @@ const loginMessages: Record<string, ToastMessage> = {
   email_not_confirmed: {
     type: "error",
     title: "E-posta doğrulanmamış",
-    description: "Devam etmek için e-posta adresine gelen 6 haneli kodu doğrula.",
-  },
-  oauth_failed: {
-    type: "error",
-    title: "Google girişi başlatılamadı",
-    description: "Google ile giriş başlatılamadı. Biraz sonra tekrar dene.",
+    description: "Devam etmek için e-posta adresine gelen doğrulama bağlantısını aç.",
   },
   unexpected: {
     type: "error",
@@ -72,10 +67,6 @@ function getLoginErrorMessage(error: { code?: string; message?: string }) {
   };
 }
 
-function getOAuthRedirectUrl() {
-  return `${window.location.origin}/auth/callback?next=/dashboard/today`;
-}
-
 function isEmailNotConfirmedError(error: { code?: string; message?: string }) {
   const normalizedMessage = error.message?.toLowerCase() || "";
   return (
@@ -88,7 +79,6 @@ function isEmailNotConfirmedError(error: { code?: string; message?: string }) {
 export default function LoginPage() {
   const router = useRouter();
   const [submitState, setSubmitState] = useState<SubmitState>("idle");
-  const [oauthState, setOauthState] = useState<SubmitState>("idle");
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -131,7 +121,7 @@ export default function LoginPage() {
 
       if (isEmailNotConfirmedError(error)) {
         window.setTimeout(() => {
-          router.push(`/verify-email?email=${encodeURIComponent(email)}`);
+          router.push(`/verify-email?mode=signup&email=${encodeURIComponent(email)}`);
         }, 900);
       }
 
@@ -144,30 +134,7 @@ export default function LoginPage() {
     router.refresh();
   }
 
-  async function handleGoogleSignIn() {
-    setOauthState("loading");
-    setToast(null);
-
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: getOAuthRedirectUrl(),
-      },
-    });
-
-    if (error) {
-      setOauthState("error");
-      setToast({
-        ...loginMessages.oauth_failed,
-        description: error.message || loginMessages.oauth_failed.description,
-      });
-    }
-  }
-
-  const emailLoading = submitState === "loading";
-  const oauthLoading = oauthState === "loading";
-  const disabled = emailLoading || oauthLoading;
+  const disabled = submitState === "loading";
 
   return (
     <main className="relative grid min-h-screen overflow-hidden bg-[#f5efff] px-5 py-8 text-[#4D3D8E]">
@@ -208,8 +175,7 @@ export default function LoginPage() {
               type="email"
               autoComplete="email"
               placeholder="E-Posta"
-              disabled={oauthLoading}
-              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-5 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82 disabled:cursor-not-allowed disabled:opacity-70"
+              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-5 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
             />
           </label>
 
@@ -223,16 +189,14 @@ export default function LoginPage() {
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               placeholder="Şifre"
-              disabled={oauthLoading}
-              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-16 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82 disabled:cursor-not-allowed disabled:opacity-70"
+              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-16 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
             />
             <button
               type="button"
               aria-label={showPassword ? "Şifreyi gizle" : "Şifreyi göster"}
               aria-pressed={showPassword}
-              disabled={disabled}
               onClick={() => setShowPassword((current) => !current)}
-              className="absolute right-5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[#9B8CC8] transition hover:bg-white/60 hover:text-[#7C4DFF] disabled:cursor-not-allowed disabled:opacity-60"
+              className="absolute right-5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[#9B8CC8] transition hover:bg-white/60 hover:text-[#7C4DFF]"
             >
               <Eye size={25} />
             </button>
@@ -252,7 +216,7 @@ export default function LoginPage() {
             disabled={disabled}
             className="flex h-[64px] w-full items-center justify-center rounded-[16px] bg-gradient-to-br from-[#B58BFF] to-[#7C4DFF] text-[20px] font-bold text-white shadow-[0_18px_36px_rgba(126,77,255,0.34)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_42px_rgba(126,77,255,0.40)] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0"
           >
-            {emailLoading ? "Giriş yapılıyor..." : "Giriş Yap"}
+            {disabled ? "Giriş yapılıyor..." : "Giriş Yap"}
           </button>
         </form>
 
@@ -262,14 +226,13 @@ export default function LoginPage() {
           <span className="h-px bg-[#D9CDF8]" />
         </div>
 
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={handleGoogleSignIn}
-          className="flex h-[64px] w-full items-center justify-center gap-5 rounded-full border border-[#CDB9FF] bg-white/42 text-[18px] font-bold text-[#4E438C] transition hover:bg-white/62 hover:shadow-[0_14px_32px_rgba(108,74,190,0.12)] disabled:cursor-not-allowed disabled:opacity-70"
-        >
-          <img src="/assets/icons8-google.svg" alt="" className="h-8 w-8" />
-          {oauthLoading ? "Google'a yönlendiriliyor..." : "Google ile Giriş Yap"}
+        <button className="flex h-[64px] w-full items-center justify-center gap-5 rounded-full border border-[#CDB9FF] bg-white/42 text-[18px] font-bold text-[#4E438C] transition hover:bg-white/62 hover:shadow-[0_14px_32px_rgba(108,74,190,0.12)]">
+          <img
+            src="/assets/icons8-google.svg"
+            alt=""
+            className="h-8 w-8"
+          />
+          Google ile Giriş Yap
         </button>
 
         <p className="mt-7 text-center text-[17px] font-medium text-[#8C7BC8]">
