@@ -11,7 +11,7 @@ Ana değer görevleri göstermek değildir. Ana değer; karar yorgunluğunu azal
 ## Mevcut Branch
 
 ```txt
-feature/gemini-api
+integration/main-unification
 ```
 
 ## Mevcut Ürün Odağı
@@ -20,7 +20,7 @@ feature/gemini-api
 
 > Gemini destekli Today asistanını gerçek kullanıcı akışında stabilize etmek.
 
-Bu faz kod tarafında kurulmuş durumda. Main'e almadan önce odak; gerçek kullanıcı akışını doğrulamak, AI cevap kalitesini iyileştirmek ve auth/security backlog'unu kontrollü şekilde sıraya almaktır. Calendar, payment, native mobile, advanced analytics veya büyük redesign işleri bu core loop stabil olmadan başlatılmamalıdır.
+Bu faz kod tarafında kurulmuş durumda. Integration branch üzerinde Gemini destekli Today asistanı, gerçek Supabase task/progress akışı, 6 haneli OTP auth ekranları ve Google OAuth başlangıç akışı tek yerde birleştirildi. Main'e almadan önce odak; gerçek kullanıcı akışını doğrulamak, AI cevap kalitesini iyileştirmek ve production auth/security ayarlarını kontrollü şekilde tamamlamaktır. Calendar, payment, native mobile, advanced analytics veya büyük redesign işleri bu core loop stabil olmadan başlatılmamalıdır.
 
 ## Mevcut Durum
 
@@ -37,6 +37,8 @@ Bu faz kod tarafında kurulmuş durumda. Main'e almadan önce odak; gerçek kull
 Auth / Veri:
 
 - Supabase auth bağlı.
+- Signup verify ve forgot-password akışları 6 haneli OTP ile uygulama içinde tamamlanıyor.
+- Login ve signup ekranlarında Google OAuth akışı `signInWithOAuth` ile başlatılıyor.
 - Dashboard oturum kontrolüyle korunuyor.
 - Kullanıcı bootstrap akışı var.
 - Görevler, görev etiketleri, profil ve rank verileri Supabase'de tutuluyor.
@@ -59,7 +61,7 @@ Backend / Database:
 
 ### Gemini Today Assistant MVP
 
-Branch adı `feature/gemini-api`. İlk gerçek AI entegrasyon kodu kurulmuş ve PR doğrulama aşamasına gelmiş durumda.
+Branch adı `integration/main-unification`. İlk gerçek AI entegrasyon kodu, Supabase dashboard verisi ve yenilenmiş auth akışları aynı integration branch üzerinde main'e hazırlık için birleştirildi.
 
 Mevcut asistan davranışı:
 
@@ -75,7 +77,7 @@ Mevcut asistan davranışı:
 
 ## Bu Fazın Durumu
 
-Gemini Today assistant MVP kod tarafında tamamlandı ve main öncesi doğrulama büyük ölçüde yapıldı.
+Gemini Today assistant MVP kod tarafında tamamlandı ve main öncesi integration branch'e alındı.
 
 - `/api/ai/chat` route'u var ve build çıktısında görünüyor.
 - Gemini API key sadece server-side `GEMINI_API_KEY` üzerinden okunuyor.
@@ -102,12 +104,12 @@ Gemini Today assistant MVP kod tarafında tamamlandı ve main öncesi doğrulama
 - Asistanın görev uydurmadığı ve kısa kaldığı manuel olarak kontrol edilmeli.
 - "Bugünümü sadeleştir" cevabı tek uygulanabilir aksiyona indirgenmeli.
 
-### 2. Auth Backlog
+### 2. Auth / Security Backlog
 
 - Supabase leaked password protection production öncesi Dashboard'dan açılmalı.
-- Google OAuth provider'ı Supabase Auth üzerinden eklenecek.
-- Google OAuth için local, preview ve production redirect URL'leri doğrulanmalı.
-- Login ekranındaki Google butonu gerçek OAuth akışına bağlanmadan tamamlanmış kabul edilmemeli.
+- Google OAuth provider ayarları Supabase Dashboard ve Google Cloud tarafında doğrulanmalı.
+- Google OAuth için `https://lumimateai.com/auth/callback`, localhost 3000 ve localhost 3001 redirect izinleri ortam bazında kontrol edilmeli.
+- 6 haneli signup/recovery OTP akışı gerçek e-posta ile smoke test edilmeden production tamamlanmış kabul edilmemeli.
 
 ### 3. Rank Asset Kararı
 
@@ -567,7 +569,7 @@ npm.cmd run build
 
 1. Mevcut task/progress sistemini stabilize et.
 2. Gemini Today assistant cevap kalitesini gerçek senaryolarla iyileştir.
-3. Auth backlog'u planla: leaked password protection + Google OAuth.
+3. Auth/security backlog'u tamamla: leaked password protection + Google provider/redirect doğrulaması.
 4. Settings verisini Supabase'e taşı.
 5. Rank asset stratejisini netleştir.
 6. AI daily plan üret.

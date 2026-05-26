@@ -29,13 +29,15 @@ Bu dosya eski mock/prototip kararlarını taşımamalı. Güncel kodla çelişen
 ## 2026-05-26 Güncel Teknik Durum
 
 - Aktif uygulama Next.js App Router, React, TypeScript ve Tailwind CSS ile çalışır.
-- Aktif branch bu güncelleme sırasında `feature/gemini-api`.
+- Aktif branch bu güncelleme sırasında `integration/main-unification`.
 - Dashboard artık public/demo alan değildir; `app/dashboard/layout.tsx` Supabase server client ile kullanıcıyı kontrol eder.
 - Oturum yoksa dashboard `/login` sayfasına yönlendirir.
 - Oturum varsa `bootstrap_user()` RPC çağrılır ve dashboard shell render edilir.
 - Login, signup, forgot-password, reset-password, verify-email ve auth callback akışları Supabase auth üzerine kuruludur.
 - Supabase auth config içinde production domain `https://lumimateai.com` olarak tutulur.
-- Redirect allow-list içinde `lumimateai.com`, `www.lumimateai.com`, `localhost:3000` ve `localhost:3001` callback adresleri vardır.
+- Redirect allow-list içinde `lumimateai.com`, `localhost:3000` ve `localhost:3001` callback/reset adresleri vardır; `www` domain şu an bilinçli olarak eklenmedi.
+- Signup doğrulama ve forgot-password recovery akışları 6 haneli OTP ile uygulama içinde tamamlanır.
+- Login/signup ekranlarındaki Google butonları `signInWithOAuth` ile `/auth/callback?next=/dashboard/today` redirect'ini kullanır.
 - Dashboard görev verisi artık `localStorage` veya mock data üzerinden çalışmaz.
 - `lib/mock-data.ts`, `createInitialTasks` ve `taskStorageKey` kaldırıldı.
 - Görev, kategori, renk, profil, rank, rapor, streak ve öneri verisi Supabase kaynaklıdır veya Supabase görev verisinden hesaplanır.
@@ -65,6 +67,11 @@ Bu dosya eski mock/prototip kararlarını taşımamalı. Güncel kodla çelişen
 
 ### 2026-05-26
 
+- `origin/main` tabanlı `integration/main-unification` branch'i açıldı.
+- `feature/gemini-api` içeriği integration branch'e merge edildi; dashboard gerçek Supabase verisi, Gemini Today asistanı, mock data kaldırma, progress animasyonları ve 005+ migration seti aynı branch'te toplandı.
+- `feature/next-ui-rebuild` geçmişte `feature/gemini-api` içinde zaten kapsandığı için ikinci merge `Already up to date` döndü; main'deki auth revert'ine rağmen final auth dosyaları next-ui-rebuild sürümünden korundu.
+- Login/signup/verify/forgot/reset ekranları 6 haneli OTP ve Google OAuth akışlarıyla tutuldu.
+- Supabase auth config production domain olarak `https://lumimateai.com` kullanacak şekilde hizalandı; `www` redirect'i eklenmedi.
 - Supabase hardening migration dosyaları hosted migration history ile aynı version adlarına hizalandı: `20260525184220_harden_ai_message_thread_ownership.sql`, `20260525184509_restrict_ai_table_grants.sql`, `20260525184542_restrict_public_helper_function_execute.sql`, `20260525185240_private_security_definer_rpc_wrappers.sql`, `20260525185248_add_missing_foreign_key_indexes.sql`.
 - Repo-local agent skill cache dosyalarının ürün PR'ına karışmaması için `.agents/` ve `skills-lock.json` `.gitignore` içine alındı.
 - README'deki stale Gemini MVP maddeleri temizlendi; sohbet geçmişi geri yükleme, auth backlog ve mevcut öncelik sırası güncel duruma çekildi.
@@ -242,7 +249,8 @@ Security:
 - Reports/Streak hesapları şimdilik ağırlıklı olarak `tasks.due_date` ve `status` üzerinden yapılır; production'da `completed_at`, timezone ve habit verisiyle daha netleştirilmeli.
 - Gemini entegrasyonu `GEMINI_API_KEY` olmadan çalışmaz; local/dev ortamında env eksikse Today sohbeti hata state'i gösterir.
 - AI mesaj persistence ve thread ownership hardening migration'ları hosted Supabase migration history ile aynı `20260525...` version dosya adlarını kullanır. Yeni migration eklenirse hosted state tekrar canlı doğrulanmalı.
-- Supabase Auth leaked password protection advisor uyarısı SQL migration ile çözülemez; şimdilik production hardening backlog maddesi olarak ertelendi. Daha sonra Supabase Dashboard Auth ayarından, Google OAuth işiyle aynı auth sertleştirme fazında ele alınacak.
+- Supabase Auth leaked password protection advisor uyarısı SQL migration ile çözülemez; production hardening backlog maddesi olarak Supabase Dashboard Auth ayarından açılmalıdır.
+- Google OAuth kod akışı bağlıdır; Supabase Dashboard provider ayarı, Google Cloud OAuth client ayarı ve production/local redirect izinleri canlı ortamda ayrıca doğrulanmalıdır.
 - Supabase Performance Advisor'daki `unused_index` uyarıları erken/trafiksiz tabloda sayaç bazlı false positive olabilir. Query path'i destekleyen indexler trafik gözlemi olmadan silinmemeli.
 - Vercel Preview environment'ında Supabase ve Gemini env'leri tanımlı değil; mevcut kurulum Production + Development scope'uyla çalışıyor. Preview deploy kullanılacaksa aynı env seti Preview'a da eklenmeli.
 - Browser tabanlı dashboard doğrulaması oturum gerektirir; auth state yoksa `/login` görülmesi beklenen davranıştır.
@@ -253,7 +261,7 @@ Security:
 ## Sonraki Mantıklı Adımlar
 
 1. AI cevap kalitesini manuel testlerle iyileştir; özellikle yoğun gün, boş gün ve tüm görevler tamamlanmış gün senaryolarını denetle.
-2. Auth backlog: Supabase leaked password protection ayarını production öncesi aç; aynı fazda Google OAuth provider'ını Supabase Auth üzerinden ekle, redirect URL'leri ve local/production login akışını doğrula.
+2. Auth/security backlog: Supabase leaked password protection ayarını production öncesi aç; Google OAuth provider/redirect ayarlarını Supabase Dashboard ve Google Cloud tarafında doğrula.
 3. Rank asset stratejisini netleştir: gerçek SVG'ler geri mi gelecek, yoksa fallback badge kalıcı mı olacak?
 4. Settings verisini Supabase `user_settings` tablosuna taşı.
 

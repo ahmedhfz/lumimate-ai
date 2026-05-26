@@ -28,7 +28,12 @@ const resetMessages = {
   no_session: {
     type: "error",
     title: "Bağlantı geçerli değil",
-    description: "Yeni şifre belirlemek için e-postadaki güncel bağlantıyı aç.",
+    description: "Şifre sıfırlama bağlantısı geçersiz veya süresi dolmuş olabilir.",
+  },
+  weak_password: {
+    type: "error",
+    title: "Şifre çok kısa",
+    description: "Yeni şifre en az 6 karakter olmalı.",
   },
   failed: {
     type: "error",
@@ -51,16 +56,53 @@ export default function ResetPasswordPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   useEffect(() => {
+    let active = true;
     const supabase = createClient();
+    const code = new URLSearchParams(window.location.search).get("code");
 
-    supabase.auth.getUser().then(({ data }) => {
-      setReady(Boolean(data.user));
+    async function prepareRecoverySession() {
+      if (code) {
+        const { error } = await supabase.auth.exchangeCodeForSession(code);
 
-      if (!data.user) {
+        if (error) {
+          if (!active) {
+            return;
+          }
+
+          setReady(false);
+          setToast(resetMessages.no_session);
+          return;
+        }
+      }
+
+      const { data } = await supabase.auth.getSession();
+
+      if (!active) {
+        return;
+      }
+
+      setReady(Boolean(data.session));
+
+      if (!data.session) {
         setToast(resetMessages.no_session);
       }
-    });
+    }
+
+    prepareRecoverySession();
+
+    return () => {
+      active = false;
+    };
   }, []);
+
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => setToast(null), toast.type === "success" ? 2600 : 4600);
+    return () => window.clearTimeout(timeout);
+  }, [toast]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -76,6 +118,11 @@ export default function ResetPasswordPage() {
 
     if (password !== confirmPassword) {
       setToast(resetMessages.mismatch);
+      return;
+    }
+
+    if (password.length < 6) {
+      setToast(resetMessages.weak_password);
       return;
     }
 
@@ -122,7 +169,7 @@ export default function ResetPasswordPage() {
             Yeni şifre belirle
           </h2>
           <p className="mt-3 text-[16px] font-medium leading-relaxed text-[#8C7BC8]">
-            E-posta doğrulaması tamamlandıysa yeni şifreni yaz.
+            Sıfırlama bağlantısı geçerliyse yeni şifreni yaz.
           </p>
         </div>
 
