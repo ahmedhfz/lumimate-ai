@@ -62,15 +62,6 @@ export default function ResetPasswordPage() {
     });
   }, []);
 
-  useEffect(() => {
-    if (!toast) {
-      return;
-    }
-
-    const timeout = window.setTimeout(() => setToast(null), toast.type === "success" ? 2600 : 4600);
-    return () => window.clearTimeout(timeout);
-  }, [toast]);
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 

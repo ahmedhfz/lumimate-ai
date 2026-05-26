@@ -1,5 +1,3 @@
-"use client";
-
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
 export type TaskStatus = "todo" | "in_progress" | "done";
 export type TaskScope = "task" | "routine" | "personal" | "health";
@@ -21,11 +19,10 @@ export type AppTask = {
   completedAt?: string;
 };
 
-export type TaskFormValues = Omit<AppTask, "id" | "createdAt" | "completedAt" | "status"> & {
+export type TaskFormValues = Omit<AppTask, "id" | "createdAt" | "completedAt" | "status" | "scope"> & {
   status?: TaskStatus;
+  scope?: TaskScope;
 };
-
-export const taskStorageKey = "lumimate:tasks";
 
 export const categoryOptions = [
   "İş",
@@ -45,12 +42,12 @@ export const taskColorOptions: { value: TaskColor; label: string; className: str
   { value: "slate", label: "Gri", className: "bg-[#EEF0F6] text-[#52607F] border-[#D9DDEA]" },
 ];
 
-export const scopeOptions: { value: TaskScope; label: string }[] = [
-  { value: "task", label: "Görev" },
-  { value: "routine", label: "Rutin" },
-  { value: "personal", label: "Kişisel" },
-  { value: "health", label: "Sağlık" },
-];
+export const scopeLabel: Record<TaskScope, string> = {
+  task: "Görev",
+  routine: "Rutin",
+  personal: "Kişisel",
+  health: "Sağlık",
+};
 
 export const priorityOptions: { value: TaskPriority; label: string }[] = [
   { value: "low", label: "Düşük" },
@@ -91,13 +88,6 @@ export const priorityLabel: Record<TaskPriority, string> = {
   medium: "Orta",
   high: "Yüksek",
   urgent: "Acil",
-};
-
-export const scopeLabel: Record<TaskScope, string> = {
-  task: "Görev",
-  routine: "Rutin",
-  personal: "Kişisel",
-  health: "Sağlık",
 };
 
 export function getTodayDateKey() {
@@ -176,63 +166,6 @@ export function formatDateLabel(dateKey: string) {
     year: "numeric",
     weekday: "long",
   }).format(parseDateKey(dateKey));
-}
-
-export function createTaskId() {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-
-  return `task-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
-
-export function createInitialTasks(dateKey = getTodayDateKey()): AppTask[] {
-  const now = new Date().toISOString();
-
-  return [
-    {
-      id: "seed-email",
-      title: "E-posta yanıtla",
-      description: "Gelen kutusunu sadeleştir ve bekleyen önemli cevapları bitir.",
-      category: "İş",
-      color: "blue",
-      scope: "task",
-      priority: "medium",
-      dueDate: dateKey,
-      startTime: "10:00",
-      endTime: "10:30",
-      status: "todo",
-      createdAt: now,
-    },
-    {
-      id: "seed-project",
-      title: "Proje çalışması",
-      description: "Öncelikli proje dosyasını aç ve tek ana çıktıyı ilerlet.",
-      category: "İş",
-      color: "blue",
-      scope: "task",
-      priority: "high",
-      dueDate: dateKey,
-      startTime: "10:30",
-      endTime: "12:30",
-      status: "todo",
-      createdAt: now,
-    },
-    {
-      id: "seed-break",
-      title: "Kısa mola",
-      description: "Ekrandan uzaklaş, su iç ve kısa yürüyüş yap.",
-      category: "Sağlık",
-      color: "green",
-      scope: "health",
-      priority: "low",
-      dueDate: dateKey,
-      startTime: "15:30",
-      endTime: "15:45",
-      status: "todo",
-      createdAt: now,
-    },
-  ];
 }
 
 export function normalizeTask(task: AppTask & { scope?: TaskScope | string }): AppTask {
