@@ -18,6 +18,10 @@ supabase/.branches/
 supabase/.temp/
 supabase/.env
 
+# Local AI agent tooling
+.agents/
+skills-lock.json
+
 # Logs
 *.log
 npm-debug.log*
