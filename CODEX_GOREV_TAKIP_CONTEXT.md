@@ -315,3 +315,509 @@ Supabase migration/RPC değişikliklerinde ek olarak:
 - Kullanıcı "fazla yazı" derse yardımcı metin, açıklama kutusu ve pasif paneller agresif şekilde azaltılmalı.
 - Kullanıcı doğrudan uygulama/commit/araç kullanımı isterse manuel talimat vermek yerine mevcut tool ve CLI'lar kullanılmalı.
 - Çalışma ağacında kullanıcıya ait değişiklikler olabilir; ilgisiz değişiklikler geri alınmamalı.
+## 14. Plan Sayfası
+
+Header:
+
+```txt
+Plan
+Gününü ve haftanı sakin şekilde düzenle.
+```
+
+Üst kontrol:
+- Günlük active
+- Haftalık inactive
+- Bugün için sade plan öner
+
+Timeline başlık:
+
+```txt
+Bugün · 22 Mayıs Perşembe
+```
+
+Timeline blokları:
+
+```txt
+08:00–10:00 Odak Zamanı
+10:30–11:00 E-posta
+11:30–12:30 Proje Çalışması
+17:00–18:00 Spor
+20:00–20:30 Kişisel Toparlanma
+```
+
+Sağ kartlar:
+
+### Haftalık Özet
+
+```txt
+Toplam Blok: 18
+Odak Süresi: 12s 30d
+Tamamlanan: 12
+Tamamlama: %67
+```
+
+### Sıradaki Blok
+
+```txt
+Odak Zamanı
+08:00–10:00
+Başla
+```
+
+### Boş Zaman Penceresi
+
+```txt
+12:30–14:00
+15:30–16:30
+Bu aralıkları planına ekleyebilirsin.
+```
+
+Alt weekly strip:
+
+```txt
+Pzt 19 May — 3 blok
+Sal 20 May — 4 blok
+Çar 21 May — 3 blok
+Per 22 May — 4 blok active
+Cum 23 May — 3 blok
+Cmt 24 May — 2 blok
+Paz 25 May — 2 blok
+```
+
+Bottom banner:
+
+```txt
+Planını hafif tutmak da ilerlemedir. 💜
+Küçük adımlar, büyük dönüşümler getirir.
+```
+
+---
+
+## 15. Streak Sayfası
+
+Header:
+
+```txt
+Streak
+Devamlılığını sakin ama güçlü şekilde koru.
+```
+
+Top hero:
+
+```txt
+12
+Günlük Seri
+Harika!
+```
+
+Son 14 Gün:
+- Tamamlandı
+- Kısmi
+- Kaçırıldı
+
+XP İlerlemesi:
+
+```txt
+Seviye 7
+1.360 / 2.000 XP
+Sonraki seviye: 8
+640 XP kaldı
+```
+
+Sonraki Ödül:
+
+```txt
+Odak Ustası
+15 gün üst üste planlarını tamamla.
+3 / 15 gün
++250 XP
+```
+
+Alışkanlık Serilerin:
+
+```txt
+Sabah meditasyonu — 12 gün
+2L su iç — 9 gün
+30 dk egzersiz — 7 gün
+Kitap okuma — 5 gün
+```
+
+Bottom banner:
+
+```txt
+Disiplin, motivasyonun bittiği yerde devam eder.
+Küçük adımlar, büyük dönüşümler getirir.
+
+Bugün için öneri:
+Küçük bir adım atmak istiyorsan, 5 dakikalık bir planlama yap.
+```
+
+---
+
+## 16. Raporlar Sayfası
+
+Header:
+
+```txt
+Raporlar
+Ritmini gör, kendini daha iyi tanı.
+```
+
+Top KPI:
+- Haftalık Tamamlanma — 86%
+- Ortalama Günlük Skor — 86/100
+- Toplam XP — 4.250 XP
+
+Bar chart:
+
+```txt
+Günlere Göre Tamamlanan Görevler
+
+Pzt 12
+Sal 15
+Çar 19
+Per 18
+Cum 14
+Cmt 11
+Paz 9
+```
+
+En Verimli Günler:
+
+```txt
+Çarşamba — 19 görev
+Perşembe — 18 görev
+Salı — 15 görev
+Cuma — 14 görev
+Pazartesi — 12 görev
+```
+
+XP Kazanımı:
+
+```txt
+Pzt 650
+Sal 980
+Çar 1420
+Per 1260
+Cum 1100
+Cmt 870
+Paz 650
+```
+
+İçgörüler:
+- Çarşamba en verimli günün.
+- Sabah bloklarında tamamlanma oranı daha yüksek.
+- Streak’in 12 güne ulaştı.
+- Yoğun günlerden sonra daha kısa görevler daha iyi çalışıyor.
+
+Grafikler için Recharts kullanılabilir.
+
+---
+
+## 17. Öneriler Sayfası
+
+Header:
+
+```txt
+Öneriler
+Bugününü hafifletmek için akıllı yönlendirmeler.
+```
+
+Featured recommendation:
+
+```txt
+Bugünkü planın biraz yoğun görünüyor.
+
+Planındaki 1 görevi başka bir güne almanı öneriyoruz.
+Böylece daha dengeli ve odaklı bir gün geçirebilirsin.
+
+Görevleri gözden geçir
+Neden öneriliyor?
+```
+
+Günün Özeti:
+- İş Yükü — %78
+- Enerji Seviyesi — %72
+- Odak Dengesi — %64
+
+Öneri kartları:
+
+### Streak’ini Koru
+
+```txt
+7 günlük serin var! Devam ederek motivasyonunu katlayabilirsin.
+
+Bugün en az 1 görevi tamamla
+Küçük adımlar serini güçlendirir
+
+Öneriyi uygula
+```
+
+### Sabah Saatlerini Kullan
+
+```txt
+Verilerin, sabah saatlerinde daha verimli olduğunu gösteriyor.
+
+10:00’a kadar odak gerektiren işlere odaklan
+Sabah blokları en iyi üretkenliğini getirir
+
+Öneriyi uygula
+```
+
+### Spor Rutinini Planla
+
+```txt
+Düzenli hareket, odak ve enerji seviyeni yükseltir.
+
+Haftada en az 3 kez spor planla
+17:00–18:00 arası sana uygun görünüyor
+
+Öneriyi uygula
+```
+
+Senden Öğrenilenler:
+- Sabahları Daha Üretkensin
+- Küçük Tamamlamalar Motive Ediyor
+- Akşamları Odak Düşüyor
+- Cuma Günleri Daha Başarılısın
+
+---
+
+## 18. Component Yapısı
+
+Önerilen yapı:
+
+```txt
+components/
+  layout/
+    Sidebar.tsx
+    Topbar.tsx
+    DashboardLayout.tsx
+
+  ui/
+    Card.tsx
+    Button.tsx
+    Progress.tsx
+    Badge.tsx
+    Chip.tsx
+    IconButton.tsx
+
+  rank/
+    RankLadder.tsx
+
+  charts/
+    WeeklyTasksChart.tsx
+    XpLineChart.tsx
+
+  dashboard/
+    TodayHero.tsx
+    NextBestActionCard.tsx
+    TodayTasksCard.tsx
+    AiInsightCard.tsx
+    DailyFlowCard.tsx
+
+  companion/
+    CompanionHero.tsx
+    ChatPanel.tsx
+    MoodCard.tsx
+    QuickHelpCard.tsx
+
+  plan/
+    DayTimeline.tsx
+    WeeklyStrip.tsx
+    WeeklySummaryCard.tsx
+
+  streak/
+    StreakHero.tsx
+    StreakHistory.tsx
+    XpProgressCard.tsx
+    RewardCard.tsx
+    HabitStreaksCard.tsx
+
+  reports/
+    KpiCard.tsx
+    ProductiveDaysCard.tsx
+    InsightsCard.tsx
+
+  suggestions/
+    FeaturedSuggestion.tsx
+    DaySummaryCard.tsx
+    SuggestionCard.tsx
+    LearnedInsightsStrip.tsx
+```
+
+Mock data arrays kullanılmalı.
+
+---
+
+## 19. Teknik Stack
+
+Kullanılacak stack:
+
+```txt
+Next.js
+React
+TypeScript
+Tailwind CSS
+lucide-react
+recharts
+clsx
+tailwind-merge
+```
+
+Backend/auth runtime entegrasyonu şimdilik frontend akışına bağlanmadı.
+
+Mock frontend korunur; Supabase tarafı yalnızca migration altyapısı olarak tutulur.
+
+---
+
+## 20. Kod Kalitesi Beklentisi
+
+Codex şu kurallara uymalı:
+
+- Component-based yapı
+- TypeScript type/interface kullanımı
+- Mock data ile map edilen kartlar
+- Tekrarlı JSX azaltılmalı
+- Tailwind classları düzenli olmalı
+- Magic number/fixed-size azaltılmalı
+- Responsive grid kullanılmalı
+- Horizontal overflow olmamalı
+- Tasarım %100 browser zoom’da çalışmalı
+- UI light mode öncelikli olmalı
+
+---
+
+## 21. Özellikle Kaçınılacak Şeyler
+
+- Her şeyi bold yapmak
+- Çok büyük font kullanmak
+- Fixed width layout
+- Browser zoom’a güvenmek
+- Aşırı yoğun dashboard
+- Çok fazla chart/tablo
+- Arcade oyun tarzı renk patlaması
+- Enterprise admin panel hissi
+- Checkerboard arka planlı asset kullanmak
+- Gerçek olmayan transparan asset varsaymak
+- CSS ile bozuk asseti düzeltmeye çalışmak
+
+---
+
+## 22. Önemli Not
+
+Bu proje ilk aşamada yalnızca frontend mockup/prototip olabilir.
+
+Ama tasarım ve component yapısı ileride şunları kaldırabilecek şekilde hazırlanmalı:
+
+- Auth
+- Supabase
+- AI chat
+- Task CRUD
+- Habit tracking
+- XP/rank calculation
+- Streak calculation
+- Weekly reports
+- AI suggestions
+- User preferences
+- Dark mode, ileriki aşamada
+
+İlk hedef:
+
+> Görsellerdeki tasarımı %100 browser zoom’da düzgün çalışan, temiz component yapısına sahip, production’a yakın bir Next.js frontend olarak kurmak.
+
+---
+
+## 23. Supabase MVP Migration Kararı
+
+Bu bölüm ilk Supabase checkpoint kararını belgelemek için tutulur. Güncel durumda frontend artık Supabase Auth client'ını kullanır; migration/RLS altyapısı ise aşağıdaki MVP şema kararlarını taşımaya devam eder.
+
+Migration dosyaları:
+
+```txt
+supabase/migrations/001_core_schema.sql
+supabase/migrations/002_rls_policies.sql
+supabase/migrations/003_seed_ranks.sql
+supabase/migrations/004_bootstrap_user.sql
+```
+
+MVP'de kalan tablolar:
+
+```txt
+ranks
+profiles
+user_settings
+goals
+task_labels
+tasks
+task_label_links
+habits
+habit_logs
+daily_checkins
+daily_plans
+daily_plan_blocks
+streaks
+xp_events
+ai_threads
+ai_messages
+```
+
+Şimdilik çıkarılan tablolar:
+
+```txt
+ai_memories
+ai_suggestions
+integrations
+calendar_events_cache
+audit_logs
+```
+
+RLS kararları:
+
+- Kullanıcıya ait tablolarda temel kural `auth.uid() = user_id` mantığıdır.
+- `profiles` için temel kural `auth.uid() = id` mantığıdır.
+- `profiles_delete_own`, `user_settings_delete_own`, `streaks_delete_own` policy'leri açık değildir.
+- `xp_events` client tarafında sadece okunabilir; insert/update/delete backend/RPC tarafında kalmalıdır.
+- `ai_messages` client tarafında sadece okunabilir; mesaj yazma ileride Next.js API route veya server tarafından yapılmalıdır.
+- Policy dosyası tekrar çalıştırılabilir olacak şekilde `drop policy if exists` kullanır.
+
+Seed ve bootstrap:
+
+- `003_seed_ranks.sql`, Rank 1-20 verisini `/assets/rank/rank-1.svg` ... `/assets/rank/rank-20.svg` ikon yollarıyla ekler.
+- `004_bootstrap_user.sql`, authenticated kullanıcı için `bootstrap_user()` RPC'sini ekler.
+- `bootstrap_user()` ilk girişte profile, user_settings, default Rank 1 ve temel streak kayıtlarını oluşturmak için tasarlanmıştır.
+
+Ignore kararı:
+
+- `.gitignore`, Supabase local state klasörlerini ve lokal env dosyalarını dışarıda bırakır.
+- Migration dosyaları Git'e dahil edilmelidir.
+
+---
+
+## 24. Auth E-Posta Akışı
+
+2026-05-26 itibarıyla hedef Supabase Auth davranışı:
+
+- Signup confirmation link tabanlı değil, 6 haneli OTP kodu tabanlıdır.
+- Signup sonrası kullanıcı `/verify-email?email=<email>` ekranına gider.
+- `/verify-email` sadece signup OTP doğrulaması yapar ve `supabase.auth.verifyOtp({ email, token, type: "signup" })` kullanır.
+- `/verify-email` resend için `supabase.auth.resend({ type: "signup", email })` kullanır ve client tarafında cooldown uygular.
+- Forgot password link tabanlı değildir; `/forgot-password` içinde e-posta -> recovery OTP -> yeni şifre adımları tek ekranda ilerler.
+- `/forgot-password`, kod göndermek için `resetPasswordForEmail(email)`, kod doğrulamak için `verifyOtp({ email, token, type: "recovery" })`, şifre değiştirmek için `updateUser({ password })` kullanır.
+- `/reset-password`, eski recovery linkleri için fallback olarak korunur.
+- Normal email/password login mail göndermemeli; başarılı giriş sonrası `/dashboard/today` route'una yönlendirmelidir.
+- Supabase hosted email template ayarı Dashboard'dan yapılmalıdır: confirmation ve recovery template'leri `{{ .Token }}` kullanmalı; recovery template içinde `{{ .ConfirmationURL }}` kullanılmamalıdır.
+
+---
+
+## 25. Google OAuth Akışı
+
+2026-05-26 itibarıyla hedef Google Auth davranışı:
+
+- Login ve signup ekranlarında Google butonları `supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo } })` çağırır.
+- `redirectTo` değeri `${window.location.origin}/auth/callback?next=/dashboard/today` olmalıdır.
+- `/auth/callback` mevcut `exchangeCodeForSession(code)` akışını korur.
+- Callback `next` parametresinde sadece `/` ile başlayan ve `//` olmayan relative path kabul eder; geçersiz değerlerde fallback `/dashboard/today` olur.
+- Supabase hosted redirect allow-list production callback/reset URL'lerini ve local OAuth testi için `http://localhost:3000/**`, `http://localhost:3001/**` wildcard URL'lerini içermelidir.
+- Dashboard layout `bootstrap_user` RPC çağrısını sürdürür. Hosted fonksiyon profil kayıtlarını email yerine `auth.uid()` / `profiles.id` üzerinden idempotent oluşturur.
+- Google Client ID/Secret repoya, `.env.local.example` içine veya client koda yazılmamalıdır; provider ayarı Supabase hosted Auth config üzerinde tutulur.
