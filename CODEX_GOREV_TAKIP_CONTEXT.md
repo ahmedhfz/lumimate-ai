@@ -241,7 +241,7 @@ Security:
 - Reports/Streak hesapları şimdilik ağırlıklı olarak `tasks.due_date` ve `status` üzerinden yapılır; production'da `completed_at`, timezone ve habit verisiyle daha netleştirilmeli.
 - Gemini entegrasyonu `GEMINI_API_KEY` olmadan çalışmaz; local/dev ortamında env eksikse Today sohbeti hata state'i gösterir.
 - AI mesaj persistence ve thread ownership hardening migration'ları hosted Supabase migration history ile aynı `20260525...` version dosya adlarını kullanır. Yeni migration eklenirse hosted state tekrar canlı doğrulanmalı.
-- Supabase Auth leaked password protection advisor uyarısı SQL migration ile çözülemez; Supabase Dashboard Auth ayarından açılmalıdır.
+- Supabase Auth leaked password protection advisor uyarısı SQL migration ile çözülemez; şimdilik production hardening backlog maddesi olarak ertelendi. Daha sonra Supabase Dashboard Auth ayarından, Google OAuth işiyle aynı auth sertleştirme fazında ele alınacak.
 - Supabase Performance Advisor'daki `unused_index` uyarıları erken/trafiksiz tabloda sayaç bazlı false positive olabilir. Query path'i destekleyen indexler trafik gözlemi olmadan silinmemeli.
 - Vercel Preview environment'ında Supabase ve Gemini env'leri tanımlı değil; mevcut kurulum Production + Development scope'uyla çalışıyor. Preview deploy kullanılacaksa aynı env seti Preview'a da eklenmeli.
 - Browser tabanlı dashboard doğrulaması oturum gerektirir; auth state yoksa `/login` görülmesi beklenen davranıştır.
@@ -255,6 +255,7 @@ Security:
 2. AI cevap kalitesini manuel testlerle iyileştir; özellikle yoğun gün, boş gün ve tüm görevler tamamlanmış gün senaryolarını denetle.
 3. Rank asset stratejisini netleştir: gerçek SVG'ler geri mi gelecek, yoksa fallback badge kalıcı mı olacak?
 4. Settings verisini Supabase `user_settings` tablosuna taşı.
+5. Auth backlog: Supabase leaked password protection ayarını production öncesi aç; aynı fazda Google OAuth provider'ını Supabase Auth üzerinden ekle, redirect URL'leri ve local/production login akışını doğrula.
 
 ---
 
