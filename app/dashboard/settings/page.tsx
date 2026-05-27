@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Bot, Database, LogOut, Palette, Shield, SlidersHorizontal, UserRound } from "lucide-react";
+import { Database, LogOut, Palette, Shield, UserRound } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { useDashboardProfile } from "@/lib/use-dashboard-data";
 
-type SettingsTab = "profile" | "experience" | "notifications" | "ai" | "privacy";
+type SettingsTab = "profile" | "experience" | "privacy";
 
 type SettingsState = {
   appearanceMode: "Lila Soft" | "Sade" | "Sistem";
@@ -57,33 +57,8 @@ function normalizeSettings(value: unknown): SettingsState {
 const tabs = [
   { id: "profile", label: "Profil", icon: UserRound },
   { id: "experience", label: "Deneyim", icon: Palette },
-  { id: "notifications", label: "Bildirimler", icon: Bell },
-  { id: "ai", label: "AI Tercihleri", icon: Bot },
   { id: "privacy", label: "Veri ve Gizlilik", icon: Shield },
 ] satisfies { id: SettingsTab; label: string; icon: typeof UserRound }[];
-
-function Toggle({
-  checked,
-  label,
-  onChange,
-}: {
-  checked: boolean;
-  label: string;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={() => onChange(!checked)}
-      className="flex w-full items-center justify-between gap-4 rounded-[18px] border border-border bg-white px-4 py-3 text-left transition hover:border-primary/30 hover:bg-lilac/50"
-    >
-      <span className="text-sm font-semibold text-ink">{label}</span>
-      <span className={cn("flex h-7 w-12 items-center rounded-full p-1 transition", checked ? "bg-primary-soft" : "bg-[#E9E3F5]")}>
-        <span className={cn("h-5 w-5 rounded-full bg-white shadow-soft transition", checked && "translate-x-5")} />
-      </span>
-    </button>
-  );
-}
 
 function SegmentedControl<T extends string>({
   label,
@@ -244,44 +219,6 @@ export default function SettingsPage() {
             <div className="space-y-5">
               <SegmentedControl label="Görünüm modu" options={["Lila Soft", "Sade", "Sistem"]} value={settings.appearanceMode} onChange={(value) => updateSettings("appearanceMode", value)} />
               <SegmentedControl label="Yoğunluk" options={["Rahat", "Dengeli", "Kompakt"]} value={settings.density} onChange={(value) => updateSettings("density", value)} />
-            </div>
-          ) : null}
-
-          {activeTab === "notifications" ? (
-            <div className="space-y-3">
-              <Toggle checked={settings.dailySummary} label="Günlük özet" onChange={(value) => updateSettings("dailySummary", value)} />
-              <Toggle checked={settings.streakReminder} label="Streak hatırlatma" onChange={(value) => updateSettings("streakReminder", value)} />
-              <Toggle checked={settings.planReminder} label="Plan zamanı hatırlatma" onChange={(value) => updateSettings("planReminder", value)} />
-              <label className="block rounded-[18px] border border-border bg-white px-4 py-3">
-                <span className="text-sm font-semibold text-[#53607C]">Hatırlatma saati</span>
-                <input
-                  type="time"
-                  value={settings.reminderTime}
-                  onChange={(event) => updateSettings("reminderTime", event.target.value)}
-                  className="mt-2 h-11 w-full rounded-[14px] border border-border bg-lilac/40 px-3 text-sm font-semibold text-ink outline-none focus:border-primary/40"
-                />
-              </label>
-            </div>
-          ) : null}
-
-          {activeTab === "ai" ? (
-            <div className="space-y-5">
-              <SegmentedControl label="AI tonu" options={["Nazik", "Net", "Motive edici"]} value={settings.aiTone} onChange={(value) => updateSettings("aiTone", value)} />
-              <SegmentedControl label="Öneri sıklığı" options={["Az", "Dengeli", "Sık"]} value={settings.suggestionFrequency} onChange={(value) => updateSettings("suggestionFrequency", value)} />
-              <label className="block rounded-[18px] border border-border bg-white px-4 py-3">
-                <span className="flex items-center gap-2 text-sm font-semibold text-[#53607C]">
-                  <SlidersHorizontal size={18} className="text-primary" />
-                  Mini plan adımı
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  max={5}
-                  value={settings.miniPlanSteps}
-                  onChange={(event) => updateSettings("miniPlanSteps", Math.min(5, Math.max(1, Number(event.target.value) || 1)))}
-                  className="mt-2 h-11 w-full rounded-[14px] border border-border bg-lilac/40 px-3 text-sm font-semibold text-ink outline-none focus:border-primary/40"
-                />
-              </label>
             </div>
           ) : null}
 

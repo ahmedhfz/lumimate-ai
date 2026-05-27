@@ -70,7 +70,7 @@ export function Topbar() {
                 {filteredTasks.map((task) => (
                   <Link
                     key={task.id}
-                    href="/dashboard/plan"
+                    href={`/dashboard/plan?task=${encodeURIComponent(task.id)}&date=${encodeURIComponent(task.dueDate)}`}
                     onClick={() => setQuery("")}
                     className="flex items-center gap-3 rounded-[14px] px-3 py-2.5 transition hover:bg-lilac"
                   >

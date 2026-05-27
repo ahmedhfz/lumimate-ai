@@ -17,6 +17,7 @@ type TaskDataState = {
   tasks: AppTask[];
   loading: boolean;
   error: string;
+  deletedTask: AppTask | null;
 };
 
 const profileChangedEvent = "gorev-takip:profile-changed";
@@ -30,6 +31,7 @@ export function useDashboardTasks() {
     tasks: [],
     loading: true,
     error: "",
+    deletedTask: null,
   });
 
   const loadTasks = useCallback(async (options?: { showLoading?: boolean }) => {
@@ -39,7 +41,7 @@ export function useDashboardTasks() {
 
       const supabase = createClient();
       const bundle = await fetchTaskBundle(supabase);
-      setState({ tasks: bundle.tasks, loading: false, error: "" });
+      setState((current) => ({ ...current, tasks: bundle.tasks, loading: false, error: "" }));
     } catch (error) {
       setState((current) => ({
         ...current,
@@ -51,6 +53,18 @@ export function useDashboardTasks() {
 
   useEffect(() => {
     void loadTasks({ showLoading: true });
+  }, [loadTasks]);
+
+  useEffect(() => {
+    const handleTasksChanged = () => {
+      void loadTasks();
+    };
+
+    window.addEventListener(profileChangedEvent, handleTasksChanged);
+
+    return () => {
+      window.removeEventListener(profileChangedEvent, handleTasksChanged);
+    };
   }, [loadTasks]);
 
   const saveTask = useCallback(
@@ -85,7 +99,7 @@ export function useDashboardTasks() {
       );
 
       // Checkbox anında değişsin; DB onayı arka planda gelir, hata olursa eski hale döner.
-      setState({ tasks: optimisticTasks, loading: false, error: "" });
+      setState((current) => ({ ...current, tasks: optimisticTasks, loading: false, error: "" }));
 
       const supabase = createClient();
 
@@ -98,6 +112,7 @@ export function useDashboardTasks() {
           tasks: previousTasks,
           loading: false,
           error: getErrorMessage(error, "Görev durumu güncellenemedi."),
+          deletedTask: null,
         });
       }
     },
@@ -107,23 +122,70 @@ export function useDashboardTasks() {
   const removeTask = useCallback(
     async (taskId: string) => {
       const previousTasks = state.tasks;
-      setState({ tasks: previousTasks.filter((task) => task.id !== taskId), loading: false, error: "" });
+      const deletedTask = previousTasks.find((task) => task.id === taskId) ?? null;
+      setState({
+        tasks: previousTasks.filter((task) => task.id !== taskId),
+        loading: false,
+        error: "",
+        deletedTask,
+      });
 
       const supabase = createClient();
 
       try {
         await deleteTask(supabase, taskId);
+        window.dispatchEvent(new Event(profileChangedEvent));
         await loadTasks();
       } catch (error) {
         setState({
           tasks: previousTasks,
           loading: false,
           error: getErrorMessage(error, "Görev silinemedi."),
+          deletedTask: null,
         });
       }
     },
     [loadTasks, state.tasks],
   );
+
+  const dismissDeletedTask = useCallback(() => {
+    setState((current) => ({ ...current, deletedTask: null }));
+  }, []);
+
+  const undoDeleteTask = useCallback(async () => {
+    const task = state.deletedTask;
+    if (!task) return;
+
+    const supabase = createClient();
+    setState((current) => ({ ...current, loading: false, error: "", deletedTask: null }));
+
+    try {
+      const restoredTaskId = await createTask(supabase, {
+        title: task.title,
+        description: task.description,
+        category: task.category,
+        color: task.color,
+        priority: task.priority,
+        dueDate: task.dueDate,
+        startTime: task.startTime,
+        endTime: task.endTime,
+      });
+
+      if (task.status === "done" && restoredTaskId) {
+        // Undo, tamamlanmış görevi de eski ilerleme etkisiyle geri kurar.
+        await toggleTaskStatus(supabase, { ...task, id: restoredTaskId, status: "todo" });
+      }
+
+      window.dispatchEvent(new Event(profileChangedEvent));
+      await loadTasks();
+    } catch (error) {
+      setState((current) => ({
+        ...current,
+        loading: false,
+        error: getErrorMessage(error, "Görev geri alınamadı."),
+      }));
+    }
+  }, [loadTasks, state.deletedTask]);
 
   return {
     ...state,
@@ -131,6 +193,8 @@ export function useDashboardTasks() {
     saveTask,
     toggleTask,
     deleteTask: removeTask,
+    undoDeleteTask,
+    dismissDeletedTask,
   };
 }
 

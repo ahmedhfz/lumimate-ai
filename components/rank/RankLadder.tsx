@@ -1,11 +1,9 @@
 "use client";
 
-import { assets } from "@/lib/assets";
 import { cn } from "@/lib/utils";
 import { useAnimatedNumber } from "@/lib/use-animated-number";
 import { useDashboardProfile } from "@/lib/use-dashboard-data";
 import { Progress } from "@/components/ui/Progress";
-import { AssetImage } from "@/components/ui/AssetImage";
 
 function RankFallbackBadge({ rank, active = false }: { rank: number; active?: boolean }) {
   return (
@@ -29,22 +27,10 @@ function RankFallbackBadge({ rank, active = false }: { rank: number; active?: bo
 function RankBadge({ rank, active = false }: { rank: number; active?: boolean }) {
   const badgeClassName = cn("h-10 w-10 overflow-visible rounded-none bg-transparent", active && "h-11 w-11");
 
-  if (!active) {
-    return (
-      <div className={badgeClassName}>
-        <RankFallbackBadge rank={rank} />
-      </div>
-    );
-  }
-
   return (
-    <AssetImage
-      src={assets.rank(rank)}
-      alt={`Rank ${rank}`}
-      className={badgeClassName}
-      imageClassName="p-0 drop-shadow-[0_8px_16px_rgba(70,43,142,0.16)]"
-      fallback={<RankFallbackBadge rank={rank} active />}
-    />
+    <div className={badgeClassName}>
+      <RankFallbackBadge rank={rank} active={active} />
+    </div>
   );
 }
 

@@ -11,16 +11,16 @@ Ana değer görevleri göstermek değildir. Ana değer; karar yorgunluğunu azal
 ## Mevcut Branch
 
 ```txt
-integration/main-unification
+feature/next-ui-rebuild
 ```
 
 ## Mevcut Ürün Odağı
 
 Şu anki ana öncelik:
 
-> Gemini destekli Today asistanını gerçek kullanıcı akışında stabilize etmek.
+> Gemini Today assistant cevap kalitesini gerçek senaryolarla iyileştirmek ve production auth/security son kontrollerini tamamlamak.
 
-Bu faz kod tarafında kurulmuş durumda. Integration branch üzerinde Gemini destekli Today asistanı, gerçek Supabase task/progress akışı, 6 haneli OTP auth ekranları ve Google OAuth başlangıç akışı tek yerde birleştirildi. Main'e almadan önce odak; gerçek kullanıcı akışını doğrulamak, AI cevap kalitesini iyileştirmek ve production auth/security ayarlarını kontrollü şekilde tamamlamaktır. Calendar, payment, native mobile, advanced analytics veya büyük redesign işleri bu core loop stabil olmadan başlatılmamalıdır.
+Core Stabilization fazı kapanmış durumda. Gemini destekli Today asistanı, gerçek Supabase task/progress akışı, 6 haneli OTP auth ekranları ve Google OAuth başlangıç akışı aynı ürün akışında birleşti. Main'e almadan önce odak; AI cevap kalitesini iyileştirmek ve production auth/security ayarlarını kontrollü şekilde tamamlamaktır. Calendar, payment, native mobile, advanced analytics veya büyük redesign işleri bu core loop üzerinden yeterli kullanım sinyali alınmadan başlatılmamalıdır.
 
 ## Mevcut Durum
 
@@ -204,7 +204,7 @@ Günlük AI planlama loop'u ve core task/progress akışı stabil olmadan şunla
 
 ### Phase 1 - Core Stabilization
 
-Durum: Devam ediyor.
+Durum: Tamamlandı.
 
 Amaç:
 
@@ -222,12 +222,14 @@ Mevcut task/progress sistemini güvenilir hale getirmek.
 - Today sayfasını mobilde kullanılabilir hale getir.
 - Lint/build kontrollerini düzenli çalıştır.
 
-Bitti sayılması için:
+Kapanış notu:
 
-- Task CRUD güvenilir çalışıyor.
-- XP/rank/streak güncellemeleri tutarlı.
-- Bariz mobil layout kırılması yok.
-- Demo/localStorage task verisi kalmadı.
+- Task CRUD akışı doğrulandı.
+- XP/rank/streak güncellemeleri tutarlı çalışıyor.
+- Refresh sonrası görev/progress verisi korunuyor.
+- Today assistant temel kullanıcı akışında çalışıyor.
+- Mobil görünüm temel kullanım için yeterli; kapsamlı mobile/PWA refactor sonraki faza ertelendi.
+- Demo/localStorage task verisi kalmadı; görev ve progress akışı Supabase kaynaklı.
 
 ### Phase 2 - Gemini Chat MVP
 
@@ -567,19 +569,18 @@ npm.cmd run build
 
 Öncelik sırası:
 
-1. Mevcut task/progress sistemini stabilize et.
-2. Gemini Today assistant cevap kalitesini gerçek senaryolarla iyileştir.
-3. Auth/security backlog'u tamamla: leaked password protection + Google provider/redirect doğrulaması.
-4. Settings verisini Supabase'e taşı.
-5. Rank asset stratejisini netleştir.
-6. AI daily plan üret.
-7. Onboarding ekle.
-8. Mobile/PWA iyileştir.
-9. Habits/check-ins ekle.
-10. Beta'ya hazırla.
+1. Gemini Today assistant cevap kalitesini gerçek senaryolarla iyileştir.
+2. Auth/security backlog'u tamamla: leaked password protection + Google provider/redirect doğrulaması.
+3. Settings verisini Supabase'e taşı.
+4. Rank asset stratejisini netleştir.
+5. AI daily plan üret.
+6. Onboarding ekle.
+7. Mobile/PWA iyileştir.
+8. Habits/check-ins ekle.
+9. Beta'ya hazırla.
 
 Şu anki en yakın odak:
 
 ```txt
-Gemini destekli Today assistant MVP'yi stabilize etmek
+Gemini Today assistant cevap kalitesini ve production auth/security son kontrollerini tamamlamak
 ```
