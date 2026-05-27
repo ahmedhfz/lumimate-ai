@@ -16,7 +16,7 @@ function RankFallbackBadge({ rank, active = false }: { rank: number; active?: bo
             ? "bg-gradient-to-br from-[#FFD66B] to-[#A66BFF] text-white"
             : rank >= 8
               ? "bg-gradient-to-br from-[#F9D6A8] to-[#C7A7FF] text-white"
-              : "bg-gradient-to-br from-[#F1F2F8] to-[#CAD0E4] text-[#64708F]",
+            : "bg-lilac text-muted",
       )}
     >
       {rank}
@@ -49,7 +49,7 @@ export function RankLadder() {
   const highlightedRanks = Array.from({ length: 4 }, (_, index) => currentRank + index);
 
   return (
-    <section className="rounded-[22px] border border-border/80 bg-white/86 p-3.5 shadow-soft">
+    <section className="rounded-[22px] border border-border/80 bg-[var(--surface-control)] p-3.5 shadow-soft">
       <div className="text-[11px] font-extrabold uppercase tracking-[0.03em] text-[#3F3A57]">
         RANK SİSTEMİ
       </div>

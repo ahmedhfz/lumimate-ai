@@ -27,7 +27,7 @@ export function Card({
         "lift-hover",
         variant === "default" && "soft-card",
         variant === "panel" && "soft-panel",
-        variant === "flat" && "rounded-card bg-white",
+        variant === "flat" && "rounded-card bg-[var(--surface-flat)]",
         paddingMap[padding],
         className,
       )}

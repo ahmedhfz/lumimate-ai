@@ -11,9 +11,9 @@ const variantMap = {
   primary:
     "bg-primary-soft text-white shadow-button hover:shadow-[0_16px_28px_rgba(109,74,255,0.28)]",
   secondary:
-    "border border-border bg-white text-ink hover:border-primary/30 hover:text-primary hover:shadow-soft",
+    "border border-border bg-[var(--surface-card)] text-ink hover:border-primary/30 hover:text-primary hover:shadow-soft",
   ghost: "text-primary hover:bg-lilac",
-  soft: "bg-lilac text-primary hover:bg-[#ebe1ff]",
+  soft: "bg-lilac text-primary hover:bg-[var(--primary-hover-soft)]",
 };
 
 // Buton boyutları: sık kullanılan yükseklik ve padding setleri.

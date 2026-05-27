@@ -3,8 +3,7 @@
 @tailwind utilities;
 
 :root {
-  /* Global font ve açık tema tercihi. */
-  color-scheme: light;
+  /* Global font, hareket ve tema token'ları. */
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     "Segoe UI", sans-serif;
   --motion-premium: cubic-bezier(0.16, 1, 0.3, 1);
@@ -13,6 +12,91 @@
   --motion-base: 260ms;
   --motion-slow: 920ms;
   --motion-summary-progress: 2200ms;
+}
+
+html,
+html[data-appearance="Aydınlık"] {
+  color-scheme: light;
+  --color-ink: 23 19 58;
+  --color-muted: 111 106 139;
+  --color-lilac: 243 237 255;
+  --color-canvas: 251 250 255;
+  --color-border: 233 227 245;
+  --color-primary: 109 74 255;
+  --color-success: 55 201 120;
+  --color-warning: 246 162 58;
+  --color-helper: 78 141 247;
+  --color-rose: 240 106 166;
+  --body-background:
+    radial-gradient(circle at 8% 10%, rgba(229, 218, 255, 0.8), transparent 26%),
+    radial-gradient(circle at 90% 4%, rgba(240, 232, 255, 0.9), transparent 28%),
+    linear-gradient(115deg, #ffffff 0%, #fbfaff 42%, #f8f5ff 100%);
+  --surface-card: rgba(255, 255, 255, 0.94);
+  --surface-flat: #ffffff;
+  --surface-panel: linear-gradient(135deg, rgba(255, 255, 255, 0.96), rgba(246, 241, 255, 0.92));
+  --surface-soft: rgba(243, 237, 255, 0.7);
+  --surface-control: rgba(255, 255, 255, 0.88);
+  --surface-control-strong: rgba(255, 255, 255, 0.96);
+  --surface-accent-success: #dcfce7;
+  --surface-accent-helper: #dbeafe;
+  --surface-accent-warning: #ffedd5;
+  --surface-accent-rose: #fce7f3;
+  --surface-accent-muted: #eef0f6;
+  --brand-lockup-bg: rgba(255, 255, 255, 0.34);
+  --brand-lockup-border: rgba(203, 185, 255, 0.48);
+  --primary-soft: linear-gradient(135deg, #7c55ff 0%, #5a31e6 100%);
+  --primary-hover-soft: #ebe1ff;
+  --shadow-card: 0 18px 48px rgba(65, 40, 130, 0.08);
+  --shadow-soft: 0 12px 32px rgba(65, 40, 130, 0.06);
+  --shadow-button: 0 14px 24px rgba(109, 74, 255, 0.22);
+  --focus-ring: rgba(109, 74, 255, 0.25);
+  --progress-ring-track: #e5ddf8;
+  --scrollbar-track: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(243, 237, 255, 0.92));
+  --scrollbar-border: rgba(233, 227, 245, 0.92);
+  --scrollbar-thumb: linear-gradient(180deg, rgba(181, 139, 255, 0.95), rgba(109, 74, 255, 0.82));
+  --scrollbar-thumb-hover: linear-gradient(180deg, rgba(166, 118, 255, 1), rgba(90, 49, 230, 0.92));
+}
+
+html[data-appearance="Karanlık"] {
+  color-scheme: dark;
+  --color-ink: 236 240 255;
+  --color-muted: 178 186 214;
+  --color-lilac: 35 38 66;
+  --color-canvas: 11 14 28;
+  --color-border: 72 80 113;
+  --color-primary: 134 112 255;
+  --color-success: 70 214 139;
+  --color-warning: 250 181 82;
+  --color-helper: 109 163 255;
+  --color-rose: 245 117 171;
+  --body-background:
+    radial-gradient(circle at 12% 8%, rgba(83, 64, 172, 0.38), transparent 30%),
+    radial-gradient(circle at 86% 8%, rgba(42, 93, 169, 0.3), transparent 32%),
+    linear-gradient(135deg, #080b18 0%, #11162a 46%, #17122b 100%);
+  --surface-card: rgba(19, 24, 43, 0.9);
+  --surface-flat: #14192d;
+  --surface-panel: linear-gradient(135deg, rgba(22, 28, 51, 0.96), rgba(34, 29, 62, 0.9));
+  --surface-soft: rgba(45, 47, 78, 0.68);
+  --surface-control: rgba(24, 31, 55, 0.86);
+  --surface-control-strong: rgba(29, 37, 65, 0.96);
+  --surface-accent-success: rgba(70, 214, 139, 0.16);
+  --surface-accent-helper: rgba(109, 163, 255, 0.16);
+  --surface-accent-warning: rgba(250, 181, 82, 0.18);
+  --surface-accent-rose: rgba(245, 117, 171, 0.16);
+  --surface-accent-muted: rgba(165, 176, 210, 0.16);
+  --brand-lockup-bg: linear-gradient(135deg, rgba(245, 247, 255, 0.94), rgba(228, 232, 255, 0.84));
+  --brand-lockup-border: rgba(145, 129, 255, 0.56);
+  --primary-soft: linear-gradient(135deg, #8b75ff 0%, #4e8df7 100%);
+  --primary-hover-soft: rgba(134, 112, 255, 0.2);
+  --shadow-card: 0 22px 58px rgba(0, 0, 0, 0.34);
+  --shadow-soft: 0 14px 38px rgba(0, 0, 0, 0.26);
+  --shadow-button: 0 16px 30px rgba(79, 115, 255, 0.28);
+  --focus-ring: rgba(134, 112, 255, 0.38);
+  --progress-ring-track: rgba(92, 96, 128, 0.58);
+  --scrollbar-track: linear-gradient(180deg, rgba(21, 26, 46, 0.88), rgba(32, 37, 63, 0.92));
+  --scrollbar-border: rgba(82, 91, 128, 0.45);
+  --scrollbar-thumb: linear-gradient(180deg, rgba(139, 117, 255, 0.95), rgba(78, 141, 247, 0.82));
+  --scrollbar-thumb-hover: linear-gradient(180deg, rgba(153, 132, 255, 1), rgba(92, 158, 255, 0.94));
 }
 
 @property --summary-progress-angle {
@@ -31,22 +115,14 @@ html {
 }
 
 body {
-  /* Uygulamanın yumuşak lila-beyaz arka planı. */
   min-height: 100vh;
   margin: 0;
   overflow-x: hidden;
-  background:
-    radial-gradient(circle at 8% 10%, rgba(229, 218, 255, 0.8), transparent 26%),
-    radial-gradient(circle at 90% 4%, rgba(240, 232, 255, 0.9), transparent 28%),
-    linear-gradient(115deg, #ffffff 0%, #fbfaff 42%, #f8f5ff 100%);
-  color: #17133a;
+  background: var(--body-background);
+  color: rgb(var(--color-ink));
   font-family: var(--font-sans);
   letter-spacing: 0;
   user-select: none;
-}
-
-html[data-appearance="Sade"] body {
-  background: #fbfaff;
 }
 
 html[data-density="Rahat"] .dashboard-density .page-shell {
@@ -87,7 +163,7 @@ svg {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible {
-  outline: 3px solid rgba(109, 74, 255, 0.25);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
@@ -98,11 +174,17 @@ input:focus-visible {
   }
 
   .soft-card {
-    @apply rounded-card border border-border/90 bg-white shadow-card;
+    @apply rounded-card border border-border/90 shadow-card;
+    background-color: var(--surface-card);
   }
 
   .soft-panel {
-    @apply rounded-card border border-border/90 bg-hero-lilac shadow-soft;
+    @apply rounded-card border border-border/90 shadow-soft;
+    background: var(--surface-panel);
+  }
+
+  .brand-lockup {
+    background: var(--brand-lockup-bg);
   }
 
   .lift-hover {
@@ -155,10 +237,10 @@ input:focus-visible {
 
   .summary-progress-ring {
     background: conic-gradient(
-      #6d4aff 0deg var(--summary-progress-angle),
-      #e5ddf8 var(--summary-progress-angle) 360deg
+      rgb(var(--color-primary)) 0deg var(--summary-progress-angle),
+      var(--progress-ring-track) var(--summary-progress-angle) 360deg
     );
-    box-shadow: inset 0 0 0 1px rgba(109, 74, 255, 0.04);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, rgb(var(--color-primary)) 10%, transparent);
     transition:
       --summary-progress-angle var(--motion-summary-progress) cubic-bezier(0.45, 0, 0.2, 1),
       filter 420ms ease,
@@ -172,7 +254,7 @@ input:focus-visible {
   }
 
   .theme-scrollbar {
-    scrollbar-color: rgba(124, 85, 255, 0.52) rgba(243, 237, 255, 0.82);
+    scrollbar-color: rgb(var(--color-primary) / 0.58) rgb(var(--color-lilac) / 0.82);
     scrollbar-width: thin;
   }
 
@@ -183,20 +265,121 @@ input:focus-visible {
 
   .theme-scrollbar::-webkit-scrollbar-track {
     border-radius: 999px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(243, 237, 255, 0.92));
-    border: 1px solid rgba(233, 227, 245, 0.92);
+    background: var(--scrollbar-track);
+    border: 1px solid var(--scrollbar-border);
   }
 
   .theme-scrollbar::-webkit-scrollbar-thumb {
-    border: 2px solid rgba(243, 237, 255, 0.92);
+    border: 2px solid var(--scrollbar-border);
     border-radius: 999px;
-    background: linear-gradient(180deg, rgba(181, 139, 255, 0.95), rgba(109, 74, 255, 0.82));
-    box-shadow: 0 4px 12px rgba(109, 74, 255, 0.22);
+    background: var(--scrollbar-thumb);
+    box-shadow: 0 4px 12px rgb(var(--color-primary) / 0.22);
   }
 
   .theme-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: linear-gradient(180deg, rgba(166, 118, 255, 1), rgba(90, 49, 230, 0.92));
+    background: var(--scrollbar-thumb-hover);
   }
+}
+
+html[data-appearance="Aydınlık"] .soft-card,
+html[data-appearance="Karanlık"] .soft-card {
+  background-color: var(--surface-card);
+}
+
+html[data-appearance="Karanlık"] .soft-card {
+  background-color: rgba(19, 24, 43, 0.9);
+}
+
+html[data-appearance="Aydınlık"] .soft-panel,
+html[data-appearance="Karanlık"] .soft-panel {
+  background: var(--surface-panel);
+}
+
+html[data-appearance="Karanlık"] .bg-white,
+html[data-appearance="Karanlık"] .bg-white\/42,
+html[data-appearance="Karanlık"] .bg-white\/45,
+html[data-appearance="Karanlık"] .bg-white\/55,
+html[data-appearance="Karanlık"] .bg-white\/60,
+html[data-appearance="Karanlık"] .bg-white\/70,
+html[data-appearance="Karanlık"] .bg-white\/75,
+html[data-appearance="Karanlık"] .bg-white\/78,
+html[data-appearance="Karanlık"] .bg-white\/80,
+html[data-appearance="Karanlık"] .bg-white\/82,
+html[data-appearance="Karanlık"] .bg-white\/86 {
+  background-color: var(--surface-control) !important;
+}
+
+html[data-appearance="Karanlık"] .focus\:bg-white:focus,
+html[data-appearance="Karanlık"] .hover\:bg-white\/60:hover,
+html[data-appearance="Karanlık"] .hover\:bg-white\/62:hover,
+html[data-appearance="Karanlık"] .hover\:bg-white\/70:hover,
+html[data-appearance="Karanlık"] .hover\:bg-white\/75:hover {
+  background-color: var(--surface-control-strong) !important;
+}
+
+html[data-appearance="Karanlık"] .bg-green-50,
+html[data-appearance="Karanlık"] .bg-green-100,
+html[data-appearance="Karanlık"] .bg-\[\#E9FBEF\] {
+  background-color: var(--surface-accent-success) !important;
+}
+
+html[data-appearance="Karanlık"] .bg-blue-100 {
+  background-color: var(--surface-accent-helper) !important;
+}
+
+html[data-appearance="Karanlık"] .bg-orange-100 {
+  background-color: var(--surface-accent-warning) !important;
+}
+
+html[data-appearance="Karanlık"] .bg-pink-50,
+html[data-appearance="Karanlık"] .bg-pink-100,
+html[data-appearance="Karanlık"] .bg-\[\#FFF0F4\] {
+  background-color: var(--surface-accent-rose) !important;
+}
+
+html[data-appearance="Karanlık"] .bg-purple-100,
+html[data-appearance="Karanlık"] .bg-\[\#C9C7D5\],
+html[data-appearance="Karanlık"] .bg-\[\#EEF0F6\],
+html[data-appearance="Karanlık"] .bg-\[\#E7E2EF\],
+html[data-appearance="Karanlık"] .bg-\[\#E5DDF8\] {
+  background-color: var(--surface-accent-muted) !important;
+}
+
+html[data-appearance="Karanlık"] .border-white\/70,
+html[data-appearance="Karanlık"] .border-white\/80 {
+  border-color: rgb(var(--color-border) / 0.82) !important;
+}
+
+html[data-appearance="Karanlık"] .text-\[\#3F3A57\],
+html[data-appearance="Karanlık"] .text-\[\#4F4A68\],
+html[data-appearance="Karanlık"] .text-\[\#53607C\],
+html[data-appearance="Karanlık"] .text-\[\#64708F\],
+html[data-appearance="Karanlık"] .text-\[\#6B6684\],
+html[data-appearance="Karanlık"] .text-\[\#6E648E\],
+html[data-appearance="Karanlık"] .text-\[\#756F8C\],
+html[data-appearance="Karanlık"] .text-\[\#77718E\],
+html[data-appearance="Karanlık"] .text-\[\#7780A0\],
+html[data-appearance="Karanlık"] .text-\[\#817A99\],
+html[data-appearance="Karanlık"] .text-\[\#8B85A3\],
+html[data-appearance="Karanlık"] .text-\[\#98A0B9\] {
+  color: rgb(var(--color-muted)) !important;
+}
+
+html[data-appearance="Karanlık"] .placeholder\:text-\[\#98A0B9\]::placeholder {
+  color: rgb(var(--color-muted) / 0.78) !important;
+}
+
+html[data-appearance="Karanlık"] input,
+html[data-appearance="Karanlık"] textarea,
+html[data-appearance="Karanlık"] select {
+  color-scheme: dark;
+}
+
+html[data-appearance="Karanlık"] .recharts-default-tooltip {
+  border-color: rgb(var(--color-border) / 0.9) !important;
+  background-color: var(--surface-control-strong) !important;
+  color: rgb(var(--color-ink)) !important;
+  box-shadow: var(--shadow-soft);
 }
 
 @media (max-width: 639px) {

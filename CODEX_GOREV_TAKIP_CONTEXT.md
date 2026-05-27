@@ -64,6 +64,9 @@ Bu dosya eski mock/prototip kararlarını taşımamalı. Güncel kodla çelişen
 - Dashboard arama sonucu görev tıklanınca `/dashboard/plan?task=...&date=...` ile ilgili görev düzenleme modalını açar.
 - Reports/Streak görsel yönü korunur; metrik açıklamaları daha kullanıcı odaklı hale getirildi.
 - Rank UI eksik `/assets/rank/rank-{n}.svg` dosyalarına istek atmaz; mevcut fallback rozetleri doğrudan kullanılır.
+- Settings görünüm modu `Aydınlık`, `Karanlık`, `Sistem` seçeneklerine taşındı; `lumimate:settings` localStorage key'i korunur.
+- `Sistem` görünüm modu `prefers-color-scheme` değerini izler ve OS tema değişiminde efektif `data-appearance` değerini günceller.
+- Global tema renkleri CSS variable tabanlıdır; Tailwind `ink`, `muted`, `lilac`, `canvas`, `border`, `primary` token'ları bu variable'lara bağlıdır.
 
 ---
 
@@ -83,6 +86,10 @@ Bu dosya eski mock/prototip kararlarını taşımamalı. Güncel kodla çelişen
 - Reports ve Streak ekranlarında metriklerin anlamını açıklayan kısa kullanıcı odaklı metinler eklendi.
 - Eksik rank SVG asset'lerine istek atılmaması için rank ladder aktif rozetleri doğrudan fallback badge ile render edilir.
 - Kullanıcı isteğiyle Today desktop layout'u çizime göre revize edildi: sol AI, sağ üst tamamlanma yüzdesi/streak/progress özeti, sağ alt görev listesi.
+- Premium dark mode eklendi: Settings görünüm seçenekleri `Aydınlık / Karanlık / Sistem` oldu, body/card/panel/border/text/scrollbar/progress token'ları CSS variable sistemine taşındı.
+- `SettingsApplier` eski `Lila Soft` / `Sade` kayıtlarını `Aydınlık` olarak normalize eder; `Sistem` modu OS dark/light değişimini dinler.
+- Dashboard shell, sidebar, topbar, temel Button/Card bileşenleri ve Settings sayfasındaki açık renge sabit sınıflar dark mode uyumlu token'lara çekildi.
+- Codex Browser test akışı için not: 2026-05-27 oturumunda `iab` backend'i listelenmedi, çalışan backend Chrome `extension` idi; Browser tamamen yoksa Playwright smoke fallback kullanılmalı.
 
 ### 2026-05-26
 
