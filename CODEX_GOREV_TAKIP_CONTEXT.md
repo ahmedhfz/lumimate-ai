@@ -847,3 +847,25 @@ Ignore kararı:
 
 - `.gitignore`, Supabase local state klasörlerini ve lokal env dosyalarını dışarıda bırakır.
 - Migration dosyaları Git'e dahil edilmelidir.
+
+---
+
+## 24. Mobil Floating Nav
+
+2026-05-28 durum notu:
+
+- Figma `liOYlXvgTN2qORvUSkpZJZ` dosyasındaki `51:62` kapalı pill ve `51:61` açık bubble frame'leri dashboard mobil navigasyonuna uyarlandı.
+- Uygulama tarafında `components/layout/Sidebar.tsx` içinde `MobileFloatingNav` eklendi.
+- Floating nav yalnızca mobil/tablet genişliklerinde görünür; `lg` ve üzeri desktop genişliklerde `lg:hidden` ile gizlenir.
+- Mobil üst header marka, rank ve çıkış aksiyonlarını korur; eski yatay mobil sayfa menüsü kaldırıldı.
+- Figma'daki geçici asset URL'leri production koduna alınmadı; mevcut `lucide-react` ikonlarıyla aynı görsel dil kuruldu.
+- `components/layout/DashboardShell.tsx` mobilde floating nav içeriği kapatmasın diye `pb-28` / `sm:pb-32` alt boşluk kullanır.
+- 2026-05-28 kontrolünde `npm.cmd run lint` ve `npm.cmd run build` başarılı çalıştı.
+- Local `next start -p 3000` üzerinde desktop viewport kontrolünde floating nav DOM'da vardı fakat `display:none` ile gizliydi; mobil viewport screenshot doğrulaması bu ortamda Playwright paketi olmadığı için tamamlanmadı.
+- 2026-05-28 ek düzeltme: aktif route `Bugün` dışında olduğunda Today bubble pozisyonsuz kaldığı için floating menü dağılabiliyordu; tüm item'lara sabit key bazlı bubble pozisyonu verildi ve nav bir kademe büyütüldü. `npm.cmd run lint` ve `npm.cmd run build` tekrar başarılı çalıştı.
+- 2026-05-28 ikinci düzeltme: key bazlı pozisyon da aktif sayfa değiştikçe görsel yayı bozduğu için bubble konumları item key'inden ayrıldı; aktif olmayan 4 item artık her zaman aynı 4 Figma slot'una sırayla yerleşir. `npm.cmd run lint` ve `npm.cmd run build` tekrar başarılı çalıştı.
+- 2026-05-28 üçüncü düzeltme: 4'lü yay görsel olarak fazla ayrık kaldığı için floating nav slot container'ı `max-w-[304px]` ve `h-[178px]` olacak şekilde daraltıldı; alt slotlar `left/right-6`, üst slotlar `20%` offset kullanır.
+- 2026-05-28 dördüncü düzeltme: bubble opacity tam yapıldı (`bg-[#111111]`, label `bg-black`, `text-white`), yay koordinatları sıkı yarım yay olacak şekilde `left/right 18px`, iç slotlar `82px`, üst `12px`, dış `76px` olarak yeniden ayarlandı. Açılış/kapanış animasyonu scale + blur + stagger ile yumuşatıldı.
+- 2026-05-28 beşinci düzeltme: butonlar 292px container içinde birbirine girdiği için floating nav yeniden sayfa enine yayıldı (`w-[calc(100vw-16px)]`, `max-w-[360px]`); slotlar `left/right 0`, iç slotlar `23%`, dış slotlar `top-[82px]`, iç slotlar `top-[8px]` olarak çakışmayacak şekilde ayarlandı.
+- 2026-05-28 altıncı düzeltme: floating nav hardcoded siyah yüzeylerden çıkarıldı; `app/globals.css` içinde `floating-nav-icon`, `floating-nav-label`, `floating-nav-active` class'ları eklendi. Aydınlık modda beyaz/lila yüzey + koyu yazı, karanlık modda eski siyah kontrast korunur. `npm.cmd run lint` ve `npm.cmd run build` başarılı çalıştı.
+- 2026-05-29 geri alma: son denenen gösterişli keyframe/ripple animasyon katmanı iptal edildi; floating nav önceki sade scale + blur + stagger animasyonuna döndürüldü. Light/dark yüzey stilleri ve sayfa enine yayılan slot düzeni korunur.

@@ -187,6 +187,38 @@ input:focus-visible {
     background: var(--brand-lockup-bg);
   }
 
+  .floating-nav-icon {
+    border: 1px solid rgba(203, 185, 255, 0.72);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(244, 238, 255, 0.96));
+    color: rgb(var(--color-primary));
+    box-shadow:
+      0 16px 32px rgba(65, 40, 130, 0.16),
+      0 5px 12px rgba(109, 74, 255, 0.12),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  }
+
+  .floating-nav-label {
+    border: 1px solid rgba(203, 185, 255, 0.56);
+    background: rgba(255, 255, 255, 0.96);
+    color: rgb(var(--color-ink));
+    box-shadow: 0 8px 18px rgba(65, 40, 130, 0.14);
+  }
+
+  .floating-nav-active {
+    border: 1px solid rgba(203, 185, 255, 0.72);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(243, 237, 255, 0.96));
+    color: rgb(var(--color-ink));
+    box-shadow:
+      0 16px 34px rgba(65, 40, 130, 0.18),
+      0 7px 18px rgba(109, 74, 255, 0.13);
+  }
+
+  .floating-nav-item:hover .floating-nav-icon,
+  .floating-nav-active:hover {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 1), rgba(235, 225, 255, 0.98));
+    border-color: rgba(109, 74, 255, 0.38);
+  }
+
   .lift-hover {
     @apply transition duration-200 ease-out hover:-translate-y-0.5 hover:shadow-card;
   }
@@ -293,6 +325,35 @@ html[data-appearance="Karanlık"] .soft-card {
 html[data-appearance="Aydınlık"] .soft-panel,
 html[data-appearance="Karanlık"] .soft-panel {
   background: var(--surface-panel);
+}
+
+html[data-appearance="Karanlık"] .floating-nav-icon {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: #111111;
+  color: #ffffff;
+  box-shadow:
+    0 16px 26px rgba(0, 0, 0, 0.42),
+    0 6px 10px rgba(0, 0, 0, 0.32);
+}
+
+html[data-appearance="Karanlık"] .floating-nav-label {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: #000000;
+  color: #ffffff;
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.35);
+}
+
+html[data-appearance="Karanlık"] .floating-nav-active {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: #111111;
+  color: #ffffff;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.48);
+}
+
+html[data-appearance="Karanlık"] .floating-nav-item:hover .floating-nav-icon,
+html[data-appearance="Karanlık"] .floating-nav-active:hover {
+  background: #202020;
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 html[data-appearance="Karanlık"] .bg-white,

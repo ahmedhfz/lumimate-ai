@@ -1,16 +1,20 @@
 ﻿"use client";
 
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  BarChart3,
+  CalendarCheck,
   CalendarDays,
   ChevronRight,
+  ClipboardList,
   Flame,
   Lightbulb,
+  LogOut,
   Settings,
   Sun,
-  BarChart3,
-  LogOut,
+  type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RankLadder } from "@/components/rank/RankLadder";
@@ -18,13 +22,60 @@ import { assets } from "@/lib/assets";
 import { createClient } from "@/lib/supabase/client";
 import { useDashboardProfile } from "@/lib/use-dashboard-data";
 
-// Dashboard menüsü: sol sidebar ve mobil üst menü aynı listeyi kullanır.
+// Desktop sidebar menüsü; mobilde sayfa geçişleri floating nav üzerinden yapılır.
 const navItems = [
   { label: "Bugün", href: "/dashboard/today", icon: Sun },
   { label: "Plan", href: "/dashboard/plan", icon: CalendarDays },
   { label: "Streak", href: "/dashboard/streak", icon: Flame },
   { label: "Raporlar", href: "/dashboard/reports", icon: BarChart3 },
   { label: "Öneriler", href: "/dashboard/suggestions", icon: Lightbulb },
+];
+
+type FloatingNavKey = "streak" | "reports" | "today" | "plan" | "suggestions";
+
+const floatingNavItems = [
+  {
+    key: "streak",
+    label: "Streak",
+    href: "/dashboard/streak",
+    icon: Flame,
+  },
+  {
+    key: "reports",
+    label: "Raporlar",
+    href: "/dashboard/reports",
+    icon: BarChart3,
+  },
+  {
+    key: "today",
+    label: "Bugün",
+    href: "/dashboard/today",
+    icon: CalendarCheck,
+  },
+  {
+    key: "plan",
+    label: "Plan",
+    href: "/dashboard/plan",
+    icon: ClipboardList,
+  },
+  {
+    key: "suggestions",
+    label: "Öneriler",
+    href: "/dashboard/suggestions",
+    icon: Lightbulb,
+  },
+] satisfies {
+  key: FloatingNavKey;
+  label: string;
+  href: string;
+  icon: LucideIcon;
+}[];
+
+const floatingNavSlots = [
+  { position: "left-0 top-[82px] w-[86px]", delay: "delay-[0ms]" },
+  { position: "left-[23%] top-[8px] w-[86px]", delay: "delay-[45ms]" },
+  { position: "right-[23%] top-[8px] w-[86px]", delay: "delay-[90ms]" },
+  { position: "right-0 top-[82px] w-[86px]", delay: "delay-[135ms]" },
 ];
 
 // Marka alanı: logoya tıklanınca bugünün dashboarduna gider.
@@ -46,6 +97,107 @@ function Brand({ compact = false }: { compact?: boolean }) {
         )}
       />
     </Link>
+  );
+}
+
+function MobileFloatingNav() {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const activeItem =
+    floatingNavItems.find((item) => item.href === pathname) ?? floatingNavItems[2];
+  const inactiveItems = floatingNavItems.filter((item) => item.key !== activeItem.key);
+  const ActiveIcon = activeItem.icon;
+
+  useEffect(() => {
+    if (!open) return;
+
+    // Menü açıkken dış tıklama ve Escape ile kapanır; mobilde ekranda takılı kalmasını engeller.
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="fixed bottom-7 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center lg:hidden"
+    >
+      <div
+        aria-hidden={!open}
+        className={cn(
+          "pointer-events-none relative mb-4 h-[190px] w-[calc(100vw-16px)] max-w-[360px]",
+          "origin-bottom transition-all duration-300 ease-[var(--motion-premium)]",
+          open ? "translate-y-0 scale-100 opacity-100 blur-0" : "translate-y-5 scale-95 opacity-0 blur-[2px]",
+        )}
+      >
+        {inactiveItems.map((item, index) => {
+          const Icon = item.icon;
+          const slot = floatingNavSlots[index];
+
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setOpen(false)}
+              tabIndex={open ? 0 : -1}
+              className={cn(
+                "floating-nav-item pointer-events-auto absolute flex origin-bottom flex-col items-center gap-1.5 transition-all duration-500 ease-[var(--motion-premium)]",
+                slot.position,
+                open
+                  ? `translate-y-0 scale-100 opacity-100 blur-0 ${slot.delay}`
+                  : "pointer-events-none translate-y-10 scale-50 opacity-0 blur-sm delay-0",
+              )}
+            >
+              <span className="floating-nav-icon grid h-16 w-16 place-items-center rounded-full transition active:scale-95">
+                <Icon size={25} strokeWidth={1.75} />
+              </span>
+              <span className="floating-nav-label rounded-full px-2.5 py-0.5 text-center text-[17px] font-semibold leading-6">
+                {item.label}
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        aria-expanded={open}
+        aria-label={`${activeItem.label} menüsünü ${open ? "kapat" : "aç"}`}
+        className="floating-nav-active flex h-14 w-[164px] items-center justify-center gap-2.5 rounded-full text-[17px] font-semibold leading-6 transition-all duration-300 ease-[var(--motion-premium)] active:scale-[0.96]"
+      >
+        <span
+          className={cn(
+            "grid h-6 w-6 place-items-center transition duration-300 ease-[var(--motion-premium)]",
+            open ? "rotate-45" : "rotate-0",
+          )}
+        >
+          <ActiveIcon size={24} strokeWidth={1.75} />
+        </span>
+        <span>{activeItem.label}</span>
+        <span className="ml-1 h-[9px] w-[9px] rounded-full bg-[#9b87f5]" />
+      </button>
+    </div>
   );
 }
 
@@ -163,9 +315,9 @@ export function Sidebar() {
         </div>
       </aside>
 
-      {/* Mobil header: marka, rank ve yatay menü. */}
+      {/* Mobil header: marka ve hızlı oturum aksiyonları; sayfa geçişi floating nav ile yapılır. */}
       <div className="sticky top-0 z-40 border-b border-border/80 bg-[var(--surface-card)] p-2 backdrop-blur-xl lg:hidden">
-        <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <Brand compact />
           <div className="flex items-center gap-2">
             <span className="shrink-0 rounded-full bg-lilac px-2 py-0.5 text-[11px] font-bold text-primary">
@@ -181,8 +333,8 @@ export function Sidebar() {
             </button>
           </div>
         </div>
-        <NavList compact />
       </div>
+      <MobileFloatingNav />
     </>
   );
 }
