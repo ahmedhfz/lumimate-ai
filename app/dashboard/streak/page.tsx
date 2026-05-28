@@ -90,6 +90,7 @@ export default function StreakPage() {
           </div>
           <div className="mt-5 flex flex-wrap gap-6 text-sm font-medium text-[#4F4A68]">
             <span className="inline-flex items-center gap-2"><Circle size={15} fill="#6D4AFF" className="text-primary" />Tamamlandı</span>
+            <span className="inline-flex items-center gap-2"><Circle size={15} fill="#F5A524" className="text-warning" />Kısmi</span>
             <span className="inline-flex items-center gap-2"><Circle size={15} fill="#C9C7D5" className="text-[#C9C7D5]" />Kaçırıldı</span>
           </div>
         </Card>
@@ -147,7 +148,7 @@ export default function StreakPage() {
             <Circle size={20} className="text-primary" /> Veri Durumu
           </h2>
           <div className="mt-4 rounded-[18px] border border-border bg-hero-lilac p-4 text-sm font-medium leading-6 text-[#4F4A68]">
-            Alışkanlık serileri için özel alışkanlık ekranı henüz yok. Bu fazda seri, tamamlanan görev günlerinden hesaplanır.
+            Streak, bu fazda tamamlanan görev günlerinden hesaplanır. Alışkanlık serileri ayrı ekrana taşınana kadar ana sinyal görev tamamlama ritmidir.
           </div>
           <Link href="/dashboard/today" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary">
             Bugünün görevlerini gör <ArrowRight size={19} />

@@ -19,7 +19,7 @@ export function Progress({
   return (
     <div
       className={cn(
-        "h-2 overflow-hidden rounded-full bg-[#E5DDF8]",
+        "h-2 overflow-hidden rounded-full bg-[var(--progress-ring-track)]",
         trackClassName,
         className,
       )}

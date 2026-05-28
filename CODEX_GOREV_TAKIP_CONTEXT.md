@@ -26,10 +26,10 @@ Bu dosya eski mock/prototip kararlarını taşımamalı. Güncel kodla çelişen
 
 ---
 
-## 2026-05-26 Güncel Teknik Durum
+## 2026-05-27 Güncel Teknik Durum
 
 - Aktif uygulama Next.js App Router, React, TypeScript ve Tailwind CSS ile çalışır.
-- Aktif branch bu güncelleme sırasında `integration/main-unification`.
+- Aktif branch bu güncelleme sırasında `feature/next-ui-rebuild`.
 - Dashboard artık public/demo alan değildir; `app/dashboard/layout.tsx` Supabase server client ile kullanıcıyı kontrol eder.
 - Oturum yoksa dashboard `/login` sayfasına yönlendirir.
 - Oturum varsa `bootstrap_user()` RPC çağrılır ve dashboard shell render edilir.
@@ -47,8 +47,8 @@ Bu dosya eski mock/prototip kararlarını taşımamalı. Güncel kodla çelişen
 - `set_task_completion` görev durumunu, XP event'ini, profil XP/rank bilgisini ve streak değerlerini birlikte günceller.
 - Today ve Plan ekranlarındaki checkbox tamamlama optimistic çalışır; hata olursa eski state'e döner.
 - Reports ve Streak ekranları bu fazda öncelikle `tasks` verisinden hesaplanır; `habit_logs` ve `daily_checkins` henüz ana hesap kaynağı değildir.
-- Suggestions ekranı statik mock kartlardan değil, açık/tamamlanan görev durumundan üretilen önerilerden beslenir.
-- Settings ekranı profil bilgisini Supabase'den alır; deneyim, bildirim, AI ve gizlilik tercihleri bu fazda localStorage'da kalır.
+- Suggestions ekranı statik mock kartlardan değil, açık/tamamlanan görev durumundan üretilen read-only içgörü kartlarından beslenir; bu fazda task üretmez veya otomatik uygulama yapmaz.
+- Settings ekranı profil bilgisini Supabase'den alır; gerçek sisteme bağlı olmayan bildirim ve AI tercih kontrolleri bu fazda gizlendi, profil/deneyim/gizlilik yüzeyi kaldı.
 - Today ekranındaki "Gün Arkadaşım" alanı `/api/ai/chat` üzerinden Gemini REST API'ye bağlanır.
 - Today AI persona metni `lib/ai/today-assistant.ts` içindeki `TODAY_ASSISTANT_SYSTEM_INSTRUCTION` sabitinden tek seferde değiştirilebilir.
 - Today kullanıcı/görev bağlamı system instruction'a gömülmez; `buildTodayUserContext()` ile ayrı user context mesajı olarak Gemini history'ye eklenir.
@@ -57,16 +57,45 @@ Bu dosya eski mock/prototip kararlarını taşımamalı. Güncel kodla çelişen
 - AI sohbeti kullanıcı başına günlük `ai_threads` kaydı kullanır ve user/assistant mesajlarını `ai_messages` tablosuna yazar.
 - Today sayfası açıldığında bugünün `ai_threads` / `ai_messages` geçmişi `/api/ai/chat` GET route'u üzerinden son 10 mesajla geri yüklenir.
 - `/dashboard/companion` şimdilik `/dashboard/today` ekranına redirect eder.
-- Today sohbet alanı sabit 360px yüksekliğinde scrollable transcript olarak çalışır.
-- Rank UI aktif rank için `/assets/rank/rank-{n}.svg` arar; asset yoksa fallback badge gösterir.
-- Rank SVG asset dosyaları bu branch kapsamında kaldırılmış durumda; UI fallback badge gösterir. Gerçek asset stratejisi ayrıca netleştirilmeli.
+- Today ekranında AI chat ana yüzeydir; desktop/tablet görünümde sol kolon tamamen AI, sağ kolon üstte gün özeti/progress ve altta bugünkü görevler olacak şekilde ikiye bölünür.
+- Today prompt chip'leri gerçek `/api/ai/chat` POST gönderir; timer/bildirim gibi gerçek davranışı olmayan hızlı aksiyonlar kaldırıldı.
+- Today görev tamamlama sonrası kısa `+XP` feedback gösterir; görev silme client-side snapshot ile undo toast üzerinden geri alınabilir.
+- Plan ekranı weekly/monthly takvimi korur; seçili gün ajandası yan panelde güçlendirildi ve görev ekleme/düzenleme bu panel üzerinden akar.
+- Dashboard arama sonucu görev tıklanınca `/dashboard/plan?task=...&date=...` ile ilgili görev düzenleme modalını açar.
+- Reports/Streak görsel yönü korunur; metrik açıklamaları daha kullanıcı odaklı hale getirildi.
+- Rank UI eksik `/assets/rank/rank-{n}.svg` dosyalarına istek atmaz; mevcut fallback rozetleri doğrudan kullanılır.
+- Settings görünüm modu `Aydınlık`, `Karanlık`, `Sistem` seçeneklerine taşındı; `lumimate:settings` localStorage key'i korunur.
+- `Sistem` görünüm modu `prefers-color-scheme` değerini izler ve OS tema değişiminde efektif `data-appearance` değerini günceller.
+- Global tema renkleri CSS variable tabanlıdır; Tailwind `ink`, `muted`, `lilac`, `canvas`, `border`, `primary` token'ları bu variable'lara bağlıdır.
 
 ---
 
 ## Son Değişiklikler
 
+### 2026-05-27
+
+- Desktop/tablet odaklı dashboard UX pass uygulandı; mobil redesign kapsam dışı bırakıldı, yalnızca 390x844 smoke kontrolü yapıldı.
+- Today ekranı AI-first akışa çekildi: full chat üstte, prompt chip'leri gerçek chat API'ye bağlı, bugünkü görevler ve gün özeti altta.
+- Today içindeki gerçek davranışı olmayan hızlı aksiyonlar kaldırıldı; görev tamamlama sonrası `+XP` feedback ve silme sonrası undo toast eklendi.
+- `useDashboardTasks` silinen görev snapshot'ını client state'te tutar; undo mevcut `create_task_with_label` ve gerekiyorsa `set_task_completion` RPC akışıyla görevi geri kurar.
+- `createTask` dönüş değeri kullanılabilir hale getirildi; `create_task_with_label` RPC'nin döndürdüğü uuid undo akışında kullanılır.
+- Plan ekranında weekly/monthly takvim korunarak seçili gün ajanda paneli güçlendirildi; boş gün kartı kalabalığı azaltıldı ve zayıf plan önerisi aksiyonu kaldırıldı.
+- Topbar task search sonucu artık Plan'a kör yönlendirme yapmaz; ilgili görevi query parametreleriyle düzenleme modalında açar.
+- Suggestions read-only içgörü kartlarına döndü; "Öneriyi uygula" davranışı kaldırıldı.
+- Settings içinde sisteme bağlı olmayan bildirim/AI tercih kontrolleri gizlendi.
+- Reports ve Streak ekranlarında metriklerin anlamını açıklayan kısa kullanıcı odaklı metinler eklendi.
+- Eksik rank SVG asset'lerine istek atılmaması için rank ladder aktif rozetleri doğrudan fallback badge ile render edilir.
+- Kullanıcı isteğiyle Today desktop layout'u çizime göre revize edildi: sol AI, sağ üst tamamlanma yüzdesi/streak/progress özeti, sağ alt görev listesi.
+- Premium dark mode eklendi: Settings görünüm seçenekleri `Aydınlık / Karanlık / Sistem` oldu, body/card/panel/border/text/scrollbar/progress token'ları CSS variable sistemine taşındı.
+- `SettingsApplier` eski `Lila Soft` / `Sade` kayıtlarını `Aydınlık` olarak normalize eder; `Sistem` modu OS dark/light değişimini dinler.
+- Dashboard shell, sidebar, topbar, temel Button/Card bileşenleri ve Settings sayfasındaki açık renge sabit sınıflar dark mode uyumlu token'lara çekildi.
+- Codex Browser test akışı için not: 2026-05-27 oturumunda `iab` backend'i listelenmedi, çalışan backend Chrome `extension` idi; Browser tamamen yoksa Playwright smoke fallback kullanılmalı.
+
 ### 2026-05-26
 
+- README içinde `Phase 1 - Core Stabilization` durumu `Tamamlandı` olarak kapatıldı.
+- Kapanış notu; Task CRUD, XP/rank/streak tutarlılığı, refresh sonrası görev/progress persistence, Today assistant temel akışı ve temel mobil kullanılabilirlik kapsamını yansıtacak şekilde eklendi.
+- Mevcut öncelik sırası Core Stabilization sonrası faza çekildi: AI cevap kalitesi ve production auth/security son kontrolleri artık ilk odak.
 - `origin/main` tabanlı `integration/main-unification` branch'i açıldı.
 - `feature/gemini-api` içeriği integration branch'e merge edildi; dashboard gerçek Supabase verisi, Gemini Today asistanı, mock data kaldırma, progress animasyonları ve 005+ migration seti aynı branch'te toplandı.
 - `feature/next-ui-rebuild` geçmişte `feature/gemini-api` içinde zaten kapsandığı için ikinci merge `Already up to date` döndü; main'deki auth revert'ine rağmen final auth dosyaları next-ui-rebuild sürümünden korundu.
@@ -151,10 +180,14 @@ Kaçınılacak yönler:
 - Görev ekleme/düzenleme/silme/tamamlama DB'ye RPC ile yazılır.
 - Günlük özet ve completion metrikleri gerçek görevlerden hesaplanır.
 - "Gün Arkadaşım" alanı gerçek AI çağrısı yapar; görevleri otomatik değiştirmez, kısa yönlendirme verir.
+- AI chat desktop/tablet yüzeyinde ana alan olarak üstte durur; bugünkü görev listesi altta devam eder.
+- Görev tamamlama kullanıcıya `+XP` feedback verir; görev silme kısa süreli undo toast ile geri alınabilir.
 
 ### Plan
 
-- Günlük/haftalık/aylık görünüm görev tarihleri üzerinden üretilir.
+- Haftalık/aylık görünüm görev tarihleri üzerinden üretilir.
+- Seçili gün ajandası yan panelde görünür; kullanıcı o güne görev ekleyebilir, mevcut görevi düzenleyebilir veya silebilir.
+- Arama sonucu bir task'a tıklanınca Plan ekranında ilgili görev edit modalı açılır.
 - Plan blokları için `daily_plans` ve `daily_plan_blocks` şemada hazırdır ancak ekranın ana veri kaynağı henüz bu tablolar değildir.
 
 ### Reports
@@ -170,12 +203,13 @@ Kaçınılacak yönler:
 ### Suggestions
 
 - Öneriler açık görev sayısı, bugünkü tamamlanma ve kategori dağılımına göre üretilir.
+- Öneriler bu fazda read-only içgörüdür; görev üretme veya "uygula" aksiyonu yoktur.
 - Gerçek AI öneri motoru henüz bağlı değildir.
 
 ### Settings
 
 - Profil kartı Supabase profil/auth bilgisinden gelir.
-- Appearance, density, notification, AI tone ve privacy ayarları localStorage'da tutulur.
+- Deneyim ve gizlilik yüzeyi sade bırakıldı; sisteme bağlı olmayan bildirim ve AI tercih kontrolleri gösterilmez.
 - Bu tercihlerin Supabase `user_settings` tablosuna taşınması sonraki mantıklı adımdır.
 
 ---
@@ -244,7 +278,7 @@ Security:
 
 ## Bilinen Riskler
 
-- Rank SVG asset dosyaları branch kapsamında kaldırıldı. UI fallback gösterir ama gerçek asset stratejisi netleşmeli.
+- Rank SVG asset dosyaları branch kapsamında yok. UI artık doğrudan fallback rozetleri kullanır; özel rank görsel stratejisi istenirse ayrıca tasarlanmalı.
 - Settings tercihleri localStorage'da kaldığı için cihazlar arası senkronize değildir.
 - Reports/Streak hesapları şimdilik ağırlıklı olarak `tasks.due_date` ve `status` üzerinden yapılır; production'da `completed_at`, timezone ve habit verisiyle daha netleştirilmeli.
 - Gemini entegrasyonu `GEMINI_API_KEY` olmadan çalışmaz; local/dev ortamında env eksikse Today sohbeti hata state'i gösterir.
@@ -262,7 +296,7 @@ Security:
 
 1. AI cevap kalitesini manuel testlerle iyileştir; özellikle yoğun gün, boş gün ve tüm görevler tamamlanmış gün senaryolarını denetle.
 2. Auth/security backlog: Supabase leaked password protection ayarını production öncesi aç; Google OAuth provider/redirect ayarlarını Supabase Dashboard ve Google Cloud tarafında doğrula.
-3. Rank asset stratejisini netleştir: gerçek SVG'ler geri mi gelecek, yoksa fallback badge kalıcı mı olacak?
+3. Özel rank SVG stratejisi gerçekten isteniyorsa ayrıca tasarla; mevcut akış fallback badge ile production-safe çalışır.
 4. Settings verisini Supabase `user_settings` tablosuna taşı.
 
 ---
@@ -292,6 +326,20 @@ Son doğrulama:
 - 2026-05-26 migration dosya adları hosted Supabase migration listesiyle hizalandı; tekrar push/apply riskini azaltmak için `009`-`013` adları kullanılmıyor.
 - 2026-05-26 main öncesi kontrolde `git diff --check`, `npm.cmd run lint` ve `npm.cmd run build` başarılı.
 - 2026-05-26 temiz `next start -p 3004` üzerinde `/api/ai/chat` GET/POST oturumsuz çağrıları beklenen şekilde `401` döndü.
+- 2026-05-26 Phase 1 kapanış kontrolünde `npm.cmd run lint` ve `npm.cmd run build` başarılı.
+- 2026-05-26 temiz `next start -p 3004` üzerinde auth'lu Playwright smoke testi geçti: test hesabı giriş yaptı, Today ekranında görev eklendi, görev tamamlandı, görev `done` oldu, XP 10 artış gösterdi, task ve overall streak en az 1 olarak doğrulandı.
+- 2026-05-26 mobil 390x844 Playwright kontrolünde son smoke görevi Today ekranında göründü ve sayfa refresh sonrası aynı görev tekrar yüklendi; görev/progress verisinin Supabase kaynaklı kalıcı akışı doğrulandı.
+- 2026-05-26 mobil 390x844 Today assistant smoke kontrolünde auth'lu kullanıcı mesajı gönderildi, `/api/ai/chat` POST `200` döndü ve kullanıcı mesajı transcript içinde render edildi.
+- 2026-05-27 desktop dashboard UX pass sonrası `npm.cmd run lint` başarılı.
+- 2026-05-27 desktop dashboard UX pass sonrası `npm.cmd run build` başarılı.
+- 2026-05-27 in-app Browser `iab` oturumu bu ortamda açılamadı; render doğrulaması Playwright ile yapıldı.
+- 2026-05-27 temiz `next start -p 3004` üzerinde auth'lu Playwright smoke testi geçti: Today açıldı, AI prompt chip `/api/ai/chat` POST `200` gönderdi, görev eklendi, tamamlandı, `+XP` feedback göründü, görev silindi ve undo ile geri geldi.
+- 2026-05-27 aynı smoke içinde Topbar arama sonucu task'a tıklanınca Plan edit modalı açıldı; seçili gün agenda paneli görev ekleme tarihini doğru taşıdı.
+- 2026-05-27 viewport kontrolleri geçti: desktop Today 1440x1000, desktop Plan 1440x1000, tablet Today 1024x768 ve mobil Today 390x844 için horizontal overflow görülmedi.
+- 2026-05-27 Playwright sırasında sayfa kapanışı/navigasyon sırasında abort olan auth/chat fetch console logları görüldü; `pageerror` yoktu ve kullanıcı akışları başarısız olmadı.
+- 2026-05-27 Today split layout revizyonu sonrası `npm.cmd run lint` ve `npm.cmd run build` başarılı.
+- 2026-05-27 temiz `next start -p 3004` üzerinde auth'lu Playwright render QA geçti: 1440x1000 ve 1024x768 viewports içinde AI solda, gün özeti sağ üstte, görevler sağ altta konumlandı; 390x844 mobil smoke'ta stacked akışta horizontal overflow görülmedi.
+- 2026-05-27 aynı QA'da prompt chip mesaj gönderme davranışı korundu ve 1024px'te prompt metinlerinin tek satırda sığdığı doğrulandı.
 
 Kod değişikliği yapılan görevlerde varsayılan doğrulama:
 
@@ -799,3 +847,25 @@ Ignore kararı:
 
 - `.gitignore`, Supabase local state klasörlerini ve lokal env dosyalarını dışarıda bırakır.
 - Migration dosyaları Git'e dahil edilmelidir.
+
+---
+
+## 24. Mobil Floating Nav
+
+2026-05-28 durum notu:
+
+- Figma `liOYlXvgTN2qORvUSkpZJZ` dosyasındaki `51:62` kapalı pill ve `51:61` açık bubble frame'leri dashboard mobil navigasyonuna uyarlandı.
+- Uygulama tarafında `components/layout/Sidebar.tsx` içinde `MobileFloatingNav` eklendi.
+- Floating nav yalnızca mobil/tablet genişliklerinde görünür; `lg` ve üzeri desktop genişliklerde `lg:hidden` ile gizlenir.
+- Mobil üst header marka, rank ve çıkış aksiyonlarını korur; eski yatay mobil sayfa menüsü kaldırıldı.
+- Figma'daki geçici asset URL'leri production koduna alınmadı; mevcut `lucide-react` ikonlarıyla aynı görsel dil kuruldu.
+- `components/layout/DashboardShell.tsx` mobilde floating nav içeriği kapatmasın diye `pb-28` / `sm:pb-32` alt boşluk kullanır.
+- 2026-05-28 kontrolünde `npm.cmd run lint` ve `npm.cmd run build` başarılı çalıştı.
+- Local `next start -p 3000` üzerinde desktop viewport kontrolünde floating nav DOM'da vardı fakat `display:none` ile gizliydi; mobil viewport screenshot doğrulaması bu ortamda Playwright paketi olmadığı için tamamlanmadı.
+- 2026-05-28 ek düzeltme: aktif route `Bugün` dışında olduğunda Today bubble pozisyonsuz kaldığı için floating menü dağılabiliyordu; tüm item'lara sabit key bazlı bubble pozisyonu verildi ve nav bir kademe büyütüldü. `npm.cmd run lint` ve `npm.cmd run build` tekrar başarılı çalıştı.
+- 2026-05-28 ikinci düzeltme: key bazlı pozisyon da aktif sayfa değiştikçe görsel yayı bozduğu için bubble konumları item key'inden ayrıldı; aktif olmayan 4 item artık her zaman aynı 4 Figma slot'una sırayla yerleşir. `npm.cmd run lint` ve `npm.cmd run build` tekrar başarılı çalıştı.
+- 2026-05-28 üçüncü düzeltme: 4'lü yay görsel olarak fazla ayrık kaldığı için floating nav slot container'ı `max-w-[304px]` ve `h-[178px]` olacak şekilde daraltıldı; alt slotlar `left/right-6`, üst slotlar `20%` offset kullanır.
+- 2026-05-28 dördüncü düzeltme: bubble opacity tam yapıldı (`bg-[#111111]`, label `bg-black`, `text-white`), yay koordinatları sıkı yarım yay olacak şekilde `left/right 18px`, iç slotlar `82px`, üst `12px`, dış `76px` olarak yeniden ayarlandı. Açılış/kapanış animasyonu scale + blur + stagger ile yumuşatıldı.
+- 2026-05-28 beşinci düzeltme: butonlar 292px container içinde birbirine girdiği için floating nav yeniden sayfa enine yayıldı (`w-[calc(100vw-16px)]`, `max-w-[360px]`); slotlar `left/right 0`, iç slotlar `23%`, dış slotlar `top-[82px]`, iç slotlar `top-[8px]` olarak çakışmayacak şekilde ayarlandı.
+- 2026-05-28 altıncı düzeltme: floating nav hardcoded siyah yüzeylerden çıkarıldı; `app/globals.css` içinde `floating-nav-icon`, `floating-nav-label`, `floating-nav-active` class'ları eklendi. Aydınlık modda beyaz/lila yüzey + koyu yazı, karanlık modda eski siyah kontrast korunur. `npm.cmd run lint` ve `npm.cmd run build` başarılı çalıştı.
+- 2026-05-29 geri alma: son denenen gösterişli keyframe/ripple animasyon katmanı iptal edildi; floating nav önceki sade scale + blur + stagger animasyonuna döndürüldü. Light/dark yüzey stilleri ve sayfa enine yayılan slot düzeni korunur.

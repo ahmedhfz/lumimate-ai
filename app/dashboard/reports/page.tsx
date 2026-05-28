@@ -79,13 +79,15 @@ export default function ReportsPage() {
             </h2>
             <span className="rounded-xl border border-border px-3 py-1.5 text-sm font-medium text-[#4F4A68]">Bu Hafta</span>
           </div>
+          <p className="mb-3 text-sm font-medium text-[#6B6684]">Grafik, bu hafta hangi günlerde tamamlanan görevlerin yoğunlaştığını gösterir.</p>
           <CompletedTasksChart data={reports.taskChartData} />
         </Card>
 
         <Card className="p-5" padding="none">
-          <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
-            <Star size={21} className="text-primary" /> En Verimli Günler
-          </h2>
+            <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
+              <Star size={21} className="text-primary" /> En Verimli Günler
+            </h2>
+          <p className="mt-1 text-sm font-medium text-[#6B6684]">Tamamlanan görev sayısına göre sıralanır.</p>
           <div className="mt-4 divide-y divide-border">
             {reports.productiveDays.length > 0 ? (
               reports.productiveDays.map((item, index) => (
@@ -115,6 +117,7 @@ export default function ReportsPage() {
             </h2>
             <span className="rounded-xl border border-border px-3 py-1.5 text-sm font-medium text-[#4F4A68]">Bu Hafta</span>
           </div>
+          <p className="mb-3 text-sm font-medium text-[#6B6684]">XP, tamamlanan görevlerin öncelik değerine göre artar.</p>
           <XpAreaChart data={reports.xpChartData} />
         </Card>
 

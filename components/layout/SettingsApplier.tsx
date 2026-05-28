@@ -3,11 +3,17 @@
 import { useEffect } from "react";
 
 type StoredSettings = {
-  appearanceMode?: "Lila Soft" | "Sade" | "Sistem";
+  appearanceMode?: "Aydınlık" | "Karanlık" | "Sistem" | "Lila Soft" | "Sade";
   density?: "Rahat" | "Dengeli" | "Kompakt";
 };
 
 const settingsKey = "lumimate:settings";
+const systemThemeQuery = "(prefers-color-scheme: dark)";
+
+function normalizeAppearanceMode(value: StoredSettings["appearanceMode"]) {
+  if (value === "Karanlık" || value === "Sistem") return value;
+  return "Aydınlık";
+}
 
 function applySettings() {
   let settings: StoredSettings = {};
@@ -19,7 +25,11 @@ function applySettings() {
     settings = {};
   }
 
-  document.documentElement.dataset.appearance = settings.appearanceMode ?? "Lila Soft";
+  const appearanceMode = normalizeAppearanceMode(settings.appearanceMode);
+  const systemIsDark = window.matchMedia(systemThemeQuery).matches;
+  const effectiveAppearance = appearanceMode === "Sistem" ? (systemIsDark ? "Karanlık" : "Aydınlık") : appearanceMode;
+
+  document.documentElement.dataset.appearance = effectiveAppearance;
   document.documentElement.dataset.density = settings.density ?? "Dengeli";
   delete document.documentElement.dataset.reduceMotion;
 }
@@ -35,13 +45,22 @@ export function SettingsApplier() {
     };
 
     const handleSettingsChanged = () => applySettings();
+    const mediaQuery = window.matchMedia(systemThemeQuery);
+    const addMediaListener = mediaQuery.addEventListener
+      ? () => mediaQuery.addEventListener("change", applySettings)
+      : () => mediaQuery.addListener(applySettings);
+    const removeMediaListener = mediaQuery.removeEventListener
+      ? () => mediaQuery.removeEventListener("change", applySettings)
+      : () => mediaQuery.removeListener(applySettings);
 
     window.addEventListener("storage", handleStorage);
     window.addEventListener("lumimate:settings-changed", handleSettingsChanged);
+    addMediaListener();
 
     return () => {
       window.removeEventListener("storage", handleStorage);
       window.removeEventListener("lumimate:settings-changed", handleSettingsChanged);
+      removeMediaListener();
     };
   }, []);
 

@@ -45,32 +45,32 @@ export function Topbar() {
   return (
     <header className="mb-3 flex min-w-0 flex-col gap-2 sm:mb-4 lg:absolute lg:right-0 lg:top-0 lg:z-30 lg:mb-0 lg:flex-row lg:items-center lg:justify-end">
       <div className="relative block w-full lg:w-[250px] xl:w-[320px]">
-        <Search size={19} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7780A0]" />
+        <Search size={19} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Ara..."
-          className="h-10 w-full rounded-[13px] border border-[#DCD6EE] bg-white/82 pl-10 pr-10 text-[13px] font-medium text-ink shadow-soft outline-none transition placeholder:text-[#8B92AD] focus:border-primary/50 sm:h-12 sm:rounded-[15px] sm:pl-11 sm:pr-11 sm:text-sm"
+          className="h-10 w-full rounded-[13px] border border-border bg-[var(--surface-card)] pl-10 pr-10 text-[13px] font-medium text-ink shadow-soft outline-none transition placeholder:text-muted focus:border-primary/50 sm:h-12 sm:rounded-[15px] sm:pl-11 sm:pr-11 sm:text-sm"
         />
         {query ? (
           <button
             type="button"
             onClick={() => setQuery("")}
             aria-label="Aramayı temizle"
-            className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-[#7780A0] transition hover:bg-lilac hover:text-primary sm:right-2 sm:h-8 sm:w-8"
+            className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-muted transition hover:bg-lilac hover:text-primary sm:right-2 sm:h-8 sm:w-8"
           >
             <X size={17} />
           </button>
         ) : null}
 
         {normalizedQuery ? (
-          <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-[18px] border border-border bg-white shadow-card">
+          <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-[18px] border border-border bg-[var(--surface-card)] shadow-card">
             {hasResults ? (
               <div className="max-h-[360px] overflow-y-auto p-2">
                 {filteredTasks.map((task) => (
                   <Link
                     key={task.id}
-                    href="/dashboard/plan"
+                    href={`/dashboard/plan?task=${encodeURIComponent(task.id)}&date=${encodeURIComponent(task.dueDate)}`}
                     onClick={() => setQuery("")}
                     className="flex items-center gap-3 rounded-[14px] px-3 py-2.5 transition hover:bg-lilac"
                   >
@@ -79,7 +79,7 @@ export function Topbar() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-ink">{task.title}</span>
-                      <span className="block truncate text-xs font-medium text-[#77718E]">
+                      <span className="block truncate text-xs font-medium text-muted">
                         {task.startTime} - {task.endTime} • {task.category}
                       </span>
                     </span>
@@ -94,17 +94,17 @@ export function Topbar() {
                     className="block rounded-[14px] px-3 py-2.5 transition hover:bg-lilac"
                   >
                     <span className="block text-sm font-semibold text-ink">{item.title}</span>
-                    <span className="block text-xs font-medium text-[#77718E]">{item.description}</span>
+                    <span className="block text-xs font-medium text-muted">{item.description}</span>
                   </Link>
                 ))}
               </div>
             ) : (
-              <div className="p-4 text-sm font-medium text-[#77718E]">Sonuç bulunamadı.</div>
+              <div className="p-4 text-sm font-medium text-muted">Sonuç bulunamadı.</div>
             )}
           </div>
         ) : null}
       </div>
-      <div className="inline-flex h-10 w-full min-w-0 items-center justify-center gap-1.5 rounded-[13px] border border-[#E1DAF0] bg-lilac/60 px-2.5 text-[11px] font-semibold text-primary shadow-soft sm:h-12 sm:w-auto sm:justify-start sm:gap-2 sm:rounded-[15px] sm:px-4 sm:text-sm">
+      <div className="inline-flex h-10 w-full min-w-0 items-center justify-center gap-1.5 rounded-[13px] border border-border bg-lilac/60 px-2.5 text-[11px] font-semibold text-primary shadow-soft sm:h-12 sm:w-auto sm:justify-start sm:gap-2 sm:rounded-[15px] sm:px-4 sm:text-sm">
         <CalendarDays size={16} className="shrink-0 sm:h-[19px] sm:w-[19px]" />
         <span className="truncate">{dateLabel}</span>
       </div>

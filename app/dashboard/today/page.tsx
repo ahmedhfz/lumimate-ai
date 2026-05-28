@@ -4,7 +4,6 @@ import { type CSSProperties, useCallback, useEffect, useRef, useState } from "re
 import {
   Activity,
   BarChart3,
-  BellOff,
   Bot,
   CalendarDays,
   Check,
@@ -17,10 +16,7 @@ import {
   MessageCircle,
   Plus,
   Send,
-  Sparkles,
-  Timer,
   Trash2,
-  Wind,
   Zap,
 } from "lucide-react";
 import { AppTask, TaskFormValues, getTodayDateKey, priorityLabel, scopeLabel, sortTasksByTime, taskColorAccent } from "@/lib/task-data";
@@ -29,6 +25,7 @@ import { useAnimatedNumber } from "@/lib/use-animated-number";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
+import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
 
 const quickPrompts = [
   { label: "Günü sadeleştir", icon: ListTodo, text: "Bugünümü sadeleştir." },
@@ -45,6 +42,11 @@ type ChatMessage = {
   content: string;
   animate?: boolean;
 };
+
+type TaskFeedback = {
+  id: string;
+  message: string;
+} | null;
 
 type ChatHistoryResponse = {
   messages?: {
@@ -153,7 +155,7 @@ function TaskIcon({ task }: { task: AppTask }) {
 export default function TodayPage() {
   const todayKey = getTodayDateKey();
   const profile = useDashboardProfile();
-  const { tasks, loading, error, saveTask, toggleTask, deleteTask } = useDashboardTasks();
+  const { tasks, loading, error, saveTask, toggleTask, deleteTask, deletedTask, undoDeleteTask, dismissDeletedTask } = useDashboardTasks();
   const [assistantDraft, setAssistantDraft] = useState("");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
     { id: "initial-assistant-message", role: "assistant", content: initialAssistantText },
@@ -161,10 +163,9 @@ export default function TodayPage() {
   const [assistantLoading, setAssistantLoading] = useState(false);
   const [assistantError, setAssistantError] = useState("");
   const chatScrollRef = useRef<HTMLDivElement>(null);
-  const [breathingStarted, setBreathingStarted] = useState(false);
-  const [notificationsMuted, setNotificationsMuted] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [taskFeedback, setTaskFeedback] = useState<TaskFeedback>(null);
 
   const todayTasks = sortTasksByTime(tasks.filter((task) => task.dueDate === todayKey));
   const completedCount = todayTasks.filter((task) => task.status === "done").length;
@@ -197,6 +198,13 @@ export default function TodayPage() {
   const summaryProgressStyle = {
     "--summary-progress-angle": `${animatedCompletionRate * 3.6}deg`,
   } as CSSProperties;
+
+  useEffect(() => {
+    if (!taskFeedback) return;
+
+    const timeout = window.setTimeout(() => setTaskFeedback(null), 3200);
+    return () => window.clearTimeout(timeout);
+  }, [taskFeedback]);
 
   const scrollChatToBottom = useCallback(() => {
     const chatScroll = chatScrollRef.current;
@@ -278,6 +286,18 @@ export default function TodayPage() {
     closeModal();
   };
 
+  const handleToggleTask = async (task: AppTask) => {
+    const completing = task.status !== "done";
+    await toggleTask(task);
+
+    if (completing) {
+      setTaskFeedback({
+        id: `${task.id}-${Date.now()}`,
+        message: `+${task.xpReward} XP kaydedildi. Streak ve progress güncellendi.`,
+      });
+    }
+  };
+
   const sendAssistantMessage = async (text = assistantDraft) => {
     const cleanText = text.trim();
     if (!cleanText || assistantLoading) return;
@@ -321,7 +341,7 @@ export default function TodayPage() {
             Günaydın {firstName}
           </h1>
           <p className="mt-1.5 text-base font-normal text-[#4F4A68]">
-            Bugünün görevleri Supabase verilerinden geliyor.
+            Bugün için en net odağı seç, görevleri tamamla ve ilerlemeni koru.
           </p>
         </div>
         <Button size="lg" className="w-full shrink-0 sm:w-auto" onClick={openCreateModal}>
@@ -335,206 +355,130 @@ export default function TodayPage() {
         </Card>
       ) : null}
 
-      <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_390px]">
-        <div className="space-y-5">
-          <Card className="p-5" padding="none">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-              <div>
-                <h2 className="flex items-center gap-2.5 text-lg font-semibold text-ink">
-                  <Bot size={22} className="text-primary" /> Gün Arkadaşım
-                </h2>
-                <p className="mt-1 text-sm font-normal text-[#4F4A68]">
-                  Bugünün görevlerine göre kısa ve uygulanabilir yönlendirme verir.
-                </p>
-              </div>
+      <section className="grid gap-5 lg:min-h-[calc(100vh-190px)] lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_390px] 2xl:grid-cols-[minmax(0,1fr)_430px]">
+        <Card className="flex min-h-[620px] flex-col p-5 lg:min-h-0" padding="none">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+            <div>
+              <h2 className="flex items-center gap-2.5 text-lg font-semibold text-ink">
+                <Bot size={22} className="text-primary" /> Gün Arkadaşım
+              </h2>
+              <p className="mt-1 text-sm font-normal text-[#4F4A68]">
+                Bugünkü görevlerini, XP/rank/streak durumunu ve son sohbet geçmişini kullanarak karar vermeni hızlandırır.
+              </p>
             </div>
+          </div>
 
-            <div className="mt-4 grid gap-2.5 md:grid-cols-3">
-              {quickPrompts.map((item) => {
-                const Icon = item.icon;
+          <div className="mt-4 grid gap-2.5 xl:grid-cols-3">
+            {quickPrompts.map((item) => {
+              const Icon = item.icon;
 
-                return (
-                  <button
-                    key={item.label}
-                    type="button"
-                    onClick={() => sendAssistantMessage(item.text)}
-                    disabled={assistantLoading}
-                    className="inline-flex h-10 items-center justify-center gap-2 rounded-[14px] border border-border bg-white text-sm font-semibold text-ink transition hover:border-primary/30 hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <Icon size={18} className="text-primary" />
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => sendAssistantMessage(item.text)}
+                  disabled={assistantLoading}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-[14px] border border-border bg-white text-sm font-semibold text-ink transition hover:border-primary/30 hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Icon size={18} className="text-primary" />
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
 
-            <div
-              ref={chatScrollRef}
-              className="mt-4 h-[360px] overflow-y-auto rounded-[20px] border border-primary/10 bg-hero-lilac p-4"
-            >
-              <div className="flex flex-col gap-3">
-                {chatMessages.map((message) => (
-                  <div
-                    key={message.id}
-                    className={`flex items-start gap-3 ${message.role === "user" ? "justify-end" : ""}`}
-                  >
-                    {message.role === "assistant" ? (
-                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-primary shadow-soft">
-                        <Bot size={17} />
-                      </span>
-                    ) : null}
-                    <div
-                      className={`max-w-[88%] rounded-[18px] px-4 py-3 text-sm font-medium leading-6 ${
-                        message.role === "user"
-                          ? "bg-primary-soft text-white shadow-button"
-                          : "bg-white text-[#4F4A68] shadow-soft"
-                      }`}
-                    >
-                      {message.role === "assistant" && message.animate ? (
-                        <TypewriterMessage
-                          content={message.content}
-                          onDone={() => finishMessageAnimation(message.id)}
-                          onTick={scrollChatToBottom}
-                        />
-                      ) : (
-                        <MessageText content={message.content} />
-                      )}
-                    </div>
-                  </div>
-                ))}
-                {assistantLoading ? (
-                  <div className="flex items-start gap-3">
+          <div
+            ref={chatScrollRef}
+            className="mt-4 min-h-[420px] flex-1 overflow-y-auto rounded-[20px] border border-primary/10 bg-hero-lilac p-4 lg:min-h-0"
+          >
+            <div className="flex flex-col gap-3">
+              {chatMessages.map((message) => (
+                <div
+                  key={message.id}
+                  className={`flex items-start gap-3 ${message.role === "user" ? "justify-end" : ""}`}
+                >
+                  {message.role === "assistant" ? (
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-primary shadow-soft">
                       <Bot size={17} />
                     </span>
-                    <div className="rounded-[18px] bg-white px-4 py-3 text-sm font-semibold text-[#4F4A68] shadow-soft">
-                      Düşünüyorum...
-                    </div>
+                  ) : null}
+                  <div
+                    className={`max-w-[88%] rounded-[18px] px-4 py-3 text-sm font-medium leading-6 ${
+                      message.role === "user"
+                        ? "bg-primary-soft text-white shadow-button"
+                        : "bg-white text-[#4F4A68] shadow-soft"
+                    }`}
+                  >
+                    {message.role === "assistant" && message.animate ? (
+                      <TypewriterMessage
+                        content={message.content}
+                        onDone={() => finishMessageAnimation(message.id)}
+                        onTick={scrollChatToBottom}
+                      />
+                    ) : (
+                      <MessageText content={message.content} />
+                    )}
                   </div>
-                ) : null}
-              </div>
-            </div>
-
-            {assistantError ? (
-              <p className="mt-2 rounded-[14px] bg-pink-50 px-3 py-2 text-xs font-semibold text-rose">
-                {assistantError}
-              </p>
-            ) : null}
-
-            <div className="mt-3 flex h-11 items-center gap-2 rounded-[16px] border border-border bg-white px-3 shadow-soft">
-              <MessageCircle size={18} className="shrink-0 text-[#7780A0]" />
-              <input
-                value={assistantDraft}
-                onChange={(event) => setAssistantDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") sendAssistantMessage();
-                }}
-                placeholder="Bugün ne yapayım?"
-                disabled={assistantLoading}
-                className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none placeholder:text-[#98A0B9]"
-              />
-              <button
-                type="button"
-                onClick={() => sendAssistantMessage()}
-                aria-label="Mesaj gönder"
-                disabled={assistantLoading || !assistantDraft.trim()}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary-soft text-white shadow-button transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Send size={16} fill="currentColor" />
-              </button>
-            </div>
-          </Card>
-
-          <Card className="p-5" padding="none">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
-                <CalendarDays size={21} className="text-primary" /> Bugünkü Görevler
-              </h2>
-              <Button size="sm" variant="secondary" onClick={openCreateModal}>
-                <Plus size={17} /> Ekle
-              </Button>
-            </div>
-            <div className="mt-4 divide-y divide-border">
-              {loading ? (
-                <div className="rounded-[18px] border border-border bg-white p-4 text-sm font-medium text-[#53607C]">
-                  Görevler yükleniyor.
                 </div>
-              ) : todayTasks.length > 0 ? (
-                todayTasks.map((task) => {
-                  const completed = task.status === "done";
-
-                  return (
-                    <div key={task.id} className="group flex items-start gap-3 py-3 sm:items-center">
-                      <button
-                        type="button"
-                        onClick={() => toggleTask(task)}
-                        aria-label={`${task.title} durumunu değiştir`}
-                        className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 ${
-                          completed ? "border-primary bg-primary text-white" : "border-primary/60"
-                        }`}
-                      >
-                        {completed ? <Check size={14} /> : null}
-                      </button>
-                      <TaskIcon task={task} />
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(task)}
-                        className="min-w-0 flex-1 text-left transition hover:text-primary"
-                      >
-                        <span className={`block font-semibold ${completed ? "text-muted line-through" : "text-ink"}`}>
-                          {task.title}
-                        </span>
-                        <span className="mt-1 flex flex-wrap gap-1.5 text-xs font-medium text-[#77718E]">
-                          <span>{task.startTime} - {task.endTime}</span>
-                          <span>• {task.category}</span>
-                          <span>• {scopeLabel[task.scope]}</span>
-                          <span>• {priorityLabel[task.priority]}</span>
-                        </span>
-                      </button>
-                      <div className="flex shrink-0 flex-col gap-1 sm:flex-row sm:gap-0">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(task)}
-                          aria-label="Görevi düzenle"
-                          className="grid h-8 w-8 place-items-center rounded-full text-[#7780A0] transition hover:bg-lilac hover:text-primary sm:h-9 sm:w-9"
-                        >
-                          <Edit3 size={17} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteTask(task.id)}
-                          aria-label="Görevi sil"
-                          className="grid h-8 w-8 place-items-center rounded-full text-[#7780A0] transition hover:bg-pink-50 hover:text-rose sm:h-9 sm:w-9"
-                        >
-                          <Trash2 size={17} />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="rounded-[18px] border border-dashed border-primary/25 bg-lilac/40 p-4 text-sm font-medium text-[#53607C]">
-                  Bugün için görev yok. İlk görevi ekleyerek günü başlat.
+              ))}
+              {assistantLoading ? (
+                <div className="flex items-start gap-3">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-primary shadow-soft">
+                    <Bot size={17} />
+                  </span>
+                  <div className="rounded-[18px] bg-white px-4 py-3 text-sm font-semibold text-[#4F4A68] shadow-soft">
+                    Düşünüyorum...
+                  </div>
                 </div>
-              )}
+              ) : null}
             </div>
-          </Card>
-        </div>
+          </div>
 
-        <aside className="space-y-4">
+          {assistantError ? (
+            <p className="mt-2 rounded-[14px] bg-pink-50 px-3 py-2 text-xs font-semibold text-rose">
+              {assistantError}
+            </p>
+          ) : null}
+
+          <div className="mt-3 flex h-12 items-center gap-2 rounded-[16px] border border-border bg-white px-3 shadow-soft">
+            <MessageCircle size={18} className="shrink-0 text-[#7780A0]" />
+            <input
+              value={assistantDraft}
+              onChange={(event) => setAssistantDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") sendAssistantMessage();
+              }}
+              placeholder="Bugün ne yapayım?"
+              disabled={assistantLoading}
+              className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none placeholder:text-[#98A0B9]"
+            />
+            <button
+              type="button"
+              onClick={() => sendAssistantMessage()}
+              aria-label="Mesaj gönder"
+              disabled={assistantLoading || !assistantDraft.trim()}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-soft text-white shadow-button transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Send size={16} fill="currentColor" />
+            </button>
+          </div>
+        </Card>
+
+        <div className="grid min-h-0 gap-5 lg:grid-rows-[auto_minmax(0,1fr)]">
           <Card className="p-5" padding="none">
             <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
               <BarChart3 size={21} className="text-primary" /> Günün Özeti
             </h2>
+            <p className="mt-1 text-sm font-medium text-[#6B6684]">Tamamladıkça XP, rank ve streak güncellenir.</p>
             <div className="mt-4 overflow-hidden rounded-[18px] border border-border bg-white">
               <div className="grid grid-cols-2">
                 <div className="grid place-items-center border-r border-border p-4 text-center">
                   <p className="text-xs font-medium text-[#77718E]">Tamamlanma</p>
                   <div
-                    className="summary-progress-ring summary-progress-ring-live mt-3 grid h-24 w-24 place-items-center rounded-full"
+                    className="summary-progress-ring summary-progress-ring-live mt-3 grid h-28 w-28 place-items-center rounded-full lg:h-24 lg:w-24 2xl:h-28 2xl:w-28"
                     style={summaryProgressStyle}
                   >
-                    <div className="grid h-[72px] w-[72px] place-items-center rounded-full bg-white text-2xl font-semibold text-ink">
+                    <div className="grid h-[82px] w-[82px] place-items-center rounded-full bg-white text-3xl font-semibold text-ink lg:h-[72px] lg:w-[72px] lg:text-2xl 2xl:h-[82px] 2xl:w-[82px] 2xl:text-3xl">
                       %{displayedCompletionRate}
                     </div>
                   </div>
@@ -571,36 +515,93 @@ export default function TodayPage() {
             </div>
           </Card>
 
-          <Card className="p-5" padding="none">
-            <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
-              <Sparkles size={21} className="text-primary" /> Hızlı Aksiyonlar
-            </h2>
-            <div className="mt-3 grid gap-2 sm:grid-cols-3 xl:grid-cols-1 2xl:grid-cols-3">
-              <button
-                type="button"
-                onClick={() => sendAssistantMessage("25 dakikalık çalışma aralığı başlat.")}
-                className="flex h-14 items-center justify-center gap-2 rounded-[14px] border border-border bg-white text-xs font-semibold text-ink transition hover:border-primary/30 hover:text-primary"
-              >
-                <Timer size={19} className="text-primary" /> 25 dk çalışma
-              </button>
-              <button
-                type="button"
-                onClick={() => setBreathingStarted((value) => !value)}
-                className="flex h-14 items-center justify-center gap-2 rounded-[14px] border border-border bg-white text-xs font-semibold text-ink transition hover:border-primary/30 hover:text-primary"
-              >
-                <Wind size={19} className="text-primary" /> {breathingStarted ? "Mola başladı" : "2 dk nefes"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setNotificationsMuted((value) => !value)}
-                className="flex h-14 items-center justify-center gap-2 rounded-[14px] border border-border bg-white text-xs font-semibold text-ink transition hover:border-primary/30 hover:text-primary"
-              >
-                <BellOff size={19} className="text-primary" /> {notificationsMuted ? "Sessiz" : "Bildirimleri sustur"}
-              </button>
+          <Card className="flex min-h-[360px] flex-col p-5" padding="none">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
+                  <CalendarDays size={21} className="text-primary" /> Bugünkü Görevler
+                </h2>
+                <p className="mt-1 text-sm font-medium text-[#6B6684]">
+                  {displayedRemainingCount} açık, {displayedCompletedCount} tamamlanan görev var.
+                </p>
+              </div>
+              <Button size="sm" variant="secondary" onClick={openCreateModal}>
+                <Plus size={17} /> Ekle
+              </Button>
+            </div>
+            <div className="theme-scrollbar mt-4 min-h-0 flex-1 divide-y divide-border overflow-y-auto pr-1">
+              {loading ? (
+                <div className="rounded-[18px] border border-border bg-white p-4 text-sm font-medium text-[#53607C]">
+                  Görevler yükleniyor.
+                </div>
+              ) : todayTasks.length > 0 ? (
+                todayTasks.map((task) => {
+                  const completed = task.status === "done";
+
+                  return (
+                    <div key={task.id} className="group flex items-start gap-3 py-3">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTask(task)}
+                        aria-label={`${task.title} durumunu değiştir`}
+                        className={`mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 ${
+                          completed ? "border-primary bg-primary text-white" : "border-primary/60 bg-white"
+                        }`}
+                      >
+                        {completed ? <Check size={15} /> : null}
+                      </button>
+                      <TaskIcon task={task} />
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(task)}
+                        className="min-w-0 flex-1 text-left transition hover:text-primary"
+                      >
+                        <span className={`block font-semibold ${completed ? "text-muted line-through" : "text-ink"}`}>
+                          {task.title}
+                        </span>
+                        <span className="mt-1 flex flex-wrap gap-1.5 text-xs font-medium text-[#77718E]">
+                          <span>{task.startTime} - {task.endTime}</span>
+                          <span>• {task.category}</span>
+                          <span>• {scopeLabel[task.scope]}</span>
+                          <span>• {priorityLabel[task.priority]}</span>
+                        </span>
+                      </button>
+                      <div className="flex shrink-0 flex-col gap-1 2xl:flex-row 2xl:gap-0">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(task)}
+                          aria-label="Görevi düzenle"
+                          className="grid h-9 w-9 place-items-center rounded-full text-[#7780A0] transition hover:bg-lilac hover:text-primary"
+                        >
+                          <Edit3 size={17} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteTask(task.id)}
+                          aria-label="Görevi sil"
+                          className="grid h-9 w-9 place-items-center rounded-full text-[#7780A0] transition hover:bg-pink-50 hover:text-rose"
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="rounded-[18px] border border-dashed border-primary/25 bg-lilac/40 p-4 text-sm font-medium text-[#53607C]">
+                  Bugün için görev yok. İlk görevi ekleyerek günü başlat.
+                </div>
+              )}
             </div>
           </Card>
-        </aside>
+        </div>
       </section>
+
+      {taskFeedback ? (
+        <div className="fixed bottom-5 left-1/2 z-[70] w-[min(380px,calc(100vw-32px))] -translate-x-1/2 rounded-[18px] border border-success/20 bg-white px-4 py-3 text-sm font-semibold text-success shadow-[0_18px_54px_rgba(65,40,130,0.16)]">
+          {taskFeedback.message}
+        </div>
+      ) : null}
 
       <TaskFormModal
         open={modalOpen}
@@ -610,6 +611,7 @@ export default function TodayPage() {
         onClose={closeModal}
         onSubmit={handleSaveTask}
       />
+      <TaskUndoToast task={deletedTask} onUndo={undoDeleteTask} onDismiss={dismissDeletedTask} />
     </main>
   );
 }

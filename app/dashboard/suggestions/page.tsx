@@ -1,12 +1,11 @@
 "use client";
 
-import { ArrowRight, BarChart3, CalendarDays, Check, Dumbbell, GraduationCap, MoreVertical, Sparkles, Star, SunMedium, Target } from "lucide-react";
+import { ArrowRight, BarChart3, CalendarDays, Check, Dumbbell, GraduationCap, Sparkles, Star, SunMedium, Target } from "lucide-react";
 import { useState } from "react";
 import { assets } from "@/lib/assets";
 import { buildReportsData, buildSuggestions } from "@/lib/dashboard-data";
 import { useDashboardTasks } from "@/lib/use-dashboard-data";
 import { Card } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
 import { Progress } from "@/components/ui/Progress";
 import { AssetImage } from "@/components/ui/AssetImage";
 import { RobotMascot } from "@/components/mascot/RobotMascot";
@@ -21,9 +20,7 @@ export default function SuggestionsPage() {
   const { tasks } = useDashboardTasks();
   const reports = buildReportsData(tasks);
   const suggestions = buildSuggestions(tasks);
-  const [reviewStarted, setReviewStarted] = useState(false);
   const [openReason, setOpenReason] = useState(false);
-  const [appliedSuggestions, setAppliedSuggestions] = useState<string[]>([]);
   const workload = Math.min(100, tasks.filter((task) => task.status !== "done").length * 18);
   const balance = Math.max(0, 100 - workload);
   const summaryItems = [
@@ -52,16 +49,12 @@ export default function SuggestionsPage() {
     },
   ];
 
-  const toggleSuggestion = (title: string) => {
-    setAppliedSuggestions((current) => current.includes(title) ? current.filter((item) => item !== title) : [...current, title]);
-  };
-
   return (
     <main className="space-y-5">
       <section>
         <h1 className="text-[34px] font-semibold leading-tight text-ink">Öneriler</h1>
         <p className="mt-1.5 text-base font-normal text-[#4F4A68]">
-          {appliedSuggestions.length > 0 ? `${appliedSuggestions.length} öneri bugünün akışına uygulandı.` : "Öneriler artık gerçek görev yoğunluğundan hesaplanıyor."}
+          Görev yoğunluğunu ve ritmini açıklayan okunabilir içgörüler.
         </p>
       </section>
 
@@ -76,20 +69,14 @@ export default function SuggestionsPage() {
                 {workload > 70 ? "Bugünkü planın yoğun görünüyor." : "Bugünkü akış yönetilebilir görünüyor."}
               </h2>
               <p className="mt-4 max-w-[620px] text-base font-normal leading-7 text-[#4F4A68]">
-                {reviewStarted
-                  ? "Görev gözden geçirme modu açık. Önceliği düşük işleri sonraya alabilirsin."
-                  : "Bu değerlendirme kayıtlı görevlerin, açık iş sayın ve tamamlanma oranından üretilir."}
+                Bu değerlendirme kayıtlı görevlerin, açık iş sayın ve tamamlanma oranından üretilir.
               </p>
               {openReason ? (
                 <div className="mt-4 rounded-[18px] border border-primary/15 bg-white/80 p-4 text-sm font-medium leading-6 text-[#4F4A68] shadow-soft">
                   Demo öneri yerine bugünkü açık görev sayısı, haftalık tamamlanma ve kategori dağılımı kontrol ediliyor.
                 </div>
               ) : null}
-              <div className="mt-5 grid gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
-                <Button className="w-full sm:w-auto" onClick={() => setReviewStarted((value) => !value)}>
-                  <CalendarDays size={19} />
-                  {reviewStarted ? "Gözden geçiriliyor" : "Görevleri gözden geçir"}
-                </Button>
+              <div className="mt-5 flex flex-wrap items-center gap-4">
                 <button type="button" onClick={() => setOpenReason((value) => !value)} className="inline-flex items-center justify-center gap-2 text-sm font-semibold text-primary sm:justify-start">
                   {openReason ? "Açıklamayı kapat" : "Neden öneriliyor?"}
                   <ArrowRight size={19} />
@@ -142,10 +129,9 @@ export default function SuggestionsPage() {
         {suggestions.map((suggestion) => {
           const style = accentMap[suggestion.accent];
           const Icon = style.icon;
-          const applied = appliedSuggestions.includes(suggestion.title);
 
           return (
-            <Card key={suggestion.title} className={`p-5 ${applied ? "border-primary/25 bg-lilac/40" : ""}`} padding="none">
+            <Card key={suggestion.title} className="p-5" padding="none">
               <div className="flex items-start gap-3 sm:gap-4">
                 <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-full sm:h-14 sm:w-14 ${style.iconClass}`}>
                   <Icon size={28} />
@@ -153,7 +139,6 @@ export default function SuggestionsPage() {
                 <div className="flex-1">
                   <div className="flex items-start justify-between gap-3">
                     <h2 className="text-lg font-semibold text-ink">{suggestion.title}</h2>
-                    <MoreVertical size={21} className="hidden text-[#8B92AD] sm:block" />
                   </div>
                   <p className="mt-1.5 text-sm font-normal leading-6 text-[#4F4A68]">{suggestion.description}</p>
                 </div>
@@ -168,14 +153,9 @@ export default function SuggestionsPage() {
                   </p>
                 ))}
               </div>
-              <button
-                type="button"
-                onClick={() => toggleSuggestion(suggestion.title)}
-                className={`mt-5 flex h-11 w-full items-center justify-center gap-3 rounded-[14px] text-sm font-semibold transition hover:-translate-y-0.5 ${applied ? "bg-primary-soft text-white shadow-button" : style.button}`}
-              >
-                {applied ? "Uygulandı" : "Öneriyi uygula"}
-                {applied ? <Check size={20} /> : <ArrowRight size={20} />}
-              </button>
+              <div className={`mt-5 rounded-[14px] px-3 py-2 text-xs font-semibold ${style.button}`}>
+                İçgörü kartı - bugünkü planı değiştirmez.
+              </div>
             </Card>
           );
         })}

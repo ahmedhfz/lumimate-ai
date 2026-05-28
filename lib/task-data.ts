@@ -17,9 +17,10 @@ export type AppTask = {
   status: TaskStatus;
   createdAt: string;
   completedAt?: string;
+  xpReward: number;
 };
 
-export type TaskFormValues = Omit<AppTask, "id" | "createdAt" | "completedAt" | "status" | "scope"> & {
+export type TaskFormValues = Omit<AppTask, "id" | "createdAt" | "completedAt" | "status" | "scope" | "xpReward"> & {
   status?: TaskStatus;
   scope?: TaskScope;
 };
@@ -175,6 +176,7 @@ export function normalizeTask(task: AppTask & { scope?: TaskScope | string }): A
     ...task,
     color: task.color ?? categoryDefaultColor[task.category] ?? "purple",
     scope: task.scope === legacyTaskScope || !task.scope ? "task" : (task.scope as TaskScope),
+    xpReward: task.xpReward ?? 10,
   };
 }
 

@@ -1,11 +1,9 @@
 "use client";
 
-import { assets } from "@/lib/assets";
 import { cn } from "@/lib/utils";
 import { useAnimatedNumber } from "@/lib/use-animated-number";
 import { useDashboardProfile } from "@/lib/use-dashboard-data";
 import { Progress } from "@/components/ui/Progress";
-import { AssetImage } from "@/components/ui/AssetImage";
 
 function RankFallbackBadge({ rank, active = false }: { rank: number; active?: boolean }) {
   return (
@@ -18,7 +16,7 @@ function RankFallbackBadge({ rank, active = false }: { rank: number; active?: bo
             ? "bg-gradient-to-br from-[#FFD66B] to-[#A66BFF] text-white"
             : rank >= 8
               ? "bg-gradient-to-br from-[#F9D6A8] to-[#C7A7FF] text-white"
-              : "bg-gradient-to-br from-[#F1F2F8] to-[#CAD0E4] text-[#64708F]",
+            : "bg-lilac text-muted",
       )}
     >
       {rank}
@@ -29,22 +27,10 @@ function RankFallbackBadge({ rank, active = false }: { rank: number; active?: bo
 function RankBadge({ rank, active = false }: { rank: number; active?: boolean }) {
   const badgeClassName = cn("h-10 w-10 overflow-visible rounded-none bg-transparent", active && "h-11 w-11");
 
-  if (!active) {
-    return (
-      <div className={badgeClassName}>
-        <RankFallbackBadge rank={rank} />
-      </div>
-    );
-  }
-
   return (
-    <AssetImage
-      src={assets.rank(rank)}
-      alt={`Rank ${rank}`}
-      className={badgeClassName}
-      imageClassName="p-0 drop-shadow-[0_8px_16px_rgba(70,43,142,0.16)]"
-      fallback={<RankFallbackBadge rank={rank} active />}
-    />
+    <div className={badgeClassName}>
+      <RankFallbackBadge rank={rank} active={active} />
+    </div>
   );
 }
 
@@ -63,7 +49,7 @@ export function RankLadder() {
   const highlightedRanks = Array.from({ length: 4 }, (_, index) => currentRank + index);
 
   return (
-    <section className="rounded-[22px] border border-border/80 bg-white/86 p-3.5 shadow-soft">
+    <section className="rounded-[22px] border border-border/80 bg-[var(--surface-control)] p-3.5 shadow-soft">
       <div className="text-[11px] font-extrabold uppercase tracking-[0.03em] text-[#3F3A57]">
         RANK SİSTEMİ
       </div>

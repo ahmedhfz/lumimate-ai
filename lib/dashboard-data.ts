@@ -211,6 +211,7 @@ function mapTasks(tasks: TaskRow[], labels: TaskLabelRow[], links: TaskLabelLink
         status: cleanStatus(task.status),
         createdAt: task.created_at,
         completedAt: task.completed_at ?? undefined,
+        xpReward: task.xp_reward,
       };
     }),
   );
@@ -276,7 +277,7 @@ export async function fetchTaskBundle(supabase: SupabaseAnyClient) {
 
 export async function createTask(supabase: SupabaseAnyClient, values: TaskFormValues) {
   // Görev + etiket aynı DB transaction'ında yazılıyor; tarayıcıda yarım kayıt bırakmıyoruz.
-  const { error } = await supabase.rpc("create_task_with_label", {
+  const { data, error } = await supabase.rpc("create_task_with_label", {
     p_title: values.title,
     p_description: values.description || null,
     p_category: values.category,
@@ -288,6 +289,7 @@ export async function createTask(supabase: SupabaseAnyClient, values: TaskFormVa
   });
 
   if (error) throw error;
+  return data as string;
 }
 
 export async function updateTask(supabase: SupabaseAnyClient, taskId: string, values: TaskFormValues) {

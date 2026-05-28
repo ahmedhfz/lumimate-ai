@@ -2,17 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Bot, Database, LogOut, Palette, Shield, SlidersHorizontal, UserRound } from "lucide-react";
+import { Database, LogOut, Palette, Shield, UserRound } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { useDashboardProfile } from "@/lib/use-dashboard-data";
 
-type SettingsTab = "profile" | "experience" | "notifications" | "ai" | "privacy";
+type SettingsTab = "profile" | "experience" | "privacy";
+type AppearanceMode = "Aydınlık" | "Karanlık" | "Sistem";
 
 type SettingsState = {
-  appearanceMode: "Lila Soft" | "Sade" | "Sistem";
+  appearanceMode: AppearanceMode;
   density: "Rahat" | "Dengeli" | "Kompakt";
   dailySummary: boolean;
   streakReminder: boolean;
@@ -26,7 +27,7 @@ type SettingsState = {
 const settingsKey = "lumimate:settings";
 
 const defaultSettings: SettingsState = {
-  appearanceMode: "Lila Soft",
+  appearanceMode: "Aydınlık",
   density: "Dengeli",
   dailySummary: true,
   streakReminder: true,
@@ -37,12 +38,17 @@ const defaultSettings: SettingsState = {
   miniPlanSteps: 3,
 };
 
+function normalizeAppearanceMode(value: unknown): AppearanceMode {
+  if (value === "Karanlık" || value === "Sistem") return value;
+  return "Aydınlık";
+}
+
 function normalizeSettings(value: unknown): SettingsState {
   const stored = typeof value === "object" && value !== null ? (value as Partial<SettingsState>) : {};
 
   return {
     ...defaultSettings,
-    appearanceMode: stored.appearanceMode ?? defaultSettings.appearanceMode,
+    appearanceMode: normalizeAppearanceMode(stored.appearanceMode),
     density: stored.density ?? defaultSettings.density,
     dailySummary: stored.dailySummary ?? defaultSettings.dailySummary,
     streakReminder: stored.streakReminder ?? defaultSettings.streakReminder,
@@ -57,33 +63,8 @@ function normalizeSettings(value: unknown): SettingsState {
 const tabs = [
   { id: "profile", label: "Profil", icon: UserRound },
   { id: "experience", label: "Deneyim", icon: Palette },
-  { id: "notifications", label: "Bildirimler", icon: Bell },
-  { id: "ai", label: "AI Tercihleri", icon: Bot },
   { id: "privacy", label: "Veri ve Gizlilik", icon: Shield },
 ] satisfies { id: SettingsTab; label: string; icon: typeof UserRound }[];
-
-function Toggle({
-  checked,
-  label,
-  onChange,
-}: {
-  checked: boolean;
-  label: string;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={() => onChange(!checked)}
-      className="flex w-full items-center justify-between gap-4 rounded-[18px] border border-border bg-white px-4 py-3 text-left transition hover:border-primary/30 hover:bg-lilac/50"
-    >
-      <span className="text-sm font-semibold text-ink">{label}</span>
-      <span className={cn("flex h-7 w-12 items-center rounded-full p-1 transition", checked ? "bg-primary-soft" : "bg-[#E9E3F5]")}>
-        <span className={cn("h-5 w-5 rounded-full bg-white shadow-soft transition", checked && "translate-x-5")} />
-      </span>
-    </button>
-  );
-}
 
 function SegmentedControl<T extends string>({
   label,
@@ -98,7 +79,7 @@ function SegmentedControl<T extends string>({
 }) {
   return (
     <div>
-      <p className="mb-2 text-sm font-semibold text-[#53607C]">{label}</p>
+      <p className="mb-2 text-sm font-semibold text-muted">{label}</p>
       <div className="grid gap-2 rounded-[20px] bg-lilac/70 p-2 sm:grid-cols-3">
         {options.map((option) => (
           <button
@@ -107,7 +88,7 @@ function SegmentedControl<T extends string>({
             onClick={() => onChange(option)}
             className={cn(
               "h-11 rounded-[14px] px-3 text-sm font-semibold transition",
-              value === option ? "bg-white text-primary shadow-soft" : "text-[#53607C] hover:bg-white/60 hover:text-primary",
+              value === option ? "bg-[var(--surface-card)] text-primary shadow-soft" : "text-muted hover:bg-[var(--surface-card)] hover:text-primary",
             )}
           >
             {option}
@@ -183,7 +164,7 @@ export default function SettingsPage() {
     <main className="space-y-5">
       <section>
         <h1 className="text-[34px] font-semibold leading-tight text-ink">Ayarlar</h1>
-        <p className="mt-1.5 text-base font-normal text-[#4F4A68]">LumiMate deneyimini kişiselleştir.</p>
+        <p className="mt-1.5 text-base font-normal text-muted">LumiMate deneyimini kişiselleştir.</p>
       </section>
 
       <section className="grid gap-5 xl:grid-cols-[270px_1fr]">
@@ -200,7 +181,7 @@ export default function SettingsPage() {
                   onClick={() => setActiveTab(tab.id)}
                   className={cn(
                     "flex h-11 min-w-fit items-center gap-3 rounded-[16px] px-4 text-sm font-semibold transition xl:w-full",
-                    active ? "bg-lilac text-primary" : "text-[#53607C] hover:bg-lilac/70 hover:text-primary",
+                    active ? "bg-lilac text-primary" : "text-muted hover:bg-lilac/70 hover:text-primary",
                   )}
                 >
                   <Icon size={20} />
@@ -228,12 +209,12 @@ export default function SettingsPage() {
                   </span>
                   <div className="min-w-0">
                     <p className="text-xl font-bold text-ink">{displayName}</p>
-                    <p className="truncate text-sm font-medium text-[#53607C]">{email}</p>
+                    <p className="truncate text-sm font-medium text-muted">{email}</p>
                     <span className="mt-2 inline-flex rounded-full bg-lilac px-3 py-1 text-xs font-bold text-primary">{rankLabel}</span>
                   </div>
                 </div>
               </div>
-              <Button variant="secondary" className="min-h-14 w-full text-[#53607C] sm:h-full sm:min-h-24 sm:flex-col" onClick={handleLogout}>
+              <Button variant="secondary" className="min-h-14 w-full text-muted sm:h-full sm:min-h-24 sm:flex-col" onClick={handleLogout}>
                 <LogOut size={22} />
                 Çıkış yap
               </Button>
@@ -242,46 +223,8 @@ export default function SettingsPage() {
 
           {activeTab === "experience" ? (
             <div className="space-y-5">
-              <SegmentedControl label="Görünüm modu" options={["Lila Soft", "Sade", "Sistem"]} value={settings.appearanceMode} onChange={(value) => updateSettings("appearanceMode", value)} />
+              <SegmentedControl label="Görünüm modu" options={["Aydınlık", "Karanlık", "Sistem"]} value={settings.appearanceMode} onChange={(value) => updateSettings("appearanceMode", value)} />
               <SegmentedControl label="Yoğunluk" options={["Rahat", "Dengeli", "Kompakt"]} value={settings.density} onChange={(value) => updateSettings("density", value)} />
-            </div>
-          ) : null}
-
-          {activeTab === "notifications" ? (
-            <div className="space-y-3">
-              <Toggle checked={settings.dailySummary} label="Günlük özet" onChange={(value) => updateSettings("dailySummary", value)} />
-              <Toggle checked={settings.streakReminder} label="Streak hatırlatma" onChange={(value) => updateSettings("streakReminder", value)} />
-              <Toggle checked={settings.planReminder} label="Plan zamanı hatırlatma" onChange={(value) => updateSettings("planReminder", value)} />
-              <label className="block rounded-[18px] border border-border bg-white px-4 py-3">
-                <span className="text-sm font-semibold text-[#53607C]">Hatırlatma saati</span>
-                <input
-                  type="time"
-                  value={settings.reminderTime}
-                  onChange={(event) => updateSettings("reminderTime", event.target.value)}
-                  className="mt-2 h-11 w-full rounded-[14px] border border-border bg-lilac/40 px-3 text-sm font-semibold text-ink outline-none focus:border-primary/40"
-                />
-              </label>
-            </div>
-          ) : null}
-
-          {activeTab === "ai" ? (
-            <div className="space-y-5">
-              <SegmentedControl label="AI tonu" options={["Nazik", "Net", "Motive edici"]} value={settings.aiTone} onChange={(value) => updateSettings("aiTone", value)} />
-              <SegmentedControl label="Öneri sıklığı" options={["Az", "Dengeli", "Sık"]} value={settings.suggestionFrequency} onChange={(value) => updateSettings("suggestionFrequency", value)} />
-              <label className="block rounded-[18px] border border-border bg-white px-4 py-3">
-                <span className="flex items-center gap-2 text-sm font-semibold text-[#53607C]">
-                  <SlidersHorizontal size={18} className="text-primary" />
-                  Mini plan adımı
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  max={5}
-                  value={settings.miniPlanSteps}
-                  onChange={(event) => updateSettings("miniPlanSteps", Math.min(5, Math.max(1, Number(event.target.value) || 1)))}
-                  className="mt-2 h-11 w-full rounded-[14px] border border-border bg-lilac/40 px-3 text-sm font-semibold text-ink outline-none focus:border-primary/40"
-                />
-              </label>
             </div>
           ) : null}
 
@@ -291,7 +234,7 @@ export default function SettingsPage() {
                 Ayarları temizle
               </Button>
               <div className="rounded-[18px] border border-border bg-hero-lilac p-4 md:col-span-2">
-                <div className="flex items-center gap-3 text-sm font-semibold text-[#53607C]">
+                <div className="flex items-center gap-3 text-sm font-semibold text-muted">
                   <Database size={20} className="text-primary" />
                   Görev, plan, rapor ve rank verileri Supabase üzerinden tutulur. Ayarlar bu fazda bağımsız bırakıldı.
                 </div>
