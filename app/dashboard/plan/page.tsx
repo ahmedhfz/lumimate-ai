@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BarChart3, CalendarDays, Check, Edit3, Grid2X2, Plus, Trash2 } from "lucide-react";
-import { AppTask, TaskFormValues, formatDateLabel, getMonthDays, getTodayDateKey, getWeekDays, priorityLabel, scopeLabel, sortTasksByTime, taskColorAccent } from "@/lib/task-data";
+import { AppTask, TaskFormValues, formatDateLabel, getMonthDays, getTodayDateKey, getWeekDays, priorityLabel, scopeLabel, taskColorAccent } from "@/lib/task-data";
+import { calculateTaskCompletionSummary } from "@/lib/features/tasks/calculations";
+import { selectTaskById, selectTasksForDate, selectTasksForDateKeys } from "@/lib/features/tasks/selectors";
 import { useDashboardTasks } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/Card";
@@ -15,13 +17,12 @@ import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
 type PlanViewMode = "weekly" | "monthly";
 
 function PlanSummary({ tasks }: { tasks: AppTask[] }) {
-  const completedCount = tasks.filter((task) => task.status === "done").length;
-  const completionRate = tasks.length ? Math.round((completedCount / tasks.length) * 100) : 0;
+  const { completedCount, completionRate, totalCount } = calculateTaskCompletionSummary(tasks);
 
   return (
     <section className="grid gap-3 sm:grid-cols-3">
       {[
-        ["Toplam görev", String(tasks.length)],
+        ["Toplam görev", String(totalCount)],
         ["Tamamlanan", String(completedCount)],
         ["Tamamlama", `%${completionRate}`],
       ].map((item) => (
@@ -63,7 +64,7 @@ function WeeklyCalendarView({
 
       <div className="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
         {weekDays.map((day) => {
-          const dayTasks = sortTasksByTime(tasks.filter((task) => task.dueDate === day.key));
+          const dayTasks = selectTasksForDate(tasks, day.key);
           const selected = selectedDate === day.key;
 
           return (
@@ -145,7 +146,7 @@ function MonthlyCalendarView({
           </div>
         ))}
         {monthDays.map((day) => {
-          const dayTasks = sortTasksByTime(tasks.filter((task) => task.dueDate === day.key));
+          const dayTasks = selectTasksForDate(tasks, day.key);
           const selected = selectedDate === day.key;
 
           return (
@@ -281,9 +282,9 @@ export default function PlanPage() {
   const monthDays = getMonthDays(selectedDate);
   const weekDateKeys = new Set(weekDays.map((day) => day.key));
   const monthDateKeys = new Set(monthDays.filter((day) => day.currentMonth).map((day) => day.key));
-  const visibleTasks = sortTasksByTime(tasks.filter((task) => viewMode === "weekly" ? weekDateKeys.has(task.dueDate) : monthDateKeys.has(task.dueDate)));
-  const editingTask = tasks.find((task) => task.id === editingTaskId) ?? null;
-  const selectedDayTasks = sortTasksByTime(tasks.filter((task) => task.dueDate === selectedDate));
+  const visibleTasks = selectTasksForDateKeys(tasks, viewMode === "weekly" ? weekDateKeys : monthDateKeys);
+  const editingTask = selectTaskById(tasks, editingTaskId);
+  const selectedDayTasks = selectTasksForDate(tasks, selectedDate);
 
   useEffect(() => {
     if (!taskFromQuery) return;

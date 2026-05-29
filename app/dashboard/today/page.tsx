@@ -19,7 +19,9 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import { AppTask, TaskFormValues, getTodayDateKey, priorityLabel, scopeLabel, sortTasksByTime, taskColorAccent } from "@/lib/task-data";
+import { AppTask, TaskFormValues, getTodayDateKey, priorityLabel, scopeLabel, taskColorAccent } from "@/lib/task-data";
+import { calculateTaskCompletionSummary, calculateTaskTempo } from "@/lib/features/tasks/calculations";
+import { selectTaskById, selectTasksForDate } from "@/lib/features/tasks/selectors";
 import { useDashboardProfile, useDashboardTasks } from "@/lib/use-dashboard-data";
 import { useAnimatedNumber } from "@/lib/use-animated-number";
 import { Card } from "@/components/ui/Card";
@@ -167,10 +169,8 @@ export default function TodayPage() {
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [taskFeedback, setTaskFeedback] = useState<TaskFeedback>(null);
 
-  const todayTasks = sortTasksByTime(tasks.filter((task) => task.dueDate === todayKey));
-  const completedCount = todayTasks.filter((task) => task.status === "done").length;
-  const remainingCount = Math.max(todayTasks.length - completedCount, 0);
-  const completionRate = todayTasks.length ? Math.round((completedCount / todayTasks.length) * 100) : 0;
+  const todayTasks = selectTasksForDate(tasks, todayKey);
+  const { completedCount, completionRate, remainingCount, totalCount } = calculateTaskCompletionSummary(todayTasks);
   const animatedCompletionRate = useAnimatedNumber(completionRate, {
     duration: SUMMARY_PROGRESS_ANIMATION_MS,
     easing: "easeInOut",
@@ -183,12 +183,12 @@ export default function TodayPage() {
     duration: SUMMARY_PROGRESS_ANIMATION_MS,
     easing: "easeInOut",
   });
-  const animatedTotalTasks = useAnimatedNumber(todayTasks.length, {
+  const animatedTotalTasks = useAnimatedNumber(totalCount, {
     duration: SUMMARY_PROGRESS_ANIMATION_MS,
     easing: "easeInOut",
   });
-  const tempo = remainingCount > completedCount + 2 ? "Yoğun" : remainingCount === 0 ? "Sakin" : "Orta";
-  const editingTask = tasks.find((task) => task.id === editingTaskId) ?? null;
+  const tempo = calculateTaskTempo({ completedCount, remainingCount });
+  const editingTask = selectTaskById(tasks, editingTaskId);
   const displayName = profile?.displayName ?? "Kullanıcı";
   const firstName = displayName.split(" ")[0] || displayName;
   const displayedCompletionRate = Math.round(animatedCompletionRate);
