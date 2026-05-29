@@ -1,54 +1,18 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  AppTask,
-  TaskColor,
-  TaskFormValues,
-  TaskPriority,
-  TaskScope,
-  TaskStatus,
-  categoryDefaultColor,
-  getTodayDateKey,
-  sortTasksByTime,
-} from "@/lib/task-data";
+import type { AppTask } from "@/lib/features/tasks/types";
+import type { DashboardProfile } from "@/lib/features/profile/types";
+import { addDays } from "@/lib/features/date/range";
+import { getDateKey as dateKeyFromDate, getTodayDateKey } from "@/lib/features/date/today-key";
 
-type SupabaseAnyClient = SupabaseClient;
-
-type TaskRow = {
-  id: string;
-  title: string;
-  description: string | null;
-  status: string;
-  priority: string;
-  due_date: string | null;
-  start_time: string | null;
-  end_time: string | null;
-  completed_at: string | null;
-  created_at: string;
-  xp_reward: number;
-};
-
-type TaskLabelRow = {
-  id: string;
-  name: string;
-  color: string | null;
-};
-
-type TaskLabelLinkRow = {
-  task_id: string;
-  label_id: string;
-};
-
-export type DashboardProfile = {
-  displayName: string;
-  email: string;
-  avatarUrl: string | null;
-  initials: string;
-  totalXp: number;
-  currentRank: number;
-  rankName: string;
-  currentRankMinXp: number;
-  nextRankMinXp: number | null;
-};
+export type { DashboardProfile } from "@/lib/features/profile/types";
+export { fetchDashboardProfile } from "@/lib/features/profile/services/client";
+export {
+  createTask,
+  deleteTask,
+  ensureDefaultTaskLabels,
+  fetchTaskBundle,
+  toggleTaskStatus,
+  updateTask,
+} from "@/lib/features/tasks/services/client";
 
 export type ReportsData = {
   completionRate: number;
@@ -82,95 +46,8 @@ export type Suggestion = {
   accent: "purple" | "green" | "orange";
 };
 
-export const defaultTaskLabels = [
-  { name: "İş", color: "blue" },
-  { name: "Kişisel", color: "purple" },
-  { name: "Sağlık", color: "green" },
-  { name: "Öğrenme", color: "purple" },
-  { name: "Ev", color: "pink" },
-  { name: "Sosyal", color: "orange" },
-] satisfies { name: string; color: TaskColor }[];
-
 const days = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
 const dayNames = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
-const fallbackProfile: DashboardProfile = {
-  displayName: "Kullanıcı",
-  email: "",
-  avatarUrl: null,
-  initials: "K",
-  totalXp: 0,
-  currentRank: 1,
-  rankName: "Rank 1",
-  currentRankMinXp: 0,
-  nextRankMinXp: 100,
-};
-
-export function getTaskScope(category: string): TaskScope {
-  if (category === "Sağlık") return "health";
-  if (category === "Kişisel") return "personal";
-  if (category === "Ev" || category === "Sosyal") return "routine";
-  return "task";
-}
-
-function cleanStatus(status: string): TaskStatus {
-  return status === "done" || status === "in_progress" ? status : "todo";
-}
-
-function cleanPriority(priority: string): TaskPriority {
-  return ["low", "medium", "high", "urgent"].includes(priority) ? (priority as TaskPriority) : "medium";
-}
-
-function cleanColor(color: string | null | undefined, category: string): TaskColor {
-  const fallback = categoryDefaultColor[category] ?? "purple";
-  return ["purple", "blue", "green", "orange", "pink", "slate"].includes(color ?? "")
-    ? (color as TaskColor)
-    : fallback;
-}
-
-
-function formatDbTime(value: string | null, fallback: string) {
-  if (!value) return fallback;
-
-  return new Intl.DateTimeFormat("tr-TR", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "Europe/Istanbul",
-  }).format(new Date(value));
-}
-
-function getInitials(name: string, email: string) {
-  const source = name && name !== "Kullanıcı" ? name : email.split("@")[0] || "K";
-  return source
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toLocaleUpperCase("tr-TR"))
-    .join("") || "K";
-}
-
-function getAuthDisplayName(metadata: Record<string, unknown> | undefined) {
-  const candidates = [
-    metadata?.display_name,
-    metadata?.full_name,
-    metadata?.name,
-  ];
-
-  return candidates.find((value): value is string => typeof value === "string" && value.trim().length > 0)?.trim();
-}
-
-function addDays(date: Date, amount: number) {
-  const next = new Date(date);
-  next.setDate(next.getDate() + amount);
-  return next;
-}
-
-function dateKeyFromDate(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
 
 function weekStart(date = new Date()) {
   const start = new Date(date);
@@ -181,189 +58,10 @@ function weekStart(date = new Date()) {
   return start;
 }
 
-function mapTasks(tasks: TaskRow[], labels: TaskLabelRow[], links: TaskLabelLinkRow[]): AppTask[] {
-  const labelById = new Map(labels.map((label) => [label.id, label]));
-  const labelByTaskId = new Map<string, TaskLabelRow>();
-
-  links.forEach((link) => {
-    const label = labelById.get(link.label_id);
-    if (label && !labelByTaskId.has(link.task_id)) {
-      labelByTaskId.set(link.task_id, label);
-    }
-  });
-
-  return sortTasksByTime(
-    tasks.map((task) => {
-      const label = labelByTaskId.get(task.id);
-      const category = label?.name ?? "İş";
-
-      return {
-        id: task.id,
-        title: task.title,
-        description: task.description ?? "",
-        category,
-        color: cleanColor(label?.color, category),
-        scope: getTaskScope(category),
-        priority: cleanPriority(task.priority),
-        dueDate: task.due_date ?? getTodayDateKey(),
-        startTime: formatDbTime(task.start_time, "09:00"),
-        endTime: formatDbTime(task.end_time, "10:00"),
-        status: cleanStatus(task.status),
-        createdAt: task.created_at,
-        completedAt: task.completed_at ?? undefined,
-        xpReward: task.xp_reward,
-      };
-    }),
-  );
-}
-
-async function getUserId(supabase: SupabaseAnyClient) {
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error || !user) {
-    throw new Error("Oturum bulunamadı.");
-  }
-
-  return user.id;
-}
-
-export async function ensureDefaultTaskLabels(supabase: SupabaseAnyClient) {
-  const userId = await getUserId(supabase);
-  const { data: labels, error } = await supabase.from("task_labels").select("id,name,color").order("name");
-
-  if (error) throw error;
-
-  const existingNames = new Set((labels ?? []).map((label: TaskLabelRow) => label.name));
-  const missing = defaultTaskLabels.filter((label) => !existingNames.has(label.name));
-
-  if (missing.length > 0) {
-    const { error: insertError } = await supabase
-      .from("task_labels")
-      .insert(missing.map((label) => ({ user_id: userId, name: label.name, color: label.color })));
-
-    if (insertError) throw insertError;
-  }
-}
-
-export async function fetchTaskBundle(supabase: SupabaseAnyClient) {
-  await ensureDefaultTaskLabels(supabase);
-
-  const [tasksResult, labelsResult, linksResult] = await Promise.all([
-    supabase
-      .from("tasks")
-      .select("id,title,description,status,priority,due_date,start_time,end_time,completed_at,created_at,xp_reward")
-      .order("due_date", { ascending: true })
-      .order("start_time", { ascending: true }),
-    supabase.from("task_labels").select("id,name,color").order("name", { ascending: true }),
-    supabase.from("task_label_links").select("task_id,label_id"),
-  ]);
-
-  if (tasksResult.error) throw tasksResult.error;
-  if (labelsResult.error) throw labelsResult.error;
-  if (linksResult.error) throw linksResult.error;
-
-  return {
-    tasks: mapTasks(
-      (tasksResult.data ?? []) as TaskRow[],
-      (labelsResult.data ?? []) as TaskLabelRow[],
-      (linksResult.data ?? []) as TaskLabelLinkRow[],
-    ),
-    labels: (labelsResult.data ?? []) as TaskLabelRow[],
-  };
-}
-
-export async function createTask(supabase: SupabaseAnyClient, values: TaskFormValues) {
-  // Görev + etiket aynı DB transaction'ında yazılıyor; tarayıcıda yarım kayıt bırakmıyoruz.
-  const { data, error } = await supabase.rpc("create_task_with_label", {
-    p_title: values.title,
-    p_description: values.description || null,
-    p_category: values.category,
-    p_color: values.color,
-    p_priority: values.priority,
-    p_due_date: values.dueDate,
-    p_start_time: values.startTime || null,
-    p_end_time: values.endTime || null,
-  });
-
-  if (error) throw error;
-  return data as string;
-}
-
-export async function updateTask(supabase: SupabaseAnyClient, taskId: string, values: TaskFormValues) {
-  const { error } = await supabase.rpc("update_task_with_label", {
-    p_task_id: taskId,
-    p_title: values.title,
-    p_description: values.description || null,
-    p_category: values.category,
-    p_color: values.color,
-    p_priority: values.priority,
-    p_due_date: values.dueDate,
-    p_start_time: values.startTime || null,
-    p_end_time: values.endTime || null,
-  });
-
-  if (error) throw error;
-}
-
-export async function toggleTaskStatus(supabase: SupabaseAnyClient, task: AppTask) {
-  // Tamamlama işlemi XP, rank ve streak güncellemesini de DB tarafında tek seferde yapıyor.
-  const { error } = await supabase.rpc("set_task_completion", {
-    p_task_id: task.id,
-    p_completed: task.status !== "done",
-  });
-
-  if (error) throw error;
-}
-
-export async function deleteTask(supabase: SupabaseAnyClient, taskId: string) {
-  const { error } = await supabase.rpc("delete_task_with_progress", {
-    p_task_id: taskId,
-  });
-
-  if (error) throw error;
-}
-
-export async function fetchDashboardProfile(supabase: SupabaseAnyClient): Promise<DashboardProfile> {
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) return fallbackProfile;
-
-  const [{ data: profile }, { data: ranks }] = await Promise.all([
-    supabase.from("profiles").select("display_name,avatar_url,total_xp,current_rank_id").eq("id", user.id).maybeSingle(),
-    supabase.from("ranks").select("id,name,level,min_xp").order("min_xp", { ascending: true }),
-  ]);
-
-  const totalXp = Number(profile?.total_xp ?? 0);
-  const sortedRanks = (ranks ?? []) as { id: string; name: string; level: number; min_xp: number }[];
-  const currentRank =
-    sortedRanks.filter((rank) => rank.min_xp <= totalXp).sort((a, b) => b.min_xp - a.min_xp)[0] ?? sortedRanks[0];
-  const nextRank = sortedRanks.find((rank) => rank.min_xp > totalXp) ?? null;
-  const authDisplayName = getAuthDisplayName(user.user_metadata);
-  const displayName = profile?.display_name || authDisplayName || user.email?.split("@")[0] || "Kullanıcı";
-  const email = user.email ?? "";
-
-  if (!profile?.display_name && authDisplayName) {
-    // Eski kullanıcılarda profil adı boş kalmış olabilir; auth metadata ile sessizce tamamlıyoruz.
-    await supabase.from("profiles").update({ display_name: authDisplayName }).eq("id", user.id);
-  }
-
-  return {
-    displayName,
-    email,
-    avatarUrl: profile?.avatar_url ?? null,
-    initials: getInitials(displayName, email),
-    totalXp,
-    currentRank: currentRank?.level ?? 1,
-    rankName: currentRank?.name ?? "Rank 1",
-    currentRankMinXp: currentRank?.min_xp ?? 0,
-    nextRankMinXp: nextRank?.min_xp ?? null,
-  };
+function getTaskPriorityXp(task: AppTask) {
+  if (task.priority === "urgent") return 30;
+  if (task.priority === "high") return 20;
+  return 10;
 }
 
 export function buildReportsData(tasks: AppTask[]): ReportsData {
@@ -376,8 +74,8 @@ export function buildReportsData(tasks: AppTask[]): ReportsData {
   const currentWeekTasks = tasks.filter((task) => currentWeekKeys.includes(task.dueDate));
   const currentWeekCompleted = completedTasks.filter((task) => currentWeekKeys.includes(task.dueDate));
   const previousWeekCompleted = completedTasks.filter((task) => previousWeekKeys.includes(task.dueDate));
-  const xpThisWeek = currentWeekCompleted.reduce((total, task) => total + (task.priority === "urgent" ? 30 : task.priority === "high" ? 20 : 10), 0);
-  const previousWeekXp = previousWeekCompleted.reduce((total, task) => total + (task.priority === "urgent" ? 30 : task.priority === "high" ? 20 : 10), 0);
+  const xpThisWeek = currentWeekCompleted.reduce((total, task) => total + getTaskPriorityXp(task), 0);
+  const previousWeekXp = previousWeekCompleted.reduce((total, task) => total + getTaskPriorityXp(task), 0);
 
   const taskChartData = currentWeekKeys.map((key, index) => ({
     day: days[index],
@@ -387,7 +85,7 @@ export function buildReportsData(tasks: AppTask[]): ReportsData {
     day: days[index],
     value: currentWeekCompleted
       .filter((task) => task.dueDate === key)
-      .reduce((total, task) => total + (task.priority === "urgent" ? 30 : task.priority === "high" ? 20 : 10), 0),
+      .reduce((total, task) => total + getTaskPriorityXp(task), 0),
   }));
   const productiveDays = currentWeekKeys
     .map((key) => {
@@ -407,7 +105,7 @@ export function buildReportsData(tasks: AppTask[]): ReportsData {
   return {
     completionRate,
     averageDailyScore,
-    totalXp: completedTasks.reduce((total, task) => total + (task.priority === "urgent" ? 30 : task.priority === "high" ? 20 : 10), 0),
+    totalXp: completedTasks.reduce((total, task) => total + getTaskPriorityXp(task), 0),
     completedThisWeek: currentWeekCompleted.length,
     previousWeekCompleted: previousWeekCompleted.length,
     xpThisWeek,
