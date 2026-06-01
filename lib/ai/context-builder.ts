@@ -1,0 +1,711 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { getDateKey, getTodayDateKey, parseDateKey } from "@/lib/features/date/today-key";
+
+export type RiskLevel = "low" | "medium" | "high";
+export type CompletionTrend =
+  | "unknown"
+  | "stable"
+  | "low_activity"
+  | "improving"
+  | "declining"
+  | "insufficient_data";
+
+type WeeklyTrendDirection = "improving" | "stable" | "declining" | "insufficient_data";
+
+export type BuildUserAIContextParams = {
+  supabase: SupabaseClient;
+  userId: string;
+  date?: string;
+};
+
+export type UserAIContext = {
+  date: string;
+  today: {
+    totalTasks: number;
+    completedTasks: number;
+    pendingTasks: number;
+    completionRate: number;
+    criticalPendingTasks: string[];
+    nextRecommendedFocus: string | null;
+  };
+  weeklyTrend: {
+    daysAnalyzed: number;
+    daysWithTasks: number;
+    averageCompletionRate: number;
+    completedTasks: number;
+    totalTasks: number;
+    lowActivityDays: number;
+    bestDay: {
+      date: string;
+      completionRate: number;
+    } | null;
+    worstDay: {
+      date: string;
+      completionRate: number;
+    } | null;
+    trend: WeeklyTrendDirection;
+  };
+  habits: {
+    activeHabits: string[];
+    weakHabits: string[];
+  };
+  goals: {
+    activeGoals: string[];
+    nearestDeadlines: string[];
+  };
+  gamification: {
+    xp: number | null;
+    rankLevel: number | null;
+    rankName: string | null;
+    taskStreak: number | null;
+  };
+  behavioralSignals: {
+    riskLevel: RiskLevel;
+    completionTrend: CompletionTrend;
+    suggestionFocus: string;
+  };
+  unavailableSections: string[];
+  contextMeta: {
+    taskCount: number;
+    habitCount: number;
+    goalCount: number;
+    criticalTaskCount: number;
+    weakHabitCount: number;
+    nearestDeadlineCount: number;
+    unavailableSectionCount: number;
+    hasEnoughSignal: boolean;
+  };
+};
+
+type ContextFetchParams = {
+  supabase: SupabaseClient;
+  userId: string;
+  date: string;
+  unavailableSections: string[];
+};
+
+type TaskContextRow = {
+  title: string | null;
+  status: string | null;
+  priority: string | null;
+};
+
+type WeeklyTaskContextRow = {
+  due_date: string | null;
+  status: string | null;
+};
+
+type HabitContextRow = {
+  id: string | null;
+  title: string | null;
+};
+
+type HabitLogContextRow = {
+  habit_id: string | null;
+  status: string | null;
+};
+
+type GoalContextRow = {
+  title: string | null;
+  status: string | null;
+  target_date: string | null;
+};
+
+type ProfileContextRow = {
+  total_xp: number | null;
+  current_rank_id: string | null;
+};
+
+type RankContextRow = {
+  level: number | null;
+  name: string | null;
+};
+
+type StreakContextRow = {
+  current_count: number | null;
+};
+
+type DailyTaskStats = {
+  date: string;
+  totalTasks: number;
+  completedTasks: number;
+  completionRate: number;
+};
+
+const TASK_TITLE_LIMIT = 120;
+const HABIT_TITLE_LIMIT = 80;
+const GOAL_TITLE_LIMIT = 120;
+const WEEKLY_TREND_DAYS = 7;
+const ACTIVE_TASK_STATUSES = new Set(["todo", "in_progress", "done"]);
+const PENDING_TASK_STATUSES = new Set(["todo", "in_progress"]);
+const PRIORITY_WEIGHT: Record<string, number> = {
+  urgent: 4,
+  high: 3,
+  medium: 2,
+  low: 1,
+};
+
+export async function buildUserAIContext(params: BuildUserAIContextParams): Promise<UserAIContext> {
+  const date = normalizeDateKey(params.date);
+  const unavailableSections: string[] = [];
+  const baseParams = {
+    supabase: params.supabase,
+    userId: params.userId,
+    date,
+    unavailableSections,
+  };
+
+  try {
+    const [today, weeklyTrend, habits, goals, gamification] = await Promise.all([
+      getTodayTaskContext(baseParams),
+      getWeeklyTaskTrend(baseParams),
+      getHabitContext(baseParams),
+      getGoalContext(baseParams),
+      getGamificationContext(baseParams),
+    ]);
+    const contextBase = {
+      date,
+      today,
+      weeklyTrend,
+      habits,
+      goals,
+      gamification,
+      behavioralSignals: buildBehavioralSignals(today, weeklyTrend),
+      unavailableSections,
+    };
+
+    return {
+      ...contextBase,
+      contextMeta: buildContextMeta(contextBase),
+    };
+  } catch {
+    addUnavailableSection(unavailableSections, "tasks_context_unavailable");
+    addUnavailableSection(unavailableSections, "weekly_trend_unavailable");
+    addUnavailableSection(unavailableSections, "habits_context_unavailable");
+    addUnavailableSection(unavailableSections, "goals_context_unavailable");
+    addUnavailableSection(unavailableSections, "gamification_context_unavailable");
+
+    const today = createEmptyTodayContext();
+    const weeklyTrend = createEmptyWeeklyTrendContext();
+    const contextBase = {
+      date,
+      today,
+      weeklyTrend,
+      habits: createEmptyHabitContext(),
+      goals: createEmptyGoalContext(),
+      gamification: createEmptyGamificationContext(),
+      behavioralSignals: buildBehavioralSignals(today, weeklyTrend),
+      unavailableSections,
+    };
+
+    return {
+      ...contextBase,
+      contextMeta: buildContextMeta(contextBase),
+    };
+  }
+}
+
+async function getTodayTaskContext(params: ContextFetchParams): Promise<UserAIContext["today"]> {
+  const { data, error } = await params.supabase
+    .from("tasks")
+    .select("title,status,priority")
+    .eq("user_id", params.userId)
+    .eq("due_date", params.date)
+    .neq("status", "archived");
+
+  if (error) {
+    addUnavailableSection(params.unavailableSections, "tasks_context_unavailable");
+    return createEmptyTodayContext();
+  }
+
+  const tasks = ((data ?? []) as TaskContextRow[]).filter((task) => isActiveTaskStatus(task.status));
+  const completedTasks = tasks.filter((task) => task.status === "done").length;
+  const pendingTaskRows = tasks.filter((task) => PENDING_TASK_STATUSES.has(safeText(task.status, 30)));
+  const completionRate = tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0;
+  const criticalPendingTasks = limitList(
+    pendingTaskRows
+      .slice()
+      .sort((left, right) => getPriorityWeight(right.priority) - getPriorityWeight(left.priority))
+      .map((task) => safeText(task.title, TASK_TITLE_LIMIT))
+      .filter(Boolean),
+    5,
+  );
+
+  return {
+    totalTasks: tasks.length,
+    completedTasks,
+    pendingTasks: pendingTaskRows.length,
+    completionRate,
+    criticalPendingTasks,
+    nextRecommendedFocus: criticalPendingTasks[0] ?? null,
+  };
+}
+
+async function getWeeklyTaskTrend(params: ContextFetchParams): Promise<UserAIContext["weeklyTrend"]> {
+  const dates = getDateRange(params.date, WEEKLY_TREND_DAYS);
+  const startDate = dates[0];
+  const endDate = dates[dates.length - 1];
+
+  if (!startDate || !endDate) {
+    addUnavailableSection(params.unavailableSections, "weekly_trend_unavailable");
+    return createEmptyWeeklyTrendContext();
+  }
+
+  const { data, error } = await params.supabase
+    .from("tasks")
+    .select("due_date,status")
+    .eq("user_id", params.userId)
+    .gte("due_date", startDate)
+    .lte("due_date", endDate)
+    .neq("status", "archived");
+
+  if (error) {
+    addUnavailableSection(params.unavailableSections, "weekly_trend_unavailable");
+    return createEmptyWeeklyTrendContext();
+  }
+
+  const rows = ((data ?? []) as WeeklyTaskContextRow[]).filter((task) => {
+    const dueDate = safeText(task.due_date, 10);
+    return dates.includes(dueDate) && isActiveTaskStatus(task.status);
+  });
+  const dailyStats = dates.map((date) => {
+    const dayTasks = rows.filter((task) => safeText(task.due_date, 10) === date);
+    const completedTasks = dayTasks.filter((task) => task.status === "done").length;
+
+    return {
+      date,
+      totalTasks: dayTasks.length,
+      completedTasks,
+      completionRate: dayTasks.length > 0 ? Math.round((completedTasks / dayTasks.length) * 100) : 0,
+    };
+  });
+  const taskDays = dailyStats.filter((day) => day.totalTasks > 0);
+  const completedTasks = dailyStats.reduce((total, day) => total + day.completedTasks, 0);
+  const totalTasks = dailyStats.reduce((total, day) => total + day.totalTasks, 0);
+  const averageCompletionRate =
+    taskDays.length > 0
+      ? Math.round(taskDays.reduce((total, day) => total + day.completionRate, 0) / taskDays.length)
+      : 0;
+
+  return {
+    daysAnalyzed: dates.length,
+    daysWithTasks: taskDays.length,
+    averageCompletionRate,
+    completedTasks,
+    totalTasks,
+    lowActivityDays: taskDays.filter((day) => day.completionRate < 35).length,
+    bestDay: findBestDay(taskDays),
+    worstDay: findWorstDay(taskDays),
+    trend: calculateWeeklyTrend(taskDays),
+  };
+}
+
+async function getHabitContext(params: ContextFetchParams): Promise<UserAIContext["habits"]> {
+  const { data: habitsData, error: habitsError } = await params.supabase
+    .from("habits")
+    .select("id,title")
+    .eq("user_id", params.userId)
+    .eq("is_active", true)
+    .order("created_at", { ascending: true })
+    .limit(8);
+
+  if (habitsError) {
+    addUnavailableSection(params.unavailableSections, "habits_context_unavailable");
+    return createEmptyHabitContext();
+  }
+
+  const habits = (habitsData ?? []) as HabitContextRow[];
+  const activeHabits = limitList(
+    habits.map((habit) => safeText(habit.title, HABIT_TITLE_LIMIT)).filter(Boolean),
+    8,
+  );
+
+  if (habits.length === 0) {
+    return {
+      activeHabits,
+      weakHabits: [],
+    };
+  }
+
+  const habitIds = habits.map((habit) => safeText(habit.id, 80)).filter(Boolean);
+
+  const { data: logsData, error: logsError } = await params.supabase
+    .from("habit_logs")
+    .select("habit_id,status")
+    .eq("user_id", params.userId)
+    .eq("log_date", params.date)
+    .in("habit_id", habitIds);
+
+  if (logsError) {
+    addUnavailableSection(params.unavailableSections, "habits_context_unavailable");
+    return {
+      activeHabits,
+      weakHabits: [],
+    };
+  }
+
+  const completedHabitIds = new Set(
+    ((logsData ?? []) as HabitLogContextRow[])
+      .filter((log) => log.status === "done")
+      .map((log) => safeText(log.habit_id, 80))
+      .filter(Boolean),
+  );
+  const weakHabits = limitList(
+    habits
+      .filter((habit) => !completedHabitIds.has(safeText(habit.id, 80)))
+      .map((habit) => safeText(habit.title, HABIT_TITLE_LIMIT))
+      .filter(Boolean),
+    5,
+  );
+
+  return {
+    activeHabits,
+    weakHabits,
+  };
+}
+
+async function getGoalContext(params: ContextFetchParams): Promise<UserAIContext["goals"]> {
+  const { data, error } = await params.supabase
+    .from("goals")
+    .select("title,status,target_date")
+    .eq("user_id", params.userId)
+    .eq("status", "active")
+    .limit(20);
+
+  if (error) {
+    addUnavailableSection(params.unavailableSections, "goals_context_unavailable");
+    return createEmptyGoalContext();
+  }
+
+  const goals = ((data ?? []) as GoalContextRow[])
+    .filter((goal) => goal.status === "active")
+    .sort(compareGoalsByDeadline);
+  const activeGoals = limitList(
+    goals.map((goal) => safeText(goal.title, GOAL_TITLE_LIMIT)).filter(Boolean),
+    5,
+  );
+  const nearestDeadlines = limitList(
+    goals
+      .filter((goal) => Boolean(goal.target_date))
+      .map((goal) => {
+        const title = safeText(goal.title, GOAL_TITLE_LIMIT);
+        const deadline = safeText(goal.target_date, 10);
+        return title && deadline ? `${title} (${deadline})` : "";
+      })
+      .filter(Boolean),
+    5,
+  );
+
+  return {
+    activeGoals,
+    nearestDeadlines,
+  };
+}
+
+async function getGamificationContext(params: ContextFetchParams): Promise<UserAIContext["gamification"]> {
+  const gamification = createEmptyGamificationContext();
+
+  try {
+    const { data: profileData, error: profileError } = await params.supabase
+      .from("profiles")
+      .select("total_xp,current_rank_id")
+      .eq("id", params.userId)
+      .maybeSingle();
+
+    if (profileError) {
+      addUnavailableSection(params.unavailableSections, "profile_context_unavailable");
+      addUnavailableSection(params.unavailableSections, "gamification_context_unavailable");
+    } else {
+      const profile = profileData as ProfileContextRow | null;
+      gamification.xp = typeof profile?.total_xp === "number" ? profile.total_xp : null;
+
+      if (profile?.current_rank_id) {
+        const { data: rankData, error: rankError } = await params.supabase
+          .from("ranks")
+          .select("level,name")
+          .eq("id", profile.current_rank_id)
+          .maybeSingle();
+
+        if (rankError) {
+          addUnavailableSection(params.unavailableSections, "rank_context_unavailable");
+        } else {
+          const rank = rankData as RankContextRow | null;
+          gamification.rankLevel = typeof rank?.level === "number" ? rank.level : null;
+          gamification.rankName = rank?.name ? safeText(rank.name, 80) : null;
+        }
+      }
+    }
+  } catch {
+    addUnavailableSection(params.unavailableSections, "profile_context_unavailable");
+    addUnavailableSection(params.unavailableSections, "gamification_context_unavailable");
+  }
+
+  try {
+    const { data: streakData, error: streakError } = await params.supabase
+      .from("streaks")
+      .select("current_count")
+      .eq("user_id", params.userId)
+      .eq("streak_type", "task")
+      .is("habit_id", null)
+      .maybeSingle();
+
+    if (streakError) {
+      addUnavailableSection(params.unavailableSections, "streak_context_unavailable");
+    } else {
+      const streak = streakData as StreakContextRow | null;
+      gamification.taskStreak = typeof streak?.current_count === "number" ? streak.current_count : null;
+    }
+  } catch {
+    addUnavailableSection(params.unavailableSections, "streak_context_unavailable");
+  }
+
+  return gamification;
+}
+
+function buildBehavioralSignals(
+  today: UserAIContext["today"],
+  weeklyTrend: UserAIContext["weeklyTrend"],
+): UserAIContext["behavioralSignals"] {
+  const nextFocus = today.nextRecommendedFocus;
+
+  if (today.totalTasks === 0) {
+    return {
+      riskLevel: "low",
+      completionTrend: weeklyTrend.trend === "insufficient_data" ? "unknown" : weeklyTrend.trend,
+      suggestionFocus: "Bugün kayıtlı görev yok. İstersen günü 1 küçük öncelikle başlatabilirsin.",
+    };
+  }
+
+  if (today.completionRate >= 70) {
+    if (weeklyTrend.trend === "declining") {
+      return {
+        riskLevel: "medium",
+        completionTrend: "declining",
+        suggestionFocus: nextFocus
+          ? `Bugün iyi gidiyor ama son günlerde düşüş var. Ritmi korumak için "${nextFocus}" görevini küçük tut.`
+          : "Bugün iyi gidiyor ama son günlerde düşüş var. Ritmi korumak için kapsamı küçük tut.",
+      };
+    }
+
+    return {
+      riskLevel: "low",
+      completionTrend: weeklyTrend.trend === "insufficient_data" ? "stable" : weeklyTrend.trend,
+      suggestionFocus: nextFocus
+        ? `Momentum iyi. Sıradaki küçük adım olarak "${nextFocus}" görevine odaklanabilirsin.`
+        : "Momentum iyi. Kalan işi küçük bir sonraki adımla sürdür.",
+    };
+  }
+
+  if (today.completionRate >= 35) {
+    return {
+      riskLevel: "medium",
+      completionTrend: weeklyTrend.trend === "insufficient_data" ? "stable" : weeklyTrend.trend,
+      suggestionFocus:
+        weeklyTrend.trend === "declining"
+          ? buildFocusSuggestion(nextFocus, "Son günlerde düşüş var. Bugün tek kritik pending görevi seç.")
+          : buildFocusSuggestion(nextFocus, "Bugün orta seviyede ilerliyor. Önemli bir pending göreve odaklan."),
+    };
+  }
+
+  if (weeklyTrend.trend === "declining" || weeklyTrend.lowActivityDays >= 3) {
+    return {
+      riskLevel: "high",
+      completionTrend: weeklyTrend.trend === "declining" ? "declining" : "low_activity",
+      suggestionFocus: buildFocusSuggestion(nextFocus, "Bugün düşük ilerliyor. Kapsamı daraltıp tek kritik görev seç."),
+    };
+  }
+
+  return {
+    riskLevel: "high",
+    completionTrend: "low_activity",
+    suggestionFocus: buildFocusSuggestion(nextFocus, "Bugün düşük aktivite var. Tek kritik görev seçmek daha doğru olur."),
+  };
+}
+
+function buildContextMeta(context: {
+  today: UserAIContext["today"];
+  habits: UserAIContext["habits"];
+  goals: UserAIContext["goals"];
+  weeklyTrend: UserAIContext["weeklyTrend"];
+  unavailableSections: string[];
+}): UserAIContext["contextMeta"] {
+  return {
+    taskCount: context.today.totalTasks,
+    habitCount: context.habits.activeHabits.length,
+    goalCount: context.goals.activeGoals.length,
+    criticalTaskCount: context.today.criticalPendingTasks.length,
+    weakHabitCount: context.habits.weakHabits.length,
+    nearestDeadlineCount: context.goals.nearestDeadlines.length,
+    unavailableSectionCount: context.unavailableSections.length,
+    hasEnoughSignal:
+      context.today.totalTasks > 0 ||
+      context.habits.activeHabits.length > 0 ||
+      context.goals.activeGoals.length > 0 ||
+      context.weeklyTrend.daysWithTasks >= 2,
+  };
+}
+
+function getDateRange(endDate: string, days: number): string[] {
+  const safeDays = Math.max(0, Math.floor(days));
+  const normalizedEndDate = normalizeDateKey(endDate);
+  const end = parseDateKey(normalizedEndDate);
+  end.setHours(12, 0, 0, 0);
+
+  return Array.from({ length: safeDays }, (_, index) => {
+    const date = new Date(end);
+    date.setDate(end.getDate() - (safeDays - 1 - index));
+    return getDateKey(date);
+  });
+}
+
+function safeText(value: unknown, maxLength: number) {
+  if (value === null || value === undefined) return "";
+
+  return String(value)
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, Math.max(0, maxLength));
+}
+
+function limitList<T>(items: T[], limit: number) {
+  return items.slice(0, Math.max(0, limit));
+}
+
+function normalizeDateKey(date?: string) {
+  const candidate = safeText(date, 10);
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(candidate)) {
+    return getTodayDateKey();
+  }
+
+  const [year, month, day] = candidate.split("-").map(Number);
+  const parsed = new Date(year, month - 1, day);
+
+  if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
+    return getTodayDateKey();
+  }
+
+  return candidate;
+}
+
+function compareGoalsByDeadline(left: GoalContextRow, right: GoalContextRow) {
+  if (!left.target_date && !right.target_date) return 0;
+  if (!left.target_date) return 1;
+  if (!right.target_date) return -1;
+  return left.target_date.localeCompare(right.target_date);
+}
+
+function getPriorityWeight(priority: string | null) {
+  return priority ? PRIORITY_WEIGHT[priority] ?? 0 : 0;
+}
+
+function isActiveTaskStatus(status: string | null) {
+  return ACTIVE_TASK_STATUSES.has(safeText(status, 30));
+}
+
+function calculateWeeklyTrend(taskDays: DailyTaskStats[]): WeeklyTrendDirection {
+  if (taskDays.length < 2) {
+    return "insufficient_data";
+  }
+
+  if (taskDays.length <= 3) {
+    return compareTrendAverages(taskDays[0]?.completionRate ?? 0, taskDays[taskDays.length - 1]?.completionRate ?? 0);
+  }
+
+  const splitIndex = Math.floor(taskDays.length / 2);
+  const earlierDays = taskDays.slice(0, splitIndex);
+  const recentDays = taskDays.slice(splitIndex);
+
+  return compareTrendAverages(getAverageCompletionRate(earlierDays), getAverageCompletionRate(recentDays));
+}
+
+function compareTrendAverages(earlierAvg: number, recentAvg: number): WeeklyTrendDirection {
+  if (recentAvg >= earlierAvg + 15) return "improving";
+  if (recentAvg <= earlierAvg - 15) return "declining";
+  return "stable";
+}
+
+function getAverageCompletionRate(days: DailyTaskStats[]) {
+  if (days.length === 0) return 0;
+  return Math.round(days.reduce((total, day) => total + day.completionRate, 0) / days.length);
+}
+
+function findBestDay(taskDays: DailyTaskStats[]): UserAIContext["weeklyTrend"]["bestDay"] {
+  if (taskDays.length === 0) return null;
+  const bestDay = taskDays.reduce((best, current) =>
+    current.completionRate > best.completionRate ? current : best,
+  );
+  return {
+    date: bestDay.date,
+    completionRate: bestDay.completionRate,
+  };
+}
+
+function findWorstDay(taskDays: DailyTaskStats[]): UserAIContext["weeklyTrend"]["worstDay"] {
+  if (taskDays.length === 0) return null;
+  const worstDay = taskDays.reduce((worst, current) =>
+    current.completionRate < worst.completionRate ? current : worst,
+  );
+  return {
+    date: worstDay.date,
+    completionRate: worstDay.completionRate,
+  };
+}
+
+function buildFocusSuggestion(nextFocus: string | null, fallback: string) {
+  return nextFocus ? `Önce "${nextFocus}" görevine odaklan.` : fallback;
+}
+
+function createEmptyTodayContext(): UserAIContext["today"] {
+  return {
+    totalTasks: 0,
+    completedTasks: 0,
+    pendingTasks: 0,
+    completionRate: 0,
+    criticalPendingTasks: [],
+    nextRecommendedFocus: null,
+  };
+}
+
+function createEmptyWeeklyTrendContext(): UserAIContext["weeklyTrend"] {
+  return {
+    daysAnalyzed: WEEKLY_TREND_DAYS,
+    daysWithTasks: 0,
+    averageCompletionRate: 0,
+    completedTasks: 0,
+    totalTasks: 0,
+    lowActivityDays: 0,
+    bestDay: null,
+    worstDay: null,
+    trend: "insufficient_data",
+  };
+}
+
+function createEmptyHabitContext(): UserAIContext["habits"] {
+  return {
+    activeHabits: [],
+    weakHabits: [],
+  };
+}
+
+function createEmptyGoalContext(): UserAIContext["goals"] {
+  return {
+    activeGoals: [],
+    nearestDeadlines: [],
+  };
+}
+
+function createEmptyGamificationContext(): UserAIContext["gamification"] {
+  return {
+    xp: null,
+    rankLevel: null,
+    rankName: null,
+    taskStreak: null,
+  };
+}
+
+function addUnavailableSection(unavailableSections: string[], section: string) {
+  if (!unavailableSections.includes(section)) {
+    unavailableSections.push(section);
+  }
+}

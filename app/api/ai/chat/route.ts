@@ -1,16 +1,15 @@
 import { NextResponse } from "next/server";
-import { buildStreakData, fetchDashboardProfile, fetchTaskBundle } from "@/lib/dashboard-data";
+import { buildUserAIContext } from "@/lib/ai/context-builder";
 import {
   AiMessageRow,
   GeminiResponse,
   TODAY_ASSISTANT_SYSTEM_INSTRUCTION,
-  buildTodayTaskContext,
-  buildTodayUserContext,
+  buildUserAIContextMessage,
   extractGeminiText,
   toGeminiHistory,
 } from "@/lib/ai/today-assistant";
 import { createClient } from "@/lib/supabase/server";
-import { getTodayDateKey } from "@/lib/task-data";
+import { getTodayDateKey } from "@/lib/features/date/today-key";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
 const MAX_MESSAGE_LENGTH = 1200;
@@ -127,19 +126,11 @@ export async function POST(request: Request) {
   }
 
   const todayKey = getTodayDateKey();
-
-  let tasks: Awaited<ReturnType<typeof fetchTaskBundle>>["tasks"];
-  let profile: Awaited<ReturnType<typeof fetchDashboardProfile>>;
-
-  try {
-    [{ tasks }, profile] = await Promise.all([
-      fetchTaskBundle(supabase),
-      fetchDashboardProfile(supabase),
-    ]);
-  } catch (contextError) {
-    logAiChatError("today_context", contextError);
-    return errorResponse("Bugun baglami okunamadi.", 500);
-  }
+  const aiContext = await buildUserAIContext({
+    supabase,
+    userId: user.id,
+    date: todayKey,
+  });
 
   const todayThread = await getTodayThreadId(supabase, user.id);
 
@@ -195,9 +186,7 @@ export async function POST(request: Request) {
     return errorResponse("Mesaj kaydedilemedi.", 500);
   }
 
-  const taskContext = buildTodayTaskContext(tasks);
-  const streak = buildStreakData(tasks, profile);
-  const userContext = buildTodayUserContext({ profile, taskContext, streak });
+  const userContext = buildUserAIContextMessage(aiContext);
   const history = toGeminiHistory(((previousMessages ?? []) as AiMessageRow[]).reverse(), message, userContext);
 
   let geminiData: GeminiResponse;
