@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppTask, TaskFormValues, TaskStatus } from "@/lib/task-data";
 import {
   DashboardProfile,
@@ -22,11 +22,16 @@ type TaskDataState = {
 
 const profileChangedEvent = "gorev-takip:profile-changed";
 
+type ProfileChangedEventDetail = {
+  source?: symbol;
+};
+
 function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
 export function useDashboardTasks() {
+  const eventSource = useRef(Symbol("dashboard-tasks"));
   const [state, setState] = useState<TaskDataState>({
     tasks: [],
     loading: true,
@@ -51,12 +56,22 @@ export function useDashboardTasks() {
     }
   }, []);
 
+  const notifyProfileDataChanged = useCallback(() => {
+    window.dispatchEvent(new CustomEvent<ProfileChangedEventDetail>(profileChangedEvent, { detail: { source: eventSource.current } }));
+  }, []);
+
   useEffect(() => {
     void loadTasks({ showLoading: true });
   }, [loadTasks]);
 
   useEffect(() => {
-    const handleTasksChanged = () => {
+    const handleTasksChanged = (event: Event) => {
+      const detail = event instanceof CustomEvent ? (event.detail as ProfileChangedEventDetail | undefined) : undefined;
+
+      if (detail?.source === eventSource.current) {
+        return;
+      }
+
       void loadTasks();
     };
 
@@ -77,10 +92,10 @@ export function useDashboardTasks() {
         await createTask(supabase, values);
       }
 
-      window.dispatchEvent(new Event(profileChangedEvent));
       await loadTasks();
+      notifyProfileDataChanged();
     },
-    [loadTasks],
+    [loadTasks, notifyProfileDataChanged],
   );
 
   const toggleTask = useCallback(
@@ -105,8 +120,8 @@ export function useDashboardTasks() {
 
       try {
         await toggleTaskStatus(supabase, task);
-        window.dispatchEvent(new Event(profileChangedEvent));
         await loadTasks();
+        notifyProfileDataChanged();
       } catch (error) {
         setState({
           tasks: previousTasks,
@@ -116,7 +131,7 @@ export function useDashboardTasks() {
         });
       }
     },
-    [loadTasks, state.tasks],
+    [loadTasks, notifyProfileDataChanged, state.tasks],
   );
 
   const removeTask = useCallback(
@@ -134,8 +149,8 @@ export function useDashboardTasks() {
 
       try {
         await deleteTask(supabase, taskId);
-        window.dispatchEvent(new Event(profileChangedEvent));
         await loadTasks();
+        notifyProfileDataChanged();
       } catch (error) {
         setState({
           tasks: previousTasks,
@@ -145,7 +160,7 @@ export function useDashboardTasks() {
         });
       }
     },
-    [loadTasks, state.tasks],
+    [loadTasks, notifyProfileDataChanged, state.tasks],
   );
 
   const dismissDeletedTask = useCallback(() => {
@@ -176,8 +191,8 @@ export function useDashboardTasks() {
         await toggleTaskStatus(supabase, { ...task, id: restoredTaskId, status: "todo" });
       }
 
-      window.dispatchEvent(new Event(profileChangedEvent));
       await loadTasks();
+      notifyProfileDataChanged();
     } catch (error) {
       setState((current) => ({
         ...current,
@@ -185,7 +200,7 @@ export function useDashboardTasks() {
         error: getErrorMessage(error, "Görev geri alınamadı."),
       }));
     }
-  }, [loadTasks, state.deletedTask]);
+  }, [loadTasks, notifyProfileDataChanged, state.deletedTask]);
 
   return {
     ...state,
