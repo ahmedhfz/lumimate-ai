@@ -30,6 +30,14 @@ function logAiChatError(scope: string, error: unknown) {
   console.error(`[api/ai/chat] ${scope}`, error);
 }
 
+function isAuthSessionMissingError(error: unknown) {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  return error.name === "AuthSessionMissingError" || error.message.toLowerCase().includes("auth session missing");
+}
+
 function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
 }
@@ -87,7 +95,10 @@ async function getAuthenticatedUser() {
   } = await supabase.auth.getUser();
 
   if (userError || !user) {
-    if (userError) logAiChatError("auth.getUser", userError);
+    if (userError && !isAuthSessionMissingError(userError)) {
+      logAiChatError("auth.getUser", userError);
+    }
+
     return { supabase, user: null };
   }
 
