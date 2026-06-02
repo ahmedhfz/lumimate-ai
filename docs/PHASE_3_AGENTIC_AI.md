@@ -25,6 +25,7 @@ Mevcut durum:
 - Explicit Memory v1 uygulanmıştır; otomatik memory extraction yapılmaz.
 - `user_memories` tablosu RLS korumalıdır ve soft delete kullanır.
 - `buildUserMemoryContext` aktif memory kayıtlarını compact context olarak üretir.
+- Settings içindeki `AI ve Bellek` paneli manuel kişiselleştirme notu ekleme ve aktif memory soft delete yönetimi sağlar.
 - `ai_logs` tablosu AI route observability için kullanılır.
 - Sentry runtime exception monitoring kuruludur; `ai_logs` yerine geçmez.
 - Mevcut AI task veya plan mutate etmez; sadece öneri üretir.
@@ -202,6 +203,8 @@ Uygulanan dosyalar:
 ```txt
 lib/ai/memory-builder.ts
 lib/ai/memory-service.ts
+app/api/ai/memories/route.ts
+app/dashboard/settings/page.tsx
 supabase/migrations/20260601204357_create_user_memories.sql
 ```
 
@@ -209,6 +212,7 @@ Notlar:
 
 - Memory extraction varsayılan kapalıdır.
 - İlk memory kayıtları explicit kullanıcı komutundan gelir.
+- Manuel kişiselleştirme notları Settings `AI ve Bellek` panelinden aynı `user_memories` tablosuna eklenebilir.
 - Context builder en fazla 8 active memory kaydını importance ve updated_at sırasıyla seçer.
 - Raw DB row, id, user_id veya timestamp modele gönderilmez.
 

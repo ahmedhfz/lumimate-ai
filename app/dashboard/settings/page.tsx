@@ -1,16 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Database, LogOut, Palette, Shield, UserRound } from "lucide-react";
+import { Brain, Database, LogOut, Palette, Plus, Shield, Trash2, UserRound } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import type { UserMemoryType } from "@/lib/ai/memory-builder";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { useDashboardProfile } from "@/lib/use-dashboard-data";
 
-type SettingsTab = "profile" | "experience" | "privacy";
+type SettingsTab = "profile" | "ai-memory" | "experience" | "privacy";
 type AppearanceMode = "Aydınlık" | "Karanlık" | "Sistem";
+
+type MemoryRow = {
+  id: string;
+  type: UserMemoryType;
+  content: string;
+  importance: number;
+  source: string;
+  updatedAt: string | null;
+};
 
 type SettingsState = {
   appearanceMode: AppearanceMode;
@@ -62,9 +72,26 @@ function normalizeSettings(value: unknown): SettingsState {
 
 const tabs = [
   { id: "profile", label: "Profil", icon: UserRound },
+  { id: "ai-memory", label: "AI ve Bellek", icon: Brain },
   { id: "experience", label: "Deneyim", icon: Palette },
   { id: "privacy", label: "Veri ve Gizlilik", icon: Shield },
 ] satisfies { id: SettingsTab; label: string; icon: typeof UserRound }[];
+
+const memoryTypeOptions = [
+  { value: "communication_style", label: "İletişim tarzı" },
+  { value: "preference", label: "Tercih" },
+  { value: "constraint", label: "Kısıt" },
+  { value: "behavior_pattern", label: "Davranış" },
+  { value: "long_term_goal", label: "Uzun vadeli hedef" },
+] satisfies { value: UserMemoryType; label: string }[];
+
+function normalizeSettingsTab(value: string | null): SettingsTab {
+  return value === "ai-memory" || value === "experience" || value === "privacy" ? value : "profile";
+}
+
+function getMemoryTypeLabel(type: UserMemoryType) {
+  return memoryTypeOptions.find((option) => option.value === type)?.label ?? "Memory";
+}
 
 function SegmentedControl<T extends string>({
   label,
@@ -99,6 +126,196 @@ function SegmentedControl<T extends string>({
   );
 }
 
+function AIMemorySettingsPanel({ onAction }: { onAction: (message: string) => void }) {
+  const [memories, setMemories] = useState<MemoryRow[]>([]);
+  const [draft, setDraft] = useState("");
+  const [memoryType, setMemoryType] = useState<UserMemoryType>("communication_style");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  const loadMemories = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await fetch("/api/ai/memories");
+      const data = (await response.json().catch(() => ({}))) as { memories?: MemoryRow[]; error?: string };
+
+      if (!response.ok) {
+        throw new Error(data.error || "Bellek kayıtları yüklenemedi.");
+      }
+
+      setMemories(data.memories ?? []);
+    } catch (memoryError) {
+      setError(memoryError instanceof Error ? memoryError.message : "Bellek kayıtları yüklenemedi.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadMemories();
+  }, [loadMemories]);
+
+  const addMemory = async () => {
+    const content = draft.trim();
+    if (!content || saving) return;
+
+    setSaving(true);
+    setError("");
+
+    try {
+      const response = await fetch("/api/ai/memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content, type: memoryType }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { memory?: MemoryRow; error?: string };
+
+      if (!response.ok || !data.memory) {
+        throw new Error(data.error || "Bellek kaydedilemedi.");
+      }
+
+      setMemories((currentMemories) => {
+        const withoutDuplicate = currentMemories.filter((memory) => memory.id !== data.memory?.id);
+        return [data.memory as MemoryRow, ...withoutDuplicate];
+      });
+      setDraft("");
+      onAction("Bellek güncellendi.");
+    } catch (memoryError) {
+      setError(memoryError instanceof Error ? memoryError.message : "Bellek kaydedilemedi.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteMemory = async (memoryId: string) => {
+    if (deletingId) return;
+
+    setDeletingId(memoryId);
+    setError("");
+
+    try {
+      const response = await fetch(`/api/ai/memories?id=${encodeURIComponent(memoryId)}`, { method: "DELETE" });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+
+      if (!response.ok) {
+        throw new Error(data.error || "Bellek silinemedi.");
+      }
+
+      setMemories((currentMemories) => currentMemories.filter((memory) => memory.id !== memoryId));
+      onAction("Bellek kaydı kaldırıldı.");
+    } catch (memoryError) {
+      setError(memoryError instanceof Error ? memoryError.message : "Bellek silinemedi.");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <section className="rounded-[22px] border border-border bg-hero-lilac p-4 sm:p-5">
+        <div className="flex items-start gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-primary shadow-soft">
+            <Brain size={20} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-lg font-semibold text-ink">AI kişiselleştirme</h3>
+            <p className="mt-1 text-sm font-medium text-muted">
+              LumiMate&apos;in cevap stilini veya kalıcı tercihlerini kısa bir not olarak belleğe ekle.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_220px]">
+          <textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value.slice(0, 300))}
+            placeholder="Örn. Kısa ve direkt cevap ver. Yoğun günlerde tek kritik göreve odaklanmamı hatırlat."
+            className="min-h-28 resize-none rounded-[18px] border border-border bg-white px-4 py-3 text-sm font-medium leading-6 text-ink outline-none transition placeholder:text-[#98A0B9] focus:border-primary/40"
+          />
+          <div className="grid gap-3">
+            <label className="grid gap-2 text-sm font-semibold text-muted">
+              Bellek türü
+              <select
+                value={memoryType}
+                onChange={(event) => setMemoryType(event.target.value as UserMemoryType)}
+                className="h-11 rounded-[14px] border border-border bg-white px-3 text-sm font-semibold text-ink outline-none focus:border-primary/40"
+              >
+                {memoryTypeOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button
+              className="h-11 justify-center"
+              onClick={addMemory}
+              disabled={saving || !draft.trim()}
+            >
+              <Plus size={18} />
+              Belleğe ekle
+            </Button>
+            <p className="text-right text-xs font-semibold text-muted">{draft.trim().length}/300</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-[22px] border border-border bg-[var(--surface-card)] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-lg font-semibold text-ink">Bellek kayıtları</h3>
+            <p className="mt-1 text-sm font-medium text-muted">Aktif kayıtlar sonraki AI cevaplarında kişiselleştirme sinyali olarak kullanılır.</p>
+          </div>
+          <Button variant="secondary" className="h-10" onClick={loadMemories} disabled={loading}>
+            Yenile
+          </Button>
+        </div>
+
+        {error ? (
+          <p className="mt-3 rounded-[14px] bg-pink-50 px-3 py-2 text-sm font-semibold text-rose">{error}</p>
+        ) : null}
+
+        <div className="mt-4 grid gap-3">
+          {loading ? (
+            <p className="rounded-[16px] bg-lilac/60 px-4 py-3 text-sm font-semibold text-muted">Bellek kayıtları yükleniyor...</p>
+          ) : null}
+
+          {!loading && memories.length === 0 ? (
+            <p className="rounded-[16px] bg-lilac/60 px-4 py-3 text-sm font-semibold text-muted">Henüz aktif bellek kaydı yok.</p>
+          ) : null}
+
+          {memories.map((memory) => (
+            <div key={memory.id} className="flex gap-3 rounded-[18px] border border-border bg-white p-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-lilac px-2.5 py-1 text-xs font-bold text-primary">
+                    {getMemoryTypeLabel(memory.type)}
+                  </span>
+                  <span className="text-xs font-semibold text-muted">Önem {memory.importance}</span>
+                </div>
+                <p className="mt-2 break-words text-sm font-semibold leading-6 text-ink">{memory.content}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => deleteMemory(memory.id)}
+                disabled={deletingId === memory.id}
+                aria-label="Bellek kaydını sil"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#7780A0] transition hover:bg-pink-50 hover:text-rose disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 size={18} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   const router = useRouter();
   const profile = useDashboardProfile();
@@ -107,6 +324,10 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState<SettingsState>(defaultSettings);
   const didLoadSettings = useRef(false);
   const didSkipInitialPersist = useRef(false);
+
+  useEffect(() => {
+    setActiveTab(normalizeSettingsTab(new URLSearchParams(window.location.search).get("tab")));
+  }, []);
 
   useEffect(() => {
     try {
@@ -219,6 +440,10 @@ export default function SettingsPage() {
                 Çıkış yap
               </Button>
             </div>
+          ) : null}
+
+          {activeTab === "ai-memory" ? (
+            <AIMemorySettingsPanel onAction={setLastAction} />
           ) : null}
 
           {activeTab === "experience" ? (

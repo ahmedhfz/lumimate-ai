@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useState } from "react";
+import Link from "next/link";
 import { BookMarked, Bot, Check, ChevronRight, Leaf, ListTodo, MessageCircle, Send } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import type { TodayChatMessage, TodayMemoryAction } from "@/components/dashboard/today/types";
@@ -113,10 +114,13 @@ function MemoryActionBlock({ action }: { action: TodayMemoryAction }) {
           <div className="rounded-[10px] border border-white/15 bg-white/10 px-3 py-2 text-sm font-medium leading-5">
             {actionPrefix}: {action.content}
           </div>
-          <div className="mt-1.5 flex h-10 items-center justify-between rounded-[10px] px-3 text-sm font-semibold text-white/90">
+          <Link
+            href="/dashboard/settings?tab=ai-memory"
+            className="mt-1.5 flex h-10 items-center justify-between rounded-[10px] px-3 text-sm font-semibold text-white/90 transition hover:bg-white/10"
+          >
             <span>Yönet</span>
             <ChevronRight size={17} className="text-white/55" />
-          </div>
+          </Link>
         </div>
       ) : null}
     </div>

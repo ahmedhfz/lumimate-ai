@@ -93,6 +93,7 @@ Doğrulananlar:
 - AI, veri oluşturduğunu/güncellediğini/sildiğini iddia etmemelidir.
 - Phase 3.5 Memory v1 explicit komutlarla çalışır; otomatik implicit memory extraction yapılmaz.
 - Memory kayıtları `user_memories` tablosunda user-owned/RLS korumalı tutulur ve soft delete kullanır.
+- Memory yönetimi için Settings içinde `AI ve Bellek` yüzeyi kullanılır; yeni tablo açmadan mevcut `user_memories` tablosu ve RLS politikaları kullanılır.
 - Phase 3.6 `ai_logs` ürün içi AI observability tablosudur; raw prompt, raw context, kullanıcı mesajı veya raw memory content loglanmaz.
 - `TODAY_ASSISTANT_PROMPT_VERSION` güncel değeri `today-assistant-v3.6` olarak loglanır.
 - Phase 3.6.1 Sentry runtime exception monitoring için kullanılır; `ai_logs` yerine geçmez.

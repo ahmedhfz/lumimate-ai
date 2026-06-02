@@ -37,6 +37,18 @@ test("unauthenticated explicit memory POST returns 401", async ({ request }) => 
   expect(response.status()).toBe(401);
 });
 
+test("unauthenticated memory management API returns 401", async ({ request }) => {
+  const listResponse = await request.get("/api/ai/memories");
+  const createResponse = await request.post("/api/ai/memories", {
+    data: { content: "Kısa cevapları tercih ediyorum.", type: "communication_style" },
+  });
+  const deleteResponse = await request.delete("/api/ai/memories?id=test");
+
+  expect(listResponse.status()).toBe(401);
+  expect(createResponse.status()).toBe(401);
+  expect(deleteResponse.status()).toBe(401);
+});
+
 test.describe("authenticated AI chat QA", () => {
   // Aynı test kullanıcısının chat/memory state'i kullanıldığı için senaryolar seri koşar.
   test.describe.configure({ mode: "serial" });
@@ -131,6 +143,9 @@ test.describe("authenticated AI chat QA", () => {
     expectNoRawContextLeak(result.reply);
     await page.getByRole("button", { name: /Bellek güncellendi/i }).last().click();
     await expect(page.getByText(`Kaydedildi: ${content}`)).toBeVisible();
+    await page.getByRole("link", { name: /Yönet/i }).last().click();
+    await expect(page).toHaveURL(/\/dashboard\/settings\?tab=ai-memory/);
+    await expect(page.getByRole("heading", { name: "AI ve Bellek" })).toBeVisible();
 
     const memories = await listActiveMemoriesByContent(content);
     expect(memories).toHaveLength(1);

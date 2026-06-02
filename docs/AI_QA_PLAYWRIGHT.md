@@ -14,8 +14,10 @@ Playwright testleri LumiMate AI chat akışında şu temel davranışları kontr
 - General chat gereksiz task/weekly trend analizine zorlanmıyor mu?
 - Motivation/reflection cevapları temel safety sınırlarını koruyor mu?
 - Explicit memory komutları authenticated kullanıcıda güvenli şekilde çalışıyor mu?
+- Memory yönetim API'si unauthenticated kullanıcıya kapalı mı?
 - Duplicate memory aktif kayıt çoğaltmadan yönetiliyor mu?
 - Forget komutu matching memory'yi soft delete ediyor mu?
+- Chat içindeki `Yönet` etkileşimi Settings içindeki AI ve Bellek sekmesine gidiyor mu?
 - Belirsiz forget komutu DB değişikliği yapmadan netleştirme istiyor mu?
 - Normal chat ve explicit memory command akışları `ai_logs` içine minimal observability kaydı yazıyor mu?
 - Observability logları raw prompt, raw context, kullanıcı mesajı veya sensitive memory içeriği sızdırmıyor mu?
@@ -49,8 +51,8 @@ Lokal base URL `localhost` veya `127.0.0.1` ise Playwright config dev server'ı 
 
 - AI cevabını yüzde 100 deterministik yapmaz.
 - Task/habit/goal mutation test etmez.
-- Memory, RAG, tool calling veya DB schema davranışı test etmez.
-- Memory testleri explicit v1 komutlarını smoke seviyesinde doğrular; implicit extraction, vector search veya memory UI doğrulamaz.
+- RAG, tool calling veya DB schema migration davranışı test etmez.
+- Memory testleri explicit v1 komutlarını ve memory yönetim giriş noktasını smoke seviyesinde doğrular; implicit extraction veya vector search doğrulamaz.
 - Observability testleri dashboard, external log pipeline veya tam metrik analizi doğrulamaz; sadece route log kaydı ve sızıntı guard'ını smoke seviyesinde kontrol eder.
 - Sentry event gönderimini doğrulamaz; Sentry runtime monitoring ayrı build/config kapsamıdır.
 - Test kullanıcısının mevcut task verisini oluşturmaz veya temizlemez.

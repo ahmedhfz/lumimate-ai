@@ -95,7 +95,7 @@ Doğrulanan route'lar:
 - `/dashboard/streak` task-derived streak ve rank progress.
 - `/dashboard/reports` haftalık task/XP raporları.
 - `/dashboard/suggestions` read-only içgörüler.
-- `/dashboard/settings` profil, görünüm, yoğunluk ve gizlilik temelleri.
+- `/dashboard/settings` profil, AI/bellek yönetimi, görünüm, yoğunluk ve gizlilik temelleri.
 - `/dashboard/companion` route'u `/dashboard/today` sayfasına yönlendirir.
 
 ## Veri Akışı
@@ -151,7 +151,7 @@ Bilinen risk:
 
 Migration dosyalarından doğrulananlar:
 
-- Ana tablolar: `profiles`, `user_settings`, `goals`, `task_labels`, `tasks`, `task_label_links`, `habits`, `habit_logs`, `daily_checkins`, `daily_plans`, `daily_plan_blocks`, `streaks`, `xp_events`, `ai_threads`, `ai_messages`.
+- Ana tablolar: `profiles`, `user_settings`, `goals`, `task_labels`, `tasks`, `task_label_links`, `habits`, `habit_logs`, `daily_checkins`, `daily_plans`, `daily_plan_blocks`, `streaks`, `xp_events`, `ai_threads`, `ai_messages`, `user_memories`, `ai_logs`.
 - Public tablolarda RLS açık.
 - Ownership policy'leri genel olarak authenticated user ownership mantığına dayanır.
 - Rank seed 20 rank level oluşturur.
@@ -197,6 +197,8 @@ Doğrulananlar:
 - Explicit memory komutları Gemini'ye gitmeden route-level rule-based servisle işlenir.
 - Memory context `lib/ai/memory-builder.ts` üzerinden active `user_memories` kayıtlarından compact şekilde üretilir.
 - Memory write/delete davranışı `lib/ai/memory-service.ts` içinde tutulur.
+- `/api/ai/memories` authenticated kullanıcıya kendi memory kayıtlarını listeleme, manuel ekleme ve soft delete yönetimi sağlar.
+- `/dashboard/settings?tab=ai-memory` AI kişiselleştirme notu ekleme ve aktif bellek kayıtlarını yönetme yüzeyidir.
 - AI observability `lib/ai/ai-logger.ts` üzerinden `ai_logs` tablosuna yazılır.
 - Prompt version `today-assistant-v3.6` olarak loglanır.
 - Raw Gemini provider error'ları server-side loglanır, client'a generic mesaj döner.

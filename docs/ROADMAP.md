@@ -13,6 +13,7 @@ Repodan doğrulananlar:
 - Server-side Gemini AI chat var.
 - AI chat mesajları persist ediliyor.
 - Explicit Memory v1 var; sadece açık "hatırla/unut" komutlarıyla çalışıyor.
+- Settings içinde AI kişiselleştirme ve aktif bellek kayıtlarını yönetme yüzeyi var.
 - `ai_logs` ile AI observability MVP var.
 - Sentry runtime exception monitoring kurulmuş durumda.
 - Responsive dashboard layout var.
@@ -23,7 +24,7 @@ Repodan doğrulananlar:
 Mevcut boşluklar:
 
 - Habits ve goals schema içinde var, ancak doğrulanmış user-facing flow yok.
-- Settings kısmen localStorage-backed.
+- Settings kısmen localStorage-backed; AI/bellek yönetimi Supabase `user_memories` tablosuna bağlı.
 - Rank SVG asset'leri eksik, seed data bunları referanslıyor.
 - AI daily plan generation görünür flow olarak uygulanmamış.
 - Resend SMTP Supabase Auth tarafında ele alınır; repo içinde Resend package/env beklenmez.
@@ -86,7 +87,7 @@ Amaç:
 - Plan weekly/monthly clarity'yi güçlendir.
 - Reports/Streak/Suggestions copy'sini task-derived veriyle uyumlu hale getir.
 - Empty state'leri actionable yap.
-- Amaç buysa settings persistence'ı Supabase'e taşı.
+- Amaç buysa kalan localStorage-backed settings persistence'ını Supabase'e taşı.
 - Rank badge/SVG görsel yönünü çöz.
 
 ## Phase 3: AI Assistant Improvements
@@ -161,7 +162,7 @@ Açıkça istenmedikçe şu an yapma:
 
 - `lib/dashboard-data.ts` hâlâ birden fazla domain builder içeriyor.
 - Reports/streak/suggestions logic'i ileride dedicated feature module'lerine taşınmalı.
-- Settings tamamen Supabase-backed değil.
+- Settings tamamen Supabase-backed değil; AI/bellek bölümü Supabase-backed, görünüm/yoğunluk hâlâ localStorage-backed.
 - Bazı auth error fallback'leri provider message gösterebilir.
 - Rank asset path'leri ile gerçek dosyalar tutarsız.
 - Habit/goal schema görünür UI'dan önce gelmiş durumda.

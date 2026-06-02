@@ -8,6 +8,23 @@ type HandleExplicitMemoryCommandParams = {
   message: string;
 };
 
+export type UserMemoryManagementRow = {
+  id: string;
+  type: UserMemoryType;
+  content: string;
+  importance: number;
+  source: string;
+  updatedAt: string | null;
+};
+
+type CreateUserMemoryParams = {
+  supabase: SupabaseClient;
+  userId: string;
+  content: string | null;
+  type?: UserMemoryType;
+  source?: "explicit_user" | "manual_seed";
+};
+
 type ExplicitMemoryCommandResult =
   | {
       handled: false;
@@ -38,6 +55,13 @@ type ScoredMemory = UserMemoryRow & {
 
 const MAX_MEMORY_CONTENT_LENGTH = 300;
 const MIN_FORGET_MATCH_SCORE = 0.5;
+const MEMORY_TYPES = new Set<UserMemoryType>([
+  "preference",
+  "behavior_pattern",
+  "long_term_goal",
+  "communication_style",
+  "constraint",
+]);
 const STOP_WORDS = new Set([
   "bunu",
   "şunu",
@@ -75,6 +99,148 @@ export async function handleExplicitMemoryCommand(
   }
 
   return forgetExplicitMemory(params, command.query);
+}
+
+export async function listUserMemories(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<{ ok: true; memories: UserMemoryManagementRow[] } | { ok: false; error: string }> {
+  try {
+    const { data, error } = await supabase
+      .from("user_memories")
+      .select("id,type,content,importance,source,updated_at")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .order("importance", { ascending: false })
+      .order("updated_at", { ascending: false })
+      .limit(50);
+
+    if (error) {
+      return { ok: false, error: "Memory kayıtları okunamadı." };
+    }
+
+    return {
+      ok: true,
+      memories: ((data ?? []) as (UserMemoryRow & { source?: string | null; updated_at?: string | null })[])
+        .map((memory) => {
+          const type = normalizeMemoryType(memory.type);
+          const content = collapseWhitespace(memory.content);
+
+          if (!memory.id || !type || !content) return null;
+
+          return {
+            id: memory.id,
+            type,
+            content,
+            importance: normalizeImportance(memory.importance),
+            source: memory.source ?? "explicit_user",
+            updatedAt: memory.updated_at ?? null,
+          };
+        })
+        .filter((memory): memory is UserMemoryManagementRow => Boolean(memory)),
+    };
+  } catch {
+    return { ok: false, error: "Memory kayıtları okunamadı." };
+  }
+}
+
+export async function createUserMemory(
+  params: CreateUserMemoryParams,
+): Promise<{ ok: true; memory: UserMemoryManagementRow } | { ok: false; error: string }> {
+  const content = sanitizeMemoryContent(params.content);
+
+  if (!content) {
+    return { ok: false, error: "Memory içeriği boş olamaz." };
+  }
+
+  if (content.length > MAX_MEMORY_CONTENT_LENGTH) {
+    return { ok: false, error: "Memory notu 300 karakterden kısa olmalı." };
+  }
+
+  if (containsSensitiveMemoryContent(content)) {
+    return {
+      ok: false,
+      error: "Secret, şifre, token, kimlik, finans veya sağlık bilgisini memory olarak saklamıyorum.",
+    };
+  }
+
+  const type = params.type ?? classifyMemoryType(content);
+  const importance = getMemoryImportance(type);
+  const source = params.source ?? "manual_seed";
+
+  try {
+    const activeMemories = await fetchActiveMemories(params.supabase, params.userId);
+    const duplicate = activeMemories.find(
+      (memory) => memory.type === type && normalizeForComparison(memory.content) === normalizeForComparison(content),
+    );
+
+    if (duplicate) {
+      const { data, error } = await params.supabase
+        .from("user_memories")
+        .update({
+          importance: Math.max(normalizeImportance(duplicate.importance), importance),
+          source,
+        })
+        .eq("id", duplicate.id)
+        .eq("user_id", params.userId)
+        .is("deleted_at", null)
+        .select("id,type,content,importance,source,updated_at")
+        .single();
+
+      if (error) {
+        return { ok: false, error: "Memory güncellenemedi." };
+      }
+
+      return { ok: true, memory: mapManagementMemory(data) };
+    }
+
+    const { data, error } = await params.supabase
+      .from("user_memories")
+      .insert({
+        user_id: params.userId,
+        type,
+        content,
+        importance,
+        source,
+      })
+      .select("id,type,content,importance,source,updated_at")
+      .single();
+
+    if (error) {
+      return { ok: false, error: "Memory kaydedilemedi." };
+    }
+
+    return { ok: true, memory: mapManagementMemory(data) };
+  } catch {
+    return { ok: false, error: "Memory kaydedilemedi." };
+  }
+}
+
+export async function softDeleteUserMemory(
+  supabase: SupabaseClient,
+  userId: string,
+  memoryId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!memoryId) {
+    return { ok: false, error: "Memory kaydı seçilmedi." };
+  }
+
+  try {
+    const { error } = await supabase
+      .from("user_memories")
+      .update({ deleted_at: new Date().toISOString() })
+      .eq("id", memoryId)
+      .eq("user_id", userId)
+      .is("deleted_at", null);
+
+    if (error) {
+      return { ok: false, error: "Memory silinemedi." };
+    }
+
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Memory silinemedi." };
+  }
 }
 
 function detectExplicitMemoryCommand(message: string): MemoryCommand {
@@ -407,6 +573,32 @@ function normalizeForgetQuery(value: string) {
 function normalizeImportance(importance: number | null) {
   if (typeof importance !== "number" || !Number.isFinite(importance)) return 3;
   return Math.min(5, Math.max(1, Math.round(importance)));
+}
+
+function normalizeMemoryType(type: string | null | undefined): UserMemoryType | null {
+  if (!type) return null;
+  return MEMORY_TYPES.has(type as UserMemoryType) ? (type as UserMemoryType) : null;
+}
+
+function mapManagementMemory(value: unknown): UserMemoryManagementRow {
+  const memory = value as {
+    id?: string;
+    type?: string | null;
+    content?: string | null;
+    importance?: number | null;
+    source?: string | null;
+    updated_at?: string | null;
+  };
+  const type = normalizeMemoryType(memory.type) ?? "preference";
+
+  return {
+    id: memory.id ?? "",
+    type,
+    content: collapseWhitespace(memory.content ?? ""),
+    importance: normalizeImportance(memory.importance ?? null),
+    source: memory.source ?? "explicit_user",
+    updatedAt: memory.updated_at ?? null,
+  };
 }
 
 function tokenizeForMatch(value: string) {
