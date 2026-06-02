@@ -39,6 +39,7 @@ type ChatPostResponse = {
   memoryAction?: {
     routeType?: string;
     status?: string;
+    content?: string | null;
   };
 };
 
@@ -52,7 +53,6 @@ export default function TodayPage() {
   ]);
   const [assistantLoading, setAssistantLoading] = useState(false);
   const [assistantError, setAssistantError] = useState("");
-  const [memoryNotice, setMemoryNotice] = useState("");
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -94,13 +94,6 @@ export default function TodayPage() {
     const timeout = window.setTimeout(() => setTaskFeedback(null), 3200);
     return () => window.clearTimeout(timeout);
   }, [taskFeedback]);
-
-  useEffect(() => {
-    if (!memoryNotice) return;
-
-    const timeout = window.setTimeout(() => setMemoryNotice(""), 3200);
-    return () => window.clearTimeout(timeout);
-  }, [memoryNotice]);
 
   const scrollChatToBottom = useCallback(() => {
     const chatScroll = chatScrollRef.current;
@@ -220,14 +213,14 @@ export default function TodayPage() {
 
       setChatMessages((messages) => [
         ...messages,
-        { id: `assistant-${Date.now()}`, role: "assistant", content: data.reply ?? "", animate: true },
+        {
+          id: `assistant-${Date.now()}`,
+          role: "assistant",
+          content: data.reply ?? "",
+          animate: true,
+          memoryAction: getMemoryAction(data.memoryAction),
+        },
       ]);
-
-      const nextMemoryNotice = getMemoryNotice(data.memoryAction);
-
-      if (nextMemoryNotice) {
-        setMemoryNotice(nextMemoryNotice);
-      }
     } catch (sendError) {
       setAssistantError(sendError instanceof Error ? sendError.message : "AI cevabı alınamadı.");
     } finally {
@@ -251,7 +244,6 @@ export default function TodayPage() {
           draft={assistantDraft}
           loading={assistantLoading}
           error={assistantError}
-          memoryNotice={memoryNotice}
           chatScrollRef={chatScrollRef}
           onDraftChange={setAssistantDraft}
           onSendMessage={sendAssistantMessage}
@@ -300,18 +292,28 @@ export default function TodayPage() {
   );
 }
 
-function getMemoryNotice(memoryAction: ChatPostResponse["memoryAction"]) {
-  if (memoryAction?.status !== "completed") {
-    return "";
+function getMemoryAction(memoryAction: ChatPostResponse["memoryAction"]) {
+  const content = memoryAction?.content?.trim();
+
+  if (memoryAction?.status !== "completed" || !content) {
+    return undefined;
   }
 
   if (memoryAction.routeType === "memory_remember") {
-    return "Belleğe kaydedildi";
+    return {
+      label: "Bellek güncellendi",
+      content,
+      kind: "remember" as const,
+    };
   }
 
   if (memoryAction.routeType === "memory_forget") {
-    return "Bellekten kaldırıldı";
+    return {
+      label: "Bellek güncellendi",
+      content,
+      kind: "forget" as const,
+    };
   }
 
-  return "";
+  return undefined;
 }

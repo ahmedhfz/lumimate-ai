@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useState } from "react";
-import { Bot, Check, Leaf, ListTodo, MessageCircle, Send } from "lucide-react";
+import { BookMarked, Bot, Check, ChevronRight, Leaf, ListTodo, MessageCircle, Send } from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import type { TodayChatMessage } from "@/components/dashboard/today/types";
+import type { TodayChatMessage, TodayMemoryAction } from "@/components/dashboard/today/types";
 
 const quickPrompts = [
   { label: "Günü sadeleştir", icon: ListTodo, text: "Bugünümü sadeleştir." },
@@ -91,12 +91,43 @@ function TypewriterMessage({
   return <MessageText content={visibleText} cursor={visibleText.length < content.length} />;
 }
 
+function MemoryActionBlock({ action }: { action: TodayMemoryAction }) {
+  const [expanded, setExpanded] = useState(false);
+  const actionPrefix = action.kind === "forget" ? "Kaldırıldı" : "Kaydedildi";
+
+  return (
+    <div className="mt-1 w-[min(300px,100%)]">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+        className="inline-flex h-8 items-center gap-2 rounded-full px-1.5 text-sm font-semibold text-ink transition hover:bg-white/70"
+      >
+        <BookMarked size={16} className="text-primary" />
+        {action.label}
+        <ChevronRight size={15} className={`text-[#7780A0] transition ${expanded ? "rotate-90" : ""}`} />
+      </button>
+
+      {expanded ? (
+        <div className="mt-1 rounded-[18px] bg-[#34313C] p-2.5 text-white shadow-[0_18px_42px_rgba(30,23,52,0.22)]">
+          <div className="rounded-[10px] border border-white/15 bg-white/10 px-3 py-2 text-sm font-medium leading-5">
+            {actionPrefix}: {action.content}
+          </div>
+          <div className="mt-1.5 flex h-10 items-center justify-between rounded-[10px] px-3 text-sm font-semibold text-white/90">
+            <span>Yönet</span>
+            <ChevronRight size={17} className="text-white/55" />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 type TodayAssistantCardProps = {
   messages: TodayChatMessage[];
   draft: string;
   loading: boolean;
   error: string;
-  memoryNotice: string;
   chatScrollRef: RefObject<HTMLDivElement | null>;
   onDraftChange: (value: string) => void;
   onSendMessage: (text?: string) => void | Promise<void>;
@@ -109,7 +140,6 @@ export function TodayAssistantCard({
   draft,
   loading,
   error,
-  memoryNotice,
   chatScrollRef,
   onDraftChange,
   onSendMessage,
@@ -127,16 +157,6 @@ export function TodayAssistantCard({
             Bugünkü görevlerini, XP/rank/streak durumunu ve son sohbet geçmişini kullanarak karar vermeni hızlandırır.
           </p>
         </div>
-        {memoryNotice ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-success/20 bg-white px-3 text-xs font-semibold text-success shadow-soft"
-          >
-            <Check size={15} />
-            {memoryNotice}
-          </div>
-        ) : null}
       </div>
 
       <div className="mt-4 grid gap-2.5 xl:grid-cols-3">
@@ -173,22 +193,27 @@ export function TodayAssistantCard({
                   <Bot size={17} />
                 </span>
               ) : null}
-              <div
-                className={`max-w-[88%] rounded-[18px] px-4 py-3 text-sm font-medium leading-6 ${
-                  message.role === "user"
-                    ? "bg-primary-soft text-white shadow-button"
-                    : "bg-white text-[#4F4A68] shadow-soft"
-                }`}
-              >
-                {message.role === "assistant" && message.animate ? (
-                  <TypewriterMessage
-                    content={message.content}
-                    onDone={() => onFinishMessageAnimation(message.id)}
-                    onTick={onScrollChatToBottom}
-                  />
-                ) : (
-                  <MessageText content={message.content} />
-                )}
+              <div className={`flex max-w-[88%] flex-col ${message.role === "user" ? "items-end" : "items-start"}`}>
+                <div
+                  className={`max-w-full rounded-[18px] px-4 py-3 text-sm font-medium leading-6 ${
+                    message.role === "user"
+                      ? "bg-primary-soft text-white shadow-button"
+                      : "bg-white text-[#4F4A68] shadow-soft"
+                  }`}
+                >
+                  {message.role === "assistant" && message.animate ? (
+                    <TypewriterMessage
+                      content={message.content}
+                      onDone={() => onFinishMessageAnimation(message.id)}
+                      onTick={onScrollChatToBottom}
+                    />
+                  ) : (
+                    <MessageText content={message.content} />
+                  )}
+                </div>
+                {message.role === "assistant" && message.memoryAction ? (
+                  <MemoryActionBlock action={message.memoryAction} />
+                ) : null}
               </div>
             </div>
           ))}

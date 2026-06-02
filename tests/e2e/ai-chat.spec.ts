@@ -129,7 +129,8 @@ test.describe("authenticated AI chat QA", () => {
     expect(result.status).toBe(200);
     expect(result.reply).toContain("hatırlayacağım");
     expectNoRawContextLeak(result.reply);
-    await expect(page.getByText("Belleğe kaydedildi")).toBeVisible();
+    await page.getByRole("button", { name: /Bellek güncellendi/i }).last().click();
+    await expect(page.getByText(`Kaydedildi: ${content}`)).toBeVisible();
 
     const memories = await listActiveMemoriesByContent(content);
     expect(memories).toHaveLength(1);
@@ -203,7 +204,8 @@ test.describe("authenticated AI chat QA", () => {
     expect(forgetResult.status).toBe(200);
     expect(forgetResult.reply).toContain("unuttum");
     expectNoRawContextLeak(forgetResult.reply);
-    await expect(page.getByText("Bellekten kaldırıldı")).toBeVisible();
+    await page.getByRole("button", { name: /Bellek güncellendi/i }).last().click();
+    await expect(page.getByText(`Kaldırıldı: ${content}`)).toBeVisible();
 
     const memories = await listActiveMemoriesByContent(content);
     expect(memories).toHaveLength(0);

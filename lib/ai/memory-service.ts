@@ -17,6 +17,7 @@ type ExplicitMemoryCommandResult =
       reply: string;
       status: "completed" | "clarification" | "rejected" | "failed";
       routeType: AIChatRouteType;
+      memoryContent?: string;
     };
 
 type MemoryCommand =
@@ -186,6 +187,7 @@ async function rememberExplicitMemory(
         status: "completed",
         routeType: "memory_remember",
         reply: "Bunu zaten hatırlıyorum; notu güncelledim.",
+        memoryContent: content,
       };
     }
 
@@ -206,6 +208,7 @@ async function rememberExplicitMemory(
       status: "completed",
       routeType: "memory_remember",
       reply: "Bunu hatırlayacağım.",
+      memoryContent: content,
     };
   } catch {
     return createMemoryFailureReply();
@@ -278,6 +281,7 @@ async function forgetExplicitMemory(
       status: "completed",
       routeType: "memory_forget",
       reply: "Bunu unuttum.",
+      memoryContent: bestMatch.content,
     };
   } catch {
     return createMemoryFailureReply();

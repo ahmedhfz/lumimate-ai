@@ -375,6 +375,7 @@ export async function POST(request: Request) {
       memoryAction: {
         routeType: memoryCommandResult.routeType,
         status: memoryCommandResult.status,
+        content: memoryCommandResult.memoryContent ?? null,
       },
     });
   }
