@@ -29,18 +29,21 @@ type ChatHistoryResponse = {
     role: "user" | "assistant";
     content: string;
     createdAt: string;
+    memoryAction?: ChatMemoryActionResponse;
   }[];
   error?: string;
+};
+
+type ChatMemoryActionResponse = {
+  routeType?: string;
+  status?: string;
+  content?: string | null;
 };
 
 type ChatPostResponse = {
   reply?: string;
   error?: string;
-  memoryAction?: {
-    routeType?: string;
-    status?: string;
-    content?: string | null;
-  };
+  memoryAction?: ChatMemoryActionResponse;
 };
 
 export default function TodayPage() {
@@ -139,6 +142,7 @@ export default function TodayPage() {
                 id: message.id,
                 role: message.role,
                 content: message.content,
+                memoryAction: getMemoryAction(message.memoryAction),
               }))
             : currentMessages,
         );
@@ -292,7 +296,7 @@ export default function TodayPage() {
   );
 }
 
-function getMemoryAction(memoryAction: ChatPostResponse["memoryAction"]) {
+function getMemoryAction(memoryAction: ChatMemoryActionResponse | undefined) {
   const content = memoryAction?.content?.trim();
 
   if (memoryAction?.status !== "completed" || !content) {

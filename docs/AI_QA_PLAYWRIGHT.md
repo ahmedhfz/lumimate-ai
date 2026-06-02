@@ -18,6 +18,7 @@ Playwright testleri LumiMate AI chat akışında şu temel davranışları kontr
 - Duplicate memory aktif kayıt çoğaltmadan yönetiliyor mu?
 - Forget komutu matching memory'yi soft delete ediyor mu?
 - Chat içindeki `Yönet` etkileşimi Settings içindeki AI ve Bellek sekmesine gidiyor mu?
+- Chat history yeniden yüklendiğinde `Bellek güncellendi` etkileşimi kaybolmadan geri geliyor mu?
 - Belirsiz forget komutu DB değişikliği yapmadan netleştirme istiyor mu?
 - Normal chat ve explicit memory command akışları `ai_logs` içine minimal observability kaydı yazıyor mu?
 - Observability logları raw prompt, raw context, kullanıcı mesajı veya sensitive memory içeriği sızdırmıyor mu?

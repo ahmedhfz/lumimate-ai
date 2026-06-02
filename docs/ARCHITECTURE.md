@@ -194,6 +194,7 @@ Doğrulananlar:
 - Modele gönderilen chat history son 10 mesajla sınırlıdır.
 - Günlük thread, bugünün tarihiyle `ai_threads` içinde tutulur.
 - User ve assistant mesajları `ai_messages` içine yazılır.
+- Memory command sonucu oluşan assistant mesajları `ai_messages.metadata.memoryAction` alanında güvenli özet tutar; sayfa yenilenince chat içindeki "Bellek güncellendi" etkileşimi buradan geri yüklenir.
 - Explicit memory komutları Gemini'ye gitmeden route-level rule-based servisle işlenir.
 - Memory context `lib/ai/memory-builder.ts` üzerinden active `user_memories` kayıtlarından compact şekilde üretilir.
 - Memory write/delete davranışı `lib/ai/memory-service.ts` içinde tutulur.

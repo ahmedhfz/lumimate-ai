@@ -21,6 +21,16 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
 const MAX_MESSAGE_LENGTH = 1200;
 const MAX_HISTORY_MESSAGES = 10;
 type AiSupabaseClient = Awaited<ReturnType<typeof createClient>>;
+type MemoryActionPayload = {
+  routeType: string;
+  status: string;
+  content: string | null;
+};
+type ChatHistoryMessageRow = AiMessageRow & {
+  id: string;
+  created_at: string;
+  metadata?: unknown;
+};
 
 function cleanUserMessage(value: unknown) {
   return typeof value === "string" ? value.trim().slice(0, MAX_MESSAGE_LENGTH) : "";
@@ -40,6 +50,90 @@ function isAuthSessionMissingError(error: unknown) {
 
 function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
+}
+
+function normalizeMemoryActionPayload(value: unknown): MemoryActionPayload | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+
+  const action = value as {
+    routeType?: unknown;
+    status?: unknown;
+    content?: unknown;
+  };
+
+  if (
+    typeof action.routeType !== "string" ||
+    typeof action.status !== "string" ||
+    action.status !== "completed" ||
+    (action.routeType !== "memory_remember" && action.routeType !== "memory_forget") ||
+    typeof action.content !== "string" ||
+    !action.content.trim()
+  ) {
+    return null;
+  }
+
+  return {
+    routeType: action.routeType,
+    status: action.status,
+    content: action.content.trim().slice(0, 300),
+  };
+}
+
+function getMemoryActionFromMetadata(metadata: unknown) {
+  if (typeof metadata !== "object" || metadata === null) {
+    return null;
+  }
+
+  return normalizeMemoryActionPayload((metadata as { memoryAction?: unknown }).memoryAction);
+}
+
+function extractRememberContent(message: string) {
+  const cleanedMessage = message.replace(/\s+/g, " ").trim();
+  const match =
+    cleanedMessage.match(/^(?:bunu|şunu|sunu)\s+hatırla\s*[:：-]\s*(.+)$/i) ??
+    cleanedMessage.match(/^hatırla\s*[:：-]\s*(.+)$/i);
+
+  return match?.[1]?.trim().replace(/^["'`]+|["'`]+$/g, "").slice(0, 300) || null;
+}
+
+function getMemoryActionFallback(message: ChatHistoryMessageRow, previousMessage: ChatHistoryMessageRow | null) {
+  if (message.role !== "assistant" || previousMessage?.role !== "user") {
+    return null;
+  }
+
+  const assistantText = message.content.replace(/\s+/g, " ").trim().toLocaleLowerCase("tr-TR");
+
+  if (assistantText !== "bunu hatırlayacağım." && assistantText !== "bunu zaten hatırlıyorum; notu güncelledim.") {
+    return null;
+  }
+
+  const content = extractRememberContent(previousMessage.content);
+
+  if (!content) {
+    return null;
+  }
+
+  return {
+    routeType: "memory_remember",
+    status: "completed",
+    content,
+  };
+}
+
+function mapChatHistoryMessages(messages: ChatHistoryMessageRow[]) {
+  return messages.map((message, index) => {
+    const memoryAction = getMemoryActionFromMetadata(message.metadata) ?? getMemoryActionFallback(message, messages[index - 1] ?? null);
+
+    return {
+      id: message.id,
+      role: message.role,
+      content: message.content,
+      createdAt: message.created_at,
+      memoryAction,
+    };
+  });
 }
 
 function getLatencyMs(startedAt: number) {
@@ -204,7 +298,7 @@ export async function GET() {
 
   const { data: messages, error: messagesReadError } = await supabase
     .from("ai_messages")
-    .select("id,role,content,created_at")
+    .select("id,role,content,created_at,metadata")
     .eq("user_id", user.id)
     .eq("thread_id", threadId)
     .in("role", ["user", "assistant"])
@@ -218,12 +312,7 @@ export async function GET() {
 
   return NextResponse.json({
     threadId,
-    messages: (messages ?? []).reverse().map((message) => ({
-      id: message.id,
-      role: message.role,
-      content: message.content,
-      createdAt: message.created_at,
-    })),
+    messages: mapChatHistoryMessages(((messages ?? []) as ChatHistoryMessageRow[]).reverse()),
   });
 }
 
@@ -333,6 +422,14 @@ export async function POST(request: Request) {
       metadata: {
         source: "today",
         memoryCommandStatus: memoryCommandResult.status,
+        memoryAction:
+          memoryCommandResult.status === "completed"
+            ? {
+                routeType: memoryCommandResult.routeType,
+                status: memoryCommandResult.status,
+                content: memoryCommandResult.memoryContent ?? null,
+              }
+            : null,
       },
     });
 

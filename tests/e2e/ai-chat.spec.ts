@@ -143,6 +143,9 @@ test.describe("authenticated AI chat QA", () => {
     expectNoRawContextLeak(result.reply);
     await page.getByRole("button", { name: /Bellek güncellendi/i }).last().click();
     await expect(page.getByText(`Kaydedildi: ${content}`)).toBeVisible();
+    await page.reload();
+    await page.getByRole("button", { name: /Bellek güncellendi/i }).last().click();
+    await expect(page.getByText(`Kaydedildi: ${content}`)).toBeVisible();
     await page.getByRole("link", { name: /Yönet/i }).last().click();
     await expect(page).toHaveURL(/\/dashboard\/settings\?tab=ai-memory/);
     await expect(page.getByRole("heading", { name: "AI ve Bellek" })).toBeVisible();
