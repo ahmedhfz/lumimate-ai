@@ -1,20 +1,26 @@
 import { NextResponse } from "next/server";
-import { buildStreakData, fetchDashboardProfile, fetchTaskBundle } from "@/lib/dashboard-data";
+import * as Sentry from "@sentry/nextjs";
+import { createAIChatLog } from "@/lib/ai/ai-logger";
+import { buildUserAIContext } from "@/lib/ai/context-builder";
+import { buildUserMemoryContext } from "@/lib/ai/memory-builder";
+import { handleExplicitMemoryCommand } from "@/lib/ai/memory-service";
 import {
   AiMessageRow,
   GeminiResponse,
+  TODAY_ASSISTANT_PROMPT_VERSION,
   TODAY_ASSISTANT_SYSTEM_INSTRUCTION,
-  buildTodayTaskContext,
-  buildTodayUserContext,
+  buildUserAIContextMessage,
+  buildUserMemoryContextMessage,
   extractGeminiText,
   toGeminiHistory,
 } from "@/lib/ai/today-assistant";
 import { createClient } from "@/lib/supabase/server";
-import { getTodayDateKey } from "@/lib/task-data";
+import { getTodayDateKey } from "@/lib/features/date/today-key";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
 const MAX_MESSAGE_LENGTH = 1200;
 const MAX_HISTORY_MESSAGES = 10;
+type AiSupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
 function cleanUserMessage(value: unknown) {
   return typeof value === "string" ? value.trim().slice(0, MAX_MESSAGE_LENGTH) : "";
@@ -26,6 +32,51 @@ function logAiChatError(scope: string, error: unknown) {
 
 function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
+}
+
+function getLatencyMs(startedAt: number) {
+  return Math.max(0, Date.now() - startedAt);
+}
+
+function getContextUnavailableCount(
+  aiContext: Awaited<ReturnType<typeof buildUserAIContext>>,
+  memoryContext: Awaited<ReturnType<typeof buildUserMemoryContext>>,
+) {
+  return aiContext.unavailableSections.length + (memoryContext.unavailable ? 1 : 0);
+}
+
+function captureAIChatException({
+  errorType,
+  status,
+  memoryCount,
+  contextUnavailableCount,
+  hasEnoughSignal,
+}: {
+  errorType: string;
+  status?: number;
+  memoryCount?: number;
+  contextUnavailableCount?: number;
+  hasEnoughSignal?: boolean;
+}) {
+  Sentry.withScope((scope) => {
+    // Sentry sadece runtime hata sinyali alır; prompt/context/user message hiçbir extra'ya eklenmez.
+    scope.setTag("route", "/api/ai/chat");
+    scope.setTag("ai_error_type", errorType);
+    scope.setTag("model", GEMINI_MODEL);
+    scope.setTag("prompt_version", TODAY_ASSISTANT_PROMPT_VERSION);
+
+    if (typeof status === "number") {
+      scope.setTag("provider_status", String(status));
+    }
+
+    scope.setContext("ai_chat", {
+      memoryCount: memoryCount ?? null,
+      contextUnavailableCount: contextUnavailableCount ?? null,
+      hasEnoughSignal: hasEnoughSignal ?? null,
+    });
+
+    Sentry.captureException(new Error(errorType));
+  });
 }
 
 async function getAuthenticatedUser() {
@@ -43,9 +94,8 @@ async function getAuthenticatedUser() {
   return { supabase, user };
 }
 
-async function getTodayThreadId(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
-  const todayKey = getTodayDateKey();
-
+// Günlük thread tek tarih anahtarıyla aranır; aynı request içinde tarih kayması engellenir.
+async function getTodayThreadId(supabase: AiSupabaseClient, userId: string, todayKey = getTodayDateKey()) {
   const { data: existingThread, error: threadReadError } = await supabase
     .from("ai_threads")
     .select("id")
@@ -61,6 +111,67 @@ async function getTodayThreadId(supabase: Awaited<ReturnType<typeof createClient
   }
 
   return { threadId: existingThread?.id as string | undefined, error: null };
+}
+
+// Route orchestration sade kalsın diye thread create/read davranışı tek helper'da tutulur.
+async function ensureTodayThreadId(supabase: AiSupabaseClient, userId: string, todayKey: string) {
+  const todayThread = await getTodayThreadId(supabase, userId, todayKey);
+
+  if (todayThread.error) {
+    return { threadId: null, error: todayThread.error };
+  }
+
+  if (todayThread.threadId) {
+    return { threadId: todayThread.threadId, error: null };
+  }
+
+  const { data: createdThread, error: threadCreateError } = await supabase
+    .from("ai_threads")
+    .insert({
+      user_id: userId,
+      title: "Bugunun sohbeti",
+      thread_date: todayKey,
+    })
+    .select("id")
+    .single();
+
+  if (threadCreateError) {
+    logAiChatError("ai_threads.create", threadCreateError);
+    return { threadId: null, error: "Sohbet oturumu olusturulamadi." };
+  }
+
+  return { threadId: createdThread.id as string, error: null };
+}
+
+// Assistant cevabı tek yerden yazılır; normal chat ve memory command aynı persistence kontratını kullanır.
+async function insertAssistantMessage({
+  supabase,
+  threadId,
+  userId,
+  content,
+  tokenCount = null,
+  metadata = { source: "today" },
+}: {
+  supabase: AiSupabaseClient;
+  threadId: string;
+  userId: string;
+  content: string;
+  tokenCount?: number | null;
+  metadata?: Record<string, unknown>;
+}) {
+  return supabase
+    .from("ai_messages")
+    .insert({
+      thread_id: threadId,
+      user_id: userId,
+      role: "assistant",
+      content,
+      model: GEMINI_MODEL,
+      token_count: tokenCount,
+      metadata,
+    })
+    .select("id")
+    .single();
 }
 
 export async function GET() {
@@ -106,6 +217,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   const body = await request.json().catch(() => null);
   const { supabase, user } = await getAuthenticatedUser();
 
@@ -119,53 +231,28 @@ export async function POST(request: Request) {
     return errorResponse("Mesaj bos olamaz.", 400);
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-
-  if (!apiKey) {
-    logAiChatError("missing GEMINI_API_KEY", "GEMINI_API_KEY is not configured.");
-    return errorResponse("AI servisi su an yapilandirilmamis.", 500);
-  }
-
   const todayKey = getTodayDateKey();
-
-  let tasks: Awaited<ReturnType<typeof fetchTaskBundle>>["tasks"];
-  let profile: Awaited<ReturnType<typeof fetchDashboardProfile>>;
-
-  try {
-    [{ tasks }, profile] = await Promise.all([
-      fetchTaskBundle(supabase),
-      fetchDashboardProfile(supabase),
-    ]);
-  } catch (contextError) {
-    logAiChatError("today_context", contextError);
-    return errorResponse("Bugun baglami okunamadi.", 500);
-  }
-
-  const todayThread = await getTodayThreadId(supabase, user.id);
+  const todayThread = await ensureTodayThreadId(supabase, user.id, todayKey);
 
   if (todayThread.error) {
+    await createAIChatLog({
+      supabase,
+      userId: user.id,
+      routeType: "validation_error",
+      promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+      latencyMs: getLatencyMs(startedAt),
+      success: false,
+      errorType: "thread_setup_failed",
+      errorMessage: "Chat thread setup failed.",
+    });
+
     return errorResponse(todayThread.error, 500);
   }
 
-  let threadId = todayThread.threadId;
+  const threadId = todayThread.threadId;
 
   if (!threadId) {
-    const { data: createdThread, error: threadCreateError } = await supabase
-      .from("ai_threads")
-      .insert({
-        user_id: user.id,
-        title: "Bugunun sohbeti",
-        thread_date: todayKey,
-      })
-      .select("id")
-      .single();
-
-    if (threadCreateError) {
-      logAiChatError("ai_threads.create", threadCreateError);
-      return errorResponse("Sohbet oturumu olusturulamadi.", 500);
-    }
-
-    threadId = createdThread.id as string;
+    return errorResponse("Sohbet oturumu olusturulamadi.", 500);
   }
 
   const { data: previousMessages, error: messagesReadError } = await supabase
@@ -178,6 +265,18 @@ export async function POST(request: Request) {
 
   if (messagesReadError) {
     logAiChatError("ai_messages.context_read", messagesReadError);
+    await createAIChatLog({
+      supabase,
+      userId: user.id,
+      threadId,
+      routeType: "validation_error",
+      promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+      latencyMs: getLatencyMs(startedAt),
+      success: false,
+      errorType: "history_read_failed",
+      errorMessage: "Chat history read failed.",
+    });
+
     return errorResponse("Sohbet gecmisi okunamadi.", 500);
   }
 
@@ -192,12 +291,110 @@ export async function POST(request: Request) {
 
   if (userMessageError) {
     logAiChatError("ai_messages.user_insert", userMessageError);
+    await createAIChatLog({
+      supabase,
+      userId: user.id,
+      threadId,
+      routeType: "validation_error",
+      promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+      latencyMs: getLatencyMs(startedAt),
+      success: false,
+      errorType: "user_message_insert_failed",
+      errorMessage: "User message insert failed.",
+    });
+
     return errorResponse("Mesaj kaydedilemedi.", 500);
   }
 
-  const taskContext = buildTodayTaskContext(tasks);
-  const streak = buildStreakData(tasks, profile);
-  const userContext = buildTodayUserContext({ profile, taskContext, streak });
+  // Explicit memory komutları Gemini'ye gitmez; DB işlemi başarılıysa deterministic cevap döner.
+  const memoryCommandResult = await handleExplicitMemoryCommand({
+    supabase,
+    userId: user.id,
+    message,
+  });
+
+  if (memoryCommandResult.handled) {
+    const { data: memoryAssistantMessage, error: memoryAssistantMessageError } = await insertAssistantMessage({
+      supabase,
+      threadId,
+      userId: user.id,
+      content: memoryCommandResult.reply,
+      metadata: {
+        source: "today",
+        memoryCommandStatus: memoryCommandResult.status,
+      },
+    });
+
+    if (memoryAssistantMessageError) {
+      logAiChatError("ai_messages.memory_assistant_insert", memoryAssistantMessageError);
+      captureAIChatException({
+        errorType: "memory_assistant_message_insert_failed",
+      });
+      await createAIChatLog({
+        supabase,
+        userId: user.id,
+        threadId,
+        routeType: "validation_error",
+        promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+        latencyMs: getLatencyMs(startedAt),
+        success: false,
+        errorType: "memory_assistant_message_insert_failed",
+        errorMessage: "Memory assistant message insert failed.",
+      });
+
+      return errorResponse("AI cevabi kaydedilemedi.", 500);
+    }
+
+    await createAIChatLog({
+      supabase,
+      userId: user.id,
+      threadId,
+      messageId: (memoryAssistantMessage?.id as string | undefined) ?? null,
+      routeType: memoryCommandResult.routeType,
+      promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+      latencyMs: getLatencyMs(startedAt),
+      success: memoryCommandResult.status !== "failed",
+      errorType: memoryCommandResult.status === "failed" ? "memory_command_failed" : null,
+      errorMessage: memoryCommandResult.status === "failed" ? "Memory command failed." : null,
+    });
+
+    return NextResponse.json({ reply: memoryCommandResult.reply, threadId });
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  if (!apiKey) {
+    logAiChatError("missing GEMINI_API_KEY", "GEMINI_API_KEY is not configured.");
+    await createAIChatLog({
+      supabase,
+      userId: user.id,
+      threadId,
+      routeType: "provider_error",
+      model: GEMINI_MODEL,
+      promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+      latencyMs: getLatencyMs(startedAt),
+      success: false,
+      errorType: "missing_provider_config",
+      errorMessage: "AI provider is not configured.",
+    });
+
+    return errorResponse("AI servisi su an yapilandirilmamis.", 500);
+  }
+
+  // App state ve memory ayrı builder'lardan gelir; biri düşerse diğeri chat akışını bozmaz.
+  const [aiContext, memoryContext] = await Promise.all([
+    buildUserAIContext({
+      supabase,
+      userId: user.id,
+      date: todayKey,
+    }),
+    buildUserMemoryContext({
+      supabase,
+      userId: user.id,
+      latestMessage: message,
+    }),
+  ]);
+  const userContext = [buildUserAIContextMessage(aiContext), buildUserMemoryContextMessage(memoryContext)].join("\n\n");
   const history = toGeminiHistory(((previousMessages ?? []) as AiMessageRow[]).reverse(), message, userContext);
 
   let geminiData: GeminiResponse;
@@ -227,6 +424,28 @@ export async function POST(request: Request) {
     geminiData = (await geminiResponse.json().catch(() => ({}))) as GeminiResponse;
   } catch (providerError) {
     logAiChatError("gemini.fetch", providerError);
+    captureAIChatException({
+      errorType: "provider_fetch_failed",
+      memoryCount: memoryContext.memories.length,
+      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
+      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+    });
+    await createAIChatLog({
+      supabase,
+      userId: user.id,
+      threadId,
+      routeType: "provider_error",
+      model: GEMINI_MODEL,
+      promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+      latencyMs: getLatencyMs(startedAt),
+      success: false,
+      errorType: "provider_fetch_failed",
+      errorMessage: "Provider fetch failed.",
+      memoryCount: memoryContext.memories.length,
+      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
+      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+    });
+
     return errorResponse("AI cevabi alinamadi.", 502);
   }
 
@@ -235,6 +454,29 @@ export async function POST(request: Request) {
       status: geminiResponse.status,
       message: geminiData.error?.message,
     });
+    captureAIChatException({
+      errorType: "provider_error",
+      status: geminiResponse.status,
+      memoryCount: memoryContext.memories.length,
+      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
+      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+    });
+    await createAIChatLog({
+      supabase,
+      userId: user.id,
+      threadId,
+      routeType: "provider_error",
+      model: GEMINI_MODEL,
+      promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+      latencyMs: getLatencyMs(startedAt),
+      success: false,
+      errorType: "provider_error",
+      errorMessage: geminiData.error?.message ?? "Provider returned an error.",
+      memoryCount: memoryContext.memories.length,
+      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
+      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+    });
+
     return errorResponse("AI cevabi alinamadi.", 502);
   }
 
@@ -242,23 +484,94 @@ export async function POST(request: Request) {
 
   if (!reply) {
     logAiChatError("gemini.empty_reply", geminiData);
+    captureAIChatException({
+      errorType: "empty_provider_reply",
+      memoryCount: memoryContext.memories.length,
+      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
+      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+    });
+    await createAIChatLog({
+      supabase,
+      userId: user.id,
+      threadId,
+      routeType: "provider_error",
+      model: GEMINI_MODEL,
+      promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+      inputTokens: geminiData.usageMetadata?.promptTokenCount ?? null,
+      outputTokens: geminiData.usageMetadata?.candidatesTokenCount ?? null,
+      totalTokens: geminiData.usageMetadata?.totalTokenCount ?? null,
+      latencyMs: getLatencyMs(startedAt),
+      success: false,
+      errorType: "empty_provider_reply",
+      errorMessage: "Provider returned empty reply.",
+      memoryCount: memoryContext.memories.length,
+      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
+      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+    });
+
     return errorResponse("AI cevabi alinamadi.", 502);
   }
 
-  const { error: assistantMessageError } = await supabase.from("ai_messages").insert({
-    thread_id: threadId,
-    user_id: user.id,
-    role: "assistant",
+  const { data: assistantMessage, error: assistantMessageError } = await insertAssistantMessage({
+    supabase,
+    threadId,
+    userId: user.id,
     content: reply,
-    model: GEMINI_MODEL,
-    token_count: geminiData.usageMetadata?.totalTokenCount ?? null,
-    metadata: { source: "today" },
+    tokenCount: geminiData.usageMetadata?.totalTokenCount ?? null,
+    metadata: {
+      source: "today",
+      memoryContextUnavailable: memoryContext.unavailable,
+      memoryCount: memoryContext.memories.length,
+    },
   });
 
   if (assistantMessageError) {
     logAiChatError("ai_messages.assistant_insert", assistantMessageError);
+    captureAIChatException({
+      errorType: "assistant_message_insert_failed",
+      memoryCount: memoryContext.memories.length,
+      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
+      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+    });
+    await createAIChatLog({
+      supabase,
+      userId: user.id,
+      threadId,
+      routeType: "validation_error",
+      model: GEMINI_MODEL,
+      promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+      inputTokens: geminiData.usageMetadata?.promptTokenCount ?? null,
+      outputTokens: geminiData.usageMetadata?.candidatesTokenCount ?? null,
+      totalTokens: geminiData.usageMetadata?.totalTokenCount ?? null,
+      latencyMs: getLatencyMs(startedAt),
+      success: false,
+      errorType: "assistant_message_insert_failed",
+      errorMessage: "Assistant message insert failed.",
+      memoryCount: memoryContext.memories.length,
+      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
+      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+    });
+
     return errorResponse("AI cevabi kaydedilemedi.", 500);
   }
+
+  await createAIChatLog({
+    supabase,
+    userId: user.id,
+    threadId,
+    messageId: (assistantMessage?.id as string | undefined) ?? null,
+    routeType: "normal_chat",
+    model: GEMINI_MODEL,
+    promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+    inputTokens: geminiData.usageMetadata?.promptTokenCount ?? null,
+    outputTokens: geminiData.usageMetadata?.candidatesTokenCount ?? null,
+    totalTokens: geminiData.usageMetadata?.totalTokenCount ?? null,
+    latencyMs: getLatencyMs(startedAt),
+    success: true,
+    memoryCount: memoryContext.memories.length,
+    contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
+    hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+  });
 
   return NextResponse.json({ reply, threadId });
 }

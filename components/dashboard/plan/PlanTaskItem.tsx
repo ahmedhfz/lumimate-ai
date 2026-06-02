@@ -1,0 +1,53 @@
+import { Check, Edit3, Trash2 } from "lucide-react";
+import { priorityLabel, scopeLabel } from "@/lib/task-data";
+import type { AppTask } from "@/lib/features/tasks/types";
+import { cn } from "@/lib/utils";
+
+type PlanTaskItemProps = {
+  task: AppTask;
+  onEditTask: (task: AppTask) => void;
+  onToggleTask: (task: AppTask) => void | Promise<void>;
+  onDeleteTask: (taskId: string) => void | Promise<void>;
+};
+
+export function PlanTaskItem({ task, onEditTask, onToggleTask, onDeleteTask }: PlanTaskItemProps) {
+  return (
+    <div className="rounded-[18px] border border-border bg-hero-lilac p-3">
+      <div className="flex items-start gap-3">
+        <button
+          type="button"
+          onClick={() => onToggleTask(task)}
+          aria-label={`${task.title} durumunu değiştir`}
+          className={cn(
+            "mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-md border-2",
+            task.status === "done" ? "border-primary bg-primary text-white" : "border-primary/60 bg-white",
+          )}
+        >
+          {task.status === "done" ? <Check size={15} /> : null}
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-primary">
+              {task.startTime} - {task.endTime}
+            </span>
+            <span className="rounded-full bg-white/80 px-2.5 py-1 text-xs font-semibold text-[#53607C]">{priorityLabel[task.priority]}</span>
+          </div>
+          <h3 className={cn("mt-2 font-semibold", task.status === "done" ? "text-muted line-through" : "text-ink")}>{task.title}</h3>
+          <p className="mt-1 text-sm font-medium leading-6 text-[#53607C]">{task.description || "Açıklama eklenmedi."}</p>
+          <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-semibold text-[#53607C]">
+            <span className="rounded-full bg-white/80 px-2 py-1">{task.category}</span>
+            <span className="rounded-full bg-white/80 px-2 py-1">{scopeLabel[task.scope]}</span>
+          </div>
+        </div>
+        <div className="flex shrink-0 gap-1">
+          <button type="button" onClick={() => onEditTask(task)} aria-label="Düzenle" className="grid h-9 w-9 place-items-center rounded-[12px] border border-white/80 bg-white text-[#53607C] transition hover:text-primary">
+            <Edit3 size={16} />
+          </button>
+          <button type="button" onClick={() => onDeleteTask(task.id)} aria-label="Sil" className="grid h-9 w-9 place-items-center rounded-[12px] border border-white/80 bg-white text-[#53607C] transition hover:text-rose">
+            <Trash2 size={16} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

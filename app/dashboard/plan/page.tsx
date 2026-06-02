@@ -2,268 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { BarChart3, CalendarDays, Check, Edit3, Grid2X2, Plus, Trash2 } from "lucide-react";
-import { AppTask, TaskFormValues, formatDateLabel, getMonthDays, getTodayDateKey, getWeekDays, priorityLabel, scopeLabel, sortTasksByTime, taskColorAccent } from "@/lib/task-data";
+import { CalendarDays, Grid2X2 } from "lucide-react";
+import { AppTask, TaskFormValues, getMonthDays, getTodayDateKey, getWeekDays } from "@/lib/task-data";
+import { selectTaskById, selectTasksForDate, selectTasksForDateKeys } from "@/lib/features/tasks/selectors";
 import { useDashboardTasks } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
 import { RobotMascot } from "@/components/mascot/RobotMascot";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
+import { MonthlyCalendar } from "@/components/dashboard/plan/MonthlyCalendar";
+import { PlanSummary } from "@/components/dashboard/plan/PlanSummary";
+import { SelectedDayAgenda } from "@/components/dashboard/plan/SelectedDayAgenda";
+import { WeeklyCalendar } from "@/components/dashboard/plan/WeeklyCalendar";
 
 type PlanViewMode = "weekly" | "monthly";
-
-function PlanSummary({ tasks }: { tasks: AppTask[] }) {
-  const completedCount = tasks.filter((task) => task.status === "done").length;
-  const completionRate = tasks.length ? Math.round((completedCount / tasks.length) * 100) : 0;
-
-  return (
-    <section className="grid gap-3 sm:grid-cols-3">
-      {[
-        ["Toplam görev", String(tasks.length)],
-        ["Tamamlanan", String(completedCount)],
-        ["Tamamlama", `%${completionRate}`],
-      ].map((item) => (
-        <Card key={item[0]} className="p-4" padding="none">
-          <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-lilac text-primary">
-              <BarChart3 size={20} />
-            </span>
-            <div>
-              <p className="text-xs font-medium text-[#77718E]">{item[0]}</p>
-              <strong className="mt-1 block text-xl font-semibold text-primary">{item[1]}</strong>
-            </div>
-          </div>
-        </Card>
-      ))}
-    </section>
-  );
-}
-
-function WeeklyCalendarView({
-  tasks,
-  weekDays,
-  selectedDate,
-  onSelectDate,
-}: {
-  tasks: AppTask[];
-  weekDays: ReturnType<typeof getWeekDays>;
-  selectedDate: string;
-  onSelectDate: (dateKey: string) => void;
-}) {
-  return (
-    <Card className="p-5" padding="none">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
-          <Grid2X2 size={21} className="text-primary" /> Haftalık akış
-        </h2>
-        <span className="text-sm font-medium text-[#77718E]">Günlere tıklayarak yan paneldeki ajandayı güncelle.</span>
-      </div>
-
-      <div className="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-        {weekDays.map((day) => {
-          const dayTasks = sortTasksByTime(tasks.filter((task) => task.dueDate === day.key));
-          const selected = selectedDate === day.key;
-
-          return (
-            <button
-              type="button"
-              key={day.key}
-              onClick={() => onSelectDate(day.key)}
-              className={cn(
-                "flex min-h-[132px] flex-col rounded-[18px] border border-border/80 bg-white/70 p-3 text-left transition hover:border-primary/30 hover:bg-lilac/35 xl:min-h-[210px]",
-                day.today && "border-primary/25 bg-lilac/60",
-                selected && "ring-2 ring-primary/20",
-              )}
-            >
-              <div className="flex items-start justify-between gap-2 border-b border-border/70 pb-3">
-                <div>
-                  <div className="text-sm font-semibold capitalize text-ink">{day.day}</div>
-                  <div className="mt-0.5 text-xs font-medium text-[#77718E]">{day.date}</div>
-                </div>
-                <span className="grid h-6 min-w-6 place-items-center rounded-full bg-primary/10 px-1.5 text-[11px] font-bold text-primary">
-                  {dayTasks.length}
-                </span>
-              </div>
-
-              <div className="mt-3 space-y-2">
-                {dayTasks.length > 0 ? (
-                  dayTasks.slice(0, 4).map((task) => (
-                    <div
-                      key={task.id}
-                      className={cn(
-                        "rounded-xl border px-2.5 py-2",
-                        task.status === "done" ? "border-success/20 bg-green-50 text-success" : taskColorAccent[task.color],
-                      )}
-                    >
-                      <div className="truncate text-[11px] font-semibold leading-4">{task.title}</div>
-                      <div className="mt-0.5 text-[10px] font-medium opacity-75">{task.startTime} - {task.endTime}</div>
-                    </div>
-                  ))
-                ) : (
-                  <span className="inline-flex w-fit rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#8B85A3]">
-                    Boş
-                  </span>
-                )}
-                {dayTasks.length > 4 ? (
-                  <div className="text-[10px] font-semibold text-[#77718E]">+{dayTasks.length - 4} görev</div>
-                ) : null}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-    </Card>
-  );
-}
-
-function MonthlyCalendarView({
-  tasks,
-  monthDays,
-  selectedDate,
-  onSelectDate,
-}: {
-  tasks: AppTask[];
-  monthDays: ReturnType<typeof getMonthDays>;
-  selectedDate: string;
-  onSelectDate: (dateKey: string) => void;
-}) {
-  return (
-    <Card className="p-5" padding="none">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
-          <CalendarDays size={21} className="text-primary" /> Aylık görünüm
-        </h2>
-        <span className="text-sm font-medium text-[#77718E]">Ay içindeki görev yoğunluğunu sade şekilde gösterir.</span>
-      </div>
-
-      <div className="mt-4 grid grid-cols-7 gap-2">
-        {monthDays.slice(0, 7).map((day) => (
-          <div key={`weekday-${day.key}`} className="px-2 text-center text-[11px] font-semibold capitalize text-[#77718E]">
-            {day.weekday}
-          </div>
-        ))}
-        {monthDays.map((day) => {
-          const dayTasks = sortTasksByTime(tasks.filter((task) => task.dueDate === day.key));
-          const selected = selectedDate === day.key;
-
-          return (
-            <button
-              type="button"
-              key={day.key}
-              onClick={() => onSelectDate(day.key)}
-              className={cn(
-                "min-h-[116px] rounded-[16px] border border-border/80 bg-white/70 p-2 text-left transition hover:border-primary/30 hover:bg-lilac/35",
-                !day.currentMonth && "opacity-45",
-                day.today && "border-primary/30 bg-lilac/70",
-                selected && "ring-2 ring-primary/20",
-              )}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-ink">{day.dayNumber}</span>
-                {dayTasks.length ? (
-                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">
-                    {dayTasks.length}
-                  </span>
-                ) : null}
-              </div>
-              <div className="mt-2 space-y-1.5">
-                {dayTasks.slice(0, 2).map((task) => (
-                  <div key={task.id} className="truncate rounded-lg bg-lilac px-2 py-1 text-[10px] font-semibold text-primary">
-                    {task.title}
-                  </div>
-                ))}
-                {dayTasks.length > 2 ? (
-                  <div className="text-[10px] font-semibold text-[#77718E]">+{dayTasks.length - 2} görev</div>
-                ) : null}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-    </Card>
-  );
-}
-
-function SelectedDayAgenda({
-  dateKey,
-  tasks,
-  onAddTask,
-  onEditTask,
-  onToggleTask,
-  onDeleteTask,
-}: {
-  dateKey: string;
-  tasks: AppTask[];
-  onAddTask: (dateKey: string) => void;
-  onEditTask: (task: AppTask) => void;
-  onToggleTask: (task: AppTask) => void;
-  onDeleteTask: (taskId: string) => void;
-}) {
-  return (
-    <Card className="p-5" padding="none">
-      <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.03em] text-primary">Seçili gün</p>
-          <h2 className="mt-1 text-xl font-semibold capitalize text-ink">{formatDateLabel(dateKey)}</h2>
-          <p className="mt-1 text-sm font-medium text-[#6B6684]">{tasks.length} görev planlandı.</p>
-        </div>
-        <Button variant="secondary" className="w-full sm:w-auto" onClick={() => onAddTask(dateKey)}>
-          <Plus size={18} /> Görev ekle
-        </Button>
-      </div>
-
-      <div className="mt-4 space-y-3">
-        {tasks.length > 0 ? (
-          tasks.map((task) => (
-            <div key={task.id} className="rounded-[18px] border border-border bg-hero-lilac p-3">
-              <div className="flex items-start gap-3">
-                <button
-                  type="button"
-                  onClick={() => onToggleTask(task)}
-                  aria-label={`${task.title} durumunu değiştir`}
-                  className={cn(
-                    "mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-md border-2",
-                    task.status === "done" ? "border-primary bg-primary text-white" : "border-primary/60 bg-white",
-                  )}
-                >
-                  {task.status === "done" ? <Check size={15} /> : null}
-                </button>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-primary">
-                      {task.startTime} - {task.endTime}
-                    </span>
-                    <span className="rounded-full bg-white/80 px-2.5 py-1 text-xs font-semibold text-[#53607C]">{priorityLabel[task.priority]}</span>
-                  </div>
-                  <h3 className={cn("mt-2 font-semibold", task.status === "done" ? "text-muted line-through" : "text-ink")}>{task.title}</h3>
-                  <p className="mt-1 text-sm font-medium leading-6 text-[#53607C]">{task.description || "Açıklama eklenmedi."}</p>
-                  <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-semibold text-[#53607C]">
-                    <span className="rounded-full bg-white/80 px-2 py-1">{task.category}</span>
-                    <span className="rounded-full bg-white/80 px-2 py-1">{scopeLabel[task.scope]}</span>
-                  </div>
-                </div>
-                <div className="flex shrink-0 gap-1">
-                  <button type="button" onClick={() => onEditTask(task)} aria-label="Düzenle" className="grid h-9 w-9 place-items-center rounded-[12px] border border-white/80 bg-white text-[#53607C] transition hover:text-primary">
-                    <Edit3 size={16} />
-                  </button>
-                  <button type="button" onClick={() => onDeleteTask(task.id)} aria-label="Sil" className="grid h-9 w-9 place-items-center rounded-[12px] border border-white/80 bg-white text-[#53607C] transition hover:text-rose">
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))
-        ) : (
-          <div className="rounded-[18px] border border-dashed border-primary/25 bg-lilac/45 p-5 text-sm font-medium text-[#53607C]">
-            Bu gün boş. Yeni görev ekleyerek planı netleştir.
-          </div>
-        )}
-      </div>
-    </Card>
-  );
-}
 
 export default function PlanPage() {
   const router = useRouter();
@@ -281,14 +34,14 @@ export default function PlanPage() {
   const monthDays = getMonthDays(selectedDate);
   const weekDateKeys = new Set(weekDays.map((day) => day.key));
   const monthDateKeys = new Set(monthDays.filter((day) => day.currentMonth).map((day) => day.key));
-  const visibleTasks = sortTasksByTime(tasks.filter((task) => viewMode === "weekly" ? weekDateKeys.has(task.dueDate) : monthDateKeys.has(task.dueDate)));
-  const editingTask = tasks.find((task) => task.id === editingTaskId) ?? null;
-  const selectedDayTasks = sortTasksByTime(tasks.filter((task) => task.dueDate === selectedDate));
+  const visibleTasks = selectTasksForDateKeys(tasks, viewMode === "weekly" ? weekDateKeys : monthDateKeys);
+  const editingTask = selectTaskById(tasks, editingTaskId);
+  const selectedDayTasks = selectTasksForDate(tasks, selectedDate);
 
   useEffect(() => {
     if (!taskFromQuery) return;
 
-    const task = tasks.find((item) => item.id === taskFromQuery);
+    const task = selectTaskById(tasks, taskFromQuery);
     if (!task) return;
 
     setSelectedDate(dateFromQuery || task.dueDate);
@@ -363,9 +116,9 @@ export default function PlanPage() {
 
       <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_410px]">
         {viewMode === "weekly" ? (
-          <WeeklyCalendarView tasks={visibleTasks} weekDays={weekDays} selectedDate={selectedDate} onSelectDate={setSelectedDate} />
+          <WeeklyCalendar tasks={visibleTasks} weekDays={weekDays} selectedDate={selectedDate} onSelectDate={setSelectedDate} />
         ) : (
-          <MonthlyCalendarView tasks={visibleTasks} monthDays={monthDays} selectedDate={selectedDate} onSelectDate={setSelectedDate} />
+          <MonthlyCalendar tasks={visibleTasks} monthDays={monthDays} selectedDate={selectedDate} onSelectDate={setSelectedDate} />
         )}
 
         <SelectedDayAgenda

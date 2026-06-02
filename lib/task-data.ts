@@ -1,28 +1,19 @@
-export type TaskPriority = "low" | "medium" | "high" | "urgent";
-export type TaskStatus = "todo" | "in_progress" | "done";
-export type TaskScope = "task" | "routine" | "personal" | "health";
-export type TaskColor = "purple" | "blue" | "green" | "orange" | "pink" | "slate";
+import type { AppTask, TaskColor, TaskPriority, TaskScope } from "@/lib/features/tasks/types";
+import { formatDateLabel } from "@/lib/features/date/formatting";
+import { getMonthDays, getWeekDays, getWeekStart } from "@/lib/features/date/range";
+import { getDateKey, getTodayDateKey, parseDateKey } from "@/lib/features/date/today-key";
+import { sortTasksByTime } from "@/lib/features/tasks/selectors";
 
-export type AppTask = {
-  id: string;
-  title: string;
-  description: string;
-  category: string;
-  color: TaskColor;
-  scope: TaskScope;
-  priority: TaskPriority;
-  dueDate: string;
-  startTime: string;
-  endTime: string;
-  status: TaskStatus;
-  createdAt: string;
-  completedAt?: string;
-  xpReward: number;
-};
-
-export type TaskFormValues = Omit<AppTask, "id" | "createdAt" | "completedAt" | "status" | "scope" | "xpReward"> & {
-  status?: TaskStatus;
-  scope?: TaskScope;
+export type { AppTask, TaskColor, TaskFormValues, TaskPriority, TaskScope, TaskStatus } from "@/lib/features/tasks/types";
+export {
+  formatDateLabel,
+  getDateKey,
+  getMonthDays,
+  getTodayDateKey,
+  getWeekDays,
+  getWeekStart,
+  parseDateKey,
+  sortTasksByTime,
 };
 
 export const categoryOptions = [
@@ -91,84 +82,6 @@ export const priorityLabel: Record<TaskPriority, string> = {
   urgent: "Acil",
 };
 
-export function getTodayDateKey() {
-  return getDateKey(new Date());
-}
-
-export function getDateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
-export function parseDateKey(dateKey: string) {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  return new Date(year, month - 1, day);
-}
-
-export function getWeekStart(dateKey = getTodayDateKey()) {
-  const date = parseDateKey(dateKey);
-  const day = date.getDay();
-  const mondayOffset = day === 0 ? -6 : 1 - day;
-  date.setDate(date.getDate() + mondayOffset);
-
-  return date;
-}
-
-export function getWeekDays(dateKey = getTodayDateKey()) {
-  const todayKey = getTodayDateKey();
-  const start = getWeekStart(dateKey);
-
-  return Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(start);
-    date.setDate(start.getDate() + index);
-    const key = getDateKey(date);
-
-    return {
-      key,
-      day: new Intl.DateTimeFormat("tr-TR", { weekday: "long" }).format(date),
-      date: new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short" }).format(date),
-      today: key === todayKey,
-    };
-  });
-}
-
-export function getMonthDays(dateKey = getTodayDateKey()) {
-  const todayKey = getTodayDateKey();
-  const selected = parseDateKey(dateKey);
-  const month = selected.getMonth();
-  const firstOfMonth = new Date(selected.getFullYear(), month, 1);
-  const firstDay = firstOfMonth.getDay();
-  const mondayOffset = firstDay === 0 ? -6 : 1 - firstDay;
-  const start = new Date(firstOfMonth);
-  start.setDate(firstOfMonth.getDate() + mondayOffset);
-
-  return Array.from({ length: 42 }, (_, index) => {
-    const date = new Date(start);
-    date.setDate(start.getDate() + index);
-    const key = getDateKey(date);
-
-    return {
-      key,
-      dayNumber: date.getDate(),
-      weekday: new Intl.DateTimeFormat("tr-TR", { weekday: "short" }).format(date),
-      currentMonth: date.getMonth() === month,
-      today: key === todayKey,
-    };
-  });
-}
-
-export function formatDateLabel(dateKey: string) {
-  return new Intl.DateTimeFormat("tr-TR", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    weekday: "long",
-  }).format(parseDateKey(dateKey));
-}
-
 export function normalizeTask(task: AppTask & { scope?: TaskScope | string }): AppTask {
   const legacyTaskScope = ["foc", "us"].join("");
 
@@ -178,16 +91,4 @@ export function normalizeTask(task: AppTask & { scope?: TaskScope | string }): A
     scope: task.scope === legacyTaskScope || !task.scope ? "task" : (task.scope as TaskScope),
     xpReward: task.xpReward ?? 10,
   };
-}
-
-export function sortTasksByTime(tasks: AppTask[]) {
-  return [...tasks].sort((a, b) => {
-    const dateCompare = a.dueDate.localeCompare(b.dueDate);
-
-    if (dateCompare !== 0) {
-      return dateCompare;
-    }
-
-    return a.startTime.localeCompare(b.startTime);
-  });
 }

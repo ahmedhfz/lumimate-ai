@@ -11,6 +11,7 @@ export async function createClient() {
 
   const cookieStore = await cookies();
 
+  // Server client cookie set etmeyi dener; yazılamayan server component durumunda middleware devralır.
   return createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
       getAll() {
