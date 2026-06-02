@@ -20,15 +20,19 @@ Mevcut repodan doğrulananlar:
 - XP, rank, streak, reports ve suggestions verilerinin ağırlıklı olarak task verisinden türetilmesi.
 - `/api/ai/chat` üzerinden çalışan server-side Gemini chat route'u.
 - Supabase tabloları üzerinden AI thread/message kalıcılığı.
+- Explicit Memory v1: kullanıcı açıkça isterse memory kaydı oluşturma/unutma akışı.
+- `ai_logs` ile AI observability MVP.
+- Sentry ile runtime/frontend/API exception monitoring.
 - Desktop sidebar ve mobil floating navigation kullanan responsive dashboard layout'u.
 - `lumimateai.com` Vercel üzerinden canlıdır ve kök route `/login` sayfasına yönlenir.
+- Production Vercel env tarafında Supabase, Gemini ve Sentry kayıtları doğrulanmıştır.
 
 Mevcut boşluklar:
 
 - Habit ve goal tabloları var, ancak görünür kullanıcı akışı doğrulanmadı.
 - Resend SMTP uygulama kodu bağımlılığı değildir; Supabase Auth SMTP konfigürasyonu olarak ele alınır ve public beta öncesi gerçek e-posta teslimiyle smoke test edilmelidir.
 - Rank SVG path'leri seed verisinde var, ancak `public/assets/rank` klasöründe sadece `.gitkeep` bulunuyor.
-- Vercel dashboard environment değerleri bu checkout'ta CLI/MCP üzerinden okunamadı; domain ve proje linki doğrulandı.
+- Preview env'leri şu an `feature/mobile-ready-refactor` branch'i için scoped doğrulanmıştır; yeni preview branch'lerde env kapsamı ayrıca yönetilmelidir.
 
 ## Teknoloji Stack'i
 
@@ -42,6 +46,7 @@ Mevcut boşluklar:
 - Web chart'ları için Recharts
 - İkonlar için lucide-react
 - AI assistant için Gemini REST API
+- Runtime exception monitoring için Sentry
 
 ## Başlangıç
 
@@ -64,6 +69,10 @@ NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-2.5-flash
+NEXT_PUBLIC_SENTRY_DSN=
+SENTRY_AUTH_TOKEN=
+SENTRY_ORG=
+SENTRY_PROJECT=
 ```
 
 Development server'ı çalıştır:
@@ -105,6 +114,9 @@ Proje dokümantasyonu `docs/` altındadır:
 - `docs/AI_AGENT_RULES.md`
 - `docs/DESIGN_SYSTEM.md`
 - `docs/ROADMAP.md`
+- `docs/AI_QA_PLAYWRIGHT.md`
+- `docs/AI_OBSERVABILITY.md`
+- `docs/SENTRY_MONITORING.md`
 
 Gelecekteki AI coding agent'ları değişiklik yapmadan önce bu dosyaları okumalıdır.
 

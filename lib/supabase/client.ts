@@ -10,5 +10,6 @@ export function createClient() {
     throw new Error("Missing Supabase browser environment variables.");
   }
 
+  // Browser client sadece publishable/anon key kullanır; service role client tarafına taşınmaz.
   return createBrowserClient(supabaseUrl, supabaseAnonKey);
 }

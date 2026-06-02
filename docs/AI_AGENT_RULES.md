@@ -42,6 +42,8 @@ Vercel ile ilgili işlerde:
 - Vercel MCP veya CLI erişimi varsa project/env/deployment bilgisini canlı doğrula.
 - CLI/MCP yoksa `.vercel/repo.json`, public domain response header'ları ve DNS ile sınırlı doğrulama yap.
 - `vercel.json` olmaması tek başına problem değildir; Next.js projelerinde Vercel auto-detect kullanılabilir.
+- Vercel env değerlerini dokümante ederken sadece key ve scope yaz; secret veya public token değerlerini çıktı/markdown içine alma.
+- Preview env'lerinin branch-scoped olabileceğini kontrol et; yeni branch için env kapsamı eksik kalabilir.
 
 ## Kod Yazma Kuralları
 
@@ -56,8 +58,10 @@ Vercel ile ilgili işlerde:
 - Gerekli olmadıkça yeni dependency ekleme.
 - Windows ortamında `npm.cmd` kullan.
 - Karmaşık auth, database, AI, API entegrasyonu, validation ve veri işleme bloklarında kısa Türkçe yorum ekle.
-- Yorumlar kodun ne yaptığını değil, neden o yaklaşımın seçildiğini açıklamalı.
-- Basit ve kendini açıklayan kodlara gereksiz yorum ekleme.
+- Yeni veya değişen dosyalarda önemli işlev bloklarına kısa Türkçe yorum ekle; her satırı açıklama.
+- Mevcut yorumları gereksiz yere yeniden yazma veya silme.
+- Yorumlar kodun ne yaptığını tekrar etmek yerine neden o sınırın/akışın gerektiğini açıklamalı.
+- Basit component, type-only dosya, config veya kendini açıklayan helper'lara sırf yorum olsun diye yorum ekleme.
 
 Kod değişikliği sonrası varsayılan doğrulama:
 
@@ -112,6 +116,9 @@ git diff --check
 - Prompt'ları maintainable tut.
 - Gerçek ve doğrulanmış backend action yoksa AI task veya plan değiştirdiğini iddia etmemeli.
 - Gelecekteki agentic actions kullanıcı onayı ve backend validation gerektirir.
+- `ai_logs` raw prompt, raw context, raw user message veya raw memory content tutmamalı.
+- Sentry runtime exception monitoring içindir; `ai_logs` yerine kullanılmamalı.
+- Sentry capture extra/context alanlarına raw prompt, `CURRENT_USER_CONTEXT`, `USER_MEMORY_CONTEXT`, kullanıcı mesajı, memory content veya secret ekleme.
 
 ## Roadmap Disiplini
 

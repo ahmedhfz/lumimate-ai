@@ -15,13 +15,16 @@
 - Dashboard chart'ları için Recharts.
 - İkonlar için lucide-react.
 - Server-side Next.js route üzerinden Gemini REST API.
+- Runtime exception monitoring için `@sentry/nextjs`.
 
 Canlı doğrulananlar:
 
 - Supabase hosted project: `Görev Takip`, ref `rvxruspxuqgcdtsqfigh`, region `eu-west-2`, status `ACTIVE_HEALTHY`.
 - Supabase project URL: `https://rvxruspxuqgcdtsqfigh.supabase.co`.
 - Vercel deployment: `https://lumimateai.com` canlı, `Server: Vercel` header'ı dönüyor ve kök route `/login` sayfasına yönleniyor.
-- Lokal checkout `.vercel/repo.json` üzerinden Vercel project `gorev-takip` ile linkli görünüyor.
+- Lokal checkout `.vercel/repo.json` üzerinden Vercel project `ahmed-hafizoglu-s-projects/gorev-takip` ile linkli görünüyor.
+- Production Vercel env tarafında Supabase, Gemini ve Sentry env kayıtları mevcut.
+- Preview env tarafında `feature/mobile-ready-refactor` branch'i için Supabase, Gemini ve Sentry env kayıtları mevcut.
 - Resend SMTP uygulama kodu bağımlılığı değildir; Supabase Auth SMTP konfigürasyonu olarak ele alınır.
 
 ## Klasör Yapısı
@@ -51,6 +54,7 @@ components/
 lib/
   ai/
   features/
+  monitoring/
   supabase/
   dashboard-data.ts
   task-data.ts
@@ -59,6 +63,11 @@ lib/
 supabase/
   config.toml
   migrations/
+
+instrumentation.ts
+instrumentation-client.ts
+sentry.server.config.ts
+sentry.edge.config.ts
 
 public/
   assets/
@@ -185,6 +194,11 @@ Doğrulananlar:
 - Modele gönderilen chat history son 10 mesajla sınırlıdır.
 - Günlük thread, bugünün tarihiyle `ai_threads` içinde tutulur.
 - User ve assistant mesajları `ai_messages` içine yazılır.
+- Explicit memory komutları Gemini'ye gitmeden route-level rule-based servisle işlenir.
+- Memory context `lib/ai/memory-builder.ts` üzerinden active `user_memories` kayıtlarından compact şekilde üretilir.
+- Memory write/delete davranışı `lib/ai/memory-service.ts` içinde tutulur.
+- AI observability `lib/ai/ai-logger.ts` üzerinden `ai_logs` tablosuna yazılır.
+- Prompt version `today-assistant-v3.6` olarak loglanır.
 - Raw Gemini provider error'ları server-side loglanır, client'a generic mesaj döner.
 - Prompt ve context helper'ları `lib/ai/today-assistant.ts` içindedir.
 
@@ -192,6 +206,26 @@ Mevcut davranış:
 
 - Assistant öneri ve yönlendirme yapabilir.
 - Task veya planları doğrudan mutate etmez.
+- Kullanıcı açıkça "bunu hatırla" dediğinde güvenli memory kaydı oluşturabilir.
+- Kullanıcı açıkça unutma komutu verdiğinde matching memory soft delete edilir.
+- Belirsiz veya hassas memory komutlarında DB write yapılmaz.
+
+## Monitoring / Observability
+
+Doğrulananlar:
+
+- `ai_logs`, ürün içi AI observability için kullanılır.
+- `ai_logs` raw prompt, raw app context, raw memory content veya kullanıcı mesajı tutmaz.
+- Sentry runtime/frontend/API exception monitoring için kullanılır.
+- Sentry `ai_logs` yerine geçmez; iki sistem farklı amaçla paralel çalışır.
+- Sentry config dosyaları:
+  - `instrumentation-client.ts`
+  - `instrumentation.ts`
+  - `sentry.server.config.ts`
+  - `sentry.edge.config.ts`
+  - `app/global-error.tsx`
+- `lib/monitoring/sentry-scrubber.ts`, Sentry event/breadcrumb içeriğinde hassas marker görürse drop/redact uygular.
+- Source map upload `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` varsa aktiftir; env eksikse build patlamaz.
 
 ## Environment Variables
 
@@ -202,14 +236,17 @@ NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-2.5-flash
+NEXT_PUBLIC_SENTRY_DSN=
+SENTRY_AUTH_TOKEN=
+SENTRY_ORG=
+SENTRY_PROJECT=
 ```
 
-Bu checkout'ta `.env.local` içinde Supabase URL, publishable/anon key, `GEMINI_API_KEY` ve `GEMINI_MODEL` değerlerinin varlığı doğrulandı. Secret değerleri dokümana yazılmamalıdır.
+Bu checkout'ta `.env.local` içinde Supabase URL, publishable/anon key, `GEMINI_API_KEY`, `GEMINI_MODEL` ve Sentry env anahtarlarının varlığı doğrulandı. Secret değerleri dokümana yazılmamalıdır.
 
 Bilinmiyor / mevcut repodan doğrulanmadı:
 
 - Google OAuth client secret env değişkenleri.
-- Vercel project/env konfigürasyonu.
 - Supabase Auth dashboard içindeki Resend SMTP değerleri repo dosyalarından okunmaz; e-posta teslimi canlı akışla doğrulanmalıdır.
 
 Public olmayan secret'ları browser'a expose etme.
@@ -220,12 +257,13 @@ Doğrulananlar:
 
 - Next.js app `npm.cmd run build` ile build edilebilir.
 - Deployment'a özel `vercel.json` bulunmadı; mevcut yapı Vercel'in Next.js auto-detect davranışına uygundur.
-- Lokal `.vercel/repo.json` checkout'ın Vercel project `gorev-takip` ile linkli olduğunu gösterir.
+- Lokal `.vercel/repo.json` checkout'ın Vercel project `ahmed-hafizoglu-s-projects/gorev-takip` ile linkli olduğunu gösterir.
 - `https://lumimateai.com` ve `https://www.lumimateai.com` Vercel üzerinden cevap verir; `www` apex domaine yönlenir, apex kök route `/login` sayfasına gider.
+- Production env tarafında Supabase, Gemini ve Sentry kayıtları Vercel CLI ile doğrulanmıştır.
+- Preview env tarafında `feature/mobile-ready-refactor` branch'i için Supabase, Gemini ve Sentry kayıtları doğrulanmıştır.
 
 Bilinmiyor / mevcut repodan doğrulanmadı:
 
-- Exact Vercel dashboard project settings ve environment values.
 - Production SMTP provider değerleri.
 - Production Google OAuth provider konfigürasyonu.
 
@@ -236,5 +274,8 @@ Bilinmiyor / mevcut repodan doğrulanmadı:
 - Habit/goal ürün yönü görünür UI implementation'ın önünde.
 - Rank visual asset stratejisi eksik.
 - AI cevap kalitesi sadece build check ile değil, gerçek senaryo testleriyle doğrulanmalı.
+- Sentry client bundle boyutunu artırır; build çıktısında First Load JS artışı risk olarak takip edilmelidir.
+- Preview env şu an branch scoped olduğu için yeni preview branch'lerde Vercel env kapsamı ayrıca ayarlanmalıdır.
+- `npm audit` Playwright ve Next/PostCSS için uyarı verir; dependency upgrade ayrı task olarak ele alınmalıdır.
 - Supabase security advisor leaked password protection'ın kapalı olduğunu bildiriyor.
 - Supabase performance advisor çok sayıda unused index bilgisini `INFO` seviyesinde bildiriyor; düşük trafik nedeniyle erken optimize edilmemeli, gerçek kullanım arttığında tekrar kontrol edilmeli.

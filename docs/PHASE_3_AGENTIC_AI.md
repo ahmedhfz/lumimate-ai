@@ -21,6 +21,12 @@ Mevcut durum:
 - Provider Gemini REST API'dir.
 - Chat auth gerektirir.
 - Kullanıcı mesajları ve assistant cevapları `ai_threads` ve `ai_messages` tablolarında persist edilir.
+- `buildUserAIContext` ile today, weeklyTrend, habits, goals, gamification, behavioralSignals ve contextMeta üretilir.
+- Explicit Memory v1 uygulanmıştır; otomatik memory extraction yapılmaz.
+- `user_memories` tablosu RLS korumalıdır ve soft delete kullanır.
+- `buildUserMemoryContext` aktif memory kayıtlarını compact context olarak üretir.
+- `ai_logs` tablosu AI route observability için kullanılır.
+- Sentry runtime exception monitoring kuruludur; `ai_logs` yerine geçmez.
 - Mevcut AI task veya plan mutate etmez; sadece öneri üretir.
 
 ## 2. Phase 3 Kapsamı
@@ -156,7 +162,7 @@ Kurallar:
 
 İlk versiyon basit, kontrollü ve kullanıcı güvenliğini önceleyen bir memory yapısı olmalıdır.
 
-Örnek tablo:
+Uygulanan tablo:
 
 ```txt
 user_memories
@@ -168,6 +174,7 @@ user_memories
 - source
 - created_at
 - updated_at
+- deleted_at
 ```
 
 Memory tipleri:
@@ -181,18 +188,29 @@ Memory tipleri:
 Kurallar:
 
 - Her kullanıcı mesajından otomatik memory çıkarma yapılmayacak.
-- Önce basit ve kontrollü memory extraction kullanılacak.
+- Basit ve kontrollü explicit trigger kullanılacak.
+- "Bunu hatırla:" gibi net komutlar memory oluşturabilir.
+- Net forget komutları matching memory'yi soft delete edebilir.
+- Belirsiz veya hassas memory komutlarında DB write yapılmayacak.
 - Hassas veriler dikkatli ele alınacak.
 - Memory AI cevabına katkı sağlamıyorsa context'e eklenmeyecek.
-- Memory silme/güncelleme ileride kullanıcı kontrolüne açılmalı.
 - Memory kaydı user-owned olmalı ve RLS zorunlu olmalı.
 - Memory extraction ayrı bir servis olarak düşünülmeli; chat route içine gömülmemeli.
 
-İlk implementation önerisi:
+Uygulanan dosyalar:
 
-- Memory extraction varsayılan kapalı veya explicit trigger ile çalışsın.
-- İlk memory kayıtları manuel/onaylı akıştan gelsin.
-- Context builder sadece yüksek önem ve ilgili memory kayıtlarını seçsin.
+```txt
+lib/ai/memory-builder.ts
+lib/ai/memory-service.ts
+supabase/migrations/20260601204357_create_user_memories.sql
+```
+
+Notlar:
+
+- Memory extraction varsayılan kapalıdır.
+- İlk memory kayıtları explicit kullanıcı komutundan gelir.
+- Context builder en fazla 8 active memory kaydını importance ve updated_at sırasıyla seçer.
+- Raw DB row, id, user_id veya timestamp modele gönderilmez.
 
 ## 7. Tool Calling Tasarımı
 
@@ -279,21 +297,28 @@ Kurallar:
 
 ## 9. Observability ve Logging
 
-AI tarafında en az şu log alanları hedeflenmelidir:
+AI tarafında uygulanan log alanları:
 
 ```txt
 ai_logs
 - id
 - user_id
 - route
+- route_type
+- thread_id
+- message_id
 - model
 - prompt_version
-- context_size
 - input_tokens
 - output_tokens
+- total_tokens
 - latency_ms
 - success
+- error_type
 - error_message
+- memory_count
+- context_unavailable_count
+- has_enough_signal
 - created_at
 ```
 
@@ -312,12 +337,20 @@ ai_tool_calls
 - created_at
 ```
 
-İlk implementation fazla ağır olmamalıdır:
+Uygulanan kararlar:
 
-- Önce `ai_logs` için minimal tablo veya mevcut `ai_messages.metadata` içinde sınırlı metadata düşünülebilir.
-- Provider latency, model, success/error ve token bilgisi yeterli ilk sinyaldir.
+- `ai_logs` için ayrı tablo eklenmiştir.
+- Provider latency, model, success/error, token bilgisi ve context kalite sinyalleri tutulur.
+- Memory command akışları Gemini'ye gitmeden ayrıca loglanır.
+- `TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v3.6"` loglanır.
 - Tool calling başlamadan `ai_tool_calls` tablosu eklemek erken olabilir; registry/executor tasarımı netleşince migration yazılmalı.
 - Loglarda secret, raw prompt içinde hassas veri, auth metadata veya gereksiz raw DB payload tutulmamalı.
+
+Sentry ayrımı:
+
+- Sentry runtime/frontend/API exception monitoring içindir.
+- Sentry `ai_logs` yerine geçmez.
+- Sentry'ye raw prompt, current context, memory context, kullanıcı mesajı, raw memory content veya secret gönderilmemelidir.
 
 ## 10. Evaluation Kriterleri
 
@@ -354,13 +387,14 @@ Manuel test senaryoları:
 1. Mevcut AI chat akışını analiz et.
 2. `lib/ai/context-builder.ts` oluştur.
 3. `/api/ai/chat` route'unu context-builder kullanacak hale getir.
-4. Basit AI log yapısı ekle.
-5. Context-aware chat'i manuel test et.
-6. Memory layer için tablo ve temel servis tasarla.
-7. Read-only insight agent ekle.
-8. Tool schemas ve registry kur.
-9. İlk tool olarak `create_task` veya `complete_task` ekle.
-10. Confirmation-based execution ekle.
+4. Basit AI log yapısı ekle. Tamamlandı: `ai_logs`.
+5. Context-aware chat'i manuel/E2E test et. Tamamlandı: Playwright AI QA.
+6. Memory layer için tablo ve temel servis tasarla. Tamamlandı: explicit Memory v1.
+7. Runtime exception monitoring ekle. Tamamlandı: Sentry.
+8. Read-only insight agent ekle.
+9. Tool schemas ve registry kur.
+10. İlk tool olarak `create_task` veya `complete_task` ekle.
+11. Confirmation-based execution ekle.
 
 Sıra değiştirme kuralı:
 

@@ -34,6 +34,7 @@ export async function middleware(request: NextRequest) {
     },
   });
 
+  // Supabase SSR cookie refresh middleware'de yapılır; layout sadece auth kararını verir.
   await supabase.auth.getUser();
 
   return response;

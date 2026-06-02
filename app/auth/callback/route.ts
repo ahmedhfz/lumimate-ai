@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 const DEFAULT_AUTH_REDIRECT = "/dashboard/today";
 
 function getSafeNextPath(value: string | null) {
+  // OAuth dönüşünde open redirect riskini engellemek için sadece güvenli relative path kabul edilir.
   if (!value || !value.startsWith("/") || value.startsWith("//")) {
     return DEFAULT_AUTH_REDIRECT;
   }
@@ -30,6 +31,7 @@ export async function GET(request: NextRequest) {
   }
 
   const supabase = await createClient();
+  // Session exchange server tarafında yapılır; auth code client'a taşınmaz.
   const { error } = await supabase.auth.exchangeCodeForSession(code);
 
   if (error) {

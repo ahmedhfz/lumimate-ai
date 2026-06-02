@@ -42,8 +42,13 @@ Repodan doğrulananlar:
 - Read-only task-derived içgörüler içeren Suggestions ekranı.
 - Profile display ve local appearance/density preference içeren Settings ekranı.
 - Supabase message persistence kullanan server-side Gemini chat route'u.
+- Explicit Memory v1: kullanıcı açıkça isterse memory kaydı oluşturma/unutma akışı.
+- AI observability: `ai_logs` ile prompt version, token metadata, latency ve success/error sinyali.
+- Sentry runtime exception monitoring: frontend, server/API ve edge hata takibi.
 - Hosted Supabase projesi aktif ve ana public tablolar RLS açık şekilde mevcut.
 - Vercel production domain'i `lumimateai.com` canlı ve uygulamanın auth-first davranışına uygun şekilde `/login` sayfasına yönleniyor.
+- Vercel production env içinde Supabase, Gemini ve Sentry kayıtları doğrulanmış durumda.
+- Mevcut preview branch `feature/mobile-ready-refactor` için Supabase, Gemini ve Sentry env kayıtları branch-scoped doğrulanmış durumda.
 
 Kısmen mevcut:
 
@@ -121,6 +126,7 @@ LumiMate şu hissi vermeli:
 
 - Today ana günlük akıştır.
 - AI assistant kullanıcının gününü desteklemeli, ürünü domine etmemelidir.
+- Memory ve observability kullanıcı güveniyle uyumlu kalmalıdır; raw prompt, raw context, kullanıcı mesajı, raw memory content ve secret değerleri log/monitoring sistemlerine gönderilmemelidir.
 - MVP stabilitesi yeni feature sayısından daha önemlidir.
 - Gelecekte Expo/native + monorepo hedefi olduğu için yeni logic mümkün olduğunca framework bağımsız yazılmalıdır.
 - Repoda görünmeyen feature'ları uygulanmış gibi yazma.

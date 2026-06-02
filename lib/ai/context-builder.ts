@@ -156,6 +156,7 @@ export async function buildUserAIContext(params: BuildUserAIContextParams): Prom
   };
 
   try {
+    // Bölümler paralel okunur; her alt builder hata durumunda kendi fallback'ini üretir.
     const [today, weeklyTrend, habits, goals, gamification] = await Promise.all([
       getTodayTaskContext(baseParams),
       getWeeklyTaskTrend(baseParams),
@@ -179,6 +180,7 @@ export async function buildUserAIContext(params: BuildUserAIContextParams): Prom
       contextMeta: buildContextMeta(contextBase),
     };
   } catch {
+    // Üst seviye fallback, route'un 500'e düşmesini değil sınırlı context ile cevap vermesini sağlar.
     addUnavailableSection(unavailableSections, "tasks_context_unavailable");
     addUnavailableSection(unavailableSections, "weekly_trend_unavailable");
     addUnavailableSection(unavailableSections, "habits_context_unavailable");
@@ -206,6 +208,7 @@ export async function buildUserAIContext(params: BuildUserAIContextParams): Prom
 }
 
 async function getTodayTaskContext(params: ContextFetchParams): Promise<UserAIContext["today"]> {
+  // Today context yalnızca bugünkü task sinyalini taşır; geçmiş analiz weekly builder'a bırakılır.
   const { data, error } = await params.supabase
     .from("tasks")
     .select("title,status,priority")
@@ -406,6 +409,7 @@ async function getGamificationContext(params: ContextFetchParams): Promise<UserA
   const gamification = createEmptyGamificationContext();
 
   try {
+    // Rank/streak ayrı okunur; biri bozulursa tüm gamification context kaybolmaz.
     const { data: profileData, error: profileError } = await params.supabase
       .from("profiles")
       .select("total_xp,current_rank_id")

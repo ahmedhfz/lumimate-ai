@@ -91,6 +91,11 @@ Doğrulananlar:
 - Provider'a gönderilen history sınırlıdır.
 - AI route provider error'larını server-side loglar ve client'a generic mesaj döner.
 - AI, veri oluşturduğunu/güncellediğini/sildiğini iddia etmemelidir.
+- Phase 3.5 Memory v1 explicit komutlarla çalışır; otomatik implicit memory extraction yapılmaz.
+- Memory kayıtları `user_memories` tablosunda user-owned/RLS korumalı tutulur ve soft delete kullanır.
+- Phase 3.6 `ai_logs` ürün içi AI observability tablosudur; raw prompt, raw context, kullanıcı mesajı veya raw memory content loglanmaz.
+- `TODAY_ASSISTANT_PROMPT_VERSION` güncel değeri `today-assistant-v3.6` olarak loglanır.
+- Phase 3.6.1 Sentry runtime exception monitoring için kullanılır; `ai_logs` yerine geçmez.
 
 Yön gösteren kararlar:
 
@@ -130,12 +135,23 @@ Doğrulananlar:
 - Shared logic browser-only API'lerden uzak tutulmalıdır.
 - Bu yüzden yeni logic mümkün olduğunca framework bağımsız ve native mobile'a taşınabilir yazılmalıdır.
 - Production web deployment Vercel üzerindedir; `lumimateai.com` canlı domain olarak doğrulanmıştır.
+- Vercel project `ahmed-hafizoglu-s-projects/gorev-takip` olarak canlı doğrulanmıştır.
+- Production Vercel env içinde Supabase, Gemini ve Sentry runtime/source-map env kayıtları vardır.
+- Preview env'leri şu an `feature/mobile-ready-refactor` branch'i için scoped eklenmiştir; başka preview branch açılırsa env kapsamı ayrıca yönetilmelidir.
+- Sentry `@sentry/nextjs` ile Next.js App Router runtime/client/server/edge monitoring için kuruludur.
+
+## Kod Yorum Kararları
+
+- Yeni veya değişen kodda kritik işlev bloklarına kısa Türkçe yorum eklenir.
+- Yorumlar satır satır açıklama değil, kararın nedenini ve güvenlik/akış sınırını gösterir.
+- Mevcut yorumlar korunur; gereksiz yorum refactor'u yapılmaz.
+- Basit UI, type-only, config veya açık helper dosyalarına zorla yorum eklenmez.
+- Auth, RLS, AI, memory, persistence, validation, optimistic UI ve test assertion blokları yorum için önceliklidir.
 
 ## Henüz Doğrulanmayan Kararlar
 
 Bilinmiyor / mevcut repodan doğrulanmadı:
 
-- Exact Vercel dashboard project settings ve environment values.
 - Google OAuth provider ayarları.
 - Supabase Auth SMTP/Resend tesliminin uçtan uca başarılı olduğu.
 - Habit ve goal UI/UX implementation.

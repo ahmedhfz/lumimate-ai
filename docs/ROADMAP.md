@@ -12,6 +12,9 @@ Repodan doğrulananlar:
 - Today, Plan, Streak, Reports, Suggestions ve Settings route'ları var.
 - Server-side Gemini AI chat var.
 - AI chat mesajları persist ediliyor.
+- Explicit Memory v1 var; sadece açık "hatırla/unut" komutlarıyla çalışıyor.
+- `ai_logs` ile AI observability MVP var.
+- Sentry runtime exception monitoring kurulmuş durumda.
 - Responsive dashboard layout var.
 - Supabase MCP üzerinde hosted proje `ACTIVE_HEALTHY` durumda.
 - Hosted public schema'da beklenen ana tablolar RLS açık şekilde mevcut.
@@ -24,7 +27,8 @@ Mevcut boşluklar:
 - Rank SVG asset'leri eksik, seed data bunları referanslıyor.
 - AI daily plan generation görünür flow olarak uygulanmamış.
 - Resend SMTP Supabase Auth tarafında ele alınır; repo içinde Resend package/env beklenmez.
-- E-posta teslimi, Google OAuth ve Vercel env değerleri public beta öncesi canlı smoke test gerektirir.
+- E-posta teslimi ve Google OAuth public beta öncesi canlı smoke test gerektirir.
+- Yeni preview branch'lerde Vercel env scope'u ayrıca yönetilmeli; mevcut branch için env'ler doğrulanmıştır.
 - Supabase hosted migration history ile lokal migration dosya listesi birebir aynı görünmüyor; schema mevcut olsa da migration drift riski ayrıca yönetilmeli.
 - Supabase security advisor, leaked password protection'ın kapalı olduğunu bildiriyor.
 
@@ -36,6 +40,8 @@ Mevcut boşluklar:
    - Task CRUD.
    - Task completion/progress.
    - AI chat persistence.
+   - Memory explicit command flow.
+   - AI observability ve Sentry monitoring.
    - Responsive Today ve Plan ekranları.
 
 2. Core UX'i iyileştir:
@@ -95,6 +101,8 @@ Amaç:
 - Prompt davranışını sıkılaştır.
 - Cevapları kısa ve aksiyon odaklı tut.
 - Hallucinated task veya database mutation iddiasından kaçın.
+- Explicit memory davranışını sadece kullanıcı komutlarıyla sınırlı tut.
+- `ai_logs` ve Sentry sinyallerini regression/debug için kullan.
 - Sadece backend validation varsa ve kullanıcı onaylıysa action flow ekle.
 - Structured daily plan generation'ı yalnızca MVP task/AI loop stabil olduktan sonra düşün.
 
@@ -159,11 +167,14 @@ Açıkça istenmedikçe şu an yapma:
 - Habit/goal schema görünür UI'dan önce gelmiş durumda.
 - Hosted migration history ile lokal migration dosyaları birebir hizalı görünmüyor.
 - Supabase leaked password protection kapalı.
+- Yeni preview branch'lerde Vercel env scope'u eksik kalabilir.
+- Sentry bundle boyutu First Load JS'i artırır; performans etkisi takip edilmeli.
+- `npm audit` Playwright ve Next/PostCSS için uyarı veriyor; dependency upgrade ayrı risk azaltma işi olarak ele alınmalı.
 
 ## Önerilen Sonraki Adımlar
 
-1. Mobile-ready refactor'u küçük commitlerle bitir.
-2. Today ve Plan ekranlarını ilk UX polish hedefi olarak tut.
-3. Proje desteklemeye başladığında auth/task/AI flow'ları için focused test veya smoke script ekle.
-4. Public beta öncesi production Supabase/Auth/SMTP/OAuth, Vercel env ve e-posta teslimini doğrula.
+1. Mevcut Phase 3.5/3.6/3.6.1 değişikliklerini küçük ve anlamlı commitlerle toparla.
+2. Public beta öncesi production Auth/SMTP/OAuth ve e-posta teslimini canlı smoke test ile doğrula.
+3. Today ve Plan ekranlarını ilk UX polish hedefi olarak tut.
+4. Dependency audit uyarılarını ayrı ve kontrollü upgrade task'ı olarak ele al.
 5. AI daily plan generation'ı yalnızca MVP loop stabil olduktan sonra tasarla.

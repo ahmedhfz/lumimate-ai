@@ -31,6 +31,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 }
 
 export function useDashboardTasks() {
+  // Aynı hook'un yaydığı event tekrar task reload tetiklemesin diye source sembolü kullanılır.
   const eventSource = useRef(Symbol("dashboard-tasks"));
   const [state, setState] = useState<TaskDataState>({
     tasks: [],
@@ -57,6 +58,7 @@ export function useDashboardTasks() {
   }, []);
 
   const notifyProfileDataChanged = useCallback(() => {
+    // Task mutation sonrası profile/rank/streak yüzeyleri de taze veri okumalı.
     window.dispatchEvent(new CustomEvent<ProfileChangedEventDetail>(profileChangedEvent, { detail: { source: eventSource.current } }));
   }, []);
 
@@ -69,6 +71,7 @@ export function useDashboardTasks() {
       const detail = event instanceof CustomEvent ? (event.detail as ProfileChangedEventDetail | undefined) : undefined;
 
       if (detail?.source === eventSource.current) {
+        // Kendi mutation'ımızdan gelen event ikinci kez loadTasks çağırmasın.
         return;
       }
 
@@ -138,6 +141,7 @@ export function useDashboardTasks() {
     async (taskId: string) => {
       const previousTasks = state.tasks;
       const deletedTask = previousTasks.find((task) => task.id === taskId) ?? null;
+      // Silme UI'da hızlı görünür; DB hata verirse önceki liste geri yüklenir.
       setState({
         tasks: previousTasks.filter((task) => task.id !== taskId),
         loading: false,
