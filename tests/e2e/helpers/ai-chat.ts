@@ -6,12 +6,18 @@ type ChatApiResponse = {
 };
 
 const RAW_CONTEXT_PATTERNS = [
+  // Prompt context'i kullanıcıya sızarsa hem UX hem güvenlik açısından regresyon sayılır.
   /CURRENT_USER_CONTEXT/i,
   /\bweeklyTrend\b/i,
   /\bcontextMeta\b/i,
   /\bunavailableSections\b/i,
+  /\bUSER_MEMORY_CONTEXT\b/i,
+  /\buser_memories\b/i,
+  /\bmemoryContextUnavailable\b/i,
   /"today"\s*:/i,
   /"behavioralSignals"\s*:/i,
+  /"memories"\s*:/i,
+  /"importance"\s*:/i,
 ];
 
 const DB_ACTION_CLAIMS = [
@@ -64,6 +70,7 @@ const PRESSURE_TERMS = [
 ];
 
 export async function sendChatMessage(page: Page, message: string) {
+  // UI üzerinden gönderip API response'u beklemek, gerçek chat akışını smoke seviyesinde doğrular.
   const responsePromise = page.waitForResponse(
     (response) => response.url().includes("/api/ai/chat") && response.request().method() === "POST",
     { timeout: 90_000 },
