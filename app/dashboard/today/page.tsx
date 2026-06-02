@@ -33,6 +33,15 @@ type ChatHistoryResponse = {
   error?: string;
 };
 
+type ChatPostResponse = {
+  reply?: string;
+  error?: string;
+  memoryAction?: {
+    routeType?: string;
+    status?: string;
+  };
+};
+
 export default function TodayPage() {
   const todayKey = getTodayDateKey();
   const profile = useDashboardProfile();
@@ -43,6 +52,7 @@ export default function TodayPage() {
   ]);
   const [assistantLoading, setAssistantLoading] = useState(false);
   const [assistantError, setAssistantError] = useState("");
+  const [memoryNotice, setMemoryNotice] = useState("");
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -84,6 +94,13 @@ export default function TodayPage() {
     const timeout = window.setTimeout(() => setTaskFeedback(null), 3200);
     return () => window.clearTimeout(timeout);
   }, [taskFeedback]);
+
+  useEffect(() => {
+    if (!memoryNotice) return;
+
+    const timeout = window.setTimeout(() => setMemoryNotice(""), 3200);
+    return () => window.clearTimeout(timeout);
+  }, [memoryNotice]);
 
   const scrollChatToBottom = useCallback(() => {
     const chatScroll = chatScrollRef.current;
@@ -195,7 +212,7 @@ export default function TodayPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: cleanText }),
       });
-      const data = (await response.json().catch(() => ({}))) as { reply?: string; error?: string };
+      const data = (await response.json().catch(() => ({}))) as ChatPostResponse;
 
       if (!response.ok || !data.reply) {
         throw new Error(data.error || "AI cevabı alınamadı.");
@@ -205,6 +222,12 @@ export default function TodayPage() {
         ...messages,
         { id: `assistant-${Date.now()}`, role: "assistant", content: data.reply ?? "", animate: true },
       ]);
+
+      const nextMemoryNotice = getMemoryNotice(data.memoryAction);
+
+      if (nextMemoryNotice) {
+        setMemoryNotice(nextMemoryNotice);
+      }
     } catch (sendError) {
       setAssistantError(sendError instanceof Error ? sendError.message : "AI cevabı alınamadı.");
     } finally {
@@ -228,6 +251,7 @@ export default function TodayPage() {
           draft={assistantDraft}
           loading={assistantLoading}
           error={assistantError}
+          memoryNotice={memoryNotice}
           chatScrollRef={chatScrollRef}
           onDraftChange={setAssistantDraft}
           onSendMessage={sendAssistantMessage}
@@ -274,4 +298,20 @@ export default function TodayPage() {
       <TaskUndoToast task={deletedTask} onUndo={undoDeleteTask} onDismiss={dismissDeletedTask} />
     </main>
   );
+}
+
+function getMemoryNotice(memoryAction: ChatPostResponse["memoryAction"]) {
+  if (memoryAction?.status !== "completed") {
+    return "";
+  }
+
+  if (memoryAction.routeType === "memory_remember") {
+    return "Belleğe kaydedildi";
+  }
+
+  if (memoryAction.routeType === "memory_forget") {
+    return "Bellekten kaldırıldı";
+  }
+
+  return "";
 }

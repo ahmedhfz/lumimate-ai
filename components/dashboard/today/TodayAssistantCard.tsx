@@ -96,6 +96,7 @@ type TodayAssistantCardProps = {
   draft: string;
   loading: boolean;
   error: string;
+  memoryNotice: string;
   chatScrollRef: RefObject<HTMLDivElement | null>;
   onDraftChange: (value: string) => void;
   onSendMessage: (text?: string) => void | Promise<void>;
@@ -108,6 +109,7 @@ export function TodayAssistantCard({
   draft,
   loading,
   error,
+  memoryNotice,
   chatScrollRef,
   onDraftChange,
   onSendMessage,
@@ -125,6 +127,16 @@ export function TodayAssistantCard({
             Bugünkü görevlerini, XP/rank/streak durumunu ve son sohbet geçmişini kullanarak karar vermeni hızlandırır.
           </p>
         </div>
+        {memoryNotice ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-success/20 bg-white px-3 text-xs font-semibold text-success shadow-soft"
+          >
+            <Check size={15} />
+            {memoryNotice}
+          </div>
+        ) : null}
       </div>
 
       <div className="mt-4 grid gap-2.5 xl:grid-cols-3">

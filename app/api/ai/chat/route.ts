@@ -369,7 +369,14 @@ export async function POST(request: Request) {
       errorMessage: memoryCommandResult.status === "failed" ? "Memory command failed." : null,
     });
 
-    return NextResponse.json({ reply: memoryCommandResult.reply, threadId });
+    return NextResponse.json({
+      reply: memoryCommandResult.reply,
+      threadId,
+      memoryAction: {
+        routeType: memoryCommandResult.routeType,
+        status: memoryCommandResult.status,
+      },
+    });
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
