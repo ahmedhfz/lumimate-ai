@@ -39,3 +39,4 @@ blob-report/
 Thumbs.db
 .vscode/
 .idea/
+.vercel
