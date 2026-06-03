@@ -242,7 +242,7 @@ export default function TodayPage() {
         </Card>
       ) : null}
 
-      <section className="grid gap-5 lg:min-h-[calc(100vh-190px)] lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_390px] 2xl:grid-cols-[minmax(0,1fr)_430px]">
+      <section className="grid gap-5 lg:h-[calc(100vh-190px)] lg:min-h-[620px] lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_390px] 2xl:grid-cols-[minmax(0,1fr)_430px]">
         <TodayAssistantCard
           messages={chatMessages}
           draft={assistantDraft}

@@ -19,7 +19,8 @@ import { getTodayDateKey } from "@/lib/features/date/today-key";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
 const MAX_MESSAGE_LENGTH = 1200;
-const MAX_HISTORY_MESSAGES = 10;
+const MAX_CONTEXT_MESSAGES = 10;
+const CHAT_HISTORY_PAGE_SIZE = 1000;
 type AiSupabaseClient = Awaited<ReturnType<typeof createClient>>;
 type MemoryActionPayload = {
   routeType: string;
@@ -134,6 +135,35 @@ function mapChatHistoryMessages(messages: ChatHistoryMessageRow[]) {
       memoryAction,
     };
   });
+}
+
+async function readAllChatHistoryMessages(supabase: AiSupabaseClient, userId: string) {
+  const messages: ChatHistoryMessageRow[] = [];
+  let from = 0;
+
+  while (true) {
+    const to = from + CHAT_HISTORY_PAGE_SIZE - 1;
+    const { data, error } = await supabase
+      .from("ai_messages")
+      .select("id,role,content,created_at,metadata")
+      .eq("user_id", userId)
+      .in("role", ["user", "assistant"])
+      .order("created_at", { ascending: true })
+      .range(from, to);
+
+    if (error) {
+      return { messages: null, error };
+    }
+
+    const page = (data ?? []) as ChatHistoryMessageRow[];
+    messages.push(...page);
+
+    if (page.length < CHAT_HISTORY_PAGE_SIZE) {
+      return { messages, error: null };
+    }
+
+    from += CHAT_HISTORY_PAGE_SIZE;
+  }
 }
 
 function getLatencyMs(startedAt: number) {
@@ -286,24 +316,8 @@ export async function GET() {
     return errorResponse("Oturum bulunamadi.", 401);
   }
 
-  const { threadId, error } = await getTodayThreadId(supabase, user.id);
-
-  if (error) {
-    return errorResponse(error, 500);
-  }
-
-  if (!threadId) {
-    return NextResponse.json({ threadId: null, messages: [] });
-  }
-
-  const { data: messages, error: messagesReadError } = await supabase
-    .from("ai_messages")
-    .select("id,role,content,created_at,metadata")
-    .eq("user_id", user.id)
-    .eq("thread_id", threadId)
-    .in("role", ["user", "assistant"])
-    .order("created_at", { ascending: false })
-    .limit(MAX_HISTORY_MESSAGES);
+  const todayThread = await getTodayThreadId(supabase, user.id);
+  const { messages, error: messagesReadError } = await readAllChatHistoryMessages(supabase, user.id);
 
   if (messagesReadError) {
     logAiChatError("ai_messages.history_read", messagesReadError);
@@ -311,8 +325,8 @@ export async function GET() {
   }
 
   return NextResponse.json({
-    threadId,
-    messages: mapChatHistoryMessages(((messages ?? []) as ChatHistoryMessageRow[]).reverse()),
+    threadId: todayThread.error ? null : todayThread.threadId ?? null,
+    messages: mapChatHistoryMessages(messages ?? []),
   });
 }
 
@@ -361,7 +375,7 @@ export async function POST(request: Request) {
     .eq("user_id", user.id)
     .eq("thread_id", threadId)
     .order("created_at", { ascending: false })
-    .limit(MAX_HISTORY_MESSAGES);
+    .limit(MAX_CONTEXT_MESSAGES);
 
   if (messagesReadError) {
     logAiChatError("ai_messages.context_read", messagesReadError);

@@ -151,7 +151,7 @@ export function TodayAssistantCard({
   onScrollChatToBottom,
 }: TodayAssistantCardProps) {
   return (
-    <Card className="flex min-h-[620px] flex-col p-5 lg:min-h-0" padding="none">
+    <Card className="flex min-h-[620px] flex-col p-5 lg:h-full lg:min-h-0" padding="none">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h2 className="flex items-center gap-2.5 text-lg font-semibold text-ink">
@@ -184,7 +184,7 @@ export function TodayAssistantCard({
 
       <div
         ref={chatScrollRef}
-        className="mt-4 min-h-[420px] flex-1 overflow-y-auto rounded-[20px] border border-primary/10 bg-hero-lilac p-4 lg:min-h-0"
+        className="mt-4 min-h-[360px] max-h-[60vh] flex-1 overflow-y-auto overscroll-contain rounded-[20px] border border-primary/10 bg-hero-lilac p-4 pr-2 lg:max-h-none lg:min-h-0"
       >
         <div className="flex flex-col gap-3">
           {messages.map((message) => (
@@ -199,11 +199,10 @@ export function TodayAssistantCard({
               ) : null}
               <div className={`flex max-w-[88%] flex-col ${message.role === "user" ? "items-end" : "items-start"}`}>
                 <div
-                  className={`max-w-full rounded-[18px] px-4 py-3 text-sm font-medium leading-6 ${
-                    message.role === "user"
+                  className={`max-w-full rounded-[18px] px-4 py-3 text-sm font-medium leading-6 ${message.role === "user"
                       ? "bg-primary-soft text-white shadow-button"
                       : "bg-white text-[#4F4A68] shadow-soft"
-                  }`}
+                    }`}
                 >
                   {message.role === "assistant" && message.animate ? (
                     <TypewriterMessage
