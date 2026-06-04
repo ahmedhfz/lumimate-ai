@@ -12,6 +12,7 @@ Bu kurallar Codex, Cursor, Claude Code ve bu repoda çalışan diğer AI coding 
 - Görev documentation-only ise application code değiştirme.
 - Destructive komut çalıştırma.
 - Kullanıcı değişikliklerini revert etme.
+- Commit, push ve PR işlerinde `docs/GIT_PUBLISH_RULES.md` kurallarını uygula.
 
 ## Düzenleme Öncesi Checklist
 
@@ -63,12 +64,17 @@ Vercel ile ilgili işlerde:
 - Yorumlar kodun ne yaptığını tekrar etmek yerine neden o sınırın/akışın gerektiğini açıklamalı.
 - Basit component, type-only dosya, config veya kendini açıklayan helper'lara sırf yorum olsun diye yorum ekleme.
 
-Kod değişikliği sonrası varsayılan doğrulama:
+Her kod değişikliği sonrası zorunlu doğrulama:
 
 ```powershell
 npm.cmd run lint
 npm.cmd run build
 ```
+
+Interaction'lı test, browser QA ve E2E:
+
+- Chrome eklentisi, Browser, Playwright, `npm.cmd run test:e2e` veya benzeri interaction'lı test araçları kullanıcı açıkça "test yap", "doğrula" veya eşdeğer bir talimat vermedikçe çalıştırılmaz.
+- Kod değişikliği yapılsa bile varsayılan doğrulama sadece lint ve build'dir; test istenmediyse interaction'lı test çalıştırma.
 
 Sadece dokümantasyon değişikliğinde:
 

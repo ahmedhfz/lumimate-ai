@@ -92,11 +92,12 @@ Bu kurulum test endpoint veya `/sentry-example-page` eklemez. Production'da gere
 
 ## Doğrulama
 
-Standart doğrulama:
+Standart kod değişikliği doğrulaması:
 
 ```powershell
 git diff --check
 npm.cmd run lint
 npm.cmd run build
-npm.cmd run test:e2e
 ```
+
+`npm.cmd run test:e2e` sadece kullanıcı açıkça test/doğrulama istediğinde çalıştırılır.

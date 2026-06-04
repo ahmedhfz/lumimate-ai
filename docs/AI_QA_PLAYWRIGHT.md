@@ -41,6 +41,8 @@ Observability E2E testleri migrated `ai_logs` tablosuna ihtiyaç duyar. Tablo ha
 
 ## Komutlar
 
+Bu komutlar sadece kullanıcı açıkça test yapılmasını istediğinde çalıştırılır; genel kod değişikliği sonrası otomatik doğrulama değildir.
+
 ```powershell
 npm.cmd run test:e2e
 npm.cmd run test:e2e:headed

@@ -117,6 +117,7 @@ Proje dokümantasyonu `docs/` altındadır:
 - `docs/AI_QA_PLAYWRIGHT.md`
 - `docs/AI_OBSERVABILITY.md`
 - `docs/SENTRY_MONITORING.md`
+- `docs/GIT_PUBLISH_RULES.md`
 
 Gelecekteki AI coding agent'ları değişiklik yapmadan önce bu dosyaları okumalıdır.
 
