@@ -1,22 +1,22 @@
 # LumiMate Proje Bağlamı
 
+Bu dosya ürün bağlamı için source of truth'tur. Güncel engineering durumu `CURRENT_STATUS.md`, canlı env/deployment bilgileri `ENVIRONMENT_STATUS.md`, phase yönü `ROADMAP.md` içinde tutulur.
+
 ## Ürün Özeti
 
 LumiMate kişisel üretkenlik ve yaşam yönetimi dashboard'udur.
 
-Mevcut MVP, kullanıcının günlük görevlerini yönetebildiği, ilerlemesini görebildiği, hafif bir XP/rank/streak döngüsü kurabildiği ve AI günlük asistanından pratik planlama desteği alabildiği bir deneyime odaklanır.
+Mevcut MVP, kullanıcının günlük görevlerini yönetebildiği, ilerlemesini görebildiği, hafif XP/rank/streak döngüsü kurabildiği ve AI günlük asistanından pratik planlama desteği alabildiği bir deneyime odaklanır.
 
-Uzun vadeli ürün yönü yapılacaklar listesinden daha geniştir. LumiMate, kullanıcının günlük hayatını, planlarını, hedeflerini, alışkanlıklarını, ilerlemesini ve zamanla daha geniş kişisel bağlamını anlayan agentic bir yaşam asistanına dönüşmelidir.
+Uzun vadeli yön yapılacaklar listesinden daha geniştir: LumiMate zamanla kullanıcının günlük hayatını, planlarını, hedeflerini, alışkanlıklarını, ilerlemesini ve kişisel bağlamını anlayan agentic bir yaşam asistanına dönüşebilir.
 
-## Hedef Kullanıcılar
-
-Ürün yönünden doğrulanan hedefler:
+## Hedef Kullanıcı
 
 - Bugün ne yapması gerektiğini netleştirmek isteyen kişiler.
 - Görevlerini, rutinlerini, hedeflerini ve ilerlemesini takip etmek isteyen kullanıcılar.
 - Kalabalık enterprise aracı yerine sakin ve kişisel bir üretkenlik dashboard'u isteyen kullanıcılar.
 
-Bilinmiyor / mevcut repodan doğrulanmadı:
+Henüz netleşmeyenler:
 
 - İlk spesifik müşteri segmenti.
 - İlk go-to-market kanalı.
@@ -26,69 +26,29 @@ Bilinmiyor / mevcut repodan doğrulanmadı:
 
 LumiMate günlük karar yorgunluğunu azaltmalıdır.
 
-Temel problem sadece görev saklamak değildir. Ürün, dağınık iş ve kişisel niyetleri net bir günlük akışa çevirmeli; sonra completion, XP, rank, streak, reports ve AI yönlendirmesiyle ilerlemeyi görünür yapmalıdır.
+Ürün sadece görev saklamaz. Dağınık iş ve kişisel niyetleri net bir günlük akışa çevirir; completion, XP, rank, streak, reports ve AI yönlendirmesiyle ilerlemeyi görünür yapar.
 
-## Mevcut MVP Kapsamı
+## MVP Amacı
 
-Repodan doğrulananlar:
+MVP'nin amacı güvenilir küçük günlük kullanım loop'unu sağlamlaştırmaktır:
 
-- Supabase-backed authentication.
-- Login, signup, verify email, forgot password, reset password ve OAuth callback route'ları.
-- Dashboard route protection.
-- Task summary, task list, task CRUD ve AI chat içeren Today dashboard.
-- Haftalık/aylık task görünümleri ve selected-day agenda içeren Plan ekranı.
-- Tamamlanan task günlerinden hesaplanan Streak ekranı.
-- Task completion ve XP üzerinden üretilen Reports ekranı.
-- Read-only task-derived içgörüler içeren Suggestions ekranı.
-- Profile display ve local appearance/density preference içeren Settings ekranı.
-- Supabase message persistence kullanan server-side Gemini chat route'u.
-- Explicit Memory v1: kullanıcı açıkça isterse memory kaydı oluşturma/unutma akışı.
-- AI observability: `ai_logs` ile prompt version, token metadata, latency ve success/error sinyali.
-- Sentry runtime exception monitoring: frontend, server/API ve edge hata takibi.
-- Hosted Supabase projesi aktif ve ana public tablolar RLS açık şekilde mevcut.
-- Vercel production domain'i `lumimateai.com` canlı ve uygulamanın auth-first davranışına uygun şekilde `/login` sayfasına yönleniyor.
-- Vercel production env içinde Supabase, Gemini ve Sentry kayıtları doğrulanmış durumda.
-- Mevcut preview branch `feature/mobile-ready-refactor` için Supabase, Gemini ve Sentry env kayıtları branch-scoped doğrulanmış durumda.
+- Authenticated kullanıcı dashboard'a girer.
+- Bugünün görevlerini görür, oluşturur, düzenler, tamamlar veya geri alır.
+- Progress, XP/rank/streak ve reports yüzeylerinde ilerlemeyi görür.
+- AI assistant'tan kısa, bağlama duyarlı ve aksiyon odaklı destek alır.
+- Memory ve observability kullanıcı güvenini zedelemeden çalışır.
 
-Kısmen mevcut:
+## Uzun Vadeli Vizyon
 
-- Habits, goals, daily check-ins, daily plans ve daily plan blocks database schema içinde var.
-- Bu alanlar için görünür habit, goal, check-in veya AI daily plan akışları mevcut app route'larından doğrulanmadı.
-- Resend SMTP Supabase Auth tarafında ele alınır; public beta öncesi gerçek e-posta teslimi ayrıca test edilmelidir.
+Yön gösteren fikirler:
 
-## Uzun Vadeli Yön
-
-Yön gösteren ürün fikirleri, mevcut implementation değildir:
-
-- Expo/React Native tabanlı native mobile app.
-- Gerekirse web + mobile + shared logic için monorepo.
 - Agentic günlük planlama.
 - Habit ve goal desteğiyle daha derin personalization.
 - Proactive assistant davranışı.
-- Finansal veri entegrasyonu.
-- Sağlık verisi entegrasyonu.
-- Kurum veya marka partnerlikleri.
-- Rank bazlı indirim kodları veya ödüller.
-- Daha geniş yaşam yönetimi otomasyonu.
+- Native mobile app.
+- Daha geniş kişisel context ve life management otomasyonu.
 
-Bunlar gelecek ihtimalleridir. Açıkça istenmedikçe şu an inşa edilmemelidir.
-
-## Mobile / Monorepo Hazırlığı
-
-Mevcut fazda Next.js web app korunur; Expo, React Native, Capacitor veya monorepo kurulmaz.
-
-Ancak uzun vadede LumiMate'in native mobile app ve muhtemel monorepo yapısına taşınması isteniyor. Bu nedenle bugünden itibaren ürün ve kod kararları şu varsayımla alınmalı:
-
-```txt
-UI değişebilir, business logic taşınabilir kalmalı.
-```
-
-Pratik anlamı:
-
-- Task, date, AI context, profile, reports, streak ve suggestion logic'i UI component içine gömülmemeli.
-- Web UI ve ilerideki native UI ayrı implementation'lar olabilir.
-- Ortak kalması gereken kısım data model, mapper, selector, calculation, validation ve service katmanıdır.
-- Browser-only API'ler, Tailwind class'ları ve Next.js router kullanımı shared logic'e taşınmamalıdır.
+Bu fikirler uygulanmış özellik değildir. Detay backlog için `FUTURE_PRODUCT_AREAS.md` okunmalı.
 
 ## Şimdilik Kapsam Dışı
 
@@ -99,7 +59,7 @@ Pratik anlamı:
 - Payment veya subscription sistemi.
 - Ağır automation veya autonomous AI actions.
 - Büyük dashboard redesign.
-- İstenen işle ilgisiz geniş refactor'lar.
+- İstenen işle ilgisiz broad refactor.
 
 ## Ürün Prensipleri
 
@@ -113,7 +73,7 @@ LumiMate şu hissi vermeli:
 - Modern.
 - Güvenilir.
 
-Şu hislerden kaçınmalı:
+Şunlardan kaçınılmalı:
 
 - Generic todo app.
 - Rastgele AI wrapper.
@@ -122,13 +82,11 @@ LumiMate şu hissi vermeli:
 - Çocukça gamification app.
 - Dark-only hacker interface.
 
-## AI Agent'lar İçin Önemli Notlar
+## Agent Notları
 
 - Today ana günlük akıştır.
-- AI assistant kullanıcının gününü desteklemeli, ürünü domine etmemelidir.
-- Memory ve observability kullanıcı güveniyle uyumlu kalmalıdır; raw prompt, raw context, kullanıcı mesajı, raw memory content ve secret değerleri log/monitoring sistemlerine gönderilmemelidir.
-- MVP stabilitesi yeni feature sayısından daha önemlidir.
-- Gelecekte Expo/native + monorepo hedefi olduğu için yeni logic mümkün olduğunca framework bağımsız yazılmalıdır.
+- AI assistant ürünü domine etmemeli; kullanıcının gününü desteklemeli.
+- MVP stabilitesi yeni feature sayısından önemlidir.
 - Repoda görünmeyen feature'ları uygulanmış gibi yazma.
 - Ürün yönü ve repo durumu çelişirse çelişkiyi açıkça yaz.
-- Kullanıcı açıkça istemedikçe gelecek agentic life-assistant fikirleri roadmap/doküman seviyesinde kalmalı.
+- Future alanları açık talep olmadan implementation'a çevirme.

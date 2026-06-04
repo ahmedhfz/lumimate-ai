@@ -4,19 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  BarChart3,
-  CalendarCheck,
-  CalendarDays,
-  ChevronRight,
-  ClipboardList,
-  Flame,
-  Lightbulb,
-  LogOut,
-  Settings,
-  Sun,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronRight, LogOut, Settings } from "lucide-react";
+import { dashboardFloatingNavItems as floatingNavItems, dashboardNavItems as navItems } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { RankLadder } from "@/components/rank/RankLadder";
 import { assets } from "@/lib/assets";
@@ -29,55 +18,6 @@ import {
   motionTransitions,
   tapScale,
 } from "@/lib/motion-presets";
-
-// Desktop sidebar menüsü; mobilde sayfa geçişleri floating nav üzerinden yapılır.
-const navItems = [
-  { label: "Bugün", href: "/dashboard/today", icon: Sun },
-  { label: "Plan", href: "/dashboard/plan", icon: CalendarDays },
-  { label: "Streak", href: "/dashboard/streak", icon: Flame },
-  { label: "Raporlar", href: "/dashboard/reports", icon: BarChart3 },
-  { label: "Öneriler", href: "/dashboard/suggestions", icon: Lightbulb },
-];
-
-type FloatingNavKey = "streak" | "reports" | "today" | "plan" | "suggestions";
-
-const floatingNavItems = [
-  {
-    key: "streak",
-    label: "Streak",
-    href: "/dashboard/streak",
-    icon: Flame,
-  },
-  {
-    key: "reports",
-    label: "Raporlar",
-    href: "/dashboard/reports",
-    icon: BarChart3,
-  },
-  {
-    key: "today",
-    label: "Bugün",
-    href: "/dashboard/today",
-    icon: CalendarCheck,
-  },
-  {
-    key: "plan",
-    label: "Plan",
-    href: "/dashboard/plan",
-    icon: ClipboardList,
-  },
-  {
-    key: "suggestions",
-    label: "Öneriler",
-    href: "/dashboard/suggestions",
-    icon: Lightbulb,
-  },
-] satisfies {
-  key: FloatingNavKey;
-  label: string;
-  href: string;
-  icon: LucideIcon;
-}[];
 
 const floatingNavSlots = [
   { position: "left-0 top-[82px] w-[86px]" },

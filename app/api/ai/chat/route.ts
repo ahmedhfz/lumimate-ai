@@ -137,7 +137,7 @@ function mapChatHistoryMessages(messages: ChatHistoryMessageRow[]) {
   });
 }
 
-async function readAllChatHistoryMessages(supabase: AiSupabaseClient, userId: string) {
+async function readThreadChatHistoryMessages(supabase: AiSupabaseClient, userId: string, threadId: string) {
   const messages: ChatHistoryMessageRow[] = [];
   let from = 0;
 
@@ -147,6 +147,7 @@ async function readAllChatHistoryMessages(supabase: AiSupabaseClient, userId: st
       .from("ai_messages")
       .select("id,role,content,created_at,metadata")
       .eq("user_id", userId)
+      .eq("thread_id", threadId)
       .in("role", ["user", "assistant"])
       .order("created_at", { ascending: true })
       .range(from, to);
@@ -317,7 +318,19 @@ export async function GET() {
   }
 
   const todayThread = await getTodayThreadId(supabase, user.id);
-  const { messages, error: messagesReadError } = await readAllChatHistoryMessages(supabase, user.id);
+
+  if (todayThread.error) {
+    return errorResponse(todayThread.error, 500);
+  }
+
+  if (!todayThread.threadId) {
+    return NextResponse.json({
+      threadId: null,
+      messages: [],
+    });
+  }
+
+  const { messages, error: messagesReadError } = await readThreadChatHistoryMessages(supabase, user.id, todayThread.threadId);
 
   if (messagesReadError) {
     logAiChatError("ai_messages.history_read", messagesReadError);
@@ -325,7 +338,7 @@ export async function GET() {
   }
 
   return NextResponse.json({
-    threadId: todayThread.error ? null : todayThread.threadId ?? null,
+    threadId: todayThread.threadId,
     messages: mapChatHistoryMessages(messages ?? []),
   });
 }

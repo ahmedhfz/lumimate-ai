@@ -4,47 +4,53 @@ Bu kurallar Codex, Cursor, Claude Code ve bu repoda çalışan diğer AI coding 
 
 ## Çalışma Modu
 
+- Türkçe yaz.
 - Düzenleme yapmadan önce gerçek repo durumunu incele.
+- Her task öncesi `CURRENT_STATUS.md`, `DECISIONS.md` ve `DOCS_INDEX.md` kontrol et.
 - Küçük ve odaklı değişiklikler yap.
 - Mevcut çalışan davranışı koru.
 - Açıkça istenmedikçe broad refactor yapma.
 - Kullanıcı açıkça onaylamadıkça package install etme.
-- Görev documentation-only ise application code değiştirme.
+- Documentation-only görevde application code, package, migration, env veya runtime dosyalarına dokunma.
 - Destructive komut çalıştırma.
 - Kullanıcı değişikliklerini revert etme.
 - Commit, push ve PR işlerinde `docs/GIT_PUBLISH_RULES.md` kurallarını uygula.
 
-## Düzenleme Öncesi Checklist
+## Göreve Göre Docs Okuma
 
-İlgili dosyaları önce kontrol et:
+- AI işi: `PHASE_3_AGENTIC_AI.md`, `AI_OBSERVABILITY.md`, `AI_QA_PLAYWRIGHT.md`.
+- AI tool/action işi: `AI_TOOL_CALLING_PLAN.md`, `PHASE_3_AGENTIC_AI.md`, `DECISIONS.md`.
+- UI işi: `DESIGN_SYSTEM.md`.
+- Commit/push/PR işi: `GIT_PUBLISH_RULES.md`.
+- Supabase/env/deployment işi: `ARCHITECTURE.md`, `ENVIRONMENT_STATUS.md`, `DECISIONS.md`.
 
-- `package.json`
-- `app/`
-- `components/`
-- `lib/`
-- `supabase/migrations/`
-- `.env.local.example`
-- `tailwind.config.ts`
-- `app/globals.css`
-- `docs/`
-- `.vercel/repo.json` varsa Vercel project linkini sadece doğrulama bağlamında kontrol et; secret veya env değeri gibi dokümante etme.
+Detaylı indeks için `DOCS_INDEX.md` kullan.
 
-Supabase ile ilgili işlerde:
+## Docs Güncelleme Disiplini
 
-- Migration'ları ve mevcut data-access kodunu kontrol et.
-- RLS'e saygı göster.
-- Hosted DB state'i local migration dosyalarıyla aynı varsayma.
-- Hosted doğrulama gerekiyorsa MCP/Supabase araçlarını tercih et.
-- SMTP/Resend gibi Supabase Auth dashboard ayarlarını repo package/env varlığıyla karıştırma; e-posta teslimini canlı smoke test ile doğrula.
-- Supabase advisor uyarılarını güvenlik/performance risk listesine ekle, ancak düşük trafikli unused index uyarılarını acele silme.
+Her task sonunda davranış, mimari, risk, phase veya karar değiştiyse ilgili docs güncellenmeli.
 
-Vercel ile ilgili işlerde:
+Commit istenirse commit atmadan önce:
 
-- Vercel MCP veya CLI erişimi varsa project/env/deployment bilgisini canlı doğrula.
-- CLI/MCP yoksa `.vercel/repo.json`, public domain response header'ları ve DNS ile sınırlı doğrulama yap.
-- `vercel.json` olmaması tek başına problem değildir; Next.js projelerinde Vercel auto-detect kullanılabilir.
-- Vercel env değerlerini dokümante ederken sadece key ve scope yaz; secret veya public token değerlerini çıktı/markdown içine alma.
-- Preview env'lerinin branch-scoped olabileceğini kontrol et; yeni branch için env kapsamı eksik kalabilir.
+- `CURRENT_STATUS.md`
+- `DECISIONS.md`
+- ilgili domain dosyası
+- `ROADMAP.md`
+
+kontrol edilmeli.
+
+Kod değişikliği docs ile çelişiyorsa:
+
+- Önce docs güncellenmeli, veya
+- Çelişki final raporda açıkça belirtilmeli.
+
+Documentation-only değişikliklerde doğrulama:
+
+```powershell
+git diff --check
+```
+
+Commit/push/PR sadece kullanıcı açıkça isterse yapılır.
 
 ## Kod Yazma Kuralları
 
@@ -59,10 +65,7 @@ Vercel ile ilgili işlerde:
 - Gerekli olmadıkça yeni dependency ekleme.
 - Windows ortamında `npm.cmd` kullan.
 - Karmaşık auth, database, AI, API entegrasyonu, validation ve veri işleme bloklarında kısa Türkçe yorum ekle.
-- Yeni veya değişen dosyalarda önemli işlev bloklarına kısa Türkçe yorum ekle; her satırı açıklama.
-- Mevcut yorumları gereksiz yere yeniden yazma veya silme.
 - Yorumlar kodun ne yaptığını tekrar etmek yerine neden o sınırın/akışın gerektiğini açıklamalı.
-- Basit component, type-only dosya, config veya kendini açıklayan helper'lara sırf yorum olsun diye yorum ekleme.
 
 Her kod değişikliği sonrası zorunlu doğrulama:
 
@@ -73,36 +76,31 @@ npm.cmd run build
 
 Interaction'lı test, browser QA ve E2E:
 
-- Chrome eklentisi, Browser, Playwright, `npm.cmd run test:e2e` veya benzeri interaction'lı test araçları kullanıcı açıkça "test yap", "doğrula" veya eşdeğer bir talimat vermedikçe çalıştırılmaz.
-- Kod değişikliği yapılsa bile varsayılan doğrulama sadece lint ve build'dir; test istenmediyse interaction'lı test çalıştırma.
-
-Sadece dokümantasyon değişikliğinde:
-
-```powershell
-git diff --check
-```
+- Chrome eklentisi, Browser, Playwright, `npm.cmd run test:e2e` veya benzeri interaction'lı test araçları kullanıcı açıkça test/doğrulama istemedikçe çalıştırılmaz.
+- Kod değişikliği yapılsa bile varsayılan doğrulama lint ve build'dir.
 
 ## UI Kuralları
 
 - Sakin, premium, light-first lilac/purple yönünü koru.
-- UI'ı generic, kalabalık veya gereksiz dark hale getirme.
-- Çok fazla pasif açıklama metni ekleme.
-- İlgisiz ekranları redesign etme.
+- Büyük redesign veya visual overhaul açıkça istenmedikçe yapma.
+- Business logic, AI veya backend tasklarında ilgisiz UI polish yapma.
 - Today ekranını odaklı tut.
-- AI destekleyici olmalı, her yerde görsel olarak baskın olmamalı.
-- Açıkça istenmedikçe mevcut desktop sidebar ve mobile floating nav davranışına saygı göster.
+- AI destekleyici olmalı, görsel olarak baskın olmamalı.
+- Mevcut desktop sidebar ve mobile floating nav davranışına saygı göster.
 - Uygunsa `Card`, `Button`, `Progress` gibi mevcut UI primitive'lerini kullan.
-- Web UI ileride native UI'dan ayrı yeniden yazılabilir; bu yüzden component içine domain calculation veya data mapping gömme.
+- Component içine domain calculation veya data mapping gömme.
 
-## Database Kuralları
+## Database / Supabase Kuralları
 
 - Supabase RLS'e saygı göster.
-- RLS bypass'ı convenience fix olarak kullanma.
+- RLS bypass convenience fix değildir.
 - XP, rank veya streak etkileyen task/progress mutation'larını atomic RPC akışında tut.
 - Eski migration'ları rahatça düzenleme.
 - Service role credential expose etme.
 - RLS olmadan user-data tablosu ekleme.
 - Database function değiştiriyorsan RPC permission'larını doğrula.
+- Hosted DB state'i local migration dosyalarıyla aynı varsayma.
+- SMTP/Resend gibi Supabase Auth dashboard ayarlarını repo package/env varlığıyla karıştırma.
 
 ## Auth Kuralları
 
@@ -121,10 +119,10 @@ git diff --check
 - Raw provider error'larını client'a sızdırma.
 - Prompt'ları maintainable tut.
 - Gerçek ve doğrulanmış backend action yoksa AI task veya plan değiştirdiğini iddia etmemeli.
-- Gelecekteki agentic actions kullanıcı onayı ve backend validation gerektirir.
+- Gelecekteki agentic actions kullanıcı onayı, backend validation, RLS ve ownership kontrolü gerektirir.
 - `ai_logs` raw prompt, raw context, raw user message veya raw memory content tutmamalı.
 - Sentry runtime exception monitoring içindir; `ai_logs` yerine kullanılmamalı.
-- Sentry capture extra/context alanlarına raw prompt, `CURRENT_USER_CONTEXT`, `USER_MEMORY_CONTEXT`, kullanıcı mesajı, memory content veya secret ekleme.
+- Sentry capture extra/context alanlarına raw prompt, current context, memory context, kullanıcı mesajı, memory content veya secret ekleme.
 
 ## Roadmap Disiplini
 

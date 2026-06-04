@@ -8,7 +8,24 @@ Bu doküman repoda commit, push ve PR açma davranışını netleştirir.
 - Kullanıcı açıkça istemedikçe push yapma.
 - Kullanıcı açıkça istemedikçe PR açma.
 - Kullanıcı açıkça istemedikçe `main` branch'e PR açma.
-- Commit, push veya PR istenirse işlem mevcut branch üzerinden yapılır; branch değiştirme veya yeni branch açma gerekiyorsa önce kullanıcıya açıkça söyle.
+- Commit, push veya PR istenirse işlem mevcut branch üzerinden yapılır.
+- Branch değiştirme veya yeni branch açma gerekiyorsa önce kullanıcıya açıkça söyle.
+
+## Commit Öncesi Docs Kontrolü
+
+Commit istenirse commit atmadan önce şu dosyaların güncelliğini kontrol et:
+
+- `docs/CURRENT_STATUS.md`
+- `docs/DECISIONS.md`
+- ilgili domain dosyası
+- `docs/ROADMAP.md`
+
+Davranış, mimari, phase, risk veya karar değiştiyse ilgili docs önce güncellenmelidir.
+
+Kod değişikliği docs ile çelişiyorsa:
+
+- Docs güncellenmeli, veya
+- Çelişki commit/publish raporunda açıkça belirtilmelidir.
 
 ## Commit Bölme
 
@@ -30,7 +47,7 @@ Bu doküman repoda commit, push ve PR açma davranışını netleştirir.
 Örnek:
 
 ```text
-Motion animasyon altyapısını ekle
+AI docs bilgi mimarisini sadeleştir
 ```
 
 ## Push Sonrası Rapor

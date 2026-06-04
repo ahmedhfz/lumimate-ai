@@ -3,17 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { CalendarDays, CheckSquare, Search, X } from "lucide-react";
+import { dashboardPageResults as pageResults } from "@/lib/navigation";
 import { scopeLabel } from "@/lib/task-data";
 import { useDashboardTasks } from "@/lib/use-dashboard-data";
-
-const pageResults = [
-  { title: "Bugün", href: "/dashboard/today", description: "Günlük görevler ve odak akışı" },
-  { title: "Plan", href: "/dashboard/plan", description: "Günlük ve haftalık plan" },
-  { title: "Streak", href: "/dashboard/streak", description: "Seri, XP ve ödüller" },
-  { title: "Raporlar", href: "/dashboard/reports", description: "Haftalık performans" },
-  { title: "Öneriler", href: "/dashboard/suggestions", description: "Akıllı yönlendirmeler" },
-  { title: "Ayarlar", href: "/dashboard/settings", description: "Profil ve tercihler" },
-];
 
 export function Topbar() {
   const [query, setQuery] = useState("");
