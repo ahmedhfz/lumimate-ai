@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, Lock, Mail } from "lucide-react";
 import { assets } from "@/lib/assets";
@@ -91,18 +91,6 @@ export default function LoginPage() {
   const [oauthState, setOauthState] = useState<SubmitState>("idle");
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [showPassword, setShowPassword] = useState(false);
-
-  useEffect(() => {
-    if (!toast) {
-      return;
-    }
-
-    const timeout = window.setTimeout(() => {
-      setToast(null);
-    }, toast.type === "success" ? 2200 : 4200);
-
-    return () => window.clearTimeout(timeout);
-  }, [toast]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -285,6 +273,7 @@ export default function LoginPage() {
           type={toast.type}
           title={toast.title}
           description={toast.description}
+          durationMs={toast.type === "success" ? 2200 : 4200}
           onClose={() => setToast(null)}
         />
       ) : null}

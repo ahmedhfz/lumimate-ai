@@ -1,6 +1,7 @@
 "use client";
 
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { AppTask, TaskFormValues, getTodayDateKey } from "@/lib/task-data";
 import { calculateTaskCompletionSummary, calculateTaskTempo } from "@/lib/features/tasks/calculations";
 import { selectTaskById, selectTasksForDate } from "@/lib/features/tasks/selectors";
@@ -14,6 +15,7 @@ import { TodayHero } from "@/components/dashboard/today/TodayHero";
 import { TodaySummaryCard } from "@/components/dashboard/today/TodaySummaryCard";
 import { TodayTasksCard } from "@/components/dashboard/today/TodayTasksCard";
 import type { TodayChatMessage } from "@/components/dashboard/today/types";
+import { centeredPopupToastVariants } from "@/lib/motion-presets";
 
 const initialAssistantText = "Bugün için tek hedef: sıradaki küçük adımı seç ve ilerlet.";
 const SUMMARY_PROGRESS_ANIMATION_MS = 2200;
@@ -277,11 +279,22 @@ export default function TodayPage() {
         </div>
       </section>
 
-      {taskFeedback ? (
-        <div className="fixed bottom-5 left-1/2 z-[70] w-[min(380px,calc(100vw-32px))] -translate-x-1/2 rounded-[18px] border border-success/20 bg-white px-4 py-3 text-sm font-semibold text-success shadow-[0_18px_54px_rgba(65,40,130,0.16)]">
-          {taskFeedback.message}
-        </div>
-      ) : null}
+      <MotionConfig reducedMotion="user">
+        <AnimatePresence>
+          {taskFeedback ? (
+            <motion.div
+              key={taskFeedback.id}
+              className="fixed bottom-5 left-1/2 z-[70] w-[min(380px,calc(100vw-32px))] -translate-x-1/2 rounded-[18px] border border-success/20 bg-white px-4 py-3 text-sm font-semibold text-success shadow-[0_18px_54px_rgba(65,40,130,0.16)]"
+              variants={centeredPopupToastVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+            >
+              {taskFeedback.message}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </MotionConfig>
 
       <TaskFormModal
         open={modalOpen}
