@@ -34,6 +34,8 @@ Güncel durum `CURRENT_STATUS.md`, canlı/env doğrulamaları `ENVIRONMENT_STATU
 - Login ve signup ekranlarından Google OAuth başlatılır.
 - 6 haneli OTP tarzı e-posta doğrulama/recovery UX'i kullanılır.
 - Dashboard protection server layout içinde yapılır.
+- Login sayfası geçerli Supabase session varsa tekrar login istemeden dashboard'a yönlendirir.
+- `Beni hatırla` tercihi sadece e-posta adresini saklar; şifre, token veya refresh token localStorage'a yazılmaz.
 - Auth cookie yönetimi Supabase SSR middleware ile yapılır.
 - Resend SMTP app code dependency'si değildir; e-posta gönderimi Supabase Auth SMTP konfigürasyonu üzerinden yönetilir.
 
