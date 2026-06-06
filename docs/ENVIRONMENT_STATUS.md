@@ -1,6 +1,6 @@
 # Environment Status
 
-Son güncelleme: 2026-06-04
+Son güncelleme: 2026-06-06
 
 Bu dosya canlı doğrulama, env, deployment ve hosted servis durumları için tutulur. Secret değerleri hiçbir zaman yazılmaz.
 
@@ -9,9 +9,12 @@ Bu dosya canlı doğrulama, env, deployment ve hosted servis durumları için tu
 | Alan | Son doğrulama | Durum |
 | --- | --- | --- |
 | `https://lumimateai.com` | 2026-06-04, `curl.exe -I -L --max-time 20 https://lumimateai.com` | Vercel cevap veriyor; `/` route'u `307` ile `/login` sayfasına gidiyor, `/login` `200 OK` dönüyor |
+| Production auth smoke | 2026-06-06, Playwright ile `https://lumimateai.com` | Root `/login` redirect, E2E kullanıcıyla login -> `/dashboard/today`, forgot-password recovery request ve Google OAuth başlangıç redirect'i doğrulandı |
+| Task CRUD/progress smoke | 2026-06-06, lokal branch + hosted Supabase E2E kullanıcı | Today/Plan UI üzerinden create, edit, complete, completion undo, Plan görünürlüğü, delete undo ve final delete cleanup doğrulandı |
+| AI QA smoke | 2026-06-06, `npm.cmd run test:e2e` | 13/13 geçti; unauthenticated guard, authenticated chat, explicit memory ve `ai_logs` smoke kapsamı doğrulandı |
 | Supabase hosted project status | Önceki docs notundan taşındı; bu refactor sırasında MCP ile yeniden doğrulanmadı | Yeniden doğrulama gerekli |
 | Vercel env kayıtları | Önceki docs notundan taşındı; bu refactor sırasında env değerleri okunmadı | Yeniden doğrulama gerekli |
-| Supabase Auth SMTP/OAuth | Repo dosyalarından doğrulanamaz | Canlı smoke test gerekli |
+| Supabase Auth SMTP/OAuth | 2026-06-06 production smoke; repo dosyalarından tek başına doğrulanamaz | Login, recovery request ve Google OAuth başlangıcı doğrulandı; signup verify email ve gerçek mailbox teslimi hâlâ ayrıca doğrulanmalı |
 | Migration drift | Önceki docs notundan taşındı | Hosted migration history yeniden karşılaştırılmalı |
 
 ## Vercel / Deployment
@@ -74,7 +77,8 @@ Kurallar:
 ## Canlı Doğrulama Gerektiren Konular
 
 - Supabase Auth SMTP/Resend teslimi.
-- Google OAuth provider ayarları.
+- Signup -> verify email uçtan uca akışı ve gerçek mailbox teslimi. 2026-06-06 smoke testinde forgot-password recovery request'i Supabase `recover` endpoint'inden `200` döndü; posta kutusu erişimi olmadığı için mailin gelen kutusuna düştüğü ayrıca doğrulanmadı.
+- Google OAuth callback tamamlanması. 2026-06-06 smoke testinde provider başlangıcı `accounts.google.com` yönlendirmesine kadar doğrulandı; gerçek Google hesabıyla callback tamamlanması ayrıca doğrulanmalı.
 - Vercel Production env scope.
 - Vercel Preview branch env scope.
 - Hosted migration history ve lokal migration dosyaları arasındaki drift.
