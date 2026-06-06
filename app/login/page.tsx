@@ -48,8 +48,6 @@ const loginMessages: Record<string, ToastMessage> = {
   },
 };
 
-const rememberedEmailStorageKey = "lumimate:login-email";
-
 function getLoginErrorMessage(error: { code?: string; message?: string }) {
   const normalizedMessage = error.message?.toLowerCase() || "";
 
@@ -93,19 +91,11 @@ export default function LoginPage() {
   const [oauthState, setOauthState] = useState<SubmitState>("idle");
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [showPassword, setShowPassword] = useState(false);
-  const [email, setEmail] = useState("");
-  const [rememberMe, setRememberMe] = useState(true);
   const [checkingSession, setCheckingSession] = useState(true);
 
   useEffect(() => {
     let isActive = true;
     const supabase = createClient();
-
-    const rememberedEmail = window.localStorage.getItem(rememberedEmailStorageKey);
-    if (rememberedEmail) {
-      setEmail(rememberedEmail);
-      setRememberMe(true);
-    }
 
     // Kullanıcıda geçerli session varsa login formunu tekrar göstermeden dashboard'a döner.
     supabase.auth
@@ -166,12 +156,6 @@ export default function LoginPage() {
       }
 
       return;
-    }
-
-    if (rememberMe) {
-      window.localStorage.setItem(rememberedEmailStorageKey, email);
-    } else {
-      window.localStorage.removeItem(rememberedEmailStorageKey);
     }
 
     setSubmitState("success");
@@ -243,8 +227,6 @@ export default function LoginPage() {
               name="email"
               type="email"
               autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
               placeholder="E-Posta"
               disabled={checkingSession || oauthLoading}
               className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-5 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82 disabled:cursor-not-allowed disabled:opacity-70"
@@ -276,19 +258,7 @@ export default function LoginPage() {
             </button>
           </label>
 
-          <div className="flex items-center justify-between gap-4">
-            <label className="flex items-center gap-2 text-[15px] font-bold text-[#6F61A8]">
-              <input
-                name="rememberMe"
-                type="checkbox"
-                checked={rememberMe}
-                disabled={disabled}
-                onChange={(event) => setRememberMe(event.target.checked)}
-                className="h-4 w-4 accent-[#8B5CFF] disabled:cursor-not-allowed"
-              />
-              Beni hatırla
-            </label>
-
+          <div className="flex justify-end">
             <Link
               href="/forgot-password"
               className="text-[15px] font-bold text-[#8B5CFF] transition hover:text-[#6F3DFF]"
