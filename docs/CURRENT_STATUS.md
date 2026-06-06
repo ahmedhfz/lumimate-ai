@@ -1,6 +1,6 @@
 # Current Status
 
-Son güncelleme: 2026-06-04
+Son güncelleme: 2026-06-06
 
 Bu dosya repo ve ürünün güncel durum özetidir. Kalıcı mimari detayları `ARCHITECTURE.md`, canlı/env doğrulamaları `ENVIRONMENT_STATUS.md`, phase yönü `ROADMAP.md` içinde tutulur.
 
@@ -44,15 +44,17 @@ Bu dosya repo ve ürünün güncel durum özetidir. Kalıcı mimari detayları `
 
 ## Public Beta Öncesi Blockerlar
 
-- Production signup, login, verify email, forgot/reset password ve OAuth flow'ları canlı smoke test edilmeli.
-- Supabase Auth SMTP/Resend teslimi canlı e-posta ile doğrulanmalı.
-- Google OAuth provider konfigürasyonu canlı akışla doğrulanmalı.
-- Task create/edit/delete/complete/undo ve XP/rank/streak etkisi gerçek kullanıcıyla doğrulanmalı.
-- `/api/ai/chat` authenticated GET/POST, memory command ve generic error davranışı doğrulanmalı.
-- Vercel Production ve Preview env scope'ları güncel branch stratejisine göre tekrar kontrol edilmeli.
-- Hosted migration history ile lokal migration listesi arasındaki drift riski netleştirilmeli.
-- Supabase leaked password protection ayarı public beta öncesi değerlendirilip gerekiyorsa açılmalı.
+- Supabase leaked password protection ayarı public beta öncesi dashboard üzerinden açılmalı veya bilinçli risk olarak kabul edilmeli.
+- Hosted migration history ile lokal legacy migration dosyaları arasındaki `001`-`008` baseline farkı yeni ortam bootstrap öncesi ayrıca temizlenmeli/netleştirilmeli.
 - Rank asset stratejisi çözülmeli veya seed/UI fallback uyumu netleştirilmeli.
+
+## Son Kapanan Beta Riskleri
+
+- Production signup, login, verify email mailbox teslimi, forgot/reset başlangıcı ve Google OAuth callback akışı 2026-06-06 smoke/manual doğrulama ile geçti.
+- Task create/edit/delete/complete/undo ve XP/rank/streak etkisi 2026-06-06 E2E kullanıcıyla doğrulandı.
+- `/api/ai/chat` authenticated/unauthenticated guard, explicit memory ve `ai_logs` smoke 2026-06-06 `npm.cmd run test:e2e` ile 13/13 geçti.
+- Vercel Production env key adları ve `feature/mobile-ready-refactor` Preview branch-scoped env key adları 2026-06-06 kontrol edildi.
+- Supabase hosted project status ve advisors 2026-06-06 Supabase MCP ile yeniden doğrulandı.
 
 ## Teknik Borçlar
 
