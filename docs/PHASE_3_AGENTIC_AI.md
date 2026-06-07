@@ -20,6 +20,8 @@ Phase 3'ün amacı LumiMate'i generic chatbotlu productivity app olmaktan çıka
 - Provider Gemini REST API'dir.
 - Chat auth gerektirir.
 - Kullanıcı ve assistant mesajları `ai_threads` ve `ai_messages` tablolarında persist edilir.
+- Today chat artık tek-gün tek-sohbet varsayımıyla sınırlı değildir; kullanıcı açılır/kapanır gün gruplu geçmiş panelinden geçmiş thread'leri seçebilir ve aynı gün içinde birden fazla sohbet thread'i açabilir.
+- Konu başlıkları ek provider çağrısı olmadan ilk kullanıcı mesajından deterministic olarak türetilir.
 - `buildUserAIContext` today, weeklyTrend, habits, goals, gamification, behavioralSignals ve contextMeta üretir.
 - Explicit Memory v1 uygulanmıştır; otomatik implicit memory extraction yapılmaz.
 - `user_memories` tablosu RLS korumalıdır ve soft delete kullanır.
@@ -138,6 +140,7 @@ Tamamlanan ana adımlar:
 3. Explicit Memory v1.
 4. `ai_logs` observability MVP.
 5. Sentry runtime exception monitoring.
+6. Today chat açılır/kapanır geçmiş paneli, gün grupları, ilk mesajdan konu başlığı ve aynı gün çoklu sohbet desteği.
 
 Sıradaki makul adımlar:
 

@@ -14,7 +14,7 @@ import { TodayAssistantCard } from "@/components/dashboard/today/TodayAssistantC
 import { TodayHero } from "@/components/dashboard/today/TodayHero";
 import { TodaySummaryCard } from "@/components/dashboard/today/TodaySummaryCard";
 import { TodayTasksCard } from "@/components/dashboard/today/TodayTasksCard";
-import type { TodayChatMessage } from "@/components/dashboard/today/types";
+import type { TodayChatMessage, TodayChatThread } from "@/components/dashboard/today/types";
 import { centeredPopupToastVariants } from "@/lib/motion-presets";
 
 const initialAssistantText = "Bugün için tek hedef: sıradaki küçük adımı seç ve ilerlet.";
@@ -26,6 +26,9 @@ type TaskFeedback = {
 } | null;
 
 type ChatHistoryResponse = {
+  threadId?: string | null;
+  selectedDate?: string;
+  threads?: TodayChatThread[];
   messages?: {
     id: string;
     role: "user" | "assistant";
@@ -44,8 +47,15 @@ type ChatMemoryActionResponse = {
 
 type ChatPostResponse = {
   reply?: string;
+  threadId?: string;
+  thread?: TodayChatThread;
   error?: string;
   memoryAction?: ChatMemoryActionResponse;
+};
+
+type ChatThreadCreateResponse = {
+  thread?: TodayChatThread;
+  error?: string;
 };
 
 export default function TodayPage() {
@@ -56,6 +66,10 @@ export default function TodayPage() {
   const [chatMessages, setChatMessages] = useState<TodayChatMessage[]>([
     { id: "initial-assistant-message", role: "assistant", content: initialAssistantText },
   ]);
+  const [chatThreads, setChatThreads] = useState<TodayChatThread[]>([]);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [selectedChatDate, setSelectedChatDate] = useState(todayKey);
+  const [chatHistoryLoading, setChatHistoryLoading] = useState(false);
   const [assistantLoading, setAssistantLoading] = useState(false);
   const [assistantError, setAssistantError] = useState("");
   const chatScrollRef = useRef<HTMLDivElement>(null);
@@ -119,12 +133,19 @@ export default function TodayPage() {
     );
   }, []);
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const loadChatHistory = useCallback(
+    async ({ date, threadId, signal }: { date: string; threadId?: string | null; signal?: AbortSignal }) => {
+      setChatHistoryLoading(true);
+      setAssistantError("");
 
-    async function loadTodayChatHistory() {
       try {
-        const response = await fetch("/api/ai/chat", { signal: controller.signal });
+        const params = new URLSearchParams({ date });
+
+        if (threadId) {
+          params.set("threadId", threadId);
+        }
+
+        const response = await fetch(`/api/ai/chat?${params.toString()}`, { signal });
         const data = (await response.json().catch(() => ({}))) as ChatHistoryResponse;
 
         if (!response.ok) {
@@ -136,30 +157,39 @@ export default function TodayPage() {
             message.role === "user" || message.role === "assistant",
         );
 
-        if (!messages.length) return;
-
-        setChatMessages((currentMessages) =>
-          currentMessages.length === 1 && currentMessages[0]?.id === "initial-assistant-message"
+        setChatThreads(data.threads ?? []);
+        setSelectedChatDate(data.selectedDate ?? date);
+        setActiveThreadId(data.threadId ?? null);
+        setChatMessages(
+          messages.length
             ? messages.map((message) => ({
                 id: message.id,
                 role: message.role,
                 content: message.content,
                 memoryAction: getMemoryAction(message.memoryAction),
               }))
-            : currentMessages,
+            : [{ id: "initial-assistant-message", role: "assistant", content: initialAssistantText }],
         );
       } catch (historyError) {
         if (historyError instanceof DOMException && historyError.name === "AbortError") return;
 
         console.error("[today/chat] history load failed", historyError);
         setAssistantError("Sohbet geçmişi yüklenemedi.");
+      } finally {
+        if (!signal?.aborted) {
+          setChatHistoryLoading(false);
+        }
       }
-    }
+    },
+    [],
+  );
 
-    loadTodayChatHistory();
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadChatHistory({ date: todayKey, signal: controller.signal });
 
     return () => controller.abort();
-  }, []);
+  }, [loadChatHistory, todayKey]);
 
   const openCreateModal = () => {
     setEditingTaskId(null);
@@ -193,6 +223,46 @@ export default function TodayPage() {
     }
   };
 
+  const upsertChatThread = useCallback((thread: TodayChatThread) => {
+    setChatThreads((threads) => [thread, ...threads.filter((item) => item.id !== thread.id)]);
+  }, []);
+
+  const handleSelectChatThread = useCallback(
+    (thread: TodayChatThread) => {
+      void loadChatHistory({ date: thread.threadDate, threadId: thread.id });
+    },
+    [loadChatHistory],
+  );
+
+  const handleCreateChatThread = useCallback(async () => {
+    if (assistantLoading || chatHistoryLoading) return;
+
+    setAssistantError("");
+    setChatHistoryLoading(true);
+
+    try {
+      const response = await fetch("/api/ai/chat/threads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: todayKey }),
+      });
+      const data = (await response.json().catch(() => ({}))) as ChatThreadCreateResponse;
+
+      if (!response.ok || !data.thread) {
+        throw new Error(data.error || "Yeni sohbet açılamadı.");
+      }
+
+      upsertChatThread(data.thread);
+      setActiveThreadId(data.thread.id);
+      setSelectedChatDate(data.thread.threadDate);
+      setChatMessages([{ id: "initial-assistant-message", role: "assistant", content: initialAssistantText }]);
+    } catch (createError) {
+      setAssistantError(createError instanceof Error ? createError.message : "Yeni sohbet açılamadı.");
+    } finally {
+      setChatHistoryLoading(false);
+    }
+  }, [assistantLoading, chatHistoryLoading, todayKey, upsertChatThread]);
+
   const sendAssistantMessage = async (text = assistantDraft) => {
     const cleanText = text.trim();
     if (!cleanText || assistantLoading) return;
@@ -209,12 +279,20 @@ export default function TodayPage() {
       const response = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: cleanText }),
+        body: JSON.stringify({ message: cleanText, threadId: activeThreadId, date: selectedChatDate }),
       });
       const data = (await response.json().catch(() => ({}))) as ChatPostResponse;
 
       if (!response.ok || !data.reply) {
         throw new Error(data.error || "AI cevabı alınamadı.");
+      }
+
+      if (data.thread) {
+        upsertChatThread(data.thread);
+        setActiveThreadId(data.thread.id);
+        setSelectedChatDate(data.thread.threadDate);
+      } else if (data.threadId) {
+        setActiveThreadId(data.threadId);
       }
 
       setChatMessages((messages) => [
@@ -247,10 +325,17 @@ export default function TodayPage() {
       <section className="grid gap-5 lg:h-[calc(100vh-190px)] lg:min-h-[620px] lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_390px] 2xl:grid-cols-[minmax(0,1fr)_430px]">
         <TodayAssistantCard
           messages={chatMessages}
+          threads={chatThreads}
+          activeThreadId={activeThreadId}
+          selectedDate={selectedChatDate}
+          todayKey={todayKey}
           draft={assistantDraft}
           loading={assistantLoading}
+          historyLoading={chatHistoryLoading}
           error={assistantError}
           chatScrollRef={chatScrollRef}
+          onThreadSelect={handleSelectChatThread}
+          onCreateThread={handleCreateChatThread}
           onDraftChange={setAssistantDraft}
           onSendMessage={sendAssistantMessage}
           onFinishMessageAnimation={finishMessageAnimation}

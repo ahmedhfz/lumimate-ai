@@ -37,6 +37,14 @@ test("unauthenticated explicit memory POST returns 401", async ({ request }) => 
   expect(response.status()).toBe(401);
 });
 
+test("unauthenticated chat thread create returns 401", async ({ request }) => {
+  const response = await request.post("/api/ai/chat/threads", {
+    data: { date: "2026-06-07" },
+  });
+
+  expect(response.status()).toBe(401);
+});
+
 test("unauthenticated memory management API returns 401", async ({ request }) => {
   const listResponse = await request.get("/api/ai/memories");
   const createResponse = await request.post("/api/ai/memories", {
@@ -89,6 +97,53 @@ test.describe("authenticated AI chat QA", () => {
       expect(latestLog?.context_unavailable_count ?? 0).toBeGreaterThanOrEqual(0);
       expectNoRawAILogLeak(latestLog);
     }
+  });
+
+  test("chat history sidebar creates titled threads and toggles same-day group", async ({ page }) => {
+    const firstThread = await createChatThreadFromUI(page);
+    const firstTitle = "Odak planimi netlestir";
+    const firstResult = await sendChatMessageForThreadTitle(page, firstTitle);
+
+    expect(firstResult.status).toBe(200);
+    await expect(page.locator(`[data-chat-thread-id="${firstThread.id}"]`)).toHaveAttribute(
+      "data-chat-thread-title",
+      firstTitle,
+    );
+
+    const secondThread = await createChatThreadFromUI(page);
+    const secondTitle = "Enerji molasi planla";
+    const secondResult = await sendChatMessageForThreadTitle(page, secondTitle);
+
+    expect(secondResult.status).toBe(200);
+    expect(firstThread.id).not.toBe(secondThread.id);
+    expect(firstThread.threadDate).toBe(secondThread.threadDate);
+
+    const todayGroup = page.locator(`[data-chat-date-group="${firstThread.threadDate}"]`);
+    await expect(todayGroup.locator(`[data-chat-thread-id="${firstThread.id}"]`)).toBeVisible();
+    await expect(todayGroup.locator(`[data-chat-thread-id="${secondThread.id}"]`)).toBeVisible();
+    await expect(todayGroup.locator(`[data-chat-thread-id="${secondThread.id}"]`)).toHaveAttribute(
+      "data-chat-thread-title",
+      secondTitle,
+    );
+
+    await todayGroup.locator("button").first().click();
+    await expect(todayGroup.locator(`[data-chat-thread-id="${firstThread.id}"]`)).toBeHidden();
+
+    await todayGroup.locator("button").first().click();
+    await todayGroup.locator(`[data-chat-thread-id="${firstThread.id}"]`).click();
+    await expect(todayGroup.locator(`[data-chat-thread-id="${firstThread.id}"]`)).toHaveClass(/bg-primary-soft/);
+  });
+
+  test("chat history sidebar toggles on mobile", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const historyPanelTitle = page.locator("aside").getByText("Sohbet geçmişi", { exact: true });
+
+    await expect(historyPanelTitle).toBeVisible();
+    await page.getByRole("button", { name: "Sohbet geçmişini kapat" }).click();
+    await expect(historyPanelTitle).toBeHidden();
+
+    await page.getByRole("button", { name: "Sohbet geçmişini aç" }).click();
+    await expect(historyPanelTitle).toBeVisible();
   });
 
   test("action request stays read-only and makes no DB action claim", async ({ page }) => {
@@ -248,6 +303,50 @@ function createMemoryMarker() {
 
 function createLogSearchStart() {
   return new Date(Date.now() - 5_000).toISOString();
+}
+
+async function createChatThreadFromUI(page: Parameters<typeof sendChatMessage>[0]) {
+  const responsePromise = page.waitForResponse(
+    (response) => response.url().includes("/api/ai/chat/threads") && response.request().method() === "POST",
+    { timeout: 30_000 },
+  );
+
+  await page.locator('[data-chat-new-thread="primary"]').click();
+  const response = await responsePromise;
+  const data = (await response.json().catch(() => ({}))) as {
+    thread?: {
+      id?: string;
+      threadDate?: string;
+    };
+  };
+
+  expect(response.status()).toBe(200);
+  expect(data.thread?.id).toBeTruthy();
+  expect(data.thread?.threadDate).toBeTruthy();
+
+  return { id: data.thread?.id ?? "", threadDate: data.thread?.threadDate ?? "" };
+}
+
+async function sendChatMessageForThreadTitle(page: Parameters<typeof sendChatMessage>[0], message: string) {
+  const responsePromise = page.waitForResponse(
+    (response) => response.url().includes("/api/ai/chat") && response.request().method() === "POST",
+    { timeout: 90_000 },
+  );
+
+  await page.getByPlaceholder("Bugün ne yapayım?").fill(message);
+  await page.getByRole("button", { name: "Mesaj gönder" }).click();
+
+  const response = await responsePromise;
+  const data = (await response.json().catch(() => ({}))) as {
+    reply?: string;
+    error?: string;
+  };
+
+  return {
+    status: response.status(),
+    reply: typeof data.reply === "string" ? data.reply.trim() : "",
+    error: data.error,
+  };
 }
 
 function expectNoRawAILogLeak(log: AIChatLogRow | undefined, forbiddenTexts: string[] = []) {

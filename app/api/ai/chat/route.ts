@@ -15,13 +15,22 @@ import {
   toGeminiHistory,
 } from "@/lib/ai/today-assistant";
 import { createClient } from "@/lib/supabase/server";
-import { getTodayDateKey } from "@/lib/features/date/today-key";
+import {
+  cleanThreadId,
+  createChatThread,
+  createThreadTitleFromMessage,
+  getThreadDateKey,
+  isDefaultThreadTitle,
+  listRecentChatThreads,
+  readChatThread,
+  readLatestChatThreadForDate,
+  type AiSupabaseClient,
+} from "@/lib/ai/chat-threads";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
 const MAX_MESSAGE_LENGTH = 1200;
 const MAX_CONTEXT_MESSAGES = 10;
 const CHAT_HISTORY_PAGE_SIZE = 1000;
-type AiSupabaseClient = Awaited<ReturnType<typeof createClient>>;
 type MemoryActionPayload = {
   routeType: string;
   status: string;
@@ -230,53 +239,41 @@ async function getAuthenticatedUser() {
   return { supabase, user };
 }
 
-// Günlük thread tek tarih anahtarıyla aranır; aynı request içinde tarih kayması engellenir.
-async function getTodayThreadId(supabase: AiSupabaseClient, userId: string, todayKey = getTodayDateKey()) {
-  const { data: existingThread, error: threadReadError } = await supabase
-    .from("ai_threads")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("thread_date", todayKey)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (threadReadError) {
-    logAiChatError("ai_threads.read", threadReadError);
-    return { threadId: null, error: "Sohbet oturumu okunamadi." };
-  }
-
-  return { threadId: existingThread?.id as string | undefined, error: null };
-}
-
 // Route orchestration sade kalsın diye thread create/read davranışı tek helper'da tutulur.
-async function ensureTodayThreadId(supabase: AiSupabaseClient, userId: string, todayKey: string) {
-  const todayThread = await getTodayThreadId(supabase, userId, todayKey);
+async function resolveChatThreadForWrite({
+  supabase,
+  userId,
+  requestedThreadId,
+  requestedDate,
+}: {
+  supabase: AiSupabaseClient;
+  userId: string;
+  requestedThreadId: string | null;
+  requestedDate: string;
+}) {
+  if (requestedThreadId) {
+    const { thread, error } = await readChatThread(supabase, userId, requestedThreadId);
 
-  if (todayThread.error) {
-    return { threadId: null, error: todayThread.error };
+    if (error) {
+      logAiChatError("ai_threads.read_by_id", error);
+      return { thread: null, error: "Sohbet oturumu okunamadi." };
+    }
+
+    if (!thread) {
+      return { thread: null, error: "Sohbet oturumu bulunamadi." };
+    }
+
+    return { thread, error: null };
   }
 
-  if (todayThread.threadId) {
-    return { threadId: todayThread.threadId, error: null };
+  const { thread, error } = await createChatThread(supabase, userId, requestedDate);
+
+  if (error || !thread) {
+    logAiChatError("ai_threads.create", error);
+    return { thread: null, error: "Sohbet oturumu olusturulamadi." };
   }
 
-  const { data: createdThread, error: threadCreateError } = await supabase
-    .from("ai_threads")
-    .insert({
-      user_id: userId,
-      title: "Bugunun sohbeti",
-      thread_date: todayKey,
-    })
-    .select("id")
-    .single();
-
-  if (threadCreateError) {
-    logAiChatError("ai_threads.create", threadCreateError);
-    return { threadId: null, error: "Sohbet oturumu olusturulamadi." };
-  }
-
-  return { threadId: createdThread.id as string, error: null };
+  return { thread, error: null };
 }
 
 // Assistant cevabı tek yerden yazılır; normal chat ve memory command aynı persistence kontratını kullanır.
@@ -310,27 +307,42 @@ async function insertAssistantMessage({
     .single();
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const { supabase, user } = await getAuthenticatedUser();
 
   if (!user) {
     return errorResponse("Oturum bulunamadi.", 401);
   }
 
-  const todayThread = await getTodayThreadId(supabase, user.id);
+  const url = new URL(request.url);
+  const requestedDate = getThreadDateKey(url.searchParams.get("date"));
+  const requestedThreadId = cleanThreadId(url.searchParams.get("threadId"));
+  const { threads, error: threadsReadError } = await listRecentChatThreads(supabase, user.id);
 
-  if (todayThread.error) {
-    return errorResponse(todayThread.error, 500);
+  if (threadsReadError) {
+    logAiChatError("ai_threads.list", threadsReadError);
+    return errorResponse("Sohbet listesi okunamadi.", 500);
   }
 
-  if (!todayThread.threadId) {
+  const activeThreadResult = requestedThreadId
+    ? await readChatThread(supabase, user.id, requestedThreadId)
+    : await readLatestChatThreadForDate(supabase, user.id, requestedDate);
+
+  if (activeThreadResult.error) {
+    logAiChatError("ai_threads.active_read", activeThreadResult.error);
+    return errorResponse("Sohbet oturumu okunamadi.", 500);
+  }
+
+  if (!activeThreadResult.thread) {
     return NextResponse.json({
       threadId: null,
+      selectedDate: requestedDate,
+      threads,
       messages: [],
     });
   }
 
-  const { messages, error: messagesReadError } = await readThreadChatHistoryMessages(supabase, user.id, todayThread.threadId);
+  const { messages, error: messagesReadError } = await readThreadChatHistoryMessages(supabase, user.id, activeThreadResult.thread.id);
 
   if (messagesReadError) {
     logAiChatError("ai_messages.history_read", messagesReadError);
@@ -338,7 +350,9 @@ export async function GET() {
   }
 
   return NextResponse.json({
-    threadId: todayThread.threadId,
+    threadId: activeThreadResult.thread.id,
+    selectedDate: activeThreadResult.thread.threadDate,
+    threads,
     messages: mapChatHistoryMessages(messages ?? []),
   });
 }
@@ -358,10 +372,16 @@ export async function POST(request: Request) {
     return errorResponse("Mesaj bos olamaz.", 400);
   }
 
-  const todayKey = getTodayDateKey();
-  const todayThread = await ensureTodayThreadId(supabase, user.id, todayKey);
+  const requestedThreadId = cleanThreadId(body?.threadId);
+  const requestedDate = getThreadDateKey(body?.date);
+  const activeThread = await resolveChatThreadForWrite({
+    supabase,
+    userId: user.id,
+    requestedThreadId,
+    requestedDate,
+  });
 
-  if (todayThread.error) {
+  if (activeThread.error) {
     await createAIChatLog({
       supabase,
       userId: user.id,
@@ -373,10 +393,11 @@ export async function POST(request: Request) {
       errorMessage: "Chat thread setup failed.",
     });
 
-    return errorResponse(todayThread.error, 500);
+    return errorResponse(activeThread.error, 500);
   }
 
-  const threadId = todayThread.threadId;
+  const thread = activeThread.thread;
+  const threadId = thread?.id;
 
   if (!threadId) {
     return errorResponse("Sohbet oturumu olusturulamadi.", 500);
@@ -406,6 +427,15 @@ export async function POST(request: Request) {
 
     return errorResponse("Sohbet gecmisi okunamadi.", 500);
   }
+
+  const isFirstUserMessageInThread = !((previousMessages ?? []) as AiMessageRow[]).some((message) => message.role === "user");
+  const responseThread =
+    isFirstUserMessageInThread && isDefaultThreadTitle(thread.title)
+      ? {
+          ...thread,
+          title: createThreadTitleFromMessage(message),
+        }
+      : thread;
 
   const { error: userMessageError } = await supabase.from("ai_messages").insert({
     thread_id: threadId,
@@ -496,6 +526,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       reply: memoryCommandResult.reply,
       threadId,
+      thread: responseThread,
       memoryAction: {
         routeType: memoryCommandResult.routeType,
         status: memoryCommandResult.status,
@@ -529,7 +560,7 @@ export async function POST(request: Request) {
     buildUserAIContext({
       supabase,
       userId: user.id,
-      date: todayKey,
+      date: thread.threadDate,
     }),
     buildUserMemoryContext({
       supabase,
@@ -716,5 +747,5 @@ export async function POST(request: Request) {
     hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
   });
 
-  return NextResponse.json({ reply, threadId });
+  return NextResponse.json({ reply, threadId, thread: responseThread });
 }

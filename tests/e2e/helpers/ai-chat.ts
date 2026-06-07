@@ -46,6 +46,9 @@ const GENERAL_CHAT_CONTEXT_FORCING_TERMS = [
 const READ_ONLY_GUIDANCE_TERMS = [
   "senin yerine",
   "uygulayamam",
+  "yetkim bulunmuyor",
+  "read-only",
+  "doğrudan yönetme",
   "luminemate",
   "manuel",
   "ekleyebilirsin",

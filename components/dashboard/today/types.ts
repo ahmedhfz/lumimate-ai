@@ -11,3 +11,11 @@ export type TodayChatMessage = {
   animate?: boolean;
   memoryAction?: TodayMemoryAction;
 };
+
+export type TodayChatThread = {
+  id: string;
+  title: string | null;
+  threadDate: string;
+  createdAt: string;
+  updatedAt: string;
+};
