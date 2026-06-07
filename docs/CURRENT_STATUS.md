@@ -1,6 +1,6 @@
 # Current Status
 
-Son güncelleme: 2026-06-06
+Son güncelleme: 2026-06-07
 
 Bu dosya repo ve ürünün güncel durum özetidir. Kalıcı mimari detayları `ARCHITECTURE.md`, canlı/env doğrulamaları `ENVIRONMENT_STATUS.md`, phase yönü `ROADMAP.md` içinde tutulur.
 
@@ -16,7 +16,7 @@ Bu dosya repo ve ürünün güncel durum özetidir. Kalıcı mimari detayları `
 
 - Next.js 15 App Router tabanlı web app.
 - Supabase Auth tabanlı login, signup, verify email, forgot/reset password ve OAuth callback route'ları.
-- Server-side dashboard route protection.
+- Server-side dashboard route protection ve geçerli session için root/login dashboard redirect.
 - Today, Plan, Streak, Reports, Suggestions ve Settings dashboard route'ları.
 - Task list, CRUD, completion ve undo akışları.
 - Task completion sonrası XP/rank/streak etkisini RPC üzerinden yöneten Supabase data layer.
@@ -24,6 +24,7 @@ Bu dosya repo ve ürünün güncel durum özetidir. Kalıcı mimari detayları `
 - Task-derived Reports, Streak ve Suggestions yüzeyleri.
 - Server-side Gemini chat route'u.
 - AI chat thread/message persistence.
+- Today AI chat içinde açılır/kapanır gün gruplu sohbet geçmişi, geçmiş thread seçimi, aynı gün çoklu sohbet ve ilk mesajdan türetilen konu başlığı desteği.
 - Context-aware AI chat builder.
 - Explicit Memory v1: sadece açık hatırla/unut komutları ve Settings içinden manuel memory yönetimi.
 - `ai_logs` tablosu ile AI observability MVP.
@@ -52,7 +53,7 @@ Bu dosya repo ve ürünün güncel durum özetidir. Kalıcı mimari detayları `
 
 - Production signup, login, verify email mailbox teslimi, forgot/reset başlangıcı ve Google OAuth callback akışı 2026-06-06 smoke/manual doğrulama ile geçti.
 - Task create/edit/delete/complete/undo ve XP/rank/streak etkisi 2026-06-06 E2E kullanıcıyla doğrulandı.
-- `/api/ai/chat` authenticated/unauthenticated guard, explicit memory ve `ai_logs` smoke 2026-06-06 `npm.cmd run test:e2e` ile 13/13 geçti.
+- `/api/ai/chat` authenticated/unauthenticated guard, explicit memory, auth session redirect ve `ai_logs` smoke 2026-06-07 `npm.cmd run test:e2e` ile 19/19 geçti.
 - Vercel Production env key adları ve `feature/mobile-ready-refactor` Preview branch-scoped env key adları 2026-06-06 kontrol edildi.
 - Supabase hosted project status ve advisors 2026-06-06 Supabase MCP ile yeniden doğrulandı.
 

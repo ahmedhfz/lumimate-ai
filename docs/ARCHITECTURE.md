@@ -67,8 +67,8 @@ sentry.edge.config.ts
 
 ## Ana Route'lar
 
-- `/` route'u `/login` sayfasına yönlendirir.
-- `/login` e-posta/şifre login ve Google OAuth başlangıcı.
+- `/` route'u geçerli session varsa `/dashboard/today`, yoksa `/login` sayfasına yönlendirir.
+- `/login` e-posta/şifre login ve Google OAuth başlangıcı; geçerli session varsa server-side `/dashboard/today` yönlendirmesi yapar.
 - `/signup` e-posta/şifre signup ve Google OAuth başlangıcı.
 - `/verify-email` 6 haneli OTP doğrulama.
 - `/forgot-password` recovery code flow ve password update.
@@ -105,6 +105,7 @@ Task akışı:
 - Supabase server/browser client'ları `lib/supabase/server.ts` ve `lib/supabase/client.ts` içindedir.
 - `middleware.ts`, Supabase auth cookie refresh davranışını yönetir.
 - `app/dashboard/layout.tsx`, dashboard route'larını `supabase.auth.getUser()` ile korur.
+- `app/page.tsx` ve `app/login/page.tsx`, geçerli session varsa server-side `/dashboard/today` yönlendirmesi yapar.
 - Oturumsuz dashboard erişimi `/login` sayfasına yönlendirilir.
 - Dashboard layout auth sonrası `bootstrap_user` RPC çağırır.
 - Login `signInWithPassword`, signup `signUp`, OAuth `signInWithOAuth` kullanır.
@@ -155,7 +156,8 @@ Kalıcı kararlar:
 - GET/POST auth gerektirir.
 - User message trim edilir ve limitlenir.
 - Chat history sınırlı tutulur.
-- Günlük thread `ai_threads` içinde tutulur.
+- Chat thread'leri `ai_threads` içinde tutulur; aynı tarihte birden fazla thread açılabilir ve UI gün gruplu, açılır/kapanır geçmiş panelinden thread seçebilir.
+- Thread konu başlığı ek AI çağrısı yapmadan ilk kullanıcı mesajından deterministic olarak türetilir; custom title varsa korunur.
 - User ve assistant mesajları `ai_messages` içine yazılır.
 - Context builder `lib/ai/context-builder.ts`.
 - Memory context builder `lib/ai/memory-builder.ts`.

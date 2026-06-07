@@ -15,6 +15,10 @@ Playwright testleri LumiMate AI chat akışında şu temel davranışları kontr
 - Motivation/reflection cevapları temel safety sınırlarını koruyor mu?
 - Explicit memory komutları authenticated kullanıcıda güvenli çalışıyor mu?
 - Memory yönetim API'si unauthenticated kullanıcıya kapalı mı?
+- Chat thread oluşturma API'si unauthenticated kullanıcıya kapalı mı?
+- Ana rota oturumsuz kullanıcıyı login ekranına, geçerli session sahibi kullanıcıyı dashboard'a yönlendiriyor mu?
+- Login route'u geçerli session varsa login formunu göstermeden dashboard'a yönlendiriyor mu?
+- Chat geçmişi gün gruplarında açılıp kapanıyor mu ve konu başlığı ilk kullanıcı mesajından görünüyor mu?
 - Duplicate memory aktif kayıt çoğaltmadan yönetiliyor mu?
 - Forget komutu matching memory'yi soft delete ediyor mu?
 - Chat içindeki `Yönet` etkileşimi Settings içindeki AI ve Bellek sekmesine gidiyor mu?
@@ -35,7 +39,7 @@ E2E_USER_PASSWORD=
 
 Playwright config `.env.local` dosyasını dependency eklemeden okur.
 
-- `E2E_USER_EMAIL` veya `E2E_USER_PASSWORD` boşsa authenticated chat testleri skip edilir.
+- `E2E_USER_EMAIL` veya `E2E_USER_PASSWORD` boşsa authenticated chat ve auth session testleri skip edilir.
 - Unauthenticated API testi yine çalışır.
 - Memory testleri `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` ve migrated `user_memories` tablosuna ihtiyaç duyar.
 - Observability testleri migrated `ai_logs` tablosuna ihtiyaç duyar.
