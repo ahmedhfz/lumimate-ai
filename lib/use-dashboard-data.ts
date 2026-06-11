@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, createElement, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AppTask, TaskFormValues, TaskStatus } from "@/lib/task-data";
 import {
   DashboardProfile,
@@ -20,17 +20,29 @@ type TaskDataState = {
   deletedTask: AppTask | null;
 };
 
+type DashboardTasksApi = TaskDataState & {
+  reload: (options?: { showLoading?: boolean }) => Promise<void>;
+  saveTask: (values: TaskFormValues, taskId?: string) => Promise<void>;
+  toggleTask: (task: AppTask) => Promise<void>;
+  deleteTask: (taskId: string) => Promise<void>;
+  undoDeleteTask: () => Promise<void>;
+  dismissDeletedTask: () => void;
+};
+
 const profileChangedEvent = "gorev-takip:profile-changed";
 
 type ProfileChangedEventDetail = {
   source?: symbol;
 };
 
+const dashboardTasksContext = createContext<DashboardTasksApi | null>(null);
+const dashboardProfileContext = createContext<DashboardProfile | null | undefined>(undefined);
+
 function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
-export function useDashboardTasks() {
+function useDashboardTasksController(): DashboardTasksApi {
   // Aynı hook'un yaydığı event tekrar task reload tetiklemesin diye source sembolü kullanılır.
   const eventSource = useRef(Symbol("dashboard-tasks"));
   const [state, setState] = useState<TaskDataState>({
@@ -217,7 +229,7 @@ export function useDashboardTasks() {
   };
 }
 
-export function useDashboardProfile() {
+function useDashboardProfileController() {
   const [profile, setProfile] = useState<DashboardProfile | null>(null);
 
   useEffect(() => {
@@ -240,6 +252,37 @@ export function useDashboardProfile() {
       window.removeEventListener(profileChangedEvent, loadProfile);
     };
   }, []);
+
+  return profile;
+}
+
+export function DashboardDataProvider({ children }: { children: ReactNode }) {
+  const tasks = useDashboardTasksController();
+  const profile = useDashboardProfileController();
+
+  return createElement(
+    dashboardTasksContext.Provider,
+    { value: tasks },
+    createElement(dashboardProfileContext.Provider, { value: profile }, children),
+  );
+}
+
+export function useDashboardTasks() {
+  const tasks = useContext(dashboardTasksContext);
+
+  if (!tasks) {
+    throw new Error("useDashboardTasks must be used inside DashboardDataProvider.");
+  }
+
+  return tasks;
+}
+
+export function useDashboardProfile() {
+  const profile = useContext(dashboardProfileContext);
+
+  if (profile === undefined) {
+    throw new Error("useDashboardProfile must be used inside DashboardDataProvider.");
+  }
 
   return profile;
 }

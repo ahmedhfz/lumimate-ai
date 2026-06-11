@@ -1,0 +1,42 @@
+# Docs Index
+
+Son güncelleme: 2026-06-11
+
+Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru source-of-truth dosyasını seçmesi için tutulur.
+
+| Dosya | Ne işe yarar | Ne zaman okunur | Ne zaman güncellenir |
+| --- | --- | --- | --- |
+| `README.md` | Kısa ürün/repo özeti | Yeni geliştirici veya hızlı repo orientasyonu gerektiğinde | Public beta durumu, başlangıç komutları veya ana scope değişince |
+| `AGENTS.md` | Agent ana giriş rehberi | Her yeni task başlangıcında | Agent okuma sırası veya çalışma disiplini değişince |
+| `docs/CURRENT_STATUS.md` | Güncel ürün/engineering durumu | Her task öncesi | Tamamlanan sistem, blocker, teknik borç veya sonraki task değişince |
+| `docs/DECISIONS.md` | Kalıcı ürün ve teknik kararlar | Her task öncesi | Karar değişince veya yeni kalıcı karar alınca |
+| `docs/PROJECT_CONTEXT.md` | Ürün problemi, kullanıcı, MVP amacı, vizyon | Ürün scope'u, copy veya roadmap tartışmalarında | Ürün konumu veya kapsam dışı alanlar değişince |
+| `docs/ARCHITECTURE.md` | Kalıcı teknik mimari | Backend, frontend, auth, DB, AI route, monitoring işlerinde | Stack, route, data flow veya mimari sınır değişince |
+| `docs/ENVIRONMENT_STATUS.md` | Canlı doğrulama/env/deployment durumu | Vercel, Supabase hosted, env, SMTP/OAuth doğrulamalarında | Canlı doğrulama tekrarlandığında veya env scope değişince |
+| `docs/ROADMAP.md` | Phase yönü ve mühendislik odağı | Önceliklendirme ve planlama işlerinde | Phase yönü veya aktif odak değişince |
+| `docs/FUTURE_PRODUCT_AREAS.md` | Şimdi build edilmeyecek ürün alanları | Gelecek fikirleri scope'a sokulmak istendiğinde | Backlog alanı eklenince/çıkarılınca |
+| `docs/PHASE_3_AGENTIC_AI.md` | AI phase amacı ve mevcut AI durumu | AI context, memory, prompt, evaluation işlerinde | AI phase durumu veya uygulama sırası değişince |
+| `docs/AI_TOOL_CALLING_PLAN.md` | AI tool calling gelecek planı | AI action, task mutation, confirmation tasarlarken | Tool registry/schema/confirmation planı değişince |
+| `docs/AI_OBSERVABILITY.md` | `ai_logs` ürün içi AI observability | AI logging, route_type, token/context sinyali işlerinde | `ai_logs` schema veya log güvenliği değişince |
+| `docs/AI_QA_PLAYWRIGHT.md` | Playwright AI smoke/E2E kapsamı | AI davranışı doğrulaması istendiğinde | E2E test kapsamı veya env gereksinimi değişince |
+| `docs/SENTRY_MONITORING.md` | Sentry runtime exception monitoring | Sentry config, scrubber, source map işlerinde | Sentry kapsamı veya config değişince |
+| `docs/DESIGN_SYSTEM.md` | UI guardrail ve mevcut design system | UI, responsive, visual polish işlerinde | UI primitive, token veya redesign policy değişince |
+| `docs/AI_AGENT_RULES.md` | Agent çalışma kuralları | Agent davranışı, repo disiplini, doğrulama kuralları için | Kod/docs çalışma kuralı değişince |
+| `docs/GIT_PUBLISH_RULES.md` | Commit, push, PR kuralları | Commit/push/PR istendiğinde | Publish akışı veya commit disiplini değişince |
+
+## Source Of Truth Dağılımı
+
+- Ürün bağlamı: `PROJECT_CONTEXT.md`
+- Kısa repo özeti: `README.md`
+- Güncel durum: `CURRENT_STATUS.md`
+- Kalıcı mimari: `ARCHITECTURE.md`
+- Canlı env/deployment durumu: `ENVIRONMENT_STATUS.md`
+- Kararlar: `DECISIONS.md`
+- Phase yönü: `ROADMAP.md`
+- AI phase: `PHASE_3_AGENTIC_AI.md`
+- AI tool calling gelecek planı: `AI_TOOL_CALLING_PLAN.md`
+- AI logs: `AI_OBSERVABILITY.md`
+- Runtime monitoring: `SENTRY_MONITORING.md`
+- UI guardrails: `DESIGN_SYSTEM.md`
+- Agent kuralları: `AI_AGENT_RULES.md`
+- Git/PR kuralları: `GIT_PUBLISH_RULES.md`

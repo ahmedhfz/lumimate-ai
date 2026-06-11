@@ -1,0 +1,67 @@
+import {
+  BarChart3,
+  CalendarCheck,
+  CalendarDays,
+  ClipboardList,
+  Flame,
+  Lightbulb,
+  Sun,
+  type LucideIcon,
+} from "lucide-react";
+
+export const dashboardNavItems = [
+  { label: "Bugün", href: "/dashboard/today", icon: Sun },
+  { label: "Plan", href: "/dashboard/plan", icon: CalendarDays },
+  { label: "Streak", href: "/dashboard/streak", icon: Flame },
+  { label: "Raporlar", href: "/dashboard/reports", icon: BarChart3 },
+  { label: "Öneriler", href: "/dashboard/suggestions", icon: Lightbulb },
+] satisfies { label: string; href: string; icon: LucideIcon }[];
+
+export type FloatingNavKey = "streak" | "reports" | "today" | "plan" | "suggestions";
+
+export const dashboardFloatingNavItems = [
+  {
+    key: "streak",
+    label: "Streak",
+    href: "/dashboard/streak",
+    icon: Flame,
+  },
+  {
+    key: "reports",
+    label: "Raporlar",
+    href: "/dashboard/reports",
+    icon: BarChart3,
+  },
+  {
+    key: "today",
+    label: "Bugün",
+    href: "/dashboard/today",
+    icon: CalendarCheck,
+  },
+  {
+    key: "plan",
+    label: "Plan",
+    href: "/dashboard/plan",
+    icon: ClipboardList,
+  },
+  {
+    key: "suggestions",
+    label: "Öneriler",
+    href: "/dashboard/suggestions",
+    icon: Lightbulb,
+  },
+] satisfies {
+  key: FloatingNavKey;
+  label: string;
+  href: string;
+  icon: LucideIcon;
+}[];
+
+export const dashboardPageResults = [
+  { title: "Bugün", href: "/dashboard/today", description: "Günlük görevler ve odak akışı" },
+  { title: "Plan", href: "/dashboard/plan", description: "Günlük ve haftalık plan" },
+  { title: "Streak", href: "/dashboard/streak", description: "Seri, XP ve ödüller" },
+  { title: "Raporlar", href: "/dashboard/reports", description: "Haftalık performans" },
+  { title: "Öneriler", href: "/dashboard/suggestions", description: "Akıllı yönlendirmeler" },
+  { title: "Ayarlar", href: "/dashboard/settings", description: "Profil ve tercihler" },
+] satisfies { title: string; href: string; description: string }[];

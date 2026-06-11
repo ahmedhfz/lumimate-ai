@@ -1,36 +1,36 @@
 # Sentry Monitoring
 
-Bu doküman Phase 3.6.1 Sentry runtime error monitoring kurulumunu özetler.
+Bu dosya Sentry runtime exception monitoring kapsamı için source of truth'tur. `ai_logs` ürün içi AI observability kapsamı `AI_OBSERVABILITY.md` içinde tutulur.
 
 ## Sentry Ne İçin Var?
 
-Sentry; frontend, App Router runtime, middleware ve API route exception takibi için kullanılır.
-
-Kapsam:
+Sentry şu runtime hata alanları için kullanılır:
 
 - Client render/runtime hataları.
 - Server/App Router request hataları.
 - Edge runtime hataları.
-- `/api/ai/chat` içinde yakalanan provider/persistence hata sinyalleri.
+- API route exception sinyalleri.
+- `/api/ai/chat` içindeki yakalanan provider/persistence hata sinyallerinin güvenli özeti.
 
-## ai_logs ile Farkı
+## `ai_logs` ile Farkı
 
-`ai_logs` ürün içi AI observability tablosudur:
+`ai_logs`:
 
 - Chat success/error.
 - Prompt version.
 - Token metadata.
 - Memory/context sinyalleri.
 
-Sentry ise runtime exception monitoring içindir:
+Sentry:
 
 - Stack trace.
 - Runtime kırılım noktası.
 - Frontend/API exception alarmı.
+- Source map destekli hata inceleme.
 
-Sentry `ai_logs` yerine geçmez. İkisi paralel çalışır.
+Sentry `ai_logs` yerine geçmez.
 
-## Gerekli Env
+## Env Key'leri
 
 ```env
 NEXT_PUBLIC_SENTRY_DSN=
@@ -39,30 +39,14 @@ SENTRY_ORG=
 SENTRY_PROJECT=
 ```
 
-- `NEXT_PUBLIC_SENTRY_DSN`: Runtime event göndermek için public DSN.
-- `SENTRY_AUTH_TOKEN`: Source map upload için gizli token.
+- `NEXT_PUBLIC_SENTRY_DSN`: runtime event göndermek için public DSN.
+- `SENTRY_AUTH_TOKEN`: source map upload için gizli token.
 - `SENTRY_ORG`: Sentry organization slug.
 - `SENTRY_PROJECT`: Sentry project slug.
 
-## Vercel Env Kurulumu
+Canlı env var/yok ve scope durumu `ENVIRONMENT_STATUS.md` içinde takip edilir. Secret değerleri dokümana yazılmaz.
 
-Vercel Project Settings > Environment Variables içinde:
-
-- `NEXT_PUBLIC_SENTRY_DSN`: Production/Preview için ekle.
-- `SENTRY_AUTH_TOKEN`: Secret olarak ekle.
-- `SENTRY_ORG`: Organization slug.
-- `SENTRY_PROJECT`: Project slug.
-
-Mevcut doğrulanan durum:
-
-- Production env içinde dört Sentry env kaydı vardır.
-- Preview env içinde bu kayıtlar `feature/mobile-ready-refactor` branch'i için scoped eklenmiştir.
-- Yeni preview branch açılırsa aynı env seti o branch'e de eklenmeli veya Vercel Dashboard üzerinden all-preview scope seçilmelidir.
-- Vercel project: `ahmed-hafizoglu-s-projects/gorev-takip`.
-
-Local veya build ortamında `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` eksikse source map upload disable olur; build patlamaz.
-
-## Sentry'ye Göndermediklerimiz
+## Scrubber Politikası
 
 Sentry event scrubber şu verileri drop/redact eder:
 
@@ -79,24 +63,33 @@ Sentry event scrubber şu verileri drop/redact eder:
 
 ## Source Map Notu
 
-`next.config.ts` içinde `withSentryConfig` source map upload için env kontrollü ayarlandı:
+`next.config.ts` içinde `withSentryConfig` source map upload için env kontrollüdür:
 
 - Env tam ise upload aktif.
-- Env eksikse `sourcemaps.disable: true`.
+- Env eksikse source map upload disable olur.
 - Upload sonrası client source map dosyaları temizlenir.
-- Source map upload başarısız olursa `errorHandler` warning basar; build durdurulmaz.
+- Source map upload başarısız olursa warning basar; build durdurulmaz.
 
-## Test Endpoint
+## Kapsam Dışı
 
-Bu kurulum test endpoint veya `/sentry-example-page` eklemez. Production'da gereksiz açık debug route bırakılmadı.
+- Sentry test endpoint'i.
+- `/sentry-example-page`.
+- Raw request veya prompt logging.
+- Product analytics.
+- AI evaluation dashboard.
 
 ## Doğrulama
 
-Standart doğrulama:
+Kod değişikliği varsa standart doğrulama:
 
 ```powershell
 git diff --check
 npm.cmd run lint
 npm.cmd run build
-npm.cmd run test:e2e
+```
+
+Documentation-only değişikliklerde:
+
+```powershell
+git diff --check
 ```

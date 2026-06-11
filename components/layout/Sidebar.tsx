@@ -1,81 +1,29 @@
 ﻿"use client";
 
 import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  BarChart3,
-  CalendarCheck,
-  CalendarDays,
-  ChevronRight,
-  ClipboardList,
-  Flame,
-  Lightbulb,
-  LogOut,
-  Settings,
-  Sun,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronRight, LogOut, Settings } from "lucide-react";
+import { dashboardFloatingNavItems as floatingNavItems, dashboardNavItems as navItems } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { RankLadder } from "@/components/rank/RankLadder";
 import { assets } from "@/lib/assets";
 import { createClient } from "@/lib/supabase/client";
 import { useDashboardProfile } from "@/lib/use-dashboard-data";
-
-// Desktop sidebar menüsü; mobilde sayfa geçişleri floating nav üzerinden yapılır.
-const navItems = [
-  { label: "Bugün", href: "/dashboard/today", icon: Sun },
-  { label: "Plan", href: "/dashboard/plan", icon: CalendarDays },
-  { label: "Streak", href: "/dashboard/streak", icon: Flame },
-  { label: "Raporlar", href: "/dashboard/reports", icon: BarChart3 },
-  { label: "Öneriler", href: "/dashboard/suggestions", icon: Lightbulb },
-];
-
-type FloatingNavKey = "streak" | "reports" | "today" | "plan" | "suggestions";
-
-const floatingNavItems = [
-  {
-    key: "streak",
-    label: "Streak",
-    href: "/dashboard/streak",
-    icon: Flame,
-  },
-  {
-    key: "reports",
-    label: "Raporlar",
-    href: "/dashboard/reports",
-    icon: BarChart3,
-  },
-  {
-    key: "today",
-    label: "Bugün",
-    href: "/dashboard/today",
-    icon: CalendarCheck,
-  },
-  {
-    key: "plan",
-    label: "Plan",
-    href: "/dashboard/plan",
-    icon: ClipboardList,
-  },
-  {
-    key: "suggestions",
-    label: "Öneriler",
-    href: "/dashboard/suggestions",
-    icon: Lightbulb,
-  },
-] satisfies {
-  key: FloatingNavKey;
-  label: string;
-  href: string;
-  icon: LucideIcon;
-}[];
+import {
+  floatingNavItemVariants,
+  floatingNavPanelVariants,
+  liftHover,
+  motionTransitions,
+  tapScale,
+} from "@/lib/motion-presets";
 
 const floatingNavSlots = [
-  { position: "left-0 top-[82px] w-[86px]", delay: "delay-[0ms]" },
-  { position: "left-[23%] top-[8px] w-[86px]", delay: "delay-[45ms]" },
-  { position: "right-[23%] top-[8px] w-[86px]", delay: "delay-[90ms]" },
-  { position: "right-0 top-[82px] w-[86px]", delay: "delay-[135ms]" },
+  { position: "left-0 top-[82px] w-[86px]" },
+  { position: "left-[23%] top-[8px] w-[86px]" },
+  { position: "right-[23%] top-[8px] w-[86px]" },
+  { position: "right-0 top-[82px] w-[86px]" },
 ];
 
 // Marka alanı: logoya tıklanınca bugünün dashboarduna gider.
@@ -138,66 +86,82 @@ function MobileFloatingNav() {
   }, [pathname]);
 
   return (
-    <div
-      ref={containerRef}
-      className="fixed bottom-7 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center lg:hidden"
-    >
+    <MotionConfig reducedMotion="user">
       <div
-        aria-hidden={!open}
-        className={cn(
-          "pointer-events-none relative mb-4 h-[190px] w-[calc(100vw-16px)] max-w-[360px]",
-          "origin-bottom transition-all duration-300 ease-[var(--motion-premium)]",
-          open ? "translate-y-0 scale-100 opacity-100 blur-0" : "translate-y-5 scale-95 opacity-0 blur-[2px]",
-        )}
+        ref={containerRef}
+        className="fixed bottom-7 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center lg:hidden"
       >
-        {inactiveItems.map((item, index) => {
-          const Icon = item.icon;
-          const slot = floatingNavSlots[index];
-
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setOpen(false)}
-              tabIndex={open ? 0 : -1}
-              className={cn(
-                "floating-nav-item pointer-events-auto absolute flex origin-bottom flex-col items-center gap-1.5 transition-all duration-500 ease-[var(--motion-premium)]",
-                slot.position,
-                open
-                  ? `translate-y-0 scale-100 opacity-100 blur-0 ${slot.delay}`
-                  : "pointer-events-none translate-y-10 scale-50 opacity-0 blur-sm delay-0",
-              )}
+        <AnimatePresence>
+          {open ? (
+            <motion.div
+              key="floating-nav-menu"
+              className="pointer-events-none relative mb-4 h-[190px] w-[calc(100vw-16px)] max-w-[360px] origin-bottom"
+              variants={floatingNavPanelVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
             >
-              <span className="floating-nav-icon grid h-16 w-16 place-items-center rounded-full transition active:scale-95">
-                <Icon size={25} strokeWidth={1.75} />
-              </span>
-              <span className="floating-nav-label rounded-full px-2.5 py-0.5 text-center text-[17px] font-semibold leading-6">
-                {item.label}
-              </span>
-            </Link>
-          );
-        })}
-      </div>
+              {inactiveItems.map((item, index) => {
+                const Icon = item.icon;
+                const slot = floatingNavSlots[index];
 
-      <button
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
-        aria-label={`${activeItem.label} menüsünü ${open ? "kapat" : "aç"}`}
-        className="floating-nav-active flex h-14 w-[164px] items-center justify-center gap-2.5 rounded-full text-[17px] font-semibold leading-6 transition-all duration-300 ease-[var(--motion-premium)] active:scale-[0.96]"
-      >
-        <span
-          className={cn(
-            "grid h-6 w-6 place-items-center transition duration-300 ease-[var(--motion-premium)]",
-            open ? "rotate-45" : "rotate-0",
-          )}
+                return (
+                  <motion.div
+                    key={item.href}
+                    custom={index}
+                    className={cn(
+                      "floating-nav-item pointer-events-auto absolute flex origin-bottom flex-col items-center gap-1.5",
+                      slot.position,
+                    )}
+                    variants={floatingNavItemVariants}
+                    initial="hidden"
+                    animate="visible"
+                    exit="exit"
+                    whileHover={liftHover}
+                    whileTap={tapScale}
+                    transition={motionTransitions.hover}
+                  >
+                    <Link
+                      href={item.href}
+                      onClick={() => setOpen(false)}
+                      className="flex flex-col items-center gap-1.5"
+                    >
+                      <span className="floating-nav-icon grid h-16 w-16 place-items-center rounded-full transition">
+                        <Icon size={25} strokeWidth={1.75} />
+                      </span>
+                      <span className="floating-nav-label rounded-full px-2.5 py-0.5 text-center text-[17px] font-semibold leading-6">
+                        {item.label}
+                      </span>
+                    </Link>
+                  </motion.div>
+                );
+              })}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
+        <motion.button
+          type="button"
+          onClick={() => setOpen((current) => !current)}
+          aria-expanded={open}
+          aria-label={`${activeItem.label} menüsünü ${open ? "kapat" : "aç"}`}
+          className="floating-nav-active flex h-14 w-[164px] items-center justify-center gap-2.5 rounded-full text-[17px] font-semibold leading-6 transition-colors duration-300"
+          whileHover={liftHover}
+          whileTap={{ scale: 0.96 }}
+          transition={motionTransitions.hover}
         >
-          <ActiveIcon size={24} strokeWidth={1.75} />
-        </span>
-        <span>{activeItem.label}</span>
-        <span className="ml-1 h-[9px] w-[9px] rounded-full bg-[#9b87f5]" />
-      </button>
-    </div>
+          <motion.span
+            className="grid h-6 w-6 place-items-center"
+            animate={{ rotate: open ? 45 : 0 }}
+            transition={motionTransitions.hover}
+          >
+            <ActiveIcon size={24} strokeWidth={1.75} />
+          </motion.span>
+          <span>{activeItem.label}</span>
+          <span className="ml-1 h-[9px] w-[9px] rounded-full bg-[#9b87f5]" />
+        </motion.button>
+      </div>
+    </MotionConfig>
   );
 }
 

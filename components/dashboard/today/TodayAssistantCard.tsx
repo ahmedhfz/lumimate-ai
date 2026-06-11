@@ -1,14 +1,75 @@
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { BookMarked, Bot, Check, ChevronRight, Leaf, ListTodo, MessageCircle, Send } from "lucide-react";
+import {
+  BookMarked,
+  Bot,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Leaf,
+  ListTodo,
+  Menu,
+  MessageCircle,
+  Plus,
+  Send,
+  X,
+} from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import type { TodayChatMessage, TodayMemoryAction } from "@/components/dashboard/today/types";
+import type { TodayChatMessage, TodayChatThread, TodayMemoryAction } from "@/components/dashboard/today/types";
 
 const quickPrompts = [
   { label: "Günü sadeleştir", icon: ListTodo, text: "Bugünümü sadeleştir." },
   { label: "1 görev seç", icon: Check, text: "Bugün sadece 1 görev seç." },
   { label: "Nefes molası", icon: Leaf, text: "Kısa bir nefes molası başlat." },
 ];
+
+type ThreadDateGroup = {
+  date: string;
+  label: string;
+  threads: TodayChatThread[];
+};
+
+function formatThreadDate(value: string) {
+  const [year, month, day] = value.split("-");
+
+  return year && month && day ? `${day}/${month}/${year}` : value;
+}
+
+function formatThreadDateShort(value: string) {
+  return new Intl.DateTimeFormat("tr-TR", {
+    day: "2-digit",
+    month: "short",
+  }).format(new Date(`${value}T12:00:00`));
+}
+
+function formatThreadTime(value: string) {
+  return new Intl.DateTimeFormat("tr-TR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
+function getThreadLabel(thread: TodayChatThread) {
+  return thread.title?.trim() || "Yeni sohbet";
+}
+
+function groupThreadsByDate(threads: TodayChatThread[]) {
+  const groups = new Map<string, ThreadDateGroup>();
+
+  for (const thread of threads) {
+    if (!groups.has(thread.threadDate)) {
+      groups.set(thread.threadDate, {
+        date: thread.threadDate,
+        label: formatThreadDate(thread.threadDate),
+        threads: [],
+      });
+    }
+
+    groups.get(thread.threadDate)?.threads.push(thread);
+  }
+
+  return [...groups.values()];
+}
 
 function renderInlineFormatting(text: string) {
   const parts = [];
@@ -129,10 +190,17 @@ function MemoryActionBlock({ action }: { action: TodayMemoryAction }) {
 
 type TodayAssistantCardProps = {
   messages: TodayChatMessage[];
+  threads: TodayChatThread[];
+  activeThreadId: string | null;
+  selectedDate: string;
+  todayKey: string;
   draft: string;
   loading: boolean;
+  historyLoading: boolean;
   error: string;
   chatScrollRef: RefObject<HTMLDivElement | null>;
+  onThreadSelect: (thread: TodayChatThread) => void;
+  onCreateThread: () => void | Promise<void>;
   onDraftChange: (value: string) => void;
   onSendMessage: (text?: string) => void | Promise<void>;
   onFinishMessageAnimation: (messageId: string) => void;
@@ -141,127 +209,260 @@ type TodayAssistantCardProps = {
 
 export function TodayAssistantCard({
   messages,
+  threads,
+  activeThreadId,
+  selectedDate,
+  todayKey,
   draft,
   loading,
+  historyLoading,
   error,
   chatScrollRef,
+  onThreadSelect,
+  onCreateThread,
   onDraftChange,
   onSendMessage,
   onFinishMessageAnimation,
   onScrollChatToBottom,
 }: TodayAssistantCardProps) {
+  const [historyOpen, setHistoryOpen] = useState(true);
+  const [expandedDates, setExpandedDates] = useState<Record<string, boolean>>({});
+  const threadGroups = useMemo(() => groupThreadsByDate(threads), [threads]);
+  const controlsDisabled = loading || historyLoading;
+
+  useEffect(() => {
+    setExpandedDates((dates) => ({
+      ...dates,
+      [todayKey]: true,
+      [selectedDate]: true,
+    }));
+  }, [selectedDate, todayKey]);
+
+  const toggleDateGroup = (date: string) => {
+    setExpandedDates((dates) => ({
+      ...dates,
+      [date]: !dates[date],
+    }));
+  };
+
   return (
-    <Card className="flex min-h-[620px] flex-col p-5 lg:min-h-0" padding="none">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <h2 className="flex items-center gap-2.5 text-lg font-semibold text-ink">
-            <Bot size={22} className="text-primary" /> Gün Arkadaşım
-          </h2>
-          <p className="mt-1 text-sm font-normal text-[#4F4A68]">
-            Bugünkü görevlerini, XP/rank/streak durumunu ve son sohbet geçmişini kullanarak karar vermeni hızlandırır.
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-4 grid gap-2.5 xl:grid-cols-3">
-        {quickPrompts.map((item) => {
-          const Icon = item.icon;
-
-          return (
-            <button
-              key={item.label}
-              type="button"
-              onClick={() => onSendMessage(item.text)}
-              disabled={loading}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-[14px] border border-border bg-white text-sm font-semibold text-ink transition hover:border-primary/30 hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <Icon size={18} className="text-primary" />
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-
-      <div
-        ref={chatScrollRef}
-        className="mt-4 min-h-[420px] flex-1 overflow-y-auto rounded-[20px] border border-primary/10 bg-hero-lilac p-4 lg:min-h-0"
+    <Card className="flex min-h-[620px] flex-col overflow-hidden p-0 lg:h-full lg:min-h-0 lg:flex-row" padding="none">
+      <aside
+        className={`border-b border-border bg-white transition-[width] duration-200 lg:border-b-0 lg:border-r ${
+          historyOpen ? "lg:w-64" : "lg:w-14"
+        }`}
       >
-        <div className="flex flex-col gap-3">
-          {messages.map((message) => (
-            <div
-              key={message.id}
-              className={`flex items-start gap-3 ${message.role === "user" ? "justify-end" : ""}`}
+        <div className="flex h-full min-h-0 flex-col">
+          <div className="flex h-14 items-center justify-between gap-2 border-b border-border px-3">
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((value) => !value)}
+              aria-expanded={historyOpen}
+              aria-label={historyOpen ? "Sohbet geçmişini kapat" : "Sohbet geçmişini aç"}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-[12px] text-[#4F4A68] transition hover:bg-hero-lilac hover:text-primary"
             >
-              {message.role === "assistant" ? (
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-primary shadow-soft">
-                  <Bot size={17} />
-                </span>
-              ) : null}
-              <div className={`flex max-w-[88%] flex-col ${message.role === "user" ? "items-end" : "items-start"}`}>
-                <div
-                  className={`max-w-full rounded-[18px] px-4 py-3 text-sm font-medium leading-6 ${
-                    message.role === "user"
-                      ? "bg-primary-soft text-white shadow-button"
-                      : "bg-white text-[#4F4A68] shadow-soft"
-                  }`}
-                >
-                  {message.role === "assistant" && message.animate ? (
-                    <TypewriterMessage
-                      content={message.content}
-                      onDone={() => onFinishMessageAnimation(message.id)}
-                      onTick={onScrollChatToBottom}
-                    />
-                  ) : (
-                    <MessageText content={message.content} />
-                  )}
-                </div>
-                {message.role === "assistant" && message.memoryAction ? (
-                  <MemoryActionBlock action={message.memoryAction} />
-                ) : null}
+              {historyOpen ? <X size={18} /> : <Menu size={18} />}
+            </button>
+
+            {historyOpen ? (
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-ink">Sohbet geçmişi</p>
+                <p className="truncate text-[11px] font-semibold text-[#7780A0]">{formatThreadDateShort(selectedDate)}</p>
               </div>
-            </div>
-          ))}
-          {loading ? (
-            <div className="flex items-start gap-3">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-primary shadow-soft">
-                <Bot size={17} />
-              </span>
-              <div className="rounded-[18px] bg-white px-4 py-3 text-sm font-semibold text-[#4F4A68] shadow-soft">
-                Düşünüyorum...
+            ) : null}
+
+            <button
+              type="button"
+              onClick={onCreateThread}
+              disabled={controlsDisabled}
+              aria-label="Yeni sohbet"
+              data-chat-new-thread="icon"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-[12px] text-primary transition hover:bg-hero-lilac disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Plus size={18} />
+            </button>
+          </div>
+
+          {historyOpen ? (
+            <div className="max-h-64 flex-1 overflow-y-auto px-3 py-3 lg:max-h-none">
+              <button
+                type="button"
+                onClick={onCreateThread}
+                disabled={controlsDisabled}
+                data-chat-new-thread="primary"
+                className="mb-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-[14px] border border-primary/20 bg-hero-lilac px-3 text-sm font-semibold text-primary transition hover:border-primary/40 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Plus size={17} />
+                Yeni sohbet
+              </button>
+
+              <div className="space-y-2">
+                {threadGroups.length ? (
+                  threadGroups.map((group) => {
+                    const expanded = expandedDates[group.date] ?? false;
+
+                    return (
+                      <div key={group.date} data-chat-date-group={group.date}>
+                        <button
+                          type="button"
+                          onClick={() => toggleDateGroup(group.date)}
+                          aria-expanded={expanded}
+                          className="flex h-9 w-full items-center gap-2 rounded-[12px] px-2 text-left text-xs font-bold text-[#4F4A68] transition hover:bg-hero-lilac hover:text-ink"
+                        >
+                          <ChevronRight size={15} className={`shrink-0 transition ${expanded ? "rotate-90" : ""}`} />
+                          <CalendarDays size={15} className="shrink-0 text-primary" />
+                          <span className="truncate">{group.label}</span>
+                        </button>
+
+                        {expanded ? (
+                          <div className="mt-1 space-y-1 pl-7">
+                            {group.threads.map((thread) => {
+                              const label = getThreadLabel(thread);
+                              const active = thread.id === activeThreadId;
+
+                              return (
+                                <button
+                                  key={thread.id}
+                                  type="button"
+                                  onClick={() => onThreadSelect(thread)}
+                                  disabled={controlsDisabled}
+                                  data-chat-thread-id={thread.id}
+                                  data-chat-thread-title={label}
+                                  title={`${label} · ${formatThreadTime(thread.createdAt)}`}
+                                  className={`flex h-9 w-full min-w-0 items-center rounded-[12px] px-3 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                                    active
+                                      ? "bg-primary-soft text-white shadow-button"
+                                      : "text-[#4F4A68] hover:bg-hero-lilac hover:text-primary"
+                                  }`}
+                                >
+                                  <span className="truncate">{label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="rounded-[14px] border border-dashed border-border px-3 py-4 text-sm font-semibold text-[#7780A0]">
+                    Henüz sohbet yok
+                  </div>
+                )}
               </div>
             </div>
           ) : null}
         </div>
-      </div>
+      </aside>
 
-      {error ? (
-        <p className="mt-2 rounded-[14px] bg-pink-50 px-3 py-2 text-xs font-semibold text-rose">
-          {error}
-        </p>
-      ) : null}
+      <section className="flex min-w-0 flex-1 flex-col p-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div>
+            <h2 className="flex items-center gap-2.5 text-lg font-semibold text-ink">
+              <Bot size={22} className="text-primary" /> Gün Arkadaşım
+            </h2>
+            <p className="mt-1 text-sm font-normal text-[#4F4A68]">
+              Bugünkü görevlerini, XP/rank/streak durumunu ve son sohbet geçmişini kullanarak karar vermeni hızlandırır.
+            </p>
+          </div>
+        </div>
 
-      <div className="mt-3 flex h-12 items-center gap-2 rounded-[16px] border border-border bg-white px-3 shadow-soft">
-        <MessageCircle size={18} className="shrink-0 text-[#7780A0]" />
-        <input
-          value={draft}
-          onChange={(event) => onDraftChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") onSendMessage();
-          }}
-          placeholder="Bugün ne yapayım?"
-          disabled={loading}
-          className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none placeholder:text-[#98A0B9]"
-        />
-        <button
-          type="button"
-          onClick={() => onSendMessage()}
-          aria-label="Mesaj gönder"
-          disabled={loading || !draft.trim()}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-soft text-white shadow-button transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+        <div className="mt-4 grid gap-2.5 xl:grid-cols-3">
+          {quickPrompts.map((item) => {
+            const Icon = item.icon;
+
+            return (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => onSendMessage(item.text)}
+                disabled={controlsDisabled}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-[14px] border border-border bg-white text-sm font-semibold text-ink transition hover:border-primary/30 hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Icon size={18} className="text-primary" />
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          ref={chatScrollRef}
+          className="mt-4 min-h-[360px] max-h-[60vh] flex-1 overflow-y-auto overscroll-contain rounded-[20px] border border-primary/10 bg-hero-lilac p-4 pr-2 lg:max-h-none lg:min-h-0"
         >
-          <Send size={16} fill="currentColor" />
-        </button>
-      </div>
+          <div className="flex flex-col gap-3">
+            {messages.map((message) => (
+              <div
+                key={message.id}
+                className={`flex items-start gap-3 ${message.role === "user" ? "justify-end" : ""}`}
+              >
+                {message.role === "assistant" ? (
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-primary shadow-soft">
+                    <Bot size={17} />
+                  </span>
+                ) : null}
+                <div className={`flex max-w-[88%] flex-col ${message.role === "user" ? "items-end" : "items-start"}`}>
+                  <div
+                    className={`max-w-full rounded-[18px] px-4 py-3 text-sm font-medium leading-6 ${
+                      message.role === "user" ? "bg-primary-soft text-white shadow-button" : "bg-white text-[#4F4A68] shadow-soft"
+                    }`}
+                  >
+                    {message.role === "assistant" && message.animate ? (
+                      <TypewriterMessage
+                        content={message.content}
+                        onDone={() => onFinishMessageAnimation(message.id)}
+                        onTick={onScrollChatToBottom}
+                      />
+                    ) : (
+                      <MessageText content={message.content} />
+                    )}
+                  </div>
+                  {message.role === "assistant" && message.memoryAction ? <MemoryActionBlock action={message.memoryAction} /> : null}
+                </div>
+              </div>
+            ))}
+            {loading ? (
+              <div className="flex items-start gap-3">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-primary shadow-soft">
+                  <Bot size={17} />
+                </span>
+                <div className="rounded-[18px] bg-white px-4 py-3 text-sm font-semibold text-[#4F4A68] shadow-soft">
+                  Düşünüyorum...
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {error ? (
+          <p className="mt-2 rounded-[14px] bg-pink-50 px-3 py-2 text-xs font-semibold text-rose">
+            {error}
+          </p>
+        ) : null}
+
+        <div className="mt-3 flex h-12 items-center gap-2 rounded-[16px] border border-border bg-white px-3 shadow-soft">
+          <MessageCircle size={18} className="shrink-0 text-[#7780A0]" />
+          <input
+            value={draft}
+            onChange={(event) => onDraftChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") onSendMessage();
+            }}
+            placeholder="Bugün ne yapayım?"
+            disabled={controlsDisabled}
+            className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none placeholder:text-[#98A0B9]"
+          />
+          <button
+            type="button"
+            onClick={() => onSendMessage()}
+            aria-label="Mesaj gönder"
+            disabled={controlsDisabled || !draft.trim()}
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-soft text-white shadow-button transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Send size={16} fill="currentColor" />
+          </button>
+        </div>
+      </section>
     </Card>
   );
 }

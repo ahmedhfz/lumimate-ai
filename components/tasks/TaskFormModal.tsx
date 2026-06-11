@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { CalendarDays, Clock3, FileText, Flag, Layers3, Tag, X } from "lucide-react";
 import {
   AppTask,
@@ -12,7 +13,12 @@ import {
   taskColorOptions,
 } from "@/lib/task-data";
 import { Button } from "@/components/ui/Button";
-import { usePresenceTransition } from "@/components/ui/use-presence-transition";
+import {
+  modalBackdropVariants,
+  modalSurfaceVariants,
+  motionTransitions,
+  tapScale,
+} from "@/lib/motion-presets";
 
 type TaskFormModalProps = {
   open: boolean;
@@ -60,7 +66,6 @@ export function TaskFormModal({
   const [values, setValues] = useState<TaskFormValues>(() => emptyForm(defaultDate));
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const { render, closing } = usePresenceTransition(open);
 
   useEffect(() => {
     if (!open) return;
@@ -83,8 +88,6 @@ export function TaskFormModal({
         : emptyForm(defaultDate),
     );
   }, [defaultDate, open, task]);
-
-  if (!render) return null;
 
   const updateValue = <K extends keyof TaskFormValues>(key: K, value: TaskFormValues[K]) => {
     setValues((current) => ({ ...current, [key]: value }));
@@ -117,15 +120,21 @@ export function TaskFormModal({
   };
 
   return (
-    <div
-      className="premium-modal-backdrop fixed inset-0 z-50 grid items-end bg-[#17133A]/28 px-0 py-0 backdrop-blur-sm sm:place-items-center sm:px-4 sm:py-6"
-      data-state={closing ? "closing" : "open"}
-    >
-      <form
-        onSubmit={handleSubmit}
-        data-state={closing ? "closing" : "open"}
-        className="premium-modal-surface theme-scrollbar max-h-[92vh] w-full max-w-[620px] overflow-y-auto rounded-t-[20px] border border-border bg-white p-3 shadow-[0_28px_90px_rgba(65,40,130,0.22)] sm:max-h-full sm:rounded-[24px] sm:p-5"
-      >
+    <MotionConfig reducedMotion="user">
+      <AnimatePresence>
+        {open ? (
+          <motion.div
+            className="fixed inset-0 z-50 grid items-end bg-[#17133A]/28 px-0 py-0 backdrop-blur-sm sm:place-items-center sm:px-4 sm:py-6"
+            variants={modalBackdropVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+          >
+            <motion.form
+              onSubmit={handleSubmit}
+              className="theme-scrollbar max-h-[92vh] w-full max-w-[620px] origin-bottom overflow-y-auto rounded-t-[20px] border border-border bg-white p-3 shadow-[0_28px_90px_rgba(65,40,130,0.22)] sm:max-h-full sm:rounded-[24px] sm:p-5"
+              variants={modalSurfaceVariants}
+            >
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-2xl font-semibold text-ink">
@@ -135,14 +144,16 @@ export function TaskFormModal({
               Tarih, saat, açıklama, kategori ve öncelik bilgisini belirle.
             </p>
           </div>
-          <button
+          <motion.button
             type="button"
             onClick={onClose}
             aria-label="Kapat"
             className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-border text-[#53607C] transition hover:border-primary/30 hover:bg-lilac hover:text-primary"
+            whileTap={tapScale}
+            transition={motionTransitions.hover}
           >
             <X size={20} />
-          </button>
+          </motion.button>
         </div>
 
         <div className="mt-5 space-y-4">
@@ -292,7 +303,10 @@ export function TaskFormModal({
             {submitting ? "Kaydediliyor" : mode === "edit" ? "Değişiklikleri kaydet" : "Görevi ekle"}
           </Button>
         </div>
-      </form>
-    </div>
+            </motion.form>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </MotionConfig>
   );
 }

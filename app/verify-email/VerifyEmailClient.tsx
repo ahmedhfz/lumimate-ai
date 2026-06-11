@@ -66,15 +66,6 @@ export function VerifyEmailClient({ initialEmail }: { initialEmail: string }) {
   const canResend = Boolean(cleanEmail) && cooldown === 0 && !resending;
 
   useEffect(() => {
-    if (!toast) {
-      return;
-    }
-
-    const timeout = window.setTimeout(() => setToast(null), toast.type === "success" ? 2600 : 4600);
-    return () => window.clearTimeout(timeout);
-  }, [toast]);
-
-  useEffect(() => {
     if (cooldown <= 0) {
       return;
     }
@@ -254,6 +245,7 @@ export function VerifyEmailClient({ initialEmail }: { initialEmail: string }) {
           type={toast.type}
           title={toast.title}
           description={toast.description}
+          durationMs={toast.type === "success" ? 2600 : 4600}
           onClose={() => setToast(null)}
         />
       ) : null}

@@ -1,0 +1,89 @@
+# Current Status
+
+Son güncelleme: 2026-06-11
+
+Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.md`, kararlar `DECISIONS.md`, env/deployment doğrulamaları `ENVIRONMENT_STATUS.md`, phase yönü `ROADMAP.md` içindedir.
+
+## Aktif Odak
+
+- Public beta release gate kapatma.
+- Business logic, auth, AI cost guard, observability ve mevcut MVP flow'larını sağlam tutma.
+- Yeni feature, büyük redesign, Clerk migration veya eski migration rewrite yok.
+
+## Mevcut MVP
+
+- Next.js 15 App Router + React 19.
+- Supabase Auth ve Supabase Postgres.
+- Auth flow'ları: login, signup, verify email, forgot/reset password, OAuth callback.
+- Protected dashboard: Today, Plan, Streak, Reports, Suggestions, Settings.
+- Task CRUD, completion, undo ve progress etkileri RPC/data layer ile yönetiliyor.
+- XP/rank/streak ve reports/suggestions ağırlıklı olarak task verisinden türetiliyor.
+- Server-side Gemini AI chat.
+- AI thread/message persistence.
+- Explicit Memory v1 ve Settings içinden memory yönetimi.
+- `ai_logs` observability MVP.
+- Sentry runtime exception monitoring.
+- Playwright E2E smoke altyapısı.
+- Public beta AI günlük kullanım limiti:
+  - `user`: 5/gün
+  - `tester`: 20/gün
+  - `admin`: 100/gün
+
+## Public Beta Gate'leri
+
+Critical:
+
+- Critical blocker yok.
+
+Important:
+
+- Supabase leaked password protection şu an aktif değil. Supabase bu ayarı Pro plan ve üzeri için sunduğu için public beta kapsamında bilinçli kabul edilmiş platform/plan limiti olarak takip ediliyor. Owner: Ahmed. Gelecek aksiyon: Supabase projesi Pro plana geçince ayar açılacak.
+- `npm audit` bulguları ayrı dependency branch'inde çözülmeli.
+- Hosted/local legacy migration baseline farkı yeni Supabase ortamı bootstrap edilmeden önce ayrıca doğrulanmalı.
+- AI limit `429` targeted smoke manuel veya ayrı düşük maliyetli test olarak çalıştırılmalı.
+
+Later:
+
+- Habit/goal user-facing flow.
+- Daily plan generation.
+- Native mobile/monorepo.
+- Subscription/payment.
+- Finance/health/partner integrations.
+
+## Kapanan Public Beta Riskleri
+
+- AI cost guard eklendi.
+- Hosted Supabase migration uygulandı: `20260610104405_add_ai_daily_usage_limits`.
+- Auth raw provider error mesajları sade Türkçe mesajlara map edildi.
+- Rank fallback launch blocker değil.
+- Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/profile` route'ları smoke scope dışı.
+- Lint, build ve E2E son kontroller geçti.
+
+## Aktif Smoke Route Scope
+
+- `/`
+- `/login`
+- `/signup`
+- `/dashboard/today`
+- `/dashboard/plan`
+- `/dashboard/streak`
+- `/dashboard/reports`
+- `/dashboard/suggestions`
+- `/dashboard/settings`
+- `/dashboard/companion`
+
+## Teknik Borç
+
+- `lib/dashboard-data.ts` reports/streak/suggestions için compatibility yükü taşıyor.
+- Settings persistence kararı sadeleştirilmeli: Supabase-backed mi local-only mi?
+- AI cevap kalitesi senaryo bazlı QA ile izlenmeli.
+- Sentry client bundle etkisi takip edilmeli.
+- Dependency audit ayrı task olarak ele alınmalı.
+
+## Sıradaki En Doğru İşler
+
+1. PR #12 CI/Vercel checklerini izle ve merge et.
+2. Public beta auth smoke'u canlı ortamda tekrar çalıştır.
+3. AI limit `429` targeted smoke'u çalıştır.
+4. Dependency cleanup branch'i aç.
+5. Supabase Pro plana geçilirse leaked password protection ayarını aç ve doğrula.

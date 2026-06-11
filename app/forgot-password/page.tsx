@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Eye, Lock, Mail, MailCheck, RotateCcw, ShieldCheck } from "lucide-react";
 import { assets } from "@/lib/assets";
 import { createClient } from "@/lib/supabase/client";
+import { getSafeAuthErrorMessage } from "@/lib/supabase/auth-errors";
 import { AuthToast } from "@/components/ui/AuthToast";
 
 type FlowStep = "email" | "code" | "password";
@@ -66,7 +67,7 @@ const forgotMessages = {
   update_failed: {
     type: "error",
     title: "Şifre güncellenemedi",
-    description: "Bir sorun oluştu. Biraz sonra tekrar dene.",
+    description: "Bir sorun oluştu. Lütfen tekrar dene.",
   },
   update_success: {
     type: "success",
@@ -94,15 +95,6 @@ export default function ForgotPasswordPage() {
   const cleanEmail = useMemo(() => email.trim(), [email]);
   const isBusy = loadingAction !== null;
   const canResend = Boolean(cleanEmail) && cooldown === 0 && loadingAction !== "resend";
-
-  useEffect(() => {
-    if (!toast) {
-      return;
-    }
-
-    const timeout = window.setTimeout(() => setToast(null), toast.type === "success" ? 2600 : 4600);
-    return () => window.clearTimeout(timeout);
-  }, [toast]);
 
   useEffect(() => {
     if (cooldown <= 0) {
@@ -135,9 +127,10 @@ export default function ForgotPasswordPage() {
     setLoadingAction(null);
 
     if (error) {
+      console.error("[forgot-password] recovery_code_failed", error);
       setToast({
         ...forgotMessages.code_failed,
-        description: error.message || forgotMessages.code_failed.description,
+        description: getSafeAuthErrorMessage(error),
       });
       return;
     }
@@ -213,10 +206,11 @@ export default function ForgotPasswordPage() {
     const { error } = await supabase.auth.updateUser({ password });
 
     if (error) {
+      console.error("[forgot-password] update_failed", error);
       setLoadingAction(null);
       setToast({
         ...forgotMessages.update_failed,
-        description: error.message || forgotMessages.update_failed.description,
+        description: getSafeAuthErrorMessage(error),
       });
       return;
     }
@@ -444,6 +438,7 @@ export default function ForgotPasswordPage() {
           type={toast.type}
           title={toast.title}
           description={toast.description}
+          durationMs={toast.type === "success" ? 2600 : 4600}
           onClose={() => setToast(null)}
         />
       ) : null}

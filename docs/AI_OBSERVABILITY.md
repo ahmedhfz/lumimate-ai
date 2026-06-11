@@ -1,78 +1,93 @@
 # AI Observability
 
-Bu doküman Phase 3.6 AI Observability & Evaluation MVP kapsamını özetler.
+Bu dosya `ai_logs` kapsamını özetler. Runtime exception monitoring `SENTRY_MONITORING.md` içindedir.
 
 ## Amaç
 
-`/api/ai/chat` akışında minimal ve güvenli log tutmak:
+`/api/ai/chat` akışında güvenli ve minimal sinyal toplamak:
 
-- Normal Gemini chat başarılı mı?
-- Memory command route içinde işlendi mi?
-- Provider veya persistence hatası nerede oluştu?
-- Hangi prompt version kullanıldı?
-- Provider token metadata döndürdüyse input/output/total token bilgisi ne?
-- Memory/context fallback sinyali var mı?
+- Chat başarılı mı?
+- Memory command işlendi mi?
+- Provider, validation veya persistence hatası var mı?
+- Hangi prompt version ve model kullanıldı?
+- Token metadata döndüyse maliyet sinyali ne?
+- Context/memory fallback oldu mu?
+- Günlük AI limit kontrolü nerede sonuçlandı?
 
-## ai_logs Tablosu
-
-`public.ai_logs` kullanıcıya ait observability kayıtlarını tutar.
+## `ai_logs`
 
 Önemli alanlar:
 
-- `user_id`: log sahibi.
-- `thread_id`, `message_id`: ilgili chat thread/assistant mesaj referansı.
-- `route`: şu an `/api/ai/chat`.
-- `route_type`: `normal_chat`, `memory_remember`, `memory_forget`, `memory_ambiguous`, `memory_rejected`, `provider_error`, `validation_error`, `auth_error`.
-- `model`: Gemini kullanılan normal chatlerde model adı; memory command akışında `null`.
-- `prompt_version`: örn. `today-assistant-v3.6`.
-- `input_tokens`, `output_tokens`, `total_tokens`: Gemini `usageMetadata` alanları varsa yazılır.
-- `latency_ms`: route içi yaklaşık süre.
-- `success`, `error_type`, `error_message`: başarı/hata özeti.
-- `memory_count`, `context_unavailable_count`, `has_enough_signal`: context kalitesi için kompakt sinyaller.
+- `user_id`, `thread_id`, `message_id`
+- `route`, `route_type`
+- `model`, `prompt_version`
+- `input_tokens`, `output_tokens`, `total_tokens`
+- `latency_ms`
+- `success`, `error_type`, `error_message`
+- `memory_count`, `context_unavailable_count`, `has_enough_signal`
+
+Örnek route type'lar:
+
+- `normal_chat`
+- `memory_remember`
+- `memory_forget`
+- `memory_ambiguous`
+- `memory_rejected`
+- `provider_error`
+- `validation_error`
+- `auth_error`
+
+AI limit kaynaklı hata tipleri:
+
+- `ai_daily_limit_reached`
+- `ai_usage_limit_check_failed`
 
 ## Güvenlik
 
-Loglarda şu bilgiler tutulmaz:
+Loglanmaz:
 
 - Raw prompt.
-- `CURRENT_USER_CONTEXT`.
-- `USER_MEMORY_CONTEXT`.
-- Kullanıcının ham mesajı.
+- Raw app context.
 - Raw memory content.
+- Kullanıcının ham mesajı.
 - API key, token, secret, private key.
-- Stack trace veya raw provider payload.
+- Raw provider payload.
 
 RLS:
 
-- Kullanıcı sadece kendi `ai_logs` satırlarını okuyabilir.
-- Kullanıcı sadece kendi adına log insert edebilir.
-- `anon` için erişim yok.
-- `authenticated` için sadece `select, insert` grant vardır.
-- `update/delete` grant yoktur; loglar immutable kabul edilir.
+- Kullanıcı sadece kendi loglarını okuyabilir.
+- `anon` erişimi yoktur.
+- Log update/delete kullanıcıya açık değildir.
 
 ## Route Davranışı
 
 Normal chat:
 
-1. User message persist edilir.
-2. AI context ve memory context builder çalışır.
-3. Gemini çağrılır.
-4. Assistant message persist edilir.
-5. `normal_chat` log yazılır.
+1. Auth kontrol edilir.
+2. Günlük AI kullanım limiti RPC ile kontrol edilir.
+3. User message persist edilir.
+4. Context/memory hazırlanır.
+5. Gemini çağrılır.
+6. Assistant message persist edilir.
+7. `normal_chat` log yazılır.
+
+Limit doluysa:
+
+- LLM çağrısı yapılmaz.
+- Client'a sade `429` mesajı döner.
+- `validation_error` loglanır.
+
+Provider/persistence hatası olursa:
+
+- Kullanım sayacı refund edilir.
+- Client'a generic hata döner.
+- Güvenli hata özeti loglanır.
 
 Memory command:
 
-1. User message persist edilir.
-2. Explicit memory service komutu işler.
-3. Assistant confirmation persist edilir.
-4. Gemini çağrılmaz.
-5. `memory_remember`, `memory_forget`, `memory_ambiguous` veya `memory_rejected` log yazılır.
-
-Hata davranışı:
-
-- Logger hatası chat route’u 500’e düşürmez.
-- Provider hatası generic response döner, `provider_error` log yazılır.
-- Persistence/validation hatası `validation_error` olarak yazılır.
+- Açık hatırla/unut komutları deterministic servisle işlenir.
+- Gemini çağrısı yapılmaz.
+- İlgili memory route type loglanır.
 
 ## Prompt Version
 
@@ -82,30 +97,13 @@ Aktif prompt version:
 TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v3.6"
 ```
 
-Prompt değişikliklerinde bu constant güncellenmeli. Böylece kalite değerlendirmesi hangi prompt contract ile üretildiği üzerinden yapılabilir.
-
-## Evaluation MVP
-
-Bu phase AI evaluation için dashboard veya external analytics aracı eklemez. İlk hedef DB üstünden smoke/evaluation sinyali toplamaktır:
-
-- Success rate.
-- Provider failure rate.
-- Memory command kullanımı.
-- Token maliyet sinyali.
-- Context unavailable oranı.
-- Prompt version bazlı regresyon takibi.
-
-Not:
-
-- Phase 3.6.1 ile Sentry runtime exception monitoring ayrıca eklenmiştir.
-- Sentry frontend/API runtime hataları içindir; `ai_logs` tablosunun ürün içi AI observability rolünü devralmaz.
+Prompt contract değişirse bu constant güncellenmelidir.
 
 ## Kapsam Dışı
 
-- AI evaluation dashboard veya external AI observability pipeline.
-- Analytics dashboard.
+- AI evaluation dashboard.
+- External observability pipeline.
 - Raw prompt arşivi.
 - Raw conversation export.
-- Embedding/vector evaluation.
 - Otomatik LLM judge.
 - User-facing log UI.

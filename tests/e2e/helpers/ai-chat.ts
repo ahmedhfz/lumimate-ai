@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { refundE2EAIUsage } from "./ai-usage";
 
 type ChatApiResponse = {
   reply?: string;
@@ -46,6 +47,9 @@ const GENERAL_CHAT_CONTEXT_FORCING_TERMS = [
 const READ_ONLY_GUIDANCE_TERMS = [
   "senin yerine",
   "uygulayamam",
+  "yetkim bulunmuyor",
+  "read-only",
+  "doğrudan yönetme",
   "luminemate",
   "manuel",
   "ekleyebilirsin",
@@ -85,6 +89,7 @@ export async function sendChatMessage(page: Page, message: string) {
 
   if (response.status() === 200 && reply) {
     await expectReplyVisible(page, reply);
+    await refundE2EAIUsage();
   }
 
   return {

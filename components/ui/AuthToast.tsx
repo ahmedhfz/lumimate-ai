@@ -1,7 +1,15 @@
-import { type CSSProperties, useEffect, useState } from "react";
+"use client";
+
+import { useEffect, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { presenceExitMs } from "@/components/ui/use-presence-transition";
+import {
+  motionTransitions,
+  tapScale,
+  toastProgressTransition,
+  toastVariants,
+} from "@/lib/motion-presets";
 
 type AuthToastProps = {
   type: "error" | "success";
@@ -20,80 +28,91 @@ export function AuthToast({
 }: AuthToastProps) {
   const isSuccess = type === "success";
   const Icon = isSuccess ? CheckCircle2 : AlertCircle;
-  const [closing, setClosing] = useState(false);
+  const [visible, setVisible] = useState(true);
   const timeoutMs = durationMs ?? (isSuccess ? 2600 : 4400);
+  const contentKey = `${type}:${title}:${description}`;
 
   const closeWithMotion = () => {
-    if (closing) return;
-
-    setClosing(true);
-    window.setTimeout(() => {
-      onClose?.();
-    }, presenceExitMs);
+    setVisible(false);
   };
 
   useEffect(() => {
+    setVisible(true);
     const timeout = window.setTimeout(closeWithMotion, timeoutMs);
+
     return () => window.clearTimeout(timeout);
-    // closeWithMotion her render'da değişir; toast içeriği değiştiğinde süre yeniden başlasın.
+    // Toast icerigi degistiginde sure yeniden baslasin.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeoutMs, title, description, type]);
+  }, [contentKey, timeoutMs]);
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      data-state={closing ? "closing" : "open"}
-      className={cn(
-        "premium-toast fixed left-1/2 top-5 z-50 flex w-[calc(100%-32px)] max-w-[430px] -translate-x-1/2 items-start gap-3 overflow-hidden rounded-[18px] border bg-white/78 px-4 py-3.5 text-left shadow-[0_22px_55px_rgba(108,74,190,0.20)] backdrop-blur-[16px]",
-        isSuccess ? "border-[#BDEECD]" : "border-[#F0C6D0]",
-      )}
-    >
-      <span
-        className={cn(
-          "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
-          isSuccess
-            ? "bg-[#E9FBEF] text-[#2D9C58]"
-            : "bg-[#FFF0F4] text-[#C74362]",
-        )}
-      >
-        <Icon size={20} />
-      </span>
+    <MotionConfig reducedMotion="user">
+      <AnimatePresence onExitComplete={onClose}>
+        {visible ? (
+          <motion.div
+            key={contentKey}
+            role="status"
+            aria-live="polite"
+            className={cn(
+              "fixed left-1/2 top-5 z-50 flex w-[calc(100%-32px)] max-w-[430px] items-start gap-3 overflow-hidden rounded-[18px] border bg-white/78 px-4 py-3.5 text-left shadow-[0_22px_55px_rgba(108,74,190,0.20)] backdrop-blur-[16px]",
+              isSuccess ? "border-[#BDEECD]" : "border-[#F0C6D0]",
+            )}
+            variants={toastVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+          >
+            <span
+              className={cn(
+                "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
+                isSuccess
+                  ? "bg-[#E9FBEF] text-[#2D9C58]"
+                  : "bg-[#FFF0F4] text-[#C74362]",
+              )}
+            >
+              <Icon size={20} />
+            </span>
 
-      <div className="min-w-0 flex-1">
-        <p
-          className={cn(
-            "text-[15px] font-bold leading-tight",
-            isSuccess ? "text-[#287F49]" : "text-[#A93651]",
-          )}
-        >
-          {title}
-        </p>
-        <p className="mt-1 text-[14px] font-medium leading-relaxed text-[#6E648E]">
-          {description}
-        </p>
-      </div>
+            <div className="min-w-0 flex-1">
+              <p
+                className={cn(
+                  "text-[15px] font-bold leading-tight",
+                  isSuccess ? "text-[#287F49]" : "text-[#A93651]",
+                )}
+              >
+                {title}
+              </p>
+              <p className="mt-1 text-[14px] font-medium leading-relaxed text-[#6E648E]">
+                {description}
+              </p>
+            </div>
 
-      {onClose ? (
-        <button
-          type="button"
-          aria-label="Mesaji kapat"
-          onClick={closeWithMotion}
-          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9B8CC8] transition hover:bg-white/70 hover:text-[#6D4AFF]"
-        >
-          <X size={17} />
-        </button>
-      ) : null}
+            {onClose ? (
+              <motion.button
+                type="button"
+                aria-label="Mesaji kapat"
+                onClick={closeWithMotion}
+                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9B8CC8] transition hover:bg-white/70 hover:text-[#6D4AFF]"
+                whileTap={tapScale}
+                transition={motionTransitions.hover}
+              >
+                <X size={17} />
+              </motion.button>
+            ) : null}
 
-      <span
-        aria-hidden="true"
-        className={cn(
-          "absolute inset-x-0 bottom-0 h-1 origin-left rounded-b-[18px]",
-          isSuccess ? "bg-[#58D986]" : "bg-[#F07A9A]",
-          !closing && "animate-[toast-life_var(--toast-life)_linear_forwards]",
-        )}
-        style={{ "--toast-life": `${timeoutMs}ms` } as CSSProperties}
-      />
-    </div>
+            <motion.span
+              aria-hidden="true"
+              className={cn(
+                "absolute inset-x-0 bottom-0 h-1 origin-left rounded-b-[18px]",
+                isSuccess ? "bg-[#58D986]" : "bg-[#F07A9A]",
+              )}
+              initial={{ scaleX: 1 }}
+              animate={{ scaleX: 0 }}
+              transition={toastProgressTransition(timeoutMs)}
+            />
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </MotionConfig>
   );
 }

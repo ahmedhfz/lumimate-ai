@@ -1,7 +1,9 @@
-import { categoryDefaultColor } from "@/lib/task-data";
+import { categoryDefaultColor } from "@/lib/features/tasks/constants";
 import { getTodayDateKey } from "@/lib/features/date/today-key";
 import { sortTasksByTime } from "@/lib/features/tasks/selectors";
 import type { AppTask, TaskColor, TaskPriority, TaskScope, TaskStatus } from "@/lib/features/tasks/types";
+
+export { defaultTaskLabels } from "@/lib/features/tasks/constants";
 
 export type TaskRow = {
   id: string;
@@ -27,15 +29,6 @@ export type TaskLabelLinkRow = {
   task_id: string;
   label_id: string;
 };
-
-export const defaultTaskLabels = [
-  { name: "İş", color: "blue" },
-  { name: "Kişisel", color: "purple" },
-  { name: "Sağlık", color: "green" },
-  { name: "Öğrenme", color: "purple" },
-  { name: "Ev", color: "pink" },
-  { name: "Sosyal", color: "orange" },
-] satisfies { name: string; color: TaskColor }[];
 
 export function getTaskScope(category: string): TaskScope {
   if (category === "Sağlık") return "health";
