@@ -28,7 +28,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Ayrı `Beni hatırla` checkbox'ı kullanılmaz; session persistence Supabase Auth/cookie akışına bırakılır.
 - Raw provider error mesajları kullanıcıya direkt gösterilmez; güvenli Türkçe mesajlara map edilir.
 - SMTP/OAuth ayarları repo kodundan yorumlanmaz; Supabase Dashboard ve canlı smoke ile doğrulanır.
-- Supabase leaked password protection public beta blocker'dır ve Dashboard üzerinden manuel açılmalıdır.
+- Leaked password protection public beta'da aktif değildir çünkü Supabase bu ayarı Pro plan ve üzeri için sunuyor. Mevcut public beta kapsamında bu durum platform/plan limiti olarak bilinçli kabul edildi. Supabase projesi Pro plana geçirildiğinde ayar açılacak. Owner: Ahmed.
 
 ## Database / Supabase
 

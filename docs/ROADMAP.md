@@ -6,11 +6,11 @@ Bu dosya faz yönünü tutar. Güncel release durumu `CURRENT_STATUS.md`, backlo
 
 Public beta release gate:
 
-1. Supabase leaked password protection aç.
+1. PR #12 CI/Vercel checklerini izle ve merge et.
 2. Auth/env/redirect canlı smoke'u tekrar doğrula.
 3. AI limit `429` targeted smoke'u çalıştır.
 4. Dependency cleanup için ayrı branch aç.
-5. Release-gate değişikliklerini küçük ve doğrulanmış commit olarak yayınla.
+5. Supabase Pro plana geçilirse leaked password protection ayarını aç.
 
 ## Phase 1: MVP Stabilization
 
@@ -30,7 +30,7 @@ Kapsam:
 Exit:
 
 - Lint/build/E2E geçmeli.
-- Critical public beta blocker kalmamalı.
+- Critical public beta blocker kalmamalı; Pro plan gerektiren Supabase leaked password protection kabul edilmiş platform/plan limiti olarak takip edilmeli.
 - Auth/task/AI smoke tamamlanmalı.
 
 ## Phase 2: Product Polish

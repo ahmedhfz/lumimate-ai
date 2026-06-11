@@ -126,7 +126,7 @@ Kurallar:
 
 ## Kısa Riskler
 
-- Supabase leaked password protection manuel açılmalı.
+- Supabase leaked password protection mevcut Supabase planında açılamıyor; Pro plana geçilince açılacak.
 - Dependency audit ayrı branch ister.
 - AI limit `429` targeted smoke ayrı çalıştırılmalı.
 - Habit/goal/daily plan schema var ama görünür product flow yok.

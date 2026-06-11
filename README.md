@@ -30,9 +30,9 @@ Kapatılan ana riskler:
 - Rank fallback launch blocker olmaktan çıkarıldı.
 - Eski dashboard route'ları public beta smoke scope dışı bırakıldı.
 
-Kalan kritik gate:
+Kalan önemli gate:
 
-- Supabase leaked password protection Dashboard üzerinden manuel açılmalı.
+- Supabase leaked password protection mevcut Supabase planında açılamıyor. Pro plan ve üzeri gerektirdiği için public beta kapsamında kabul edilmiş platform/plan limiti olarak takip ediliyor.
 
 ## Başlangıç
 

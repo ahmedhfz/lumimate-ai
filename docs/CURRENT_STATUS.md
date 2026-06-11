@@ -33,10 +33,11 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 
 Critical:
 
-- Supabase leaked password protection Dashboard üzerinden manuel açılmalı. Ahmed açtığını söylemedikçe status `Manual action required` kalır.
+- Critical blocker yok.
 
 Important:
 
+- Supabase leaked password protection şu an aktif değil. Supabase bu ayarı Pro plan ve üzeri için sunduğu için public beta kapsamında bilinçli kabul edilmiş platform/plan limiti olarak takip ediliyor. Owner: Ahmed. Gelecek aksiyon: Supabase projesi Pro plana geçince ayar açılacak.
 - `npm audit` bulguları ayrı dependency branch'inde çözülmeli.
 - Hosted/local legacy migration baseline farkı yeni Supabase ortamı bootstrap edilmeden önce ayrıca doğrulanmalı.
 - AI limit `429` targeted smoke manuel veya ayrı düşük maliyetli test olarak çalıştırılmalı.
@@ -81,8 +82,8 @@ Later:
 
 ## Sıradaki En Doğru İşler
 
-1. Supabase leaked password protection ayarını aç ve doğrula.
+1. PR #12 CI/Vercel checklerini izle ve merge et.
 2. Public beta auth smoke'u canlı ortamda tekrar çalıştır.
 3. AI limit `429` targeted smoke'u çalıştır.
 4. Dependency cleanup branch'i aç.
-5. Staged release-gate değişikliklerini commit/push akışına hazırla.
+5. Supabase Pro plana geçilirse leaked password protection ayarını aç ve doğrula.

@@ -62,7 +62,7 @@ Notlar:
 
 Repo env dosyasında tutulmayan ama public beta için kontrol edilmesi gerekenler:
 
-- Supabase leaked password protection.
+- Supabase leaked password protection: mevcut planda açılamıyor; Pro plan ve üzeri gerektirdiği için public beta kapsamında kabul edilmiş platform/plan limiti.
 - Supabase Auth SMTP / Resend ayarları.
 - Google OAuth Client ID/Secret.
 - Production Site URL.
@@ -72,10 +72,11 @@ Repo env dosyasında tutulmayan ama public beta için kontrol edilmesi gerekenle
 
 Critical:
 
-- Supabase leaked password protection Dashboard üzerinden açılmalı.
+- Critical blocker yok.
 
 Important:
 
+- Supabase leaked password protection Pro plan ve üzeri gerektiriyor. Mevcut public beta için kabul edilmiş risk olarak takip ediliyor; Pro plana geçilince açılacak. Owner: Ahmed.
 - `npm audit` bulguları ayrı branch'te çözülmeli.
 - AI limit `429` targeted smoke ayrıca doğrulanmalı.
 - Fresh Supabase bootstrap öncesi hosted/local migration baseline kontrol edilmeli.
