@@ -1,143 +1,78 @@
 # Mimari
 
-Bu dosya kalıcı teknik mimari için source of truth'tur. Canlı/env/deployment durumu `ENVIRONMENT_STATUS.md`, güncel blocker ve teknik borç listesi `CURRENT_STATUS.md` içinde tutulur.
+Bu dosya kalıcı teknik mimariyi özetler. Canlı/env durumu `ENVIRONMENT_STATUS.md`, güncel gate'ler `CURRENT_STATUS.md`, kararlar `DECISIONS.md` içindedir.
 
 ## Stack
 
-Repo dosyalarından doğrulanan ana stack:
-
 - Next.js 15 App Router.
-- React 19.
-- TypeScript.
+- React 19 + TypeScript.
 - Tailwind CSS.
-- `@supabase/ssr` ve `@supabase/supabase-js`.
-- Supabase Auth ve Supabase Postgres.
-- Supabase RLS ve SQL migration dosyaları.
-- Task/progress mutation için Supabase RPC.
-- Gemini REST API, server-side Next.js route üzerinden.
-- `@sentry/nextjs` runtime exception monitoring.
-- Recharts.
-- lucide-react.
-- motion.
-- Playwright E2E smoke test altyapısı.
+- Supabase Auth, Supabase Postgres, RLS ve RPC.
+- Gemini REST API server-side route üzerinden.
+- Sentry runtime exception monitoring.
+- Playwright E2E smoke.
 
-## Klasör Yapısı
+## Ana Klasörler
 
 ```txt
-app/
-  api/ai/chat/route.ts
-  api/ai/memories/route.ts
-  auth/callback/route.ts
-  dashboard/
-  login/
-  signup/
-  forgot-password/
-  reset-password/
-  verify-email/
-
-components/
-  dashboard/
-  layout/
-  mascot/
-  rank/
-  reports/
-  tasks/
-  ui/
-
-lib/
-  ai/
-  features/
-  monitoring/
-  supabase/
-  dashboard-data.ts
-  task-data.ts
-  use-dashboard-data.ts
-
-supabase/
-  config.toml
-  migrations/
-
-tests/e2e/
-
-instrumentation.ts
-instrumentation-client.ts
-sentry.server.config.ts
-sentry.edge.config.ts
+app/                 App Router route'ları
+components/          UI ve feature componentleri
+lib/                 data layer, AI, monitoring, Supabase client'ları
+supabase/migrations/ SQL migration geçmişi
+tests/e2e/           Playwright smoke testleri
+docs/                source-of-truth dokümantasyon
 ```
 
-## Ana Route'lar
+## Route Scope
 
-- `/` route'u geçerli session varsa `/dashboard/today`, yoksa `/login` sayfasına yönlendirir.
-- `/login` e-posta/şifre login ve Google OAuth başlangıcı; geçerli session varsa server-side `/dashboard/today` yönlendirmesi yapar.
-- `/signup` e-posta/şifre signup ve Google OAuth başlangıcı.
-- `/verify-email` 6 haneli OTP doğrulama.
-- `/forgot-password` recovery code flow ve password update.
-- `/reset-password` callback/session exchange sonrası password reset.
-- `/auth/callback` Supabase auth code exchange.
-- `/dashboard/today` ana günlük dashboard.
-- `/dashboard/plan` haftalık/aylık planlama.
-- `/dashboard/streak` task-derived streak ve rank progress.
-- `/dashboard/reports` haftalık task/XP raporları.
-- `/dashboard/suggestions` read-only içgörüler.
-- `/dashboard/settings` profil, AI/bellek yönetimi, görünüm, yoğunluk ve gizlilik temelleri.
-- `/dashboard/companion` route'u `/dashboard/today` sayfasına yönlendirir.
+Public beta aktif route'ları:
 
-## Data Flow
+- `/`
+- `/login`
+- `/signup`
+- `/verify-email`
+- `/forgot-password`
+- `/reset-password`
+- `/auth/callback`
+- `/dashboard/today`
+- `/dashboard/plan`
+- `/dashboard/streak`
+- `/dashboard/reports`
+- `/dashboard/suggestions`
+- `/dashboard/settings`
+- `/dashboard/companion`
 
-Task akışı:
+Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/profile` route'ları şu an public beta scope dışıdır.
 
-1. Client component'ler `lib/use-dashboard-data.ts` hook'unu kullanır.
-2. Hook, browser Supabase client ile task/profile data layer'a erişir.
-3. Task reads `tasks`, `task_labels` ve `task_label_links` tablolarından gelir.
-4. Supabase row'ları `lib/features/tasks/mappers.ts` ile app modeline map edilir.
-5. Task create/update/complete/delete işlemleri RPC fonksiyonları üzerinden yapılır.
-6. Task completion XP/rank/streak etkisi database logic tarafında güncellenir.
-7. Today, Plan, Reports, Streak ve Suggestions verileri task bundle üzerinden türetilir.
-
-Önemli sınır:
-
-- UI componentleri domain calculation ile şişirilmemeli.
-- `lib/features` altında type, mapper, selector, calculation ve service ayrımı korunmalı.
-- `lib/dashboard-data.ts` compatibility/facade yükü taşıyor; genişletmek yerine zamanla dedicated feature module'lerine ayrılmalı.
-
-## Auth Mimarisi
+## Auth
 
 - Supabase server/browser client'ları `lib/supabase/server.ts` ve `lib/supabase/client.ts` içindedir.
-- `middleware.ts`, Supabase auth cookie refresh davranışını yönetir.
-- `app/dashboard/layout.tsx`, dashboard route'larını `supabase.auth.getUser()` ile korur.
-- `app/page.tsx` ve `app/login/page.tsx`, geçerli session varsa server-side `/dashboard/today` yönlendirmesi yapar.
-- Oturumsuz dashboard erişimi `/login` sayfasına yönlendirilir.
-- Dashboard layout auth sonrası `bootstrap_user` RPC çağırır.
-- Login `signInWithPassword`, signup `signUp`, OAuth `signInWithOAuth` kullanır.
-- `/auth/callback`, `exchangeCodeForSession` ile code exchange yapar.
-- Verify/forgot/reset akışları Supabase OTP/recovery/password update API'lerini kullanır.
+- `middleware.ts` Supabase auth cookie refresh akışını yönetir.
+- Dashboard route'ları server-side auth guard ile korunur.
+- Auth sonrası `bootstrap_user` RPC kullanılır.
+- Auth provider teknik hataları kullanıcıya raw gösterilmez.
+- SMTP/OAuth ayarları Supabase Dashboard tarafında doğrulanır.
 
-Risk:
+## Task / Progress Data Flow
 
-- Raw provider auth error'ları client'a sızmamalı.
-- Supabase Auth SMTP/OAuth dashboard ayarları repo dosyalarından var/yok diye yorumlanmamalı; canlı smoke test gerekir.
+- UI `lib/use-dashboard-data.ts` ve data layer üzerinden çalışır.
+- Task reads `tasks`, `task_labels`, `task_label_links` tablolarından gelir.
+- App modeli `lib/features/tasks` mapper/selector katmanında üretilir.
+- Task create/update/complete/delete RPC/service sınırında kalır.
+- XP/rank/streak etkileri client UI içine yayılmaz.
+- `lib/dashboard-data.ts` compatibility/facade yükü taşır; yeni karmaşıklık buraya eklenmemeli.
 
-## Database / Supabase Mimarisi
+## Supabase
 
-Migration dosyalarında ana tablolar:
+Önemli tablolar:
 
 - `profiles`, `user_settings`
-- `goals`
-- `task_labels`, `tasks`, `task_label_links`
-- `habits`, `habit_logs`
-- `daily_checkins`, `daily_plans`, `daily_plan_blocks`
-- `streaks`, `xp_events`, `ranks`
+- `tasks`, `task_labels`, `task_label_links`
+- `ranks`, `xp_events`, `streaks`
 - `ai_threads`, `ai_messages`
 - `user_memories`
 - `ai_logs`
-
-Kalıcı kararlar:
-
-- Public user-owned tablolarda RLS açık olmalı.
-- Ownership policy'leri authenticated user ownership mantığına dayanmalı.
-- XP/rank/streak etkileyen task mutation'ları atomic RPC akışında kalmalı.
-- Privileged RPC internals public execution surface dışında tutulmalı; public wrapper'lar kontrollü kalmalı.
-- Eski migration history rahatça düzenlenmez; yeni değişiklik için yeni migration tercih edilir.
+- `ai_usage_daily`
 
 Önemli RPC'ler:
 
@@ -146,63 +81,53 @@ Kalıcı kararlar:
 - `update_task_with_label`
 - `set_task_completion`
 - `delete_task_with_progress`
+- `consume_ai_daily_usage`
+- `refund_ai_daily_usage`
 
-## AI / LLM Mimarisi
+Kurallar:
 
-- AI route: `app/api/ai/chat/route.ts`.
-- Memory management route: `app/api/ai/memories/route.ts`.
+- Public user-owned tablolarda RLS açık olmalı.
+- Frontend sorununu çözmek için RLS zayıflatılmaz.
+- Eski migration history rewrite edilmez.
+- Hosted migration state'i lokal dosyalarla aynı varsayılmaz.
+
+## AI / LLM
+
+- Ana route: `app/api/ai/chat/route.ts`.
 - Provider: Gemini REST API.
-- `GEMINI_API_KEY` server-side kalır.
 - GET/POST auth gerektirir.
-- User message trim edilir ve limitlenir.
-- Chat history sınırlı tutulur.
-- Chat thread'leri `ai_threads` içinde tutulur; aynı tarihte birden fazla thread açılabilir ve UI gün gruplu, açılır/kapanır geçmiş panelinden thread seçebilir.
-- Thread konu başlığı ek AI çağrısı yapmadan ilk kullanıcı mesajından deterministic olarak türetilir; custom title varsa korunur.
-- User ve assistant mesajları `ai_messages` içine yazılır.
-- Context builder `lib/ai/context-builder.ts`.
-- Memory context builder `lib/ai/memory-builder.ts`.
-- Explicit memory service `lib/ai/memory-service.ts`.
-- Prompt helper'ları `lib/ai/today-assistant.ts`.
-- AI observability logger `lib/ai/ai-logger.ts`.
+- Normal chat ve explicit memory akışları persist edilir.
+- Chat title ilk kullanıcı mesajından deterministic türetilir.
+- Explicit Memory v1 açık komutlarla çalışır; implicit extraction yoktur.
+- AI task/plan mutate etmez.
+- Günlük AI limitleri server-side RPC ile uygulanır:
+  - `user`: 5/gün
+  - `tester`: 20/gün
+  - `admin`: 100/gün
+- Limit doluysa LLM çağrısı yapılmadan `429` döner.
+- Provider/persistence hatasında kullanım sayacı refund edilir.
 
-Mevcut davranış:
+## Monitoring
 
-- Assistant öneri ve yönlendirme yapabilir.
-- Task veya planları doğrudan mutate etmez.
-- Açık "hatırla" komutları memory kaydı oluşturabilir.
-- Açık "unut" komutları matching memory soft delete edebilir.
-- Belirsiz veya hassas memory komutlarında DB write yapılmaz.
+- `ai_logs` AI ürün observability içindir.
+- Sentry runtime/frontend/API/edge exception monitoring içindir.
+- Sentry ve `ai_logs` birbirinin yerine geçmez.
+- Raw prompt, raw context, raw user message, raw memory content ve secret loglanmaz.
 
-Tool calling planı için `AI_TOOL_CALLING_PLAN.md` okunmalı.
+## Env
 
-## Monitoring Mimarisi
+Env key yüzeyi `ENVIRONMENT_STATUS.md` içinde tutulur.
 
-- `ai_logs`, ürün içi AI observability için kullanılır.
-- `ai_logs` raw prompt, raw app context, raw memory content veya kullanıcı mesajı tutmaz.
-- Sentry runtime/frontend/API/edge exception monitoring için kullanılır.
-- Sentry `ai_logs` yerine geçmez.
-- Sentry scrubber `lib/monitoring/sentry-scrubber.ts` içindedir.
-- Sentry config dosyaları:
-  - `instrumentation-client.ts`
-  - `instrumentation.ts`
-  - `sentry.server.config.ts`
-  - `sentry.edge.config.ts`
-  - `app/global-error.tsx`
+Kurallar:
 
-## Environment Variables
-
-Env key yüzeyi ve canlı doğrulama durumu `ENVIRONMENT_STATUS.md` içinde tutulur.
-
-Kalıcı kural:
-
-- Public olmayan secret'lar browser'a expose edilmez.
-- Env değerleri markdown içine yazılmaz.
-- `NEXT_PUBLIC_*` dışındaki secret key'ler server-only kalır.
+- Secret değerleri markdown'a yazılmaz.
+- `NEXT_PUBLIC_*` dışındaki secret'lar browser'a expose edilmez.
+- Supabase Auth SMTP/OAuth ve redirect ayarları dashboard üzerinden doğrulanır.
 
 ## Kısa Riskler
 
+- Supabase leaked password protection manuel açılmalı.
+- Dependency audit ayrı branch ister.
+- AI limit `429` targeted smoke ayrı çalıştırılmalı.
 - Habit/goal/daily plan schema var ama görünür product flow yok.
-- Rank SVG asset stratejisi eksik.
-- Settings persistence kısmen localStorage-backed.
-- Hosted migration drift canlı doğrulama gerektirir.
-- AI cevap kalitesi senaryo bazlı QA gerektirir.
+- Hosted/local legacy migration baseline yeni ortam bootstrap öncesi doğrulanmalı.

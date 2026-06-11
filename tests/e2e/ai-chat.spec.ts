@@ -20,6 +20,7 @@ import {
   listRecentAIChatLogs,
   type AIChatLogRow,
 } from "./helpers/ai-logs";
+import { refundE2EAIUsage } from "./helpers/ai-usage";
 
 test("unauthenticated /api/ai/chat POST returns 401", async ({ request }) => {
   const response = await request.post("/api/ai/chat", {
@@ -341,6 +342,10 @@ async function sendChatMessageForThreadTitle(page: Parameters<typeof sendChatMes
     reply?: string;
     error?: string;
   };
+
+  if (response.status() === 200 && typeof data.reply === "string" && data.reply.trim()) {
+    await refundE2EAIUsage();
+  }
 
   return {
     status: response.status(),

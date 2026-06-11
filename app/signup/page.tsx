@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Eye, Lock, Mail, UserRound } from "lucide-react";
 import { assets } from "@/lib/assets";
 import { createClient } from "@/lib/supabase/client";
+import { getSafeAuthErrorMessage } from "@/lib/supabase/auth-errors";
 import { AuthToast } from "@/components/ui/AuthToast";
 
 type SubmitState = "idle" | "loading" | "success" | "error";
@@ -49,7 +50,7 @@ const signupMessages: Record<string, ToastMessage> = {
   unexpected: {
     type: "error",
     title: "Kayıt tamamlanamadı",
-    description: "Bir sorun oluştu. Biraz sonra tekrar dene.",
+    description: "Bir sorun oluştu. Lütfen tekrar dene.",
   },
   success: {
     type: "success",
@@ -69,7 +70,17 @@ function getSignupErrorMessage(error: { code?: string; message?: string }) {
     normalizedMessage.includes("already registered") ||
     normalizedMessage.includes("already exists")
   ) {
-    return signupMessages.user_already_exists;
+    return {
+      ...signupMessages.user_already_exists,
+      description: getSafeAuthErrorMessage(error),
+    };
+  }
+
+  if (normalizedMessage.includes("rate limit") || normalizedMessage.includes("too many")) {
+    return {
+      ...signupMessages.unexpected,
+      description: getSafeAuthErrorMessage(error),
+    };
   }
 
   if (normalizedMessage.includes("password")) {
@@ -82,7 +93,7 @@ function getSignupErrorMessage(error: { code?: string; message?: string }) {
 
   return {
     ...signupMessages.unexpected,
-    description: error.message || signupMessages.unexpected.description,
+    description: getSafeAuthErrorMessage(error),
   };
 }
 
@@ -159,11 +170,9 @@ export default function SignupPage() {
     });
 
     if (error) {
+      console.error("[signup] oauth_failed", error);
       setOauthState("error");
-      setToast({
-        ...signupMessages.oauth_failed,
-        description: error.message || signupMessages.oauth_failed.description,
-      });
+      setToast(signupMessages.oauth_failed);
     }
   }
 

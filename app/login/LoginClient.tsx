@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Eye, Lock, Mail } from "lucide-react";
 import { assets } from "@/lib/assets";
 import { createClient } from "@/lib/supabase/client";
+import { getSafeAuthErrorMessage } from "@/lib/supabase/auth-errors";
 import { AuthToast } from "@/components/ui/AuthToast";
 
 type SubmitState = "idle" | "loading" | "success" | "error";
@@ -39,7 +40,7 @@ const loginMessages: Record<string, ToastMessage> = {
   unexpected: {
     type: "error",
     title: "Giriş yapılamadı",
-    description: "Bir sorun oluştu. Biraz sonra tekrar dene.",
+    description: "Bir sorun oluştu. Lütfen tekrar dene.",
   },
   success: {
     type: "success",
@@ -68,7 +69,7 @@ function getLoginErrorMessage(error: { code?: string; message?: string }) {
 
   return {
     ...loginMessages.unexpected,
-    description: error.message || loginMessages.unexpected.description,
+    description: getSafeAuthErrorMessage(error),
   };
 }
 
@@ -177,11 +178,9 @@ export function LoginClient() {
     });
 
     if (error) {
+      console.error("[login] oauth_failed", error);
       setOauthState("error");
-      setToast({
-        ...loginMessages.oauth_failed,
-        description: error.message || loginMessages.oauth_failed.description,
-      });
+      setToast(loginMessages.oauth_failed);
     }
   }
 

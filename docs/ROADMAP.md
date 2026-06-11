@@ -1,84 +1,76 @@
 # Roadmap
 
-Bu dosya phase yönü için source of truth'tur. Güncel durum dump'ı `CURRENT_STATUS.md`, gelecek ürün backlog'u `FUTURE_PRODUCT_AREAS.md` içinde tutulur.
+Bu dosya faz yönünü tutar. Güncel release durumu `CURRENT_STATUS.md`, backlog alanları `FUTURE_PRODUCT_AREAS.md` içindedir.
 
-## Güncel Faz
+## Şu Anki Odak
 
-Aktif çalışma yönü ve public beta öncesi blocker'lar `CURRENT_STATUS.md` içinde tutulur. Bu dosya sadece phase tanımlarını ve phase'ler arası ürün yönünü açıklar.
+Public beta release gate:
+
+1. Supabase leaked password protection aç.
+2. Auth/env/redirect canlı smoke'u tekrar doğrula.
+3. AI limit `429` targeted smoke'u çalıştır.
+4. Dependency cleanup için ayrı branch aç.
+5. Release-gate değişikliklerini küçük ve doğrulanmış commit olarak yayınla.
 
 ## Phase 1: MVP Stabilization
 
-Amaç:
+Amaç: Günlük kullanılabilir küçük ürünü güvenilir hale getirmek.
 
-> Kullanıcının günlük kullanabileceği güvenilir küçük ürünü sağlamlaştır.
-
-Odak:
+Kapsam:
 
 - Auth flow'ları.
-- Dashboard route protection.
-- Task CRUD.
-- Task completion/progress.
+- Dashboard protection.
+- Task CRUD/completion/progress.
 - AI chat persistence.
-- Explicit memory flow.
-- AI observability ve Sentry monitoring.
-- Responsive Today ve Plan ekranları.
+- Explicit memory.
+- AI observability.
+- Sentry monitoring.
+- Public beta cost/security guard'ları.
 
-Exit kriteri:
+Exit:
 
-- Public beta blocker'ları `CURRENT_STATUS.md` içinde kapatılmış olmalı.
-- `npm.cmd run lint` ve `npm.cmd run build` geçmeli.
-- Kritik auth/task/AI flow'ları smoke test edilmeli.
+- Lint/build/E2E geçmeli.
+- Critical public beta blocker kalmamalı.
+- Auth/task/AI smoke tamamlanmalı.
 
 ## Phase 2: Product Polish
 
-Amaç:
+Amaç: Mevcut MVP'nin daha net ve kaliteli hissettirmesi.
 
-> Mevcut MVP'nin net, premium ve faydalı hissetmesini sağla.
+Uygun küçük işler:
 
-Bu phase'in görsel/product kısmı designer-owned veya engineering ile paralel ilerleyebilir.
-
-Engineering tarafında yapılabilecek küçük işler:
-
-- Today empty/loading/error state'leri.
+- Empty/loading/error state'leri.
 - Task modal ergonomisi.
 - Plan selected-day clarity.
-- Mobile floating nav collision safety.
-- Reports/Streak/Suggestions copy doğruluğu.
-- Rank asset/fallback kararının netleşmesi.
+- Mobile nav collision safety.
+- Reports/Streak/Suggestions copy netliği.
 
 Kural:
 
-- Business logic, AI veya backend tasklarında ilgisiz UI polish yapılmaz.
-- Büyük redesign açıkça istenmedikçe scope'a alınmaz.
+- Backend/AI/security işlerinde ilgisiz UI polish yapılmaz.
+- Büyük redesign açıkça istenmedikçe başlamaz.
 
 ## Phase 3: AI Assistant Improvements
 
-Amaç:
+Amaç: Assistant'ı generic chatbot değil, pratik günlük companion yapmak.
 
-> Assistant'ı generic chatbot değil, pratik günlük companion haline getirmek.
+Kapsam:
 
-Odak:
-
-- Context-aware chat kalitesi.
+- Context-aware cevap kalitesi.
 - Explicit Memory v1 güvenliği.
-- `ai_logs` ile minimal ve güvenli observability.
-- Sentry ile runtime exception takibi.
-- Playwright/manual senaryo QA.
+- `ai_logs` ve Sentry ayrımı.
+- AI cost guard.
 - Read-only insight davranışları.
-- Tool calling planını küçük ve kontrollü şekilde hazırlamak.
+- Tool calling planı.
 
 Kural:
 
-- AI kullanıcı onayı, backend validation, RLS ve ownership kontrolü olmadan data mutation yapmaz.
-- Tool calling detayları `AI_TOOL_CALLING_PLAN.md` içinde tutulur.
+- Kullanıcı onayı, backend validation, RLS ve ownership kontrolü olmadan AI data mutation yapmaz.
+- Tool calling detayları `AI_TOOL_CALLING_PLAN.md` içinde kalır.
 
 ## Phase 4: Agentic Life Assistant
 
-Amaç:
-
-> LumiMate'i üretkenlik dashboard'undan daha derin bir yaşam yönetimi asistanına evriltmek.
-
-Bu phase immediate MVP işi değildir.
+Immediate MVP işi değildir.
 
 Olası alanlar:
 
@@ -89,17 +81,14 @@ Olası alanlar:
 - Finance/health integrations.
 - Partner rewards.
 
-Detay backlog `FUTURE_PRODUCT_AREAS.md` içinde tutulur.
-
 ## Şimdi Değil
 
-Açıkça istenmedikçe şu an yapılmaz:
-
+- Clerk migration.
 - Expo/React Native/Capacitor kurulumu.
 - Monorepo kurulumu.
 - Payment/subscription.
-- Finance veya health integration.
+- Finance/health integration.
 - Marketplace/reward sistemi.
 - Complex automation.
-- Kullanıcı onayı olmadan data mutate eden AI action.
 - Büyük visual redesign.
+- Kullanıcı onayı olmadan data mutate eden AI action.

@@ -1,11 +1,12 @@
 # Docs Index
 
-Son güncelleme: 2026-06-04
+Son güncelleme: 2026-06-11
 
 Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru source-of-truth dosyasını seçmesi için tutulur.
 
 | Dosya | Ne işe yarar | Ne zaman okunur | Ne zaman güncellenir |
 | --- | --- | --- | --- |
+| `README.md` | Kısa ürün/repo özeti | Yeni geliştirici veya hızlı repo orientasyonu gerektiğinde | Public beta durumu, başlangıç komutları veya ana scope değişince |
 | `AGENTS.md` | Agent ana giriş rehberi | Her yeni task başlangıcında | Agent okuma sırası veya çalışma disiplini değişince |
 | `docs/CURRENT_STATUS.md` | Güncel ürün/engineering durumu | Her task öncesi | Tamamlanan sistem, blocker, teknik borç veya sonraki task değişince |
 | `docs/DECISIONS.md` | Kalıcı ürün ve teknik kararlar | Her task öncesi | Karar değişince veya yeni kalıcı karar alınca |
@@ -26,6 +27,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 ## Source Of Truth Dağılımı
 
 - Ürün bağlamı: `PROJECT_CONTEXT.md`
+- Kısa repo özeti: `README.md`
 - Güncel durum: `CURRENT_STATUS.md`
 - Kalıcı mimari: `ARCHITECTURE.md`
 - Canlı env/deployment durumu: `ENVIRONMENT_STATUS.md`

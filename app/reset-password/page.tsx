@@ -6,6 +6,7 @@ import { Eye, Lock } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { assets } from "@/lib/assets";
 import { createClient } from "@/lib/supabase/client";
+import { getSafeAuthErrorMessage } from "@/lib/supabase/auth-errors";
 import { AuthToast } from "@/components/ui/AuthToast";
 
 type ToastMessage = {
@@ -38,7 +39,7 @@ const resetMessages = {
   failed: {
     type: "error",
     title: "Şifre güncellenemedi",
-    description: "Bir sorun oluştu. Biraz sonra tekrar dene.",
+    description: "Bir sorun oluştu. Lütfen tekrar dene.",
   },
   success: {
     type: "success",
@@ -123,9 +124,10 @@ export default function ResetPasswordPage() {
     setLoading(false);
 
     if (error) {
+      console.error("[reset-password] update_failed", error);
       setToast({
         ...resetMessages.failed,
-        description: error.message || resetMessages.failed.description,
+        description: getSafeAuthErrorMessage(error),
       });
       return;
     }

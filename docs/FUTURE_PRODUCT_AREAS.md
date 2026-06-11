@@ -1,6 +1,6 @@
 # Future Product Areas
 
-Son güncelleme: 2026-06-04
+Son güncelleme: 2026-06-11
 
 Bu dosya şu an build edilmeyecek ama unutulmaması gereken ürün alanlarını backlog seviyesinde tutar. Buradaki maddeler uygulanmış sistem gibi yazılmamalı.
 

@@ -1,144 +1,78 @@
 # Kararlar
 
-Bu dosya gelecekteki agent'ların önemli ürün ve teknik kararları yanlışlıkla geri almaması için tutulur.
+Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STATUS.md`, canlı/env durumu `ENVIRONMENT_STATUS.md`, backlog alanları `FUTURE_PRODUCT_AREAS.md` içindedir.
 
-Güncel durum `CURRENT_STATUS.md`, canlı/env doğrulamaları `ENVIRONMENT_STATUS.md`, gelecek backlog alanları `FUTURE_PRODUCT_AREAS.md` içinde tutulur.
-
-## Ürün Kararları
+## Ürün
 
 - Today ana günlük akıştır.
-- Mevcut app public demo değildir; dashboard route'ları auth gerektirir.
+- Mevcut app public demo değildir; dashboard auth gerektirir.
 - MVP stabilitesi yeni feature sayısından önemlidir.
-- Suggestions mevcut MVP'de read-only içgörülerdir ve otomatik değişiklik uygulamaz.
-- Streak şu an ağırlıklı olarak tamamlanan task günlerinden türetilir.
-- Reports şu an ağırlıklı olarak task completion ve XP verisinden türetilir.
-- AI assistant pratik günlük companion'dır; autonomous data-mutating agent değildir.
-- LumiMate uzun vadede yapılacaklar listesinden daha fazlası olabilir; bu vizyon immediate implementation anlamına gelmez.
-- Finance, health, subscription, partner rewards ve native mobile gelecek alanlarıdır; MVP scope'una otomatik alınmaz.
+- Suggestions read-only insight üretir; otomatik değişiklik yapmaz.
+- Streak ve Reports ağırlıklı olarak task completion/XP verisinden türetilir.
+- Habit, goal, daily planning, finance, health, subscription, partner rewards ve native mobile gelecek alanlarıdır; otomatik scope'a alınmaz.
 
-## UX/UI Kararları
+## UX/UI
 
-- Tasarım light-first ve soft lilac/purple brand yönündedir.
-- Desktop sidebar kullanılır.
-- Mobil floating navigation kullanılır.
-- Kartlar ve paneller shared surface class'ları ve theme variable'ları kullanır.
-- Settings light, dark ve system appearance mode destekler.
-- Dashboard sakin ve odaklı kalmalıdır.
-- Business logic, AI veya backend tasklarında ilgisiz UI polish yapılmaz.
-- Mevcut design system koruma guardrail'idir; ileride designer-led redesign yapılabilir.
+- Light-first, sakin, premium ve soft lilac/purple yön korunur.
+- Desktop sidebar ve mobil floating navigation mevcut karardır.
+- Business logic, AI veya backend işlerinde ilgisiz UI polish yapılmaz.
+- Büyük redesign açıkça istenmedikçe başlatılmaz.
+- Rank SVG asset seti eksik olsa da mevcut fallback launch blocker değildir.
 
-## Auth Kararları
+## Auth
 
 - Supabase Auth kullanılır.
-- E-posta/şifre login ve signup desteklenir.
-- Login ve signup ekranlarından Google OAuth başlatılır.
-- 6 haneli OTP tarzı e-posta doğrulama/recovery UX'i kullanılır.
-- Dashboard protection server layout içinde yapılır.
-- Ana rota ve login sayfası geçerli Supabase session varsa tekrar login istemeden server-side dashboard'a yönlendirir.
-- Kullanıcı çıkış yapmadıkça logged-in kalma davranışı default Supabase Auth session/cookie persistence ile yönetilir; login formunda ayrıca `Beni hatırla` checkbox'ı kullanılmaz.
-- Auth cookie yönetimi Supabase SSR middleware ile yapılır.
-- Resend SMTP app code dependency'si değildir; e-posta gönderimi Supabase Auth SMTP konfigürasyonu üzerinden yönetilir.
+- Email/password ve Google OAuth desteklenir.
+- Dashboard protection server-side yapılır.
+- Geçerli session varsa root/login tekrar login istemeden `/dashboard/today` akışına gider.
+- Ayrı `Beni hatırla` checkbox'ı kullanılmaz; session persistence Supabase Auth/cookie akışına bırakılır.
+- Raw provider error mesajları kullanıcıya direkt gösterilmez; güvenli Türkçe mesajlara map edilir.
+- SMTP/OAuth ayarları repo kodundan yorumlanmaz; Supabase Dashboard ve canlı smoke ile doğrulanır.
+- Supabase leaked password protection public beta blocker'dır ve Dashboard üzerinden manuel açılmalıdır.
 
-Kurallar:
+## Database / Supabase
 
-- Mevcut auth flow'ları kırma.
-- Secret expose etme.
-- Raw provider error'larını client'a sızdırma.
-- Supabase Auth SMTP/OAuth ayarlarını repo kodundan var/yok diye yorumlama; canlı davranışı smoke test ile doğrula.
-
-## Database Kararları
-
-- Supabase Postgres kullanılır.
-- User-owned tablolarda RLS kullanılır.
-- XP, rank veya streak etkileyen task mutation'ları RPC üzerinden yapılır.
-- Çok adımlı task/progress write işlemleri client UI içine yayılmamalıdır.
-- Authenticated Data API üzerinden `tasks` için direct insert/update/delete açık tutulmaz; task create/edit/complete/delete akışları RPC sınırında kalır.
-- `profiles.total_xp`, `profiles.current_rank_id` ve system timestamp alanları kullanıcı tarafından doğrudan güncellenemez; client update sadece güvenli profil alanlarıyla sınırlıdır.
-- Auth sonrası user kayıtlarını hazırlamak için `bootstrap_user` kullanılır.
-- Privileged RPC internals mümkün olduğunca public execution surface dışında tutulur.
+- Supabase Postgres ve RLS kullanılır.
+- User-owned tablolarda ownership policy gerekir.
+- Task/progress etkileyen mutation'lar RPC/service sınırında kalır.
+- `tasks` için authenticated direct insert/update/delete açık tutulmaz.
+- Profile progress alanları system-owned kabul edilir.
+- Privileged RPC internals public execution surface dışında tutulur; public wrapper'lar kontrollü olmalıdır.
 - Hosted DB state'i local migration dosyalarıyla aynı varsayılmaz.
+- Eski migration history rewrite edilmez; yeni değişiklik için yeni migration tercih edilir.
+- Hosted/local legacy baseline farkı yeni ortam bootstrap edilmeden önce ayrıca doğrulanır.
 
-Kurallar:
+## AI
 
-- Frontend sorununu çözmek için RLS zayıflatma.
-- Schema veya migration'ları rahatça değiştirme.
-- Açıkça istenmedikçe eski migration history düzenleme; yeni migration tercih et.
-- Hosted DB veya advisor bilgisi gerekiyorsa canlı doğrulama yap.
+- Provider Gemini'dir ve server-side API route üzerinden çağrılır.
+- `GEMINI_API_KEY` server-side kalır.
+- AI chat auth gerektirir.
+- AI task/plan mutate etmez ve mutate ettiğini iddia etmez.
+- Explicit Memory v1 yalnızca açık hatırla/unut komutlarıyla çalışır.
+- Memory user-owned/RLS korumalıdır ve soft delete kullanır.
+- `ai_logs` raw prompt, raw context, raw user message veya raw memory content tutmaz.
+- AI endpoint limitsiz bırakılmaz:
+  - `user`: 5/gün
+  - `tester`: 20/gün
+  - `admin`: 100/gün
+- Günlük limit server-side RPC ile uygulanır; frontend role bilgisine güvenilmez.
+- Provider/persistence hatasında kullanım sayacı refund edilir.
+- Tool calling production-ready değildir; kullanıcı onayı, backend validation, RLS ve ownership kontrolü olmadan data mutation yapılmaz.
 
-## AI Kararları
+## Teknik
 
-- Mevcut provider Gemini'dir ve server-side API route üzerinden çağrılır.
-- `GEMINI_API_KEY` server-side kalmalıdır.
-- AI route başarılı olursa chat mesajları persist edilir.
-- Provider'a gönderilen history sınırlıdır.
-- AI route provider error'larını server-side loglar ve client'a generic mesaj döner.
-- AI, veri oluşturduğunu/güncellediğini/sildiğini iddia etmemelidir.
-- AI chat konu başlıkları ek provider çağrısı yapmadan ilk kullanıcı mesajından deterministic olarak türetilir.
-- Explicit Memory v1 sadece açık komutlarla çalışır; otomatik implicit memory extraction yapılmaz.
-- Memory kayıtları `user_memories` tablosunda user-owned/RLS korumalı tutulur ve soft delete kullanır.
-- Memory yönetimi için Settings içinde `AI ve Bellek` yüzeyi kullanılır.
-- `ai_logs` ürün içi AI observability tablosudur; raw prompt, raw context, kullanıcı mesajı veya raw memory content loglanmaz.
-- `TODAY_ASSISTANT_PROMPT_VERSION` güncel değeri `today-assistant-v3.6` olarak loglanır.
-- Sentry runtime exception monitoring için kullanılır; `ai_logs` yerine geçmez.
-
-Yön:
-
-- Prompt'lar maintainable kalmalı.
-- AI pratik, kısa ve context-aware olmalı.
-- Generic productivity filler'dan kaçınılmalı.
-- Gelecekteki agentic actions açık kullanıcı onayı, backend validation, RLS ve ownership kontrolü gerektirir.
-
-## Tool Calling Kararı
-
-- Tool calling production-ready değildir.
-- `ai_tool_calls` tablosu mevcut implementation değildir.
-- User confirmation, backend validation, RLS ve ownership kontrolü olmadan AI data mutation yapılmaz.
-- Tool calling detayları `AI_TOOL_CALLING_PLAN.md` içinde tutulur.
-
-## Gamification Kararları
-
-- XP var.
-- Rank progression var.
-- Streak display var.
-- Rank seed 20 level tanımlar.
-- Rank SVG asset'leri olmadığı için mevcut UI fallback badge görselleri kullanır.
-- Gamification motive etmeli ama çocukça olmamalı.
-- Rank bazlı discount/reward fikirleri gelecek fikridir, MVP scope'u değildir.
-
-## Teknik Kararlar
-
-- Mevcut app framework'ü Next.js olarak kalır.
+- Framework Next.js olarak kalır.
 - npm ve `package-lock.json` kullanılır.
-- Mevcut fazda Expo, React Native, Capacitor veya monorepo eklenmez.
-- Uzun vadede Expo/React Native native app ve gerekirse monorepo yapısına geçme isteği vardır.
-- Taşınabilir business logic `lib/features` yönünde korunur.
-- UI componentleri render, event handling ve minimum UI state ile sınırlı kalmalıdır.
-- Web'e özel Tailwind/className UI layer'da kalmalıdır.
-- Shared logic browser-only API'lerden uzak tutulmalıdır.
-- Runtime monitoring Sentry ile yapılır.
+- Bu fazda Expo/React Native/Capacitor veya monorepo kurulmaz.
+- Uzun vadede native mobile ve gerekirse monorepo istenebilir; bu yüzden business logic UI'dan ayrı tutulur.
+- Runtime exception monitoring Sentry ile yapılır.
+- `ai_logs` Sentry'nin yerine geçmez; Sentry de AI evaluation yerine geçmez.
 
-## Docs Kararları
+## Docs / Publish
 
-- `AGENTS.md` agent ana giriş dosyasıdır.
-- Her task öncesi `CURRENT_STATUS.md`, `DECISIONS.md` ve `DOCS_INDEX.md` kontrol edilir.
+- Agent giriş noktası `AGENTS.md`.
+- Her task öncesi `CURRENT_STATUS.md`, `DECISIONS.md`, `DOCS_INDEX.md` okunur.
 - Davranış, mimari, risk, phase veya karar değişirse ilgili docs güncellenir.
-- Commit istenirse commit öncesi docs güncelliği kontrol edilir.
-- Documentation-only değişikliklerde doğrulama `git diff --check` ile yapılır.
-
-## Henüz Doğrulanmayanlar
-
-- Google OAuth provider ayarları.
-- Supabase Auth SMTP/Resend tesliminin uçtan uca başarılı olduğu.
-- Habit ve goal UI/UX implementation.
-- Daily plan generation implementation.
-- Native mobile ve monorepo strategy timeline.
-- Institution/brand partnership modeli.
-- Hosted migration drift'in güncel durumu.
-
-## Karar Değiştirme Kuralları
-
-- Ürün kararlarını sadece açık kullanıcı talimatı veya açık repo gerçekliğiyle değiştir.
-- Küçük, odaklı, PR boyutunda değişiklikleri tercih et.
-- Bir karar mevcut kodla çelişiyorsa kod değişmeden önce çelişkiyi dokümante et.
-- Gelecek fikri istenirse önce MVP'ye mi roadmap'e mi ait olduğunu kontrol et.
-- Refactor çalışmasını user-facing behavior değiştirmek için gerekçe yapma.
+- Commit/push/PR açıkça istenmedikçe yapılmaz.
+- Karışık worktree'de `git add -A` kullanılmaz; explicit path stage edilir.
+- Documentation-only doğrulama için en az `git diff --check` çalıştırılır.

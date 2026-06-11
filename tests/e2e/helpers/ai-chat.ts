@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { refundE2EAIUsage } from "./ai-usage";
 
 type ChatApiResponse = {
   reply?: string;
@@ -88,6 +89,7 @@ export async function sendChatMessage(page: Page, message: string) {
 
   if (response.status() === 200 && reply) {
     await expectReplyVisible(page, reply);
+    await refundE2EAIUsage();
   }
 
   return {

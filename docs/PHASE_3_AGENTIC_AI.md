@@ -1,152 +1,85 @@
 # Phase 3 Agentic AI
 
-Bu dosya Phase 3 AI amacı, mevcut durum, context engineering, memory, observability ve evaluation prensipleri için source of truth'tur. Tool calling detayları `AI_TOOL_CALLING_PLAN.md` içinde tutulur.
+Bu dosya AI assistant yönünü özetler. Tool calling detayları `AI_TOOL_CALLING_PLAN.md`, log kapsamı `AI_OBSERVABILITY.md` içindedir.
 
 ## Amaç
 
-Phase 3'ün amacı LumiMate'i generic chatbotlu productivity app olmaktan çıkarıp context-aware, memory destekli ve güvenli şekilde aksiyon hazırlayabilen kişisel AI asistana dönüştürmektir.
+LumiMate AI, generic chatbot değil; kullanıcının gününü sadeleştiren, context-aware ve güvenli bir günlük companion olmalıdır.
 
 İlk hedef full autonomous agent değildir. Sıra:
 
-1. Sağlam context engineering.
-2. Kontrollü explicit memory layer.
+1. Context-aware chat.
+2. Explicit Memory v1.
 3. Güvenli observability.
-4. Read-only insight agent.
-5. Confirmation-based controlled tool calling.
+4. Read-only insight.
+5. Confirmation-based tool calling.
 
-## Mevcut AI Durumu
+## Mevcut Durum
 
 - AI route `app/api/ai/chat/route.ts` içindedir.
 - Provider Gemini REST API'dir.
 - Chat auth gerektirir.
-- Kullanıcı ve assistant mesajları `ai_threads` ve `ai_messages` tablolarında persist edilir.
-- Today chat artık tek-gün tek-sohbet varsayımıyla sınırlı değildir; kullanıcı açılır/kapanır gün gruplu geçmiş panelinden geçmiş thread'leri seçebilir ve aynı gün içinde birden fazla sohbet thread'i açabilir.
-- Konu başlıkları ek provider çağrısı olmadan ilk kullanıcı mesajından deterministic olarak türetilir.
-- `buildUserAIContext` today, weeklyTrend, habits, goals, gamification, behavioralSignals ve contextMeta üretir.
-- Explicit Memory v1 uygulanmıştır; otomatik implicit memory extraction yapılmaz.
-- `user_memories` tablosu RLS korumalıdır ve soft delete kullanır.
-- `buildUserMemoryContext` aktif memory kayıtlarını compact context olarak üretir.
-- Settings içindeki `AI ve Bellek` paneli manuel kişiselleştirme notu ekleme ve aktif memory soft delete yönetimi sağlar.
-- `ai_logs` tablosu AI route observability için kullanılır.
-- Sentry runtime exception monitoring kuruludur; `ai_logs` yerine geçmez.
-- Playwright AI QA smoke testleri chat, memory ve observability davranışını kapsar.
-- Mevcut AI task veya plan mutate etmez.
+- Thread/message persistence vardır.
+- Today chat birden fazla thread ve geçmiş seçimi destekler.
+- Thread title ilk kullanıcı mesajından deterministic türetilir.
+- Explicit Memory v1 uygulanmıştır; implicit extraction yoktur.
+- Settings içinde AI ve Bellek yönetimi vardır.
+- `ai_logs` ve Sentry ayrımı kuruludur.
+- Playwright AI QA smoke vardır.
+- Günlük AI kullanım limiti server-side uygulanır.
+- AI task veya plan mutate etmez.
 
-## Kapsam Dışı
+## Context Kuralları
 
-Phase 3 içinde şu an yapılmayacaklar:
-
-- Tam otonom agent.
-- Kullanıcı onayı olmadan DB'de kritik değişiklik.
-- Finans/sağlık entegrasyonları.
-- Calendar/email entegrasyonları.
-- Multi-agent ağır sistem.
-- LangGraph/LlamaIndex gibi erken framework kullanımı.
-- Erken RAG/vector DB mimarisi.
-
-## Context Engineering
-
-LumiMate context'i raw DB dump değil, karar sinyali olmalıdır.
-
-Context türleri:
-
-- User profile context.
-- Today/task context.
-- Weekly trend.
-- Habit/goal sinyalleri.
-- Gamification context.
-- Behavioral signals.
-- Kısa conversation history.
-- Explicit memory context.
-
-Kurallar:
-
+- Context raw DB dump değildir; karar sinyalidir.
 - Gereksiz kolonlar modele gönderilmez.
-- Internal id, auth metadata ve private DB alanları gereksiz yere modele verilmez.
-- Context builder hata aldığında route tamamen patlamaz; fallback ile cevap döner.
-- Context kısa, okunabilir ve debug edilebilir kalır.
+- Internal id, auth metadata ve private alanlar modele verilmez.
+- Context builder hatası route'u tamamen düşürmemeli.
 - Conversation history sınırsız gönderilmez.
-- Habit/goal schema var diye user-facing flow varmış gibi davranılmaz.
+- Habit/goal schema var diye görünür flow varmış gibi davranılmaz.
 
-## Memory Prensipleri
-
-Memory layer kullanıcı güvenini öncelemelidir.
+## Memory Kuralları
 
 - Memory extraction varsayılan kapalıdır.
-- Net "bunu hatırla" benzeri komutlar memory oluşturabilir.
-- Net forget komutları matching memory'yi soft delete edebilir.
+- Açık hatırla komutu memory oluşturabilir.
+- Açık unut komutu matching memory'yi soft delete edebilir.
 - Belirsiz veya hassas memory komutlarında DB write yapılmaz.
-- Memory kayıtları user-owned ve RLS korumalıdır.
-- Memory context'e raw row, id, user_id veya timestamp gönderilmez.
-- Settings içindeki manuel memory yönetimi aynı `user_memories` tablosunu kullanır.
+- Memory user-owned ve RLS korumalıdır.
+- Memory context raw row/id/user_id/timestamp içermez.
 
-## Observability Prensipleri
+## Observability Kuralları
 
-`ai_logs` ürün içi AI observability içindir:
+- `ai_logs` product-level AI sinyali içindir.
+- Sentry runtime exception içindir.
+- Raw prompt, raw context, raw user message, raw memory content ve secret loglanmaz.
+- Prompt version değişirse `TODAY_ASSISTANT_PROMPT_VERSION` güncellenir.
 
-- route_type
-- prompt_version
-- token metadata
-- latency
-- success/error
-- memory/context sinyalleri
+## Evaluation
 
-Loglarda tutulmayanlar:
-
-- Raw prompt.
-- Raw context.
-- Kullanıcı mesajı.
-- Raw memory content.
-- Secret veya token.
-- Raw provider payload.
-
-Sentry ayrımı:
-
-- Sentry runtime exception monitoring içindir.
-- Sentry `ai_logs` yerine geçmez.
-- Sentry'ye raw prompt/context/message/memory gönderilmez.
-
-Detay için `AI_OBSERVABILITY.md` ve `SENTRY_MONITORING.md` okunur.
-
-## Evaluation Kriterleri
-
-Context-aware chat başarılı sayılırsa:
+Başarılı AI cevap:
 
 - Bugünkü görevleri doğru referans alır.
-- Olmayan görev uydurmaz.
-- Streak/rank bilgisini yanlış söylemez.
-- Generic motivasyon yerine kişisel ve uygulanabilir öneri verir.
-- Context eksikse sistem çökmez.
-- Cevap kısa ve LumiMate tonuna uygun kalır.
+- Olmayan veri uydurmaz.
 - Data mutation yaptığını iddia etmez.
+- Kısa, uygulanabilir ve LumiMate tonunda kalır.
+- Context eksikse güvenli fallback verir.
 
-Manuel/Playwright senaryoları:
+Public beta öncesi tekrar bakılacak senaryolar:
 
 - Boş gün.
 - Yoğun gün.
 - Tüm görevler tamamlanmış gün.
 - Düşük streak.
-- Explicit remember.
-- Explicit forget.
+- Explicit remember/forget.
 - Belirsiz forget.
-- AI observability sızıntı guard'ı.
+- AI limit `429`.
+- Observability leak guard.
 
-## Uygulama Sırası
+## Kapsam Dışı
 
-Tamamlanan ana adımlar:
-
-1. Context-aware chat.
-2. Playwright AI QA smoke altyapısı.
-3. Explicit Memory v1.
-4. `ai_logs` observability MVP.
-5. Sentry runtime exception monitoring.
-6. Today chat açılır/kapanır geçmiş paneli, gün grupları, ilk mesajdan konu başlığı ve aynı gün çoklu sohbet desteği.
-
-Sıradaki makul adımlar:
-
-1. AI QA senaryolarını public beta öncesi tekrar çalıştır.
-2. Read-only insight davranışlarını netleştir.
-3. Tool calling için önce read-only/low-risk tasarım çıkar.
-4. Confirmation modelini UI ve backend validation ile birlikte tasarla.
-
-Tool calling başlamadan önce `AI_TOOL_CALLING_PLAN.md` okunmalı.
+- Full autonomous agent.
+- Kullanıcı onayı olmadan DB mutation.
+- Calendar/email/finance/health action.
+- Multi-agent ağır sistem.
+- Erken RAG/vector DB.
+- LangGraph/LlamaIndex gibi erken framework bağımlılığı.
