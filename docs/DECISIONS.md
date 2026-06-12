@@ -65,7 +65,8 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - npm ve `package-lock.json` kullanılır.
 - Repo npm workspaces + Turborepo monorepo yapısını kullanır.
 - Mevcut web app `apps/web` altında kalır.
-- Bu fazda Expo/React Native/Capacitor kurulmaz.
+- Mobile app Expo React Native olarak `apps/mobile` altında bootstrap edilir.
+- Mobile bootstrap auth, gerçek API entegrasyonu, Supabase değişikliği veya UI redesign içermez.
 - Uzun vadede native mobile istenebilir; bu yüzden business logic UI'dan ayrı tutulur.
 - Runtime exception monitoring Sentry ile yapılır.
 - `ai_logs` Sentry'nin yerine geçmez; Sentry de AI evaluation yerine geçmez.

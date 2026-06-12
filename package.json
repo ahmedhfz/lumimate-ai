@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "dev": "turbo dev",
+    "dev:mobile": "npm --workspace apps/mobile run start",
     "dev:web": "npm --workspace apps/web run dev",
     "build": "turbo build",
     "preview:web": "npm --workspace apps/web run preview",
@@ -24,6 +25,12 @@
   "overrides": {
     "next": {
       "postcss": "8.5.15"
+    },
+    "xcode": {
+      "uuid": "^11.1.1"
     }
+  },
+  "optionalDependencies": {
+    "@rollup/rollup-linux-x64-gnu": "^4.61.1"
   }
 }

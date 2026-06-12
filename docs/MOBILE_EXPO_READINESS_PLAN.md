@@ -178,6 +178,13 @@ Parity kontrolü mobile UI polish anlamına gelmez. Önce auth, data contract ve
 7. Auth veya gerçek API entegrasyonuna başlamadan validation al.
 8. Yeni design uygulanmayacaksa sadece Expo bootstrap yap.
 
+## M4 Tamamlanma Notu
+
+- `apps/mobile` altında Expo TypeScript bootstrap oluşturuldu.
+- Mobile app npm workspace içine dahil edildi.
+- `@lumimate/shared`, `@lumimate/design` ve `@lumimate/api-client` importları placeholder ekran üzerinden doğrulandı.
+- Auth, gerçek API entegrasyonu, Supabase değişikliği ve yeni design uygulanmadı.
+
 ## Riskler
 
 ### Critical
