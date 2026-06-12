@@ -83,6 +83,7 @@ Later:
 - Dependency audit ayrı task olarak ele alınmalı.
 - Monorepo sonrası Vercel root directory/app root ayarı `apps/web` olarak doğrulanmalı.
 - M2 ile shared/design/config/api-client paket iskeletleri oluşturuldu; Expo app hâlâ oluşturulmadı ve yeni feature/UI değişikliği yapılmadı.
+- M3 ile Mobile / Expo readiness planı oluşturuldu. Expo app henüz başlatılmadı.
 
 ## Sıradaki En Doğru İşler
 
