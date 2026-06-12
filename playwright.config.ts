@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 loadLocalEnv();
 
@@ -7,8 +8,8 @@ const baseURL = process.env.E2E_BASE_URL || "http://localhost:3000";
 const shouldStartWebServer = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(baseURL);
 const devServerPort = getBaseUrlPort(baseURL);
 const devServerCommand = process.platform === "win32"
-  ? `npm.cmd run dev -- -p ${devServerPort}`
-  : `npm run dev -- -p ${devServerPort}`;
+  ? `npm.cmd --workspace apps/web run dev -- -p ${devServerPort}`
+  : `npm --workspace apps/web run dev -- -p ${devServerPort}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -45,7 +46,7 @@ export default defineConfig({
 });
 
 function loadLocalEnv() {
-  const envPath = ".env.local";
+  const envPath = resolve(__dirname, ".env.local");
 
   if (!existsSync(envPath)) {
     return;

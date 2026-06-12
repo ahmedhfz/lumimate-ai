@@ -16,6 +16,13 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | AI usage migration | `20260610104405_add_ai_daily_usage_limits` hosted migration history içinde |
 | Vercel env | Production ve preview için Supabase/Gemini/Sentry key adları mevcut |
 
+Monorepo sonrası deploy notu:
+
+- Vercel root directory/app root `apps/web` olarak doğrulanmalı.
+- Install command root'ta `npm install` çalışacak şekilde kalabilir.
+- Build command proje kararına göre root `npm run build` veya `npm --workspace apps/web run build` olarak doğrulanmalı.
+- Env variable key isimleri değişmemeli.
+
 ## Vercel Env Key'leri
 
 Production/preview tarafında beklenen app key adları:

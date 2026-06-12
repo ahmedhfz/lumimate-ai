@@ -63,8 +63,10 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 
 - Framework Next.js olarak kalır.
 - npm ve `package-lock.json` kullanılır.
-- Bu fazda Expo/React Native/Capacitor veya monorepo kurulmaz.
-- Uzun vadede native mobile ve gerekirse monorepo istenebilir; bu yüzden business logic UI'dan ayrı tutulur.
+- Repo npm workspaces + Turborepo monorepo yapısını kullanır.
+- Mevcut web app `apps/web` altında kalır.
+- Bu fazda Expo/React Native/Capacitor kurulmaz.
+- Uzun vadede native mobile istenebilir; bu yüzden business logic UI'dan ayrı tutulur.
 - Runtime exception monitoring Sentry ile yapılır.
 - `ai_logs` Sentry'nin yerine geçmez; Sentry de AI evaluation yerine geçmez.
 

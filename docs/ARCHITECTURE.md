@@ -4,7 +4,8 @@ Bu dosya kalıcı teknik mimariyi özetler. Canlı/env durumu `ENVIRONMENT_STATU
 
 ## Stack
 
-- Next.js 15 App Router.
+- npm workspaces + Turborepo monorepo.
+- `apps/web` altında Next.js 15 App Router.
 - React 19 + TypeScript.
 - Tailwind CSS.
 - Supabase Auth, Supabase Postgres, RLS ve RPC.
@@ -15,9 +16,9 @@ Bu dosya kalıcı teknik mimariyi özetler. Canlı/env durumu `ENVIRONMENT_STATU
 ## Ana Klasörler
 
 ```txt
-app/                 App Router route'ları
-components/          UI ve feature componentleri
-lib/                 data layer, AI, monitoring, Supabase client'ları
+apps/web/app/         App Router route'ları
+apps/web/components/  UI ve feature componentleri
+apps/web/lib/         data layer, AI, monitoring, Supabase client'ları
 supabase/migrations/ SQL migration geçmişi
 tests/e2e/           Playwright smoke testleri
 docs/                source-of-truth dokümantasyon
@@ -46,8 +47,8 @@ Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/p
 
 ## Auth
 
-- Supabase server/browser client'ları `lib/supabase/server.ts` ve `lib/supabase/client.ts` içindedir.
-- `middleware.ts` Supabase auth cookie refresh akışını yönetir.
+- Supabase server/browser client'ları `apps/web/lib/supabase/server.ts` ve `apps/web/lib/supabase/client.ts` içindedir.
+- `apps/web/middleware.ts` Supabase auth cookie refresh akışını yönetir.
 - Dashboard route'ları server-side auth guard ile korunur.
 - Auth sonrası `bootstrap_user` RPC kullanılır.
 - Auth provider teknik hataları kullanıcıya raw gösterilmez.
@@ -55,12 +56,12 @@ Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/p
 
 ## Task / Progress Data Flow
 
-- UI `lib/use-dashboard-data.ts` ve data layer üzerinden çalışır.
+- UI `apps/web/lib/use-dashboard-data.ts` ve data layer üzerinden çalışır.
 - Task reads `tasks`, `task_labels`, `task_label_links` tablolarından gelir.
-- App modeli `lib/features/tasks` mapper/selector katmanında üretilir.
+- App modeli `apps/web/lib/features/tasks` mapper/selector katmanında üretilir.
 - Task create/update/complete/delete RPC/service sınırında kalır.
 - XP/rank/streak etkileri client UI içine yayılmaz.
-- `lib/dashboard-data.ts` compatibility/facade yükü taşır; yeni karmaşıklık buraya eklenmemeli.
+- `apps/web/lib/dashboard-data.ts` compatibility/facade yükü taşır; yeni karmaşıklık buraya eklenmemeli.
 
 ## Supabase
 
@@ -93,7 +94,7 @@ Kurallar:
 
 ## AI / LLM
 
-- Ana route: `app/api/ai/chat/route.ts`.
+- Ana route: `apps/web/app/api/ai/chat/route.ts`.
 - Provider: Gemini REST API.
 - GET/POST auth gerektirir.
 - Normal chat ve explicit memory akışları persist edilir.

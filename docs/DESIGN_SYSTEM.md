@@ -31,7 +31,7 @@ Kaçınılacaklar:
 
 ## Renk ve Tipografi
 
-- Renkler `app/globals.css` CSS variable'ları ve Tailwind alias'ları üzerinden yönetilir.
+- Renkler `apps/web/app/globals.css` CSS variable'ları ve Tailwind alias'ları üzerinden yönetilir.
 - Yeni one-off color yerine mevcut theme token'ları tercih edilir.
 - Global font stack Inter/system stack'tir.
 - Sora veya yeni font açık gerekçe olmadan eklenmez.
@@ -49,19 +49,19 @@ Kaçınılacaklar:
 
 Öncelikli primitive'ler:
 
-- `components/ui/Button.tsx`
-- `components/ui/Card.tsx`
-- `components/ui/Progress.tsx`
-- `components/ui/AuthToast.tsx`
-- `components/ui/AssetImage.tsx`
+- `apps/web/components/ui/Button.tsx`
+- `apps/web/components/ui/Card.tsx`
+- `apps/web/components/ui/Progress.tsx`
+- `apps/web/components/ui/AuthToast.tsx`
+- `apps/web/components/ui/AssetImage.tsx`
 
 Feature componentleri mümkün olduğunca mevcut klasörlerinde kalmalı:
 
-- `components/dashboard/*`
-- `components/tasks/*`
-- `components/layout/*`
-- `components/rank/*`
-- `components/reports/*`
+- `apps/web/components/dashboard/*`
+- `apps/web/components/tasks/*`
+- `apps/web/components/layout/*`
+- `apps/web/components/rank/*`
+- `apps/web/components/reports/*`
 
 Yeni primitive oluşturmadan önce mevcut yapı tekrar kullanılmalıdır.
 
