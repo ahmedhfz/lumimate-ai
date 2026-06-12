@@ -19,6 +19,10 @@ Bu dosya kalıcı teknik mimariyi özetler. Canlı/env durumu `ENVIRONMENT_STATU
 apps/web/app/         App Router route'ları
 apps/web/components/  UI ve feature componentleri
 apps/web/lib/         data layer, AI, monitoring, Supabase client'ları
+packages/shared/      framework bağımsız type/constant/business rule iskeleti
+packages/design/      ortak design token kategori iskeleti
+packages/config/      ileride ortak configler için yer tutucu
+packages/api-client/  ileride backend API contract/client alanı
 supabase/migrations/ SQL migration geçmişi
 tests/e2e/           Playwright smoke testleri
 docs/                source-of-truth dokümantasyon
