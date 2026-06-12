@@ -1,6 +1,6 @@
 # Current Status
 
-Son güncelleme: 2026-06-11
+Son güncelleme: 2026-06-12
 
 Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.md`, kararlar `DECISIONS.md`, env/deployment doğrulamaları `ENVIRONMENT_STATUS.md`, phase yönü `ROADMAP.md` içindedir.
 
@@ -14,6 +14,7 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 
 - Monorepo root: npm workspaces + Turborepo.
 - Web app: `apps/web` altında Next.js 15 App Router + React 19.
+- Shared package iskeletleri: `packages/shared`, `packages/design`, `packages/config`, `packages/api-client`.
 - Supabase Auth ve Supabase Postgres.
 - Auth flow'ları: login, signup, verify email, forgot/reset password, OAuth callback.
 - Protected dashboard: Today, Plan, Streak, Reports, Suggestions, Settings.
@@ -81,6 +82,7 @@ Later:
 - Sentry client bundle etkisi takip edilmeli.
 - Dependency audit ayrı task olarak ele alınmalı.
 - Monorepo sonrası Vercel root directory/app root ayarı `apps/web` olarak doğrulanmalı.
+- M2 ile shared/design/config/api-client paket iskeletleri oluşturuldu; Expo app hâlâ oluşturulmadı ve yeni feature/UI değişikliği yapılmadı.
 
 ## Sıradaki En Doğru İşler
 

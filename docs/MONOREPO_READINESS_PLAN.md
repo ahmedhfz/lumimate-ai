@@ -319,3 +319,11 @@ M1'e gecilebilir ama su riskler not edilmeli:
 - M1 tek seferde shared package refactor'una donusmemeli; once web app tasinmali.
 - Vercel root directory ve Playwright webServer command degisikligi M1'in en kritik iki deploy/test adimidir.
 - `supabase/` root'ta kalmali ve migration history rewrite edilmemelidir.
+
+## M2 notu
+
+M2 ile `packages/shared`, `packages/design`, `packages/config` ve `packages/api-client` paket iskeletleri olusturuldu.
+
+- Bu paketler web/mobile ortak types, constants, design token kategorileri ve API contract alani icin kullanilacak.
+- Expo app hala olusturulmadi.
+- Yeni feature veya UI degisikligi yapilmadi.
