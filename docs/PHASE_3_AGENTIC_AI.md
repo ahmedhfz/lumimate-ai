@@ -16,7 +16,7 @@ LumiMate AI, generic chatbot değil; kullanıcının gününü sadeleştiren, co
 
 ## Mevcut Durum
 
-- AI route `app/api/ai/chat/route.ts` içindedir.
+- AI route `apps/web/app/api/ai/chat/route.ts` içindedir.
 - Provider Gemini REST API'dir.
 - Chat auth gerektirir.
 - Thread/message persistence vardır.

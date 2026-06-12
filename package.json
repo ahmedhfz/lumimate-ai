@@ -2,39 +2,24 @@
   "name": "lumimate",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "npm@11.12.1",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "preview": "next build && next start -p 3001",
-    "start": "next start",
-    "lint": "next lint",
-    "test:e2e": "playwright test",
-    "test:e2e:headed": "playwright test --headed"
-  },
-  "dependencies": {
-    "@sentry/nextjs": "^10.55.0",
-    "@supabase/ssr": "^0.10.3",
-    "@supabase/supabase-js": "^2.105.4",
-    "clsx": "^2.1.1",
-    "lucide-react": "^0.468.0",
-    "motion": "^12.40.0",
-    "next": "^15.5.19",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "recharts": "^2.15.0",
-    "tailwind-merge": "^2.5.5"
+    "dev": "turbo dev",
+    "dev:web": "npm --workspace apps/web run dev",
+    "build": "turbo build",
+    "preview:web": "npm --workspace apps/web run preview",
+    "start:web": "npm --workspace apps/web run start",
+    "lint": "turbo lint",
+    "test:e2e": "turbo test:e2e",
+    "test:e2e:headed": "turbo test:e2e:headed",
+    "audit": "npm audit"
   },
   "devDependencies": {
-    "@playwright/test": "^1.60.0",
-    "@types/node": "^22.10.2",
-    "@types/react": "^19.0.2",
-    "@types/react-dom": "^19.0.2",
-    "autoprefixer": "^10.4.20",
-    "eslint": "^9.17.0",
-    "eslint-config-next": "^15.5.4",
-    "postcss": "^8.4.49",
-    "tailwindcss": "^3.4.17",
-    "typescript": "^5.7.2"
+    "turbo": "^2.9.18"
   },
   "overrides": {
     "next": {

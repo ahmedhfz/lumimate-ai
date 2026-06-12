@@ -8,7 +8,8 @@ Mevcut öncelik yeni feature sayısını artırmak değil; auth, task, progress,
 
 Repo gerçekliğine göre mevcut MVP:
 
-- Next.js 15 App Router + React 19 web app.
+- npm workspaces + Turborepo monorepo.
+- `apps/web` altında Next.js 15 App Router + React 19 web app.
 - Supabase Auth ve Supabase Postgres.
 - Auth akışları: login, signup, verify email, forgot/reset password, OAuth callback.
 - Dashboard route'ları: Today, Plan, Streak, Reports, Suggestions, Settings, Companion redirect.
@@ -119,9 +120,9 @@ Açıkça istenmedikçe yapılmaz:
 - `npm audit fix`.
 - Büyük dashboard redesign.
 - Bottom navigation değişikliği.
-- Expo/React Native/monorepo kurulumu.
+- Expo/React Native/Capacitor kurulumu.
 - Payment/subscription.
 - Finance/health integration.
 - Kullanıcı onayı olmadan data mutate eden AI action.
 
-Uzun vadede native mobile ve gerekirse monorepo istenebilir. Bu yüzden domain logic UI katmanından ayrı tutulmalı, ama bu fazda native app kurulmaz.
+Uzun vadede native mobile istenebilir. Bu yüzden domain logic UI katmanından ayrı tutulmalı, ama bu fazda native app kurulmaz.

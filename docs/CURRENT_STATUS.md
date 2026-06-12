@@ -12,7 +12,8 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 
 ## Mevcut MVP
 
-- Next.js 15 App Router + React 19.
+- Monorepo root: npm workspaces + Turborepo.
+- Web app: `apps/web` altında Next.js 15 App Router + React 19.
 - Supabase Auth ve Supabase Postgres.
 - Auth flow'ları: login, signup, verify email, forgot/reset password, OAuth callback.
 - Protected dashboard: Today, Plan, Streak, Reports, Suggestions, Settings.
@@ -46,7 +47,7 @@ Later:
 
 - Habit/goal user-facing flow.
 - Daily plan generation.
-- Native mobile/monorepo.
+- Native mobile.
 - Subscription/payment.
 - Finance/health/partner integrations.
 
@@ -74,11 +75,12 @@ Later:
 
 ## Teknik Borç
 
-- `lib/dashboard-data.ts` reports/streak/suggestions için compatibility yükü taşıyor.
+- `apps/web/lib/dashboard-data.ts` reports/streak/suggestions için compatibility yükü taşıyor.
 - Settings persistence kararı sadeleştirilmeli: Supabase-backed mi local-only mi?
 - AI cevap kalitesi senaryo bazlı QA ile izlenmeli.
 - Sentry client bundle etkisi takip edilmeli.
 - Dependency audit ayrı task olarak ele alınmalı.
+- Monorepo sonrası Vercel root directory/app root ayarı `apps/web` olarak doğrulanmalı.
 
 ## Sıradaki En Doğru İşler
 

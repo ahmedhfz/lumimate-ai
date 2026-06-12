@@ -27,7 +27,7 @@ AI gerçek backend action yoksa şunları iddia etmemeli:
 İleride gerekirse:
 
 ```txt
-lib/ai/tools/
+apps/web/lib/ai/tools/
   registry.ts
   schemas.ts
   executor.ts
