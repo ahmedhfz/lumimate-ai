@@ -13,6 +13,8 @@
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
+    "eslint": "^9.39.4",
+    "eslint-config-expo": "^56.0.4",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -20,7 +22,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "echo \"mobile lint not configured yet\"",
+    "lint": "expo lint App.tsx index.ts src --no-cache",
     "build": "tsc --noEmit"
   },
   "private": true
