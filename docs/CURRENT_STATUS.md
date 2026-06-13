@@ -88,6 +88,7 @@ Later:
 - M4 ile Expo mobile app bootstrap edildi. Auth, API entegrasyonu ve yeni design uygulanmadı.
 - M5 ile mobile kalite altyapısı ve navigation/screen skeleton hazırlandı. Auth/API/design entegrasyonu yapılmadı.
 - M6 ile Expo Go/device smoke uyumluluğu ele alındı. Auth/API/design entegrasyonu yapılmadı.
+- M6.1 ile mobile app Expo SDK 55 hattına indirildi. Auth/API/design entegrasyonu yapılmadı.
 
 ## Sıradaki En Doğru İşler
 

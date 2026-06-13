@@ -187,7 +187,9 @@ Parity kontrolü mobile UI polish anlamına gelmez. Önce auth, data contract ve
 
 ## Expo Go / Device Smoke
 
-M6 ile Expo Go uyumluluğu için React sürümü repo genelinde Expo SDK 56 beklentisiyle aynı patch seviyesine sabitlendi. Telefonda smoke test için önce Metro cache temizlenmelidir:
+M6.1 ile mobile app Expo SDK 55 hattına indirildi. Telefonda Expo Go açılışında görülen `Project is incompatible with this version of Expo Go` hatası, cihazdaki Expo Go sürümünün SDK 56 projesini desteklememesi nedeniyle ele alındı. SDK 55 hattı `expo@~55.0.26`, `react-native@0.83.6` ve `react@19.2.0` ile hizalandı.
+
+Telefonda smoke test için önce Metro cache temizlenmelidir:
 
 ```powershell
 npm --workspace apps/mobile run start -- --clear
