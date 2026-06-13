@@ -6,6 +6,7 @@ Bu dosya kalıcı teknik mimariyi özetler. Canlı/env durumu `ENVIRONMENT_STATU
 
 - npm workspaces + Turborepo monorepo.
 - `apps/web` altında Next.js 15 App Router.
+- `apps/mobile` altında Expo TypeScript bootstrap.
 - React 19 + TypeScript.
 - Tailwind CSS.
 - Supabase Auth, Supabase Postgres, RLS ve RPC.
@@ -19,6 +20,7 @@ Bu dosya kalıcı teknik mimariyi özetler. Canlı/env durumu `ENVIRONMENT_STATU
 apps/web/app/         App Router route'ları
 apps/web/components/  UI ve feature componentleri
 apps/web/lib/         data layer, AI, monitoring, Supabase client'ları
+apps/mobile/          Expo TypeScript mobile bootstrap
 packages/shared/      framework bağımsız type/constant/business rule iskeleti
 packages/design/      ortak design token kategori iskeleti
 packages/config/      ileride ortak configler için yer tutucu

@@ -14,6 +14,7 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 
 - Monorepo root: npm workspaces + Turborepo.
 - Web app: `apps/web` altında Next.js 15 App Router + React 19.
+- Mobile app: `apps/mobile` altında Expo TypeScript bootstrap.
 - Shared package iskeletleri: `packages/shared`, `packages/design`, `packages/config`, `packages/api-client`.
 - Supabase Auth ve Supabase Postgres.
 - Auth flow'ları: login, signup, verify email, forgot/reset password, OAuth callback.
@@ -84,6 +85,7 @@ Later:
 - Monorepo sonrası Vercel root directory/app root ayarı `apps/web` olarak doğrulanmalı.
 - M2 ile shared/design/config/api-client paket iskeletleri oluşturuldu; Expo app hâlâ oluşturulmadı ve yeni feature/UI değişikliği yapılmadı.
 - M3 ile Mobile / Expo readiness planı oluşturuldu. Expo app henüz başlatılmadı.
+- M4 ile Expo mobile app bootstrap edildi. Auth, API entegrasyonu ve yeni design uygulanmadı.
 
 ## Sıradaki En Doğru İşler
 
