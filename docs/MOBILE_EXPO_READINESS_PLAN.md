@@ -185,6 +185,22 @@ Parity kontrolü mobile UI polish anlamına gelmez. Önce auth, data contract ve
 - `@lumimate/shared`, `@lumimate/design` ve `@lumimate/api-client` importları placeholder ekran üzerinden doğrulandı.
 - Auth, gerçek API entegrasyonu, Supabase değişikliği ve yeni design uygulanmadı.
 
+## Expo Go / Device Smoke
+
+M6 ile Expo Go uyumluluğu için React sürümü repo genelinde Expo SDK 56 beklentisiyle aynı patch seviyesine sabitlendi. Telefonda smoke test için önce Metro cache temizlenmelidir:
+
+```powershell
+npm --workspace apps/mobile run start -- --clear
+```
+
+Aynı ağda cihaz bağlantısı sorunluysa tunnel ile denenmelidir:
+
+```powershell
+npm --workspace apps/mobile run start -- --tunnel
+```
+
+Bu smoke yalnızca Expo Go açılışını doğrular. Auth, gerçek API entegrasyonu, deep link, Supabase veya yeni design entegrasyonu bu fazın kapsamına alınmadı.
+
 ## Riskler
 
 ### Critical

@@ -87,6 +87,7 @@ Later:
 - M3 ile Mobile / Expo readiness planı oluşturuldu. Expo app henüz başlatılmadı.
 - M4 ile Expo mobile app bootstrap edildi. Auth, API entegrasyonu ve yeni design uygulanmadı.
 - M5 ile mobile kalite altyapısı ve navigation/screen skeleton hazırlandı. Auth/API/design entegrasyonu yapılmadı.
+- M6 ile Expo Go/device smoke uyumluluğu ele alındı. Auth/API/design entegrasyonu yapılmadı.
 
 ## Sıradaki En Doğru İşler
 
