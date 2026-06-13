@@ -205,6 +205,14 @@ npm --workspace apps/mobile run start -- --tunnel
 
 Bu smoke yalnızca Expo Go açılışını doğrular. Auth, gerçek API entegrasyonu, deep link, Supabase veya yeni design entegrasyonu bu fazın kapsamına alınmadı.
 
+## M7 Final Smoke Sonucu
+
+- Expo SDK 54 ile fiziksel telefonda Expo Go açıldı.
+- Web build, mobile TypeScript build, Playwright E2E ve Expo Android export doğrulandı.
+- `npm audit` 4 moderate vulnerability vermeye devam ediyor ve bu M6.2 kararındaki temporary accepted risk olarak korunuyor.
+- Auth, gerçek API entegrasyonu, deep link, Supabase değişikliği ve design entegrasyonu sonraki fazlara bırakıldı.
+- Mobile bootstrap fazı, mevcut scope için kapanmış kabul edilir.
+
 ## Riskler
 
 ### Critical
