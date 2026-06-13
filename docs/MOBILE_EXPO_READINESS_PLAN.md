@@ -185,6 +185,26 @@ Parity kontrolü mobile UI polish anlamına gelmez. Önce auth, data contract ve
 - `@lumimate/shared`, `@lumimate/design` ve `@lumimate/api-client` importları placeholder ekran üzerinden doğrulandı.
 - Auth, gerçek API entegrasyonu, Supabase değişikliği ve yeni design uygulanmadı.
 
+## Expo Go / Device Smoke
+
+M6.2 ile mobile app Expo SDK 54 hattına indirildi. Telefonda Expo Go açılışında görülen `Project is incompatible with this version of Expo Go` hatası, cihazdaki Expo Go sürümünün SDK 54 desteklemesi nedeniyle ele alındı. SDK 54 hattı `expo@~54.0.0`, `react-native@0.81.5` ve `react@19.1.0` ile hizalandı.
+
+Bu fazda Expo Go fiziksel cihaz uyumluluğu audit temizliğinden öncelikli tutuldu. `npm audit` SDK 54 transitive dependency zinciri nedeniyle 4 moderate vulnerability veriyor. NPM fix SDK 56'ya yükselttiği ve mevcut cihaz Expo Go uyumluluğunu bozacağı için `npm audit fix` uygulanmadı. Bu risk geçici olarak kabul edildi; Expo Go/device uyumluluğu güncellendiğinde SDK upgrade + audit cleanup ayrı PR olarak ele alınacak.
+
+Telefonda smoke test için önce Metro cache temizlenmelidir:
+
+```powershell
+npm --workspace apps/mobile run start -- --clear
+```
+
+Aynı ağda cihaz bağlantısı sorunluysa tunnel ile denenmelidir:
+
+```powershell
+npm --workspace apps/mobile run start -- --tunnel
+```
+
+Bu smoke yalnızca Expo Go açılışını doğrular. Auth, gerçek API entegrasyonu, deep link, Supabase veya yeni design entegrasyonu bu fazın kapsamına alınmadı.
+
 ## Riskler
 
 ### Critical

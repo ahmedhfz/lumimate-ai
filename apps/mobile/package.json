@@ -6,16 +6,17 @@
     "@lumimate/api-client": "0.1.0",
     "@lumimate/design": "0.1.0",
     "@lumimate/shared": "0.1.0",
-    "expo": "~56.0.11",
-    "expo-status-bar": "~56.0.4",
-    "react": "19.2.3",
-    "react-native": "0.85.3"
+    "expo": "~54.0.0",
+    "expo-status-bar": "~3.0.9",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "react-native": "0.81.5"
   },
   "devDependencies": {
-    "@types/react": "~19.2.2",
+    "@types/react": "~19.1.10",
     "eslint": "^9.39.4",
-    "eslint-config-expo": "^56.0.4",
-    "typescript": "~6.0.3"
+    "eslint-config-expo": "~10.0.0",
+    "typescript": "~5.9.2"
   },
   "scripts": {
     "start": "expo start",

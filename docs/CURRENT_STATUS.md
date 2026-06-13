@@ -87,6 +87,10 @@ Later:
 - M3 ile Mobile / Expo readiness planı oluşturuldu. Expo app henüz başlatılmadı.
 - M4 ile Expo mobile app bootstrap edildi. Auth, API entegrasyonu ve yeni design uygulanmadı.
 - M5 ile mobile kalite altyapısı ve navigation/screen skeleton hazırlandı. Auth/API/design entegrasyonu yapılmadı.
+- M6 ile Expo Go/device smoke uyumluluğu ele alındı. Auth/API/design entegrasyonu yapılmadı.
+- M6.1 ile mobile app Expo SDK 55 hattına indirildi. Auth/API/design entegrasyonu yapılmadı.
+- M6.2 ile mobile app Expo SDK 54 hattına indirildi. Auth/API/design entegrasyonu yapılmadı.
+- M6.2 audit kararı: Expo Go fiziksel cihaz uyumluluğu için SDK 54 tercih edildi. `npm audit` SDK 54 transitive dependency zinciri nedeniyle 4 moderate vulnerability veriyor; NPM fix SDK 56'ya yükselttiği ve cihaz uyumluluğunu bozacağı için bu aşamada uygulanmadı. Risk geçici olarak kabul edildi; Expo Go/device uyumluluğu güncellenince SDK upgrade + audit cleanup ayrı PR olarak ele alınacak.
 
 ## Sıradaki En Doğru İşler
 
