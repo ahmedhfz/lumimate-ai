@@ -86,6 +86,7 @@ Later:
 - M2 ile shared/design/config/api-client paket iskeletleri oluşturuldu; Expo app hâlâ oluşturulmadı ve yeni feature/UI değişikliği yapılmadı.
 - M3 ile Mobile / Expo readiness planı oluşturuldu. Expo app henüz başlatılmadı.
 - M4 ile Expo mobile app bootstrap edildi. Auth, API entegrasyonu ve yeni design uygulanmadı.
+- M5 ile mobile kalite altyapısı ve navigation/screen skeleton hazırlandı. Auth/API/design entegrasyonu yapılmadı.
 
 ## Sıradaki En Doğru İşler
 
