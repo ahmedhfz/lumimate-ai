@@ -42,6 +42,14 @@ npm.cmd run build
 
 E2E/browser testleri kullanıcı açıkça istediğinde veya risk bunu gerektirdiğinde çalıştırılır.
 
+## MCP / CLI Auth Blokajları
+
+- MCP, connector veya CLI `reauthentication`, expired token, OAuth refresh, device login ya da benzer kimlik doğrulama hatası verirse tool'a bağlı işi durdur.
+- Bu durumda tahminle, cache'le veya kısmi bilgiyle implementasyona devam etme.
+- Kullanıcıya hangi bağlantının yenilenmesi gerektiğini, nereden yapılacağını ve işlem bitince hangi komut/tool'un tekrar deneneceğini net yaz.
+- Secret, token veya private key isteme; kullanıcı bağlantıyı ilgili UI, provider dashboard'u veya CLI login akışıyla kendisi yenilemelidir.
+- Kullanıcı reauth tamamlandı demeden aynı tool'a bağımlı işi tamamlanmış gibi raporlama.
+
 ## UI Kuralları
 
 - Light-first, sakin, premium lilac/purple yönünü koru.
