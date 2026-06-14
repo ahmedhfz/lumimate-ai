@@ -9,6 +9,7 @@ Bu dosya Codex, Cursor, Claude Code ve bu repoda çalışan diğer agent'lar iç
 - En küçük doğru çözümü seç; gereksiz refactor, dependency veya UI polish ekleme.
 - Documentation-only görevlerde application code, migration, package, env veya runtime dosyalarına dokunma.
 - Secret, token, service role key veya private env değerlerini asla yazma.
+- Windows ortamında repo komutları için `npm.cmd` kullan.
 - Commit, push veya PR sadece kullanıcı açıkça isterse yapılır.
 - MCP, connector veya CLI tarafında reauthentication/token/OAuth/device-login blokajı varsa işi varsayımla sürdürme. Tool'a bağlı işi durdur, hangi bağlantının yenilenmesi gerektiğini ve kullanıcıdan beklenen adımı net yaz; kullanıcı bağlantıyı yenilediğini söyleyince devam et.
 

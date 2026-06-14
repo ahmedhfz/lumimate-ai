@@ -27,7 +27,7 @@ Bu doküman M0-M7 mobile bootstrap hattının kapanış durumunu ve final smoke 
 - `git diff --check`: pass
 - `npm run lint`: pass
 - `npm run build`: pass
-- `npm run test:e2e`: pass, 19/19
+- `npm run test:e2e`: pass, M7 koşusunda 19/19
 - `npm --workspace apps/mobile run lint`: pass
 - `npm --workspace apps/mobile run build`: pass
 - `npx expo install --check`: pass

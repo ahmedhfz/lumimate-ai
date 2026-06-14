@@ -6,10 +6,10 @@ Bu dosya faz yönünü tutar. Güncel release durumu `CURRENT_STATUS.md`, backlo
 
 Public beta release gate:
 
-1. PR #12 CI/Vercel checklerini izle ve merge et.
-2. Auth/env/redirect canlı smoke'u tekrar doğrula.
-3. AI limit `429` targeted smoke'u çalıştır.
-4. Dependency cleanup için ayrı branch aç.
+1. Auth/env/redirect canlı smoke'u tekrar doğrula.
+2. AI limit `429` targeted smoke'u çalıştır.
+3. Dependency cleanup için ayrı branch aç.
+4. Mobile auth/deep link/API contract entegrasyonu için küçük bir M8 planı çıkar.
 5. Supabase Pro plana geçilirse leaked password protection ayarını aç.
 
 ## Phase 1: MVP Stabilization
@@ -84,8 +84,7 @@ Olası alanlar:
 ## Şimdi Değil
 
 - Clerk migration.
-- Expo/React Native/Capacitor kurulumu.
-- Monorepo kurulumu.
+- Mobile auth/API/deep link/design entegrasyonunu tek PR'da karıştırmak.
 - Payment/subscription.
 - Finance/health integration.
 - Marketplace/reward sistemi.

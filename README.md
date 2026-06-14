@@ -10,9 +10,11 @@ Repo gerçekliğine göre mevcut MVP:
 
 - npm workspaces + Turborepo monorepo.
 - `apps/web` altında Next.js 15 App Router + React 19 web app.
+- `apps/mobile` altında Expo SDK 54 TypeScript bootstrap.
+- Shared package iskeletleri: `packages/shared`, `packages/design`, `packages/config`, `packages/api-client`.
 - Supabase Auth ve Supabase Postgres.
 - Auth akışları: login, signup, verify email, forgot/reset password, OAuth callback.
-- Dashboard route'ları: Today, Plan, Streak, Reports, Suggestions, Settings, Companion redirect.
+- Dashboard route'ları: Today, Gün Akışı, Plan, Streak, Reports, Suggestions, Settings, Companion redirect.
 - Task CRUD, completion, undo ve progress etkileri.
 - XP/rank/streak ve task-derived reports/suggestions.
 - Server-side Gemini destekli AI chat.
@@ -27,8 +29,11 @@ Repo gerçekliğine göre mevcut MVP:
 Kapatılan ana riskler:
 
 - AI cost guard eklendi.
+- AI usage refund bypass kapatıldı; explicit memory komutları AI kotası tüketmez.
+- Kullanıcı başına 50 aktif explicit memory limiti eklendi.
 - Auth raw provider error mesajları sade Türkçe mesajlara çekildi.
 - Rank fallback launch blocker olmaktan çıkarıldı.
+- Mobile bootstrap final smoke tamamlandı; Expo SDK 54 ile fiziksel cihaz Expo Go açılışı doğrulandı.
 - Eski dashboard route'ları public beta smoke scope dışı bırakıldı.
 
 Kalan önemli gate:
@@ -78,6 +83,7 @@ npm.cmd run test:e2e
 - `/reset-password`
 - `/auth/callback`
 - `/dashboard/today`
+- `/dashboard/day-flow`
 - `/dashboard/plan`
 - `/dashboard/streak`
 - `/dashboard/reports`
@@ -120,9 +126,9 @@ Açıkça istenmedikçe yapılmaz:
 - `npm audit fix`.
 - Büyük dashboard redesign.
 - Bottom navigation değişikliği.
-- Expo/React Native/Capacitor kurulumu.
+- Mobile auth/API/deep link/design entegrasyonunu tek PR'da karıştırmak.
 - Payment/subscription.
 - Finance/health integration.
 - Kullanıcı onayı olmadan data mutate eden AI action.
 
-Uzun vadede native mobile istenebilir. Bu yüzden domain logic UI katmanından ayrı tutulmalı, ama bu fazda native app kurulmaz.
+Native mobile bootstrap vardır; auth, gerçek API, deep link ve design entegrasyonu sonraki faz işidir. Bu yüzden domain logic UI katmanından ayrı tutulmalıdır.

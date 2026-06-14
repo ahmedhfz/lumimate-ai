@@ -1,6 +1,6 @@
 # Current Status
 
-Son güncelleme: 2026-06-13
+Son güncelleme: 2026-06-14
 
 Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.md`, kararlar `DECISIONS.md`, env/deployment doğrulamaları `ENVIRONMENT_STATUS.md`, phase yönü `ROADMAP.md` içindedir.
 
@@ -58,8 +58,8 @@ Later:
 - AI cost guard eklendi.
 - Hosted Supabase migration uygulandı: `20260610104405_add_ai_daily_usage_limits`.
 - Hosted Supabase migration uygulandı: `20260614165445_harden_ai_usage_and_memory_limits`.
-- Explicit memory komutlarının Gemini'ye gitmeden ve AI günlük kotası tüketmeden işlenmesi kodda hazırlandı.
-- Aktif memory limitinin kullanıcı başına 50 olarak uygulanması kod ve migration tarafında hazırlandı.
+- Explicit memory komutlarının Gemini'ye gitmeden ve AI günlük kotası tüketmeden işlenmesi tamamlandı.
+- Aktif memory limitinin kullanıcı başına 50 olarak uygulanması kod, migration ve hosted Supabase tarafında tamamlandı.
 - Auth raw provider error mesajları sade Türkçe mesajlara map edildi.
 - Rank fallback launch blocker değil.
 - Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/profile` route'ları smoke scope dışı.
@@ -87,15 +87,9 @@ Later:
 - Sentry client bundle etkisi takip edilmeli.
 - Dependency audit ayrı task olarak ele alınmalı.
 - Monorepo sonrası Vercel root directory/app root ayarı `apps/web` olarak doğrulanmalı.
-- M2 ile shared/design/config/api-client paket iskeletleri oluşturuldu; Expo app hâlâ oluşturulmadı ve yeni feature/UI değişikliği yapılmadı.
-- M3 ile Mobile / Expo readiness planı oluşturuldu. Expo app henüz başlatılmadı.
-- M4 ile Expo mobile app bootstrap edildi. Auth, API entegrasyonu ve yeni design uygulanmadı.
-- M5 ile mobile kalite altyapısı ve navigation/screen skeleton hazırlandı. Auth/API/design entegrasyonu yapılmadı.
-- M6 ile Expo Go/device smoke uyumluluğu ele alındı. Auth/API/design entegrasyonu yapılmadı.
-- M6.1 ile mobile app Expo SDK 55 hattına indirildi. Auth/API/design entegrasyonu yapılmadı.
-- M6.2 ile mobile app Expo SDK 54 hattına indirildi. Auth/API/design entegrasyonu yapılmadı.
-- M6.2 audit kararı: Expo Go fiziksel cihaz uyumluluğu için SDK 54 tercih edildi. `npm audit` SDK 54 transitive dependency zinciri nedeniyle 4 moderate vulnerability veriyor; NPM fix SDK 56'ya yükselttiği ve cihaz uyumluluğunu bozacağı için bu aşamada uygulanmadı. Risk geçici olarak kabul edildi; Expo Go/device uyumluluğu güncellenince SDK upgrade + audit cleanup ayrı PR olarak ele alınacak.
-- M7 ile web + mobile bootstrap final smoke tamamlandı. Expo SDK 54 ile fiziksel telefonda Expo Go açılışı doğrulandı; auth/API/design entegrasyonu sonraki fazlara bırakıldı.
+- Mobile bootstrap hattı M0-M7 tamamlandı. Web app `apps/web`, mobile app `apps/mobile`, shared/design/config/api-client paket iskeletleri ve Expo SDK 54 cihaz smoke'u hazır.
+- Mobile auth, gerçek API entegrasyonu, deep link ve design entegrasyonu henüz yapılmadı; M8 öncesi küçük plan çıkarılmalı.
+- `npm audit` SDK 54 transitive dependency zinciri nedeniyle 4 moderate vulnerability veriyor. NPM fix SDK 56'ya yükselttiği ve cihaz uyumluluğunu bozacağı için bu aşamada uygulanmadı; SDK upgrade + audit cleanup ayrı dependency PR'ı olarak ele alınacak.
 
 ## Sıradaki En Doğru İşler
 
