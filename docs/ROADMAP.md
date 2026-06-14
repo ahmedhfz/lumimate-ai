@@ -6,11 +6,10 @@ Bu dosya faz yönünü tutar. Güncel release durumu `CURRENT_STATUS.md`, backlo
 
 Public beta release gate:
 
-1. Auth/env/redirect canlı smoke'u tekrar doğrula.
-2. AI limit `429` targeted smoke'u çalıştır.
+1. M8 mobile manual/device smoke'u tamamla.
+2. Hosted Supabase task ownership/RPC smoke'u mobile M8 yüzeyi için tekrar doğrula.
 3. Dependency cleanup için ayrı branch aç.
-4. Mobile auth/deep link/API contract entegrasyonu için küçük bir M8 planı çıkar.
-5. Supabase Pro plana geçilirse leaked password protection ayarını aç.
+4. Supabase Pro plana geçildikten sonra leaked password protection ayarını Dashboard'dan aç ve auth smoke ile doğrula.
 
 ## Phase 1: MVP Stabilization
 
@@ -31,7 +30,7 @@ Exit:
 
 - Lint/build/E2E geçmeli.
 - Critical public beta blocker kalmamalı; Pro plan gerektiren Supabase leaked password protection kabul edilmiş platform/plan limiti olarak takip edilmeli.
-- Auth/task/AI smoke tamamlanmalı.
+- Auth/task/AI smoke tamamlandı.
 
 ## Phase 2: Product Polish
 
@@ -75,6 +74,7 @@ Immediate MVP işi değildir.
 Olası alanlar:
 
 - Native mobile.
+- Mobile SecureStore / Keychain / Keystore token storage hardening.
 - Daily planning.
 - Habit/goal intelligence.
 - Proactive assistant.

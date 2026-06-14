@@ -1,6 +1,6 @@
 # Environment Status
 
-Son güncelleme: 2026-06-11
+Son güncelleme: 2026-06-14
 
 Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerleri hiçbir zaman yazılmaz.
 
@@ -8,10 +8,10 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 
 | Alan | Durum |
 | --- | --- |
-| Production domain | `lumimateai.com` Vercel üzerinden cevap veriyor; root auth-first `/login` akışına gidiyor |
-| Production auth smoke | Login, signup verify email, forgot-password request ve Google OAuth callback daha önce canlı smoke ile geçti |
-| Task smoke | Create/edit/complete/undo/delete akışları E2E kullanıcıyla doğrulandı |
-| AI QA | Playwright E2E 19/19 geçti |
+| Production domain | `lumimateai.com` Vercel üzerinden cevap veriyor; root auth-first `/login` akışı 2026-06-14 canlı smoke ile doğrulandı |
+| Production auth smoke | 2026-06-14: unauthenticated root/dashboard redirect, login, authenticated redirects, signup/verify-email sayfaları, forgot-password request ve Google OAuth başlatma doğrulandı |
+| Task smoke | 2026-06-14: hosted Supabase üzerinde task create/update/complete/undo/delete RPC akışı E2E kullanıcıyla doğrulandı ve test kaydı temizlendi |
+| AI QA | Playwright E2E 19/19 geçti; AI limit `429` targeted production smoke 2026-06-14 geçti |
 | Supabase project | `rvxruspxuqgcdtsqfigh`, healthy hosted project |
 | AI usage migration | `20260614165445_harden_ai_usage_and_memory_limits` hosted migration history içinde |
 | Vercel env | Production ve preview için Supabase/Gemini/Sentry key adları mevcut |
@@ -22,6 +22,21 @@ Monorepo sonrası deploy notu:
 - Install command root'ta `npm install` çalışacak şekilde kalabilir.
 - Build command proje kararına göre root `npm run build` veya `npm --workspace apps/web run build` olarak doğrulanmalı.
 - Env variable key isimleri değişmemeli.
+
+## Canlı Smoke Notları
+
+2026-06-14 production smoke kapsamı:
+
+- Root ve dashboard unauthenticated istekleri `/login` akışına gidiyor.
+- E2E kullanıcı login olabiliyor; aktif dashboard route'ları server/runtime error üretmeden yükleniyor.
+- Signup ve verify-email sayfaları server error üretmeden açılıyor.
+- Forgot-password request production üzerinden gönderilebiliyor.
+- Google OAuth butonu provider redirect akışını başlatıyor.
+- Hosted Supabase task RPC lifecycle create/update/complete/undo/delete olarak geçti.
+- AI limit doluyken normal `/api/ai/chat` isteği `429` döndü; reply üretmedi, `ai_usage_daily.request_count` artmadı ve chat message persist edilmedi.
+- AI limit doluyken explicit memory command `200` + `memory_ambiguous` döndü; quota tüketmedi. Bu smoke için oluşan geçici chat mesajları temizlendi.
+
+Bu smoke mailbox link takibi, gerçek şifre reset tamamlama ve gerçek Google hesabıyla final OAuth login adımını kapsamaz; bu adımlar kullanıcı mailbox/Google hesabı gerektirdiği için manuel doğrulanır.
 
 ## Vercel Env Key'leri
 
@@ -38,11 +53,19 @@ SENTRY_ORG
 SENTRY_PROJECT
 ```
 
+Mobile M8 lokal/Expo public key adları:
+
+```txt
+EXPO_PUBLIC_SUPABASE_URL
+EXPO_PUBLIC_SUPABASE_ANON_KEY
+```
+
 Kurallar:
 
 - Değerler yazılmaz.
 - Key varlığı değerin doğru olduğu anlamına gelmez; kritik akışlar canlı smoke ile doğrulanır.
 - Yeni preview branch açılırsa env scope tekrar kontrol edilir.
+- Mobile env key'leri public kabul edilir; service role, Gemini key veya private secret Expo bundle'a konmaz.
 
 ## Supabase Hosted Durumu
 
@@ -75,6 +98,13 @@ Repo env dosyasında tutulmayan ama public beta için kontrol edilmesi gerekenle
 - Production Site URL.
 - Auth redirect URLs.
 
+Leaked password protection notu:
+
+- 2026-06-14 resmi Supabase dokümanı tekrar kontrol edildi: leaked password protection Pro plan ve üzeri gerektirir.
+- Hosted project MCP üzerinden `ACTIVE_HEALTHY` görünüyor, ancak MCP proje detayları plan/billing veya Auth password-security toggle bilgisini döndürmüyor.
+- Lokal ortamda Supabase CLI ve Management API access token yok; bu nedenle agent tarafından güvenli şekilde plan yükseltme veya Auth ayarı değiştirme yapılamadı.
+- Uygulama yolu: Supabase Dashboard'da project Pro plana geçirildikten sonra Authentication > Settings > Password Security içinden leaked password protection açılır; ardından signup/reset-password auth smoke tekrar çalıştırılır.
+
 ## Public Beta Kalan Gate
 
 Critical:
@@ -83,9 +113,8 @@ Critical:
 
 Important:
 
-- Supabase leaked password protection Pro plan ve üzeri gerektiriyor. Mevcut public beta için kabul edilmiş risk olarak takip ediliyor; Pro plana geçilince açılacak. Owner: Ahmed.
+- Supabase leaked password protection Pro plan ve dashboard ayarı gerektiriyor. Mevcut public beta için kabul edilmiş risk olarak takip ediliyor; Pro plana geçilince açılacak ve auth smoke ile doğrulanacak. Owner: Ahmed.
 - `npm audit` bulguları ayrı branch'te çözülmeli.
-- AI limit `429` targeted smoke ayrıca doğrulanmalı.
 - Fresh Supabase bootstrap öncesi hosted/local migration baseline kontrol edilmeli.
 
 ## .env.local.example

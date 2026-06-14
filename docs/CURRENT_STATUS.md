@@ -43,7 +43,7 @@ Important:
 - Supabase leaked password protection şu an aktif değil. Supabase bu ayarı Pro plan ve üzeri için sunduğu için public beta kapsamında bilinçli kabul edilmiş platform/plan limiti olarak takip ediliyor. Owner: Ahmed. Gelecek aksiyon: Supabase projesi Pro plana geçince ayar açılacak.
 - `npm audit` bulguları ayrı dependency branch'inde çözülmeli.
 - Hosted/local legacy migration baseline farkı yeni Supabase ortamı bootstrap edilmeden önce ayrıca doğrulanmalı.
-- AI limit `429` targeted smoke manuel veya ayrı düşük maliyetli test olarak çalıştırılmalı.
+- Supabase leaked password protection kod/migration ile çözülemez; Pro plan + Supabase Dashboard Auth ayarı gerektiren external aksiyon olarak kalır.
 
 Later:
 
@@ -61,6 +61,10 @@ Later:
 - Explicit memory komutlarının Gemini'ye gitmeden ve AI günlük kotası tüketmeden işlenmesi tamamlandı.
 - Aktif memory limitinin kullanıcı başına 50 olarak uygulanması kod, migration ve hosted Supabase tarafında tamamlandı.
 - Auth raw provider error mesajları sade Türkçe mesajlara map edildi.
+- Production auth/env/redirect smoke 2026-06-14 canlı ortamda tekrar geçti.
+- Hosted Supabase task RPC lifecycle smoke 2026-06-14 canlı ortamda tekrar geçti.
+- AI limit `429` targeted smoke 2026-06-14 production ortamında geçti; limit doluyken normal chat 429 döndü, sayaç artmadı ve mesaj persist edilmedi.
+- Limit doluyken explicit memory command 2026-06-14 production ortamında quota tüketmeden işlendi.
 - Rank fallback launch blocker değil.
 - Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/profile` route'ları smoke scope dışı.
 - Lint, build ve E2E son kontroller geçti.
@@ -88,13 +92,14 @@ Later:
 - Dependency audit ayrı task olarak ele alınmalı.
 - Monorepo sonrası Vercel root directory/app root ayarı `apps/web` olarak doğrulanmalı.
 - Mobile bootstrap hattı M0-M7 tamamlandı. Web app `apps/web`, mobile app `apps/mobile`, shared/design/config/api-client paket iskeletleri ve Expo SDK 54 cihaz smoke'u hazır.
-- Mobile auth, gerçek API entegrasyonu, deep link ve design entegrasyonu henüz yapılmadı; M8 öncesi küçük plan çıkarılmalı.
+- M8 mobile auth + data foundation kodu eklendi: Supabase RN client, AsyncStorage session persistence, email/password login/signup, session restore, logout, Today read ve task create/update/delete/complete RPC akışları.
+- M8 mobile manual device smoke ve hosted auth/task lifecycle smoke henüz manuel doğrulama bekliyor.
 - `npm audit` SDK 54 transitive dependency zinciri nedeniyle 4 moderate vulnerability veriyor. NPM fix SDK 56'ya yükselttiği ve cihaz uyumluluğunu bozacağı için bu aşamada uygulanmadı; SDK upgrade + audit cleanup ayrı dependency PR'ı olarak ele alınacak.
+- Mobile AsyncStorage token persistence public beta / M8 için kabul edildi; production öncesi SecureStore / Keychain / Keystore audit'i future security hardening item olarak takip edilmeli.
 
 ## Sıradaki En Doğru İşler
 
-1. Mobile auth/deep link/API contract entegrasyonuna başlamadan önce küçük bir M8 planı çıkar.
-2. Public beta auth smoke'u canlı ortamda tekrar çalıştır.
-3. AI limit `429` targeted smoke'u çalıştır.
-4. Expo Go/device uyumluluğu güncellenince SDK upgrade + audit cleanup için ayrı dependency PR'ı aç.
-5. Supabase Pro plana geçilirse leaked password protection ayarını aç ve doğrula.
+1. M8 mobile device/manual smoke'u çalıştır: login/signup/session restore/logout/Today read/task lifecycle.
+2. Hosted Supabase grant/RLS ownership smoke'u tekrar doğrula; hosted apply yapmadan mevcut RPC davranışını test et.
+3. Expo Go/device uyumluluğu güncellenince SDK upgrade + audit cleanup için ayrı dependency PR'ı aç.
+4. Supabase Pro plana geçildikten sonra Dashboard üzerinden leaked password protection ayarını aç ve auth smoke ile doğrula.
