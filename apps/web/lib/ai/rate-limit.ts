@@ -42,11 +42,3 @@ export async function consumeAIUsage(supabase: AiSupabaseClient) {
     error: null,
   };
 }
-
-export async function refundAIUsage(supabase: AiSupabaseClient) {
-  const { error } = await supabase.rpc("refund_ai_daily_usage");
-
-  if (error) {
-    console.error("[ai/rate-limit] refund_failed", error);
-  }
-}

@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { createAIChatLog } from "@/lib/ai/ai-logger";
-import { AI_DAILY_LIMIT_REACHED_MESSAGE, consumeAIUsage, refundAIUsage } from "@/lib/ai/rate-limit";
+import { AI_DAILY_LIMIT_REACHED_MESSAGE, consumeAIUsage } from "@/lib/ai/rate-limit";
 import { buildUserAIContext } from "@/lib/ai/context-builder";
 import { buildUserMemoryContext } from "@/lib/ai/memory-builder";
-import { handleExplicitMemoryCommand } from "@/lib/ai/memory-service";
+import { handleExplicitMemoryCommand, isExplicitMemoryCommand } from "@/lib/ai/memory-service";
 import {
   AiMessageRow,
   GeminiResponse,
@@ -63,9 +63,6 @@ function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
 }
 
-async function refundConsumedAIUsage(supabase: AiSupabaseClient) {
-  await refundAIUsage(supabase);
-}
 
 function normalizeMemoryActionPayload(value: unknown): MemoryActionPayload | null {
   if (typeof value !== "object" || value === null) {
@@ -377,41 +374,9 @@ export async function POST(request: Request) {
     return errorResponse("Mesaj bos olamaz.", 400);
   }
 
-  const usage = await consumeAIUsage(supabase);
-
-  if (usage.error) {
-    logAiChatError("ai_usage.consume", usage.error);
-    await createAIChatLog({
-      supabase,
-      userId: user.id,
-      routeType: "validation_error",
-      promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
-      latencyMs: getLatencyMs(startedAt),
-      success: false,
-      errorType: "ai_usage_limit_check_failed",
-      errorMessage: "AI usage limit check failed.",
-    });
-
-    return errorResponse("AI kullanım limiti kontrol edilemedi.", 500);
-  }
-
-  if (!usage.data?.allowed) {
-    await createAIChatLog({
-      supabase,
-      userId: user.id,
-      routeType: "validation_error",
-      promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
-      latencyMs: getLatencyMs(startedAt),
-      success: false,
-      errorType: "ai_daily_limit_reached",
-      errorMessage: "AI daily usage limit reached.",
-    });
-
-    return errorResponse(AI_DAILY_LIMIT_REACHED_MESSAGE, 429);
-  }
-
   const requestedThreadId = cleanThreadId(body?.threadId);
   const requestedDate = getThreadDateKey(body?.date);
+  const isMemoryCommand = isExplicitMemoryCommand(message);
   const activeThread = await resolveChatThreadForWrite({
     supabase,
     userId: user.id,
@@ -420,7 +385,6 @@ export async function POST(request: Request) {
   });
 
   if (activeThread.error) {
-    await refundConsumedAIUsage(supabase);
     await createAIChatLog({
       supabase,
       userId: user.id,
@@ -439,7 +403,6 @@ export async function POST(request: Request) {
   const threadId = thread?.id;
 
   if (!threadId) {
-    await refundConsumedAIUsage(supabase);
     return errorResponse("Sohbet oturumu olusturulamadi.", 500);
   }
 
@@ -452,7 +415,6 @@ export async function POST(request: Request) {
     .limit(MAX_CONTEXT_MESSAGES);
 
   if (messagesReadError) {
-    await refundConsumedAIUsage(supabase);
     logAiChatError("ai_messages.context_read", messagesReadError);
     await createAIChatLog({
       supabase,
@@ -478,6 +440,43 @@ export async function POST(request: Request) {
         }
       : thread;
 
+  if (!isMemoryCommand) {
+    const usage = await consumeAIUsage(supabase);
+
+    if (usage.error) {
+      logAiChatError("ai_usage.consume", usage.error);
+      await createAIChatLog({
+        supabase,
+        userId: user.id,
+        threadId,
+        routeType: "validation_error",
+        promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+        latencyMs: getLatencyMs(startedAt),
+        success: false,
+        errorType: "ai_usage_limit_check_failed",
+        errorMessage: "AI usage limit check failed.",
+      });
+
+      return errorResponse("AI kullanim limiti kontrol edilemedi.", 500);
+    }
+
+    if (!usage.data?.allowed) {
+      await createAIChatLog({
+        supabase,
+        userId: user.id,
+        threadId,
+        routeType: "validation_error",
+        promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+        latencyMs: getLatencyMs(startedAt),
+        success: false,
+        errorType: "ai_daily_limit_reached",
+        errorMessage: "AI daily usage limit reached.",
+      });
+
+      return errorResponse(AI_DAILY_LIMIT_REACHED_MESSAGE, 429);
+    }
+  }
+
   const { error: userMessageError } = await supabase.from("ai_messages").insert({
     thread_id: threadId,
     user_id: user.id,
@@ -488,7 +487,6 @@ export async function POST(request: Request) {
   });
 
   if (userMessageError) {
-    await refundConsumedAIUsage(supabase);
     logAiChatError("ai_messages.user_insert", userMessageError);
     await createAIChatLog({
       supabase,
@@ -533,7 +531,6 @@ export async function POST(request: Request) {
     });
 
     if (memoryAssistantMessageError) {
-      await refundConsumedAIUsage(supabase);
       logAiChatError("ai_messages.memory_assistant_insert", memoryAssistantMessageError);
       captureAIChatException({
         errorType: "memory_assistant_message_insert_failed",
@@ -581,7 +578,6 @@ export async function POST(request: Request) {
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey) {
-    await refundConsumedAIUsage(supabase);
     logAiChatError("missing GEMINI_API_KEY", "GEMINI_API_KEY is not configured.");
     await createAIChatLog({
       supabase,
@@ -641,7 +637,6 @@ export async function POST(request: Request) {
     );
     geminiData = (await geminiResponse.json().catch(() => ({}))) as GeminiResponse;
   } catch (providerError) {
-    await refundConsumedAIUsage(supabase);
     logAiChatError("gemini.fetch", providerError);
     captureAIChatException({
       errorType: "provider_fetch_failed",
@@ -669,7 +664,6 @@ export async function POST(request: Request) {
   }
 
   if (!geminiResponse.ok) {
-    await refundConsumedAIUsage(supabase);
     logAiChatError("gemini.provider_error", {
       status: geminiResponse.status,
       message: geminiData.error?.message,
@@ -703,7 +697,6 @@ export async function POST(request: Request) {
   const reply = extractGeminiText(geminiData);
 
   if (!reply) {
-    await refundConsumedAIUsage(supabase);
     logAiChatError("gemini.empty_reply", geminiData);
     captureAIChatException({
       errorType: "empty_provider_reply",
@@ -747,7 +740,6 @@ export async function POST(request: Request) {
   });
 
   if (assistantMessageError) {
-    await refundConsumedAIUsage(supabase);
     logAiChatError("ai_messages.assistant_insert", assistantMessageError);
     captureAIChatException({
       errorType: "assistant_message_insert_failed",
