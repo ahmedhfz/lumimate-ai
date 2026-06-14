@@ -13,7 +13,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | Task smoke | Create/edit/complete/undo/delete akışları E2E kullanıcıyla doğrulandı |
 | AI QA | Playwright E2E 19/19 geçti |
 | Supabase project | `rvxruspxuqgcdtsqfigh`, healthy hosted project |
-| AI usage migration | `20260610104405_add_ai_daily_usage_limits` hosted migration history içinde |
+| AI usage migration | `20260614165445_harden_ai_usage_and_memory_limits` hosted migration history içinde |
 | Vercel env | Production ve preview için Supabase/Gemini/Sentry key adları mevcut |
 
 Monorepo sonrası deploy notu:
@@ -55,7 +55,7 @@ rvxruspxuqgcdtsqfigh
 Hosted migration history içinde bilinen son migration:
 
 ```txt
-20260610104405_add_ai_daily_usage_limits
+20260614165445_harden_ai_usage_and_memory_limits
 ```
 
 Notlar:
