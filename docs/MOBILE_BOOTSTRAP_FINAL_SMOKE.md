@@ -8,7 +8,7 @@ Bu doküman M0-M7 mobile bootstrap hattının kapanış durumunu ve final smoke 
 - Mobile app `apps/mobile` altında Expo TypeScript bootstrap olarak hazır.
 - Shared package iskeletleri `packages/shared`, `packages/design`, `packages/config` ve `packages/api-client` altında duruyor.
 - Expo SDK 54 ile fiziksel telefonda Expo Go açılışı doğrulandı.
-- Auth, gerçek API entegrasyonu, deep link, Supabase değişikliği ve design entegrasyonu bu fazda yapılmadı.
+- Auth, gerçek API entegrasyonu, deep link, Supabase değişikliği ve design entegrasyonu M0-M7 bootstrap fazında yapılmadı. M8'de auth + Supabase data foundation ayrı scope olarak başlatıldı.
 
 ## M0-M7 Kısa Özet
 
@@ -42,4 +42,4 @@ Bu risk geçici olarak kabul edildi. Expo Go/device uyumluluğu güncellendiğin
 
 ## Sonraki Faz Önerisi
 
-M8 için en doğru kapsam, mobile auth/deep link/API contract entegrasyonuna başlamadan önce küçük ve sınırları net bir uygulama planıdır. İlk implementation PR'ı auth, API ve design işlerini aynı anda karıştırmamalıdır.
+M8 kapsamı `docs/M8_MOBILE_AUTH_DATA_FOUNDATION_PLAN.md` içinde tutulur. M8 auth + Today data foundation eklendi; design entegrasyonu, Google OAuth, reset password, AI chat, offline cache ve push notification ayrı faz olarak kalır.

@@ -55,15 +55,19 @@ Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/p
 ## Auth
 
 - Supabase server/browser client'ları `apps/web/lib/supabase/server.ts` ve `apps/web/lib/supabase/client.ts` içindedir.
+- Mobile Supabase React Native client `apps/mobile/src/lib/supabase.ts` içindedir.
 - `apps/web/middleware.ts` Supabase auth cookie refresh akışını yönetir.
 - Dashboard route'ları server-side auth guard ile korunur.
 - Auth sonrası `bootstrap_user` RPC kullanılır.
+- Mobile M8 auth sonrası da `bootstrap_user` RPC kullanır.
 - Auth provider teknik hataları kullanıcıya raw gösterilmez.
 - SMTP/OAuth ayarları Supabase Dashboard tarafında doğrulanır.
+- Mobile M8 session persistence AsyncStorage ile yapılır; SecureStore / Keychain / Keystore production öncesi ayrı security hardening adayıdır.
 
 ## Task / Progress Data Flow
 
 - UI `apps/web/lib/use-dashboard-data.ts` ve data layer üzerinden çalışır.
+- Mobile Today `apps/mobile/src/services/tasks.ts` içindeki sade Supabase service layer üzerinden çalışır.
 - Task reads `tasks`, `task_labels`, `task_label_links` tablolarından gelir.
 - App modeli `apps/web/lib/features/tasks` mapper/selector katmanında üretilir.
 - Task create/update/complete/delete RPC/service sınırında kalır.
@@ -124,6 +128,7 @@ Kurallar:
 - Sentry runtime/frontend/API/edge exception monitoring içindir.
 - Sentry ve `ai_logs` birbirinin yerine geçmez.
 - Raw prompt, raw context, raw user message, raw memory content ve secret loglanmaz.
+- Mobile M8 AI chat içermez; ileride mobile AI için cookie yerine Bearer-token destekli ayrı server API contract gerekir.
 
 ## Env
 
@@ -133,12 +138,13 @@ Kurallar:
 
 - Secret değerleri markdown'a yazılmaz.
 - `NEXT_PUBLIC_*` dışındaki secret'lar browser'a expose edilmez.
+- Mobile için yalnızca `EXPO_PUBLIC_SUPABASE_URL` ve `EXPO_PUBLIC_SUPABASE_ANON_KEY` public env olarak kullanılır.
 - Supabase Auth SMTP/OAuth ve redirect ayarları dashboard üzerinden doğrulanır.
 
 ## Kısa Riskler
 
 - Supabase leaked password protection mevcut Supabase planında açılamıyor; Pro plana geçilince açılacak.
+- Leaked password protection kod/migration yüzeyi değil; Supabase Dashboard Auth ayarı olarak açılır ve auth smoke ile doğrulanır.
 - Dependency audit ayrı branch ister.
-- AI limit `429` targeted smoke ayrı çalıştırılmalı.
 - Habit/goal/daily plan schema var ama görünür product flow yok.
 - Hosted/local legacy migration baseline yeni ortam bootstrap öncesi doğrulanmalı.

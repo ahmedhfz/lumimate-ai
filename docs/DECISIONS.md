@@ -28,7 +28,10 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Ayrı `Beni hatırla` checkbox'ı kullanılmaz; session persistence Supabase Auth/cookie akışına bırakılır.
 - Raw provider error mesajları kullanıcıya direkt gösterilmez; güvenli Türkçe mesajlara map edilir.
 - SMTP/OAuth ayarları repo kodundan yorumlanmaz; Supabase Dashboard ve canlı smoke ile doğrulanır.
-- Leaked password protection public beta'da aktif değildir çünkü Supabase bu ayarı Pro plan ve üzeri için sunuyor. Mevcut public beta kapsamında bu durum platform/plan limiti olarak bilinçli kabul edildi. Supabase projesi Pro plana geçirildiğinde ayar açılacak. Owner: Ahmed.
+- Leaked password protection public beta'da aktif değildir çünkü Supabase bu ayarı Pro plan ve üzeri için sunuyor. Bu kod/migration ile çözülecek bir repo ayarı değildir; Supabase projesi Pro plana geçirildikten sonra Dashboard Auth ayarından açılacak ve auth smoke ile doğrulanacak. Mevcut public beta kapsamında platform/plan limiti olarak bilinçli kabul edildi. Owner: Ahmed.
+- Mobile M8 auth doğrudan Supabase React Native client ile çalışır; yalnızca `EXPO_PUBLIC_SUPABASE_URL` ve `EXPO_PUBLIC_SUPABASE_ANON_KEY` kullanılır.
+- Mobile M8 session persistence için AsyncStorage kullanılır. Bu public beta / M8 için kabul edilen pratik çözümdür; production öncesi SecureStore / Keychain / Keystore tabanlı daha güvenli storage adapter ayrıca audit edilmelidir.
+- Mobile M8 deep link scheme hazırlığı `lumimate` olarak yapılır; production OAuth/reset öncesi universal link / app link değerlendirmesi gerekir.
 
 ## Database / Supabase
 
@@ -36,6 +39,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - User-owned tablolarda ownership policy gerekir.
 - Task/progress etkileyen mutation'lar RPC/service sınırında kalır.
 - `tasks` için authenticated direct insert/update/delete açık tutulmaz.
+- Mobile M8 task create/update/delete/complete/uncomplete akışları direct table mutation değil `create_task_with_label`, `update_task_with_label`, `set_task_completion`, `delete_task_with_progress` RPC'leriyle yapılır.
 - Profile progress alanları system-owned kabul edilir.
 - Privileged RPC internals public execution surface dışında tutulur; public wrapper'lar kontrollü olmalıdır.
 - Hosted DB state'i local migration dosyalarıyla aynı varsayılmaz.

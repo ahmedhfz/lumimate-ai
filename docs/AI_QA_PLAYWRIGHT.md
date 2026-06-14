@@ -49,13 +49,15 @@ Localhost base URL kullanılırsa Playwright dev server başlatır veya mevcut s
 
 ## AI Limit 429 Targeted Smoke
 
-429 davranışı ayrı hedefli smoke olarak doğrulanmalı:
+Durum: 2026-06-14 production targeted smoke geçti.
 
-- `user` rolünde 5 başarılı cevap sonrası 6. istek `429` dönmeli.
-- Limit doluyken Gemini/LLM çağrısı yapılmamalı.
-- Explicit memory komutları Gemini'ye gitmediği için AI kotası tüketmemeli.
-- Provider/persistence hatasında sayaç refund edilmemeli.
-- Frontend role/client state'e güvenilmemeli.
+Doğrulanan davranış:
+
+- `user` rolünde bugünkü sayaç 5/5 iken normal `/api/ai/chat` isteği `429` döndü.
+- Limit doluyken reply üretilmedi, chat message persist edilmedi ve `ai_usage_daily.request_count` 5'te kaldı.
+- İlgili `ai_logs` kaydı `validation_error` + `ai_daily_limit_reached` olarak yazıldı; model/token alanları boş kaldı.
+- Limit doluyken explicit memory command `200` + `memory_ambiguous` döndü ve AI kotası tüketmedi.
+- Smoke sırasında oluşan geçici memory-command chat mesajları test sonrası temizlendi.
 
 Bu smoke varsayılan E2E paketine eklenmez; ekstra LLM maliyeti doğurur.
 

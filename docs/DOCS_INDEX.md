@@ -23,6 +23,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 | `docs/DESIGN_SYSTEM.md` | UI guardrail ve mevcut design system | UI, responsive, visual polish işlerinde | UI primitive, token veya redesign policy değişince |
 | `docs/GIT_PUBLISH_RULES.md` | Commit, push, PR kuralları | Commit/push/PR istendiğinde | Publish akışı veya commit disiplini değişince |
 | `docs/MOBILE_BOOTSTRAP_FINAL_SMOKE.md` | M0-M7 mobile bootstrap kapanış ve final smoke özeti | Mobile bootstrap fazının kapanış sonucu veya sonraki mobile phase planlanırken | Final smoke sonucu veya accepted audit risk değişince |
+| `docs/M8_MOBILE_AUTH_DATA_FOUNDATION_PLAN.md` | M8 mobile auth/data foundation planı | Mobile auth, session, Today data, deep link hazırlığı veya M8 implementation planlanırken | M8 scope, security decision, data surface veya implementation adımları değişince |
 
 ## Source Of Truth Dağılımı
 
@@ -41,3 +42,4 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 - Agent kuralları: `AGENTS.md`
 - Git/PR kuralları: `GIT_PUBLISH_RULES.md`
 - Mobile bootstrap kapanış: `MOBILE_BOOTSTRAP_FINAL_SMOKE.md`
+- M8 mobile auth/data foundation: `M8_MOBILE_AUTH_DATA_FOUNDATION_PLAN.md`
