@@ -1,6 +1,6 @@
 # Docs Index
 
-Son güncelleme: 2026-06-13
+Son güncelleme: 2026-06-14
 
 Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru source-of-truth dosyasını seçmesi için tutulur.
 
@@ -21,7 +21,6 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 | `docs/AI_QA_PLAYWRIGHT.md` | Playwright AI smoke/E2E kapsamı | AI davranışı doğrulaması istendiğinde | E2E test kapsamı veya env gereksinimi değişince |
 | `docs/SENTRY_MONITORING.md` | Sentry runtime exception monitoring | Sentry config, scrubber, source map işlerinde | Sentry kapsamı veya config değişince |
 | `docs/DESIGN_SYSTEM.md` | UI guardrail ve mevcut design system | UI, responsive, visual polish işlerinde | UI primitive, token veya redesign policy değişince |
-| `docs/AI_AGENT_RULES.md` | Agent çalışma kuralları | Agent davranışı, repo disiplini, doğrulama kuralları için | Kod/docs çalışma kuralı değişince |
 | `docs/GIT_PUBLISH_RULES.md` | Commit, push, PR kuralları | Commit/push/PR istendiğinde | Publish akışı veya commit disiplini değişince |
 | `docs/MOBILE_BOOTSTRAP_FINAL_SMOKE.md` | M0-M7 mobile bootstrap kapanış ve final smoke özeti | Mobile bootstrap fazının kapanış sonucu veya sonraki mobile phase planlanırken | Final smoke sonucu veya accepted audit risk değişince |
 
@@ -39,6 +38,6 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 - AI logs: `AI_OBSERVABILITY.md`
 - Runtime monitoring: `SENTRY_MONITORING.md`
 - UI guardrails: `DESIGN_SYSTEM.md`
-- Agent kuralları: `AI_AGENT_RULES.md`
+- Agent kuralları: `AGENTS.md`
 - Git/PR kuralları: `GIT_PUBLISH_RULES.md`
 - Mobile bootstrap kapanış: `MOBILE_BOOTSTRAP_FINAL_SMOKE.md`

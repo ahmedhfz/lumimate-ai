@@ -52,8 +52,7 @@ Bu fikirler uygulanmış özellik değildir. Detay backlog için `FUTURE_PRODUCT
 
 ## Şimdilik Kapsam Dışı
 
-- Native mobile app kurulumu.
-- Expo, React Native, Capacitor veya monorepo kurulumu.
+- Mobile auth, gerçek API, deep link ve design entegrasyonunu tek PR'da karıştırmak.
 - Finance ve health entegrasyonları.
 - Marketplace, discount veya partner reward sistemleri.
 - Payment veya subscription sistemi.
