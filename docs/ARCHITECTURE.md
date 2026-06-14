@@ -42,6 +42,7 @@ Public beta aktif route'ları:
 - `/reset-password`
 - `/auth/callback`
 - `/dashboard/today`
+- `/dashboard/day-flow`
 - `/dashboard/plan`
 - `/dashboard/streak`
 - `/dashboard/reports`

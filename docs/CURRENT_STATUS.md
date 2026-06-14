@@ -18,7 +18,7 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - Shared package iskeletleri: `packages/shared`, `packages/design`, `packages/config`, `packages/api-client`.
 - Supabase Auth ve Supabase Postgres.
 - Auth flow'ları: login, signup, verify email, forgot/reset password, OAuth callback.
-- Protected dashboard: Today, Plan, Streak, Reports, Suggestions, Settings.
+- Protected dashboard: Today, Gün Akışı, Plan, Streak, Reports, Suggestions, Settings.
 - Task CRUD, completion, undo ve progress etkileri RPC/data layer ile yönetiliyor.
 - XP/rank/streak ve reports/suggestions ağırlıklı olarak task verisinden türetiliyor.
 - Server-side Gemini AI chat.
@@ -68,6 +68,7 @@ Later:
 - `/login`
 - `/signup`
 - `/dashboard/today`
+- `/dashboard/day-flow`
 - `/dashboard/plan`
 - `/dashboard/streak`
 - `/dashboard/reports`
