@@ -20,10 +20,11 @@ import {
 } from "@/lib/motion-presets";
 
 const floatingNavSlots = [
-  { position: "left-0 top-[82px] w-[86px]" },
-  { position: "left-[23%] top-[8px] w-[86px]" },
-  { position: "right-[23%] top-[8px] w-[86px]" },
-  { position: "right-0 top-[82px] w-[86px]" },
+  { position: "left-0 top-[96px] w-[86px]" },
+  { position: "left-[15%] top-[28px] w-[86px]" },
+  { position: "left-[calc(50%-43px)] top-[4px] w-[86px]" },
+  { position: "right-[15%] top-[28px] w-[86px]" },
+  { position: "right-0 top-[96px] w-[86px]" },
 ];
 
 // Marka alanı: logoya tıklanınca bugünün dashboarduna gider.
@@ -95,7 +96,7 @@ function MobileFloatingNav() {
           {open ? (
             <motion.div
               key="floating-nav-menu"
-              className="pointer-events-none relative mb-4 h-[190px] w-[calc(100vw-16px)] max-w-[360px] origin-bottom"
+              className="pointer-events-none relative mb-4 h-[220px] w-[calc(100vw-16px)] max-w-[380px] origin-bottom"
               variants={floatingNavPanelVariants}
               initial="hidden"
               animate="visible"

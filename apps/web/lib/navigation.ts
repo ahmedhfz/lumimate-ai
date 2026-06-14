@@ -2,6 +2,7 @@ import {
   BarChart3,
   CalendarCheck,
   CalendarDays,
+  Clock3,
   ClipboardList,
   Flame,
   Lightbulb,
@@ -11,13 +12,14 @@ import {
 
 export const dashboardNavItems = [
   { label: "Bugün", href: "/dashboard/today", icon: Sun },
+  { label: "Gün Akışı", href: "/dashboard/day-flow", icon: Clock3 },
   { label: "Plan", href: "/dashboard/plan", icon: CalendarDays },
   { label: "Streak", href: "/dashboard/streak", icon: Flame },
   { label: "Raporlar", href: "/dashboard/reports", icon: BarChart3 },
   { label: "Öneriler", href: "/dashboard/suggestions", icon: Lightbulb },
 ] satisfies { label: string; href: string; icon: LucideIcon }[];
 
-export type FloatingNavKey = "streak" | "reports" | "today" | "plan" | "suggestions";
+export type FloatingNavKey = "streak" | "reports" | "today" | "day-flow" | "plan" | "suggestions";
 
 export const dashboardFloatingNavItems = [
   {
@@ -37,6 +39,12 @@ export const dashboardFloatingNavItems = [
     label: "Bugün",
     href: "/dashboard/today",
     icon: CalendarCheck,
+  },
+  {
+    key: "day-flow",
+    label: "Gün Akışı",
+    href: "/dashboard/day-flow",
+    icon: Clock3,
   },
   {
     key: "plan",
@@ -59,6 +67,7 @@ export const dashboardFloatingNavItems = [
 
 export const dashboardPageResults = [
   { title: "Bugün", href: "/dashboard/today", description: "Günlük görevler ve odak akışı" },
+  { title: "Gün Akışı", href: "/dashboard/day-flow", description: "Bugünün saat bazlı görev akışı" },
   { title: "Plan", href: "/dashboard/plan", description: "Günlük ve haftalık plan" },
   { title: "Streak", href: "/dashboard/streak", description: "Seri, XP ve ödüller" },
   { title: "Raporlar", href: "/dashboard/reports", description: "Haftalık performans" },

@@ -1,6 +1,6 @@
 # Current Status
 
-Son güncelleme: 2026-06-12
+Son güncelleme: 2026-06-13
 
 Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.md`, kararlar `DECISIONS.md`, env/deployment doğrulamaları `ENVIRONMENT_STATUS.md`, phase yönü `ROADMAP.md` içindedir.
 
@@ -18,7 +18,7 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - Shared package iskeletleri: `packages/shared`, `packages/design`, `packages/config`, `packages/api-client`.
 - Supabase Auth ve Supabase Postgres.
 - Auth flow'ları: login, signup, verify email, forgot/reset password, OAuth callback.
-- Protected dashboard: Today, Plan, Streak, Reports, Suggestions, Settings.
+- Protected dashboard: Today, Gün Akışı, Plan, Streak, Reports, Suggestions, Settings.
 - Task CRUD, completion, undo ve progress etkileri RPC/data layer ile yönetiliyor.
 - XP/rank/streak ve reports/suggestions ağırlıklı olarak task verisinden türetiliyor.
 - Server-side Gemini AI chat.
@@ -68,6 +68,7 @@ Later:
 - `/login`
 - `/signup`
 - `/dashboard/today`
+- `/dashboard/day-flow`
 - `/dashboard/plan`
 - `/dashboard/streak`
 - `/dashboard/reports`
@@ -91,11 +92,12 @@ Later:
 - M6.1 ile mobile app Expo SDK 55 hattına indirildi. Auth/API/design entegrasyonu yapılmadı.
 - M6.2 ile mobile app Expo SDK 54 hattına indirildi. Auth/API/design entegrasyonu yapılmadı.
 - M6.2 audit kararı: Expo Go fiziksel cihaz uyumluluğu için SDK 54 tercih edildi. `npm audit` SDK 54 transitive dependency zinciri nedeniyle 4 moderate vulnerability veriyor; NPM fix SDK 56'ya yükselttiği ve cihaz uyumluluğunu bozacağı için bu aşamada uygulanmadı. Risk geçici olarak kabul edildi; Expo Go/device uyumluluğu güncellenince SDK upgrade + audit cleanup ayrı PR olarak ele alınacak.
+- M7 ile web + mobile bootstrap final smoke tamamlandı. Expo SDK 54 ile fiziksel telefonda Expo Go açılışı doğrulandı; auth/API/design entegrasyonu sonraki fazlara bırakıldı.
 
 ## Sıradaki En Doğru İşler
 
-1. PR #12 CI/Vercel checklerini izle ve merge et.
+1. Mobile auth/deep link/API contract entegrasyonuna başlamadan önce küçük bir M8 planı çıkar.
 2. Public beta auth smoke'u canlı ortamda tekrar çalıştır.
 3. AI limit `429` targeted smoke'u çalıştır.
-4. Dependency cleanup branch'i aç.
+4. Expo Go/device uyumluluğu güncellenince SDK upgrade + audit cleanup için ayrı dependency PR'ı aç.
 5. Supabase Pro plana geçilirse leaked password protection ayarını aç ve doğrula.
