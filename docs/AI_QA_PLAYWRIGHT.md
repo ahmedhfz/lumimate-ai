@@ -15,7 +15,7 @@ Playwright smoke seti şunları yakalamak için var:
 - Chat history ve deterministic thread title davranışı.
 - `ai_logs` minimal ve güvenli kayıtları.
 - Auth session redirect davranışı.
-- AI usage limit RPC/refund helper entegrasyonu.
+- AI usage limit RPC entegrasyonu.
 
 Bu testler tam ürün QA değildir; smoke/regression korumasıdır.
 
@@ -34,9 +34,9 @@ Ek gereksinimler:
 - migrated `user_memories`
 - migrated `ai_logs`
 - migrated `ai_usage_daily`
-- `refund_ai_daily_usage` RPC
 
 `E2E_USER_EMAIL` veya `E2E_USER_PASSWORD` boşsa authenticated testler skip edebilir.
+Authenticated AI chat testleri gerçek quota tüketir; E2E kullanıcısı tercihen `tester` veya `admin` limitinde tutulmalıdır.
 
 ## Komutlar
 
@@ -49,13 +49,12 @@ Localhost base URL kullanılırsa Playwright dev server başlatır veya mevcut s
 
 ## AI Limit 429 Targeted Smoke
 
-Genel E2E başarılı AI çağrılarını test sonunda refund eder. Bu, test kullanıcısının günlük hakkını tüketmemek için bilinçli karardır.
-
 429 davranışı ayrı hedefli smoke olarak doğrulanmalı:
 
 - `user` rolünde 5 başarılı cevap sonrası 6. istek `429` dönmeli.
 - Limit doluyken Gemini/LLM çağrısı yapılmamalı.
-- Provider/persistence hatasında sayaç refund edilmeli.
+- Explicit memory komutları Gemini'ye gitmediği için AI kotası tüketmemeli.
+- Provider/persistence hatasında sayaç refund edilmemeli.
 - Frontend role/client state'e güvenilmemeli.
 
 Bu smoke varsayılan E2E paketine eklenmez; ekstra LLM maliyeti doğurur.

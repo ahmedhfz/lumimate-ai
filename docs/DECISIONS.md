@@ -56,7 +56,11 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - `tester`: 20/gün
   - `admin`: 100/gün
 - Günlük limit server-side RPC ile uygulanır; frontend role bilgisine güvenilmez.
-- Provider/persistence hatasında kullanım sayacı refund edilir.
+- Explicit memory komutları Gemini'ye gitmediği için günlük AI kotası tüketmez.
+- Normal chat için günlük limit provider çağrısından önce uygulanır; consume sonrası provider veya persistence hatasında kullanım sayacı geri alınmaz. Public beta için basit ve güvenli karar budur.
+- `refund_ai_daily_usage` authenticated kullanıcıya açık değildir; kullanıcı tarafından direkt RPC ile quota düşürülemez.
+- AI chat history tabloları user-owned RLS ile korunur. `ai_messages.role` DB tarafında `user` ve `assistant` ile sınırlıdır. Mevcut SSR route authenticated Supabase client ile yazdığı için DB direct insert ile route insert'i aynı rolde görünür; bu nedenle `assistant` metadata sahteleme riski cost doğurmaz ama history/observability kirliliği olarak accepted limitation kabul edilir.
+- Explicit memory aktif kayıt limiti kullanıcı başına 50'dir; soft-delete edilmiş kayıtlar limite dahil değildir.
 - Tool calling production-ready değildir; kullanıcı onayı, backend validation, RLS ve ownership kontrolü olmadan data mutation yapılmaz.
 
 ## Teknik

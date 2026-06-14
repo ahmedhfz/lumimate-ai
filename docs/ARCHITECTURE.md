@@ -90,7 +90,7 @@ Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/p
 - `set_task_completion`
 - `delete_task_with_progress`
 - `consume_ai_daily_usage`
-- `refund_ai_daily_usage`
+- `refund_ai_daily_usage` legacy/private function olarak kalabilir ama authenticated kullanıcıya execute açık değildir.
 
 Kurallar:
 
@@ -113,7 +113,10 @@ Kurallar:
   - `tester`: 20/gün
   - `admin`: 100/gün
 - Limit doluysa LLM çağrısı yapılmadan `429` döner.
-- Provider/persistence hatasında kullanım sayacı refund edilir.
+- Explicit memory komutları Gemini'ye gitmez ve günlük AI kotası tüketmez.
+- Normal chat için limit provider çağrısından önce enforce edilir; consume sonrası provider/persistence hatasında quota refund edilmez.
+- `ai_threads` ve `ai_messages` RLS ile user-owned kalır. `ai_messages.role` DB tarafında `user` ve `assistant` ile sınırlıdır. Route ve direkt DB insert aynı authenticated rolü kullandığı için assistant metadata direct insert'i tamamen ayrılamaz; bu cost doğurmaz ama history/observability kirliliği accepted limitation'dır.
+- `user_memories` aktif kayıt limiti kullanıcı başına 50'dir; soft-delete edilen kayıtlar sayılmaz.
 
 ## Monitoring
 

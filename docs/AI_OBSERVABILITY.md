@@ -64,12 +64,13 @@ RLS:
 Normal chat:
 
 1. Auth kontrol edilir.
-2. Günlük AI kullanım limiti RPC ile kontrol edilir.
-3. User message persist edilir.
-4. Context/memory hazırlanır.
-5. Gemini çağrılır.
-6. Assistant message persist edilir.
-7. `normal_chat` log yazılır.
+2. Thread ve kısa history okunur.
+3. Günlük AI kullanım limiti RPC ile kontrol edilir.
+4. User message persist edilir.
+5. Context/memory hazırlanır.
+6. Gemini çağrılır.
+7. Assistant message persist edilir.
+8. `normal_chat` log yazılır.
 
 Limit doluysa:
 
@@ -79,7 +80,7 @@ Limit doluysa:
 
 Provider/persistence hatası olursa:
 
-- Kullanım sayacı refund edilir.
+- Kullanım sayacı refund edilmez; `refund_ai_daily_usage` authenticated kullanıcıya açık değildir.
 - Client'a generic hata döner.
 - Güvenli hata özeti loglanır.
 
@@ -87,7 +88,9 @@ Memory command:
 
 - Açık hatırla/unut komutları deterministic servisle işlenir.
 - Gemini çağrısı yapılmaz.
+- Günlük AI kotası tüketilmez.
 - İlgili memory route type loglanır.
+- Aktif memory limiti kullanıcı başına 50'dir.
 
 ## Prompt Version
 

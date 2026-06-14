@@ -54,6 +54,7 @@ type ScoredMemory = UserMemoryRow & {
 };
 
 const MAX_MEMORY_CONTENT_LENGTH = 300;
+export const MAX_ACTIVE_USER_MEMORIES = 50;
 const MIN_FORGET_MATCH_SCORE = 0.5;
 const MEMORY_TYPES = new Set<UserMemoryType>([
   "preference",
@@ -99,6 +100,10 @@ export async function handleExplicitMemoryCommand(
   }
 
   return forgetExplicitMemory(params, command.query);
+}
+
+export function isExplicitMemoryCommand(message: string) {
+  return detectExplicitMemoryCommand(message).kind !== "none";
 }
 
 export async function listUserMemories(
@@ -192,6 +197,13 @@ export async function createUserMemory(
       }
 
       return { ok: true, memory: mapManagementMemory(data) };
+    }
+
+    if (activeMemories.length >= MAX_ACTIVE_USER_MEMORIES) {
+      return {
+        ok: false,
+        error: `Aktif memory sınırına ulaştın. En fazla ${MAX_ACTIVE_USER_MEMORIES} aktif memory saklanabilir; yeni not eklemek için önce eski bir memory kaydını sil.`,
+      };
     }
 
     const { data, error } = await params.supabase
@@ -357,6 +369,15 @@ async function rememberExplicitMemory(
       };
     }
 
+    if (activeMemories.length >= MAX_ACTIVE_USER_MEMORIES) {
+      return {
+        handled: true,
+        status: "rejected",
+        routeType: "memory_rejected",
+        reply: `Aktif memory sınırına ulaştın. En fazla ${MAX_ACTIVE_USER_MEMORIES} aktif memory saklanabilir; yeni not eklemek için önce eski bir memory kaydını sil.`,
+      };
+    }
+
     const { error } = await params.supabase.from("user_memories").insert({
       user_id: params.userId,
       type,
@@ -460,7 +481,7 @@ async function fetchActiveMemories(supabase: SupabaseClient, userId: string): Pr
     .select("id,type,content,importance")
     .eq("user_id", userId)
     .is("deleted_at", null)
-    .limit(50);
+    .limit(MAX_ACTIVE_USER_MEMORIES + 1);
 
   if (error) {
     throw error;
