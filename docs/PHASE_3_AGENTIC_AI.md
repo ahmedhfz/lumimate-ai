@@ -46,6 +46,8 @@ LumiMate AI, generic chatbot değil; kullanıcının gününü sadeleştiren, co
 - Belirsiz veya hassas memory komutlarında DB write yapılmaz.
 - Memory user-owned ve RLS korumalıdır.
 - Memory context raw row/id/user_id/timestamp içermez.
+- Aktif memory limiti kullanıcı başına 50'dir; soft-delete edilen kayıtlar limite dahil değildir.
+- Explicit memory komutları Gemini'ye gitmez ve günlük AI kotası tüketmez.
 
 ## Observability Kuralları
 
@@ -74,6 +76,7 @@ Public beta öncesi tekrar bakılacak senaryolar:
 - Belirsiz forget.
 - AI limit `429`.
 - Observability leak guard.
+- Direct DB insert ile `ai_messages` history kirliliği cost doğurmaz; `system/tool` role DB tarafında kapalıdır, ancak mevcut SSR authenticated client mimarisinde `assistant` metadata insert'i route'tan DB seviyesinde ayrılamadığı için accepted limitation olarak izlenir.
 
 ## Kapsam Dışı
 

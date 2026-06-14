@@ -57,6 +57,9 @@ Later:
 
 - AI cost guard eklendi.
 - Hosted Supabase migration uygulandı: `20260610104405_add_ai_daily_usage_limits`.
+- Repo tarafında AI usage refund bypass hardening migration'ı hazırlandı; hosted uygulama ayrıca migration apply gerektirir.
+- Explicit memory komutlarının Gemini'ye gitmeden ve AI günlük kotası tüketmeden işlenmesi kodda hazırlandı.
+- Aktif memory limitinin kullanıcı başına 50 olarak uygulanması kod ve migration tarafında hazırlandı.
 - Auth raw provider error mesajları sade Türkçe mesajlara map edildi.
 - Rank fallback launch blocker değil.
 - Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/profile` route'ları smoke scope dışı.

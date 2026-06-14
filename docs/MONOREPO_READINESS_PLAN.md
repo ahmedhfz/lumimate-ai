@@ -213,7 +213,7 @@ Mevcut web akislari:
 - Task create/update/complete/delete akislari RPC uzerinden yurutuluyor.
 - XP, rank, streak ve progress etkileri client UI icine yayilmadan RPC/data layer sinirinda tutuluyor.
 - AI chat `app/api/ai/chat/route.ts` uzerinden server-side Gemini ve Supabase persistence ile calisiyor.
-- AI usage limit `consume_ai_daily_usage` ve `refund_ai_daily_usage` RPC'leriyle server-side uygulanir.
+- AI usage limit `consume_ai_daily_usage` RPC'siyle server-side uygulanir; authenticated refund RPC public beta icin kapali tutulur.
 
 Mobile icin alinmasi gerekenler:
 
