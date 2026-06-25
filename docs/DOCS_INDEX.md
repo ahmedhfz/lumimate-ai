@@ -1,6 +1,6 @@
 # Docs Index
 
-Son güncelleme: 2026-06-14
+Son güncelleme: 2026-06-25
 
 Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru source-of-truth dosyasını seçmesi için tutulur.
 
@@ -8,6 +8,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 | --- | --- | --- | --- |
 | `README.md` | Kısa ürün/repo özeti | Yeni geliştirici veya hızlı repo orientasyonu gerektiğinde | Public beta durumu, başlangıç komutları veya ana scope değişince |
 | `AGENTS.md` | Agent ana giriş rehberi | Her yeni task başlangıcında | Agent okuma sırası veya çalışma disiplini değişince |
+| `docs/AGENT_MISSIONS.md` | Tekrarlayan uzun agent promptları için reusable mission şablonları | Büyük, çok aşamalı veya publish/Supabase/AI/security/docs-only görevlerinde | Yeni mission tipi eklenince veya mission sınırları değişince |
 | `docs/CURRENT_STATUS.md` | Güncel ürün/engineering durumu | Her task öncesi | Tamamlanan sistem, blocker, teknik borç veya sonraki task değişince |
 | `docs/DECISIONS.md` | Kalıcı ürün ve teknik kararlar | Her task öncesi | Karar değişince veya yeni kalıcı karar alınca |
 | `docs/PROJECT_CONTEXT.md` | Ürün problemi, kullanıcı, MVP amacı, vizyon | Ürün scope'u, copy veya roadmap tartışmalarında | Ürün konumu veya kapsam dışı alanlar değişince |
@@ -40,6 +41,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 - Runtime monitoring: `SENTRY_MONITORING.md`
 - UI guardrails: `DESIGN_SYSTEM.md`
 - Agent kuralları: `AGENTS.md`
+- Agent mission şablonları: `AGENT_MISSIONS.md`
 - Git/PR kuralları: `GIT_PUBLISH_RULES.md`
 - Mobile bootstrap kapanış: `MOBILE_BOOTSTRAP_FINAL_SMOKE.md`
 - M8 mobile auth/data foundation: `M8_MOBILE_AUTH_DATA_FOUNDATION_PLAN.md`
