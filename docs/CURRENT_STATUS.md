@@ -100,8 +100,8 @@ Later:
 - Monorepo sonrası Vercel root directory/app root ayarı `apps/web` olarak doğrulanmalı.
 - Mobile bootstrap hattı M0-M7 tamamlandı. Web app `apps/web`, mobile app `apps/mobile`, shared/design/config/api-client paket iskeletleri ve Expo SDK 54 cihaz smoke'u hazır.
 - M8 mobile auth + data foundation kodu eklendi: Supabase RN client, AsyncStorage session persistence, email/password login/signup, session restore, logout, Today read ve task create/update/delete/complete RPC akışları.
-- M8 mobile static/config validation ve hosted auth/task lifecycle smoke 2026-06-26 geçti: Expo Doctor, Expo Android export temp env map ile, mobile lint/build, root lint/build, E2E, login/bootstrap, task create/read/update/complete/duplicate complete/uncomplete/delete ve anon rejection doğrulandı.
-- M8 mobile manual device smoke henüz kapanmadı: bu agent ortamında Android ADB/emulator yok, mobile Expo env key'leri yüklü değil ve ikinci test kullanıcısı olmadan cross-user ownership negatif testi tamamlanamıyor.
+- M8 mobile static/config validation ve hosted auth/task lifecycle smoke 2026-06-26 geçti: Expo Doctor, Expo Android export temp env map ile, mobile lint/build, root lint/build, E2E ve `npm.cmd run smoke:m8-mobile-hosted` doğrulandı.
+- M8 mobile manual device smoke henüz kapanmadı: bu agent ortamında Android ADB/emulator yok, mobile Expo env key'leri yüklü değil ve ikinci test kullanıcısı olmadan cross-user ownership negatif testi `smoke:m8-mobile-hosted` içinde skip ediliyor.
 - `npm audit` SDK 54 transitive dependency zinciri nedeniyle 4 moderate vulnerability veriyor. NPM fix SDK 56'ya yükselttiği ve cihaz uyumluluğunu bozacağı için bu aşamada uygulanmadı; SDK upgrade + audit cleanup ayrı dependency PR'ı olarak ele alınacak.
 - Mobile AsyncStorage token persistence public beta / M8 için kabul edildi; production öncesi SecureStore / Keychain / Keystore audit'i future security hardening item olarak takip edilmeli.
 

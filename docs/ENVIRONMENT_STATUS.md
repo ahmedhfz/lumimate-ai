@@ -61,11 +61,19 @@ EXPO_PUBLIC_SUPABASE_URL
 EXPO_PUBLIC_SUPABASE_ANON_KEY
 ```
 
+Opsiyonel hosted smoke key adları:
+
+```txt
+E2E_SECOND_USER_EMAIL
+E2E_SECOND_USER_PASSWORD
+```
+
 Kurallar:
 
 - Değerler yazılmaz.
 - Key varlığı değerin doğru olduğu anlamına gelmez; kritik akışlar canlı smoke ile doğrulanır.
 - Yeni preview branch açılırsa env scope tekrar kontrol edilir.
+- `E2E_SECOND_USER_*` yalnızca cross-user ownership negatif smoke için opsiyoneldir.
 - Mobile env key'leri public kabul edilir; service role, Gemini key veya private secret Expo bundle'a konmaz.
 
 ## Supabase Hosted Durumu

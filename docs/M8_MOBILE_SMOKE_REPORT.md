@@ -33,12 +33,13 @@ Neden:
 | Root lint | pass | `npm.cmd run lint` pass |
 | Root build | pass | `npm.cmd run build` pass; mevcut Supabase Edge Runtime warning devam ediyor |
 | Existing E2E | pass | `npm.cmd run test:e2e`: 24 passed, 2 skipped |
+| Hosted M8 RPC smoke script | pass | `npm.cmd run smoke:m8-mobile-hosted` pass; gecici task temizlendi |
 | Hosted login/bootstrap RPC | pass | E2E smoke account ile `signInWithPassword` ve `bootstrap_user` pass |
 | Hosted task create/read/update | pass | `create_task_with_label`, task read, `update_task_with_label` pass |
 | Hosted complete/uncomplete | pass | `set_task_completion(true)`, duplicate complete, `set_task_completion(false)` pass |
 | Hosted delete cleanup | pass | `delete_task_with_progress` pass, gecici task temizlendi |
 | Anon rejection | pass | anon `bootstrap_user` rejected; anon task read rejected veya empty |
-| Cross-user isolation | blocked | Ikinci test kullanicisi yok; A kullanicisinin task id'si B session ile denenemedi |
+| Cross-user isolation | blocked | `smoke:m8-mobile-hosted` ikinci kullanici env'i yokken `skipped_missing_second_user` raporlar; A kullanicisinin task id'si B session ile denenemedi |
 | Device app open/cold start | blocked | Cihaz/emulator erisimi yok |
 | Foreground/background token refresh | blocked | Cihaz/emulator erisimi yok |
 | Login invalid/signup/session restore/logout | blocked | Cihaz/emulator ve mobile env yok |
@@ -53,19 +54,20 @@ Neden:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | M8-B01 | blocker | Android device smoke | `adb devices`, `emulator -list-avds` ve yaygin Android SDK kurulum yollarini kontrol et | Android SDK platform-tools/emulator PATH'te yok ve yaygin lokal kurulum yollarinda bulunmuyor | Kod fix yok; ortam/manual cihaz gerekir | Static/config/export/hosted kontroller tamamlandi | blocked |
 | M8-B02 | blocker | Mobile Expo env | Process env ve `apps/mobile/.env.local` icinde `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` key adlarini kontrol et | Mobile runtime env bu checkout'ta kalici yuklu degil | Secret/env degeri yazilmadi; kod fix yok | Key adlari missing; root public key'ler temp env'e map edilince Android export pass | blocked |
-| M8-B03 | blocker | Cross-user ownership | Kullanici A task id'sini Kullanici B session ile `set_task_completion`, `update_task_with_label`, `delete_task_with_progress` icin dene | Bu ortamda ikinci smoke/test kullanicisi yok | Kod fix yok; ikinci test hesabi gerekir | Anon rejection ve tek kullanici RPC ownership smoke pass | blocked |
+| M8-B03 | blocker | Cross-user ownership | Kullanici A task id'sini Kullanici B session ile `set_task_completion`, `update_task_with_label`, `delete_task_with_progress` icin dene | Bu ortamda ikinci smoke/test kullanicisi yok | `scripts/m8-mobile-hosted-smoke.mjs` ikinci kullanici env'i varsa negatif testi otomatik calistiracak sekilde eklendi | Tek kullanici RPC smoke pass; cross-user adimi `skipped_missing_second_user` | blocked |
 
 ## Manuel Cihaz Adimlari
 
 1. `apps/mobile/.env.local` icine yalnizca public mobile key adlarini ekle: `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
 2. Android cihaz veya emulatoru ADB ile gorunur hale getir.
-3. `npm.cmd --workspace apps/mobile run android` veya Expo Go ile app'i ac.
-4. App open, cold start, background/foreground ve session restore akisini dogrula.
-5. Invalid login, login success, signup uygunsa, logout ve tekrar login akisini dogrula.
-6. Today empty/data/error state'lerini kontrol et.
-7. Benzersiz test task ile create, read, update, complete, duplicate complete, uncomplete ve delete akisini dogrula.
-8. Guvenli ise offline/reconnect davranisini dene.
-9. Ikinci test kullanicisiyla cross-user task ownership negatif testini tamamla.
+3. Ikinci smoke/test kullanicisi varsa `E2E_SECOND_USER_EMAIL` ve `E2E_SECOND_USER_PASSWORD` key'lerini local env'e ekle.
+4. `npm.cmd run smoke:m8-mobile-hosted` ile hosted RPC ve varsa cross-user negatif testi calistir.
+5. `npm.cmd --workspace apps/mobile run android` veya Expo Go ile app'i ac.
+6. App open, cold start, background/foreground ve session restore akisini dogrula.
+7. Invalid login, login success, signup uygunsa, logout ve tekrar login akisini dogrula.
+8. Today empty/data/error state'lerini kontrol et.
+9. Benzersiz test task ile create, read, update, complete, duplicate complete, uncomplete ve delete akisini dogrula.
+10. Guvenli ise offline/reconnect davranisini dene.
 
 ## Sonuc
 
