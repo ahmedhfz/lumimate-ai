@@ -10,6 +10,7 @@ Bu doküman repoda commit, push ve PR açma davranışını netleştirir.
 - Kullanıcı açıkça istemedikçe `main` branch'e PR açma.
 - Commit, push veya PR istenirse işlem mevcut branch üzerinden yapılır.
 - Branch değiştirme veya yeni branch açma gerekiyorsa önce kullanıcıya açıkça söyle.
+- Mission prompt commit/push/PR iznini açıkça veriyorsa publish yapılabilir; aksi halde bu kural değişmez.
 
 ## Commit Öncesi Docs Kontrolü
 
