@@ -11,7 +11,7 @@ M8 release gate kapanmadi.
 Neden:
 
 - Android cihaz/emulator/ADB erisimi bu agent ortaminda yok.
-- Mobile Expo public Supabase env key'leri process env veya `apps/mobile/.env.local` icinde yuklu degil.
+- Mobile Expo public Supabase env key'leri process env veya `apps/mobile/.env.local` icinde kalici runtime env olarak yuklu degil.
 - Gercek cihazda app acilis, cold start, foreground/background, keyboard/safe area/navigation ve session restore/logout akislari manuel dogrulanamadi.
 - Ikinci test kullanicisi olmadigi icin cross-user task ownership negatif testi tamamlanamadi.
 
@@ -23,12 +23,13 @@ Neden:
 | Branch baslangici | pass | `fix/m8-mobile-smoke-hardening`, guncel `main` uzerinden acildi |
 | Mobile config review | pass | `apps/mobile/app.json` scheme `lumimate`, Expo SDK 54, only public Supabase env contract |
 | Secret/log surface static check | pass | `apps/mobile` icinde service role/Gemini/private secret kullanimi bulunmadi; console log bulunmadi |
-| Mobile env key varligi | blocked | `EXPO_PUBLIC_SUPABASE_URL` ve `EXPO_PUBLIC_SUPABASE_ANON_KEY` process env'de ve `apps/mobile/.env.local` icinde yok |
+| Mobile env key varligi | blocked | `EXPO_PUBLIC_SUPABASE_URL` ve `EXPO_PUBLIC_SUPABASE_ANON_KEY` process env'de ve `apps/mobile/.env.local` icinde yok; root public Supabase key'leri temp process env'e map edilince Android export pass |
 | Android ADB/emulator | blocked | `adb` ve `emulator` komutlari PATH'te yok |
 | `npm.cmd --workspace apps/mobile run lint` | pass | Expo lint pass |
 | `npm.cmd --workspace apps/mobile run build` | pass | TypeScript `tsc --noEmit` pass |
 | `npx.cmd expo install --check` | pass | Dependencies up to date |
 | `npx.cmd expo-doctor` | pass | 18/18 checks passed |
+| Expo Android export | pass | Root public Supabase env key'leri temp `EXPO_PUBLIC_*` process env'e map edilerek `npx.cmd expo export --platform android --clear --output-dir <temp>` pass |
 | Root lint | pass | `npm.cmd run lint` pass |
 | Root build | pass | `npm.cmd run build` pass; mevcut Supabase Edge Runtime warning devam ediyor |
 | Existing E2E | pass | `npm.cmd run test:e2e`: 24 passed, 2 skipped |
@@ -50,8 +51,8 @@ Neden:
 
 | ID | Severity | Akis | Reproduction | Root cause | Yapilan fix | Validation | Durum |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| M8-B01 | blocker | Android device smoke | `adb devices` ve `emulator -list-avds` calistir | Android SDK platform-tools/emulator PATH'te yok veya bu ortamda kurulu degil | Kod fix yok; ortam/manual cihaz gerekir | Static/config/hosted kontroller tamamlandi | blocked |
-| M8-B02 | blocker | Mobile Expo env | Process env ve `apps/mobile/.env.local` icinde `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` key adlarini kontrol et | Mobile runtime env bu checkout'ta yuklu degil | Secret/env degeri yazilmadi; kod fix yok | Key adlari missing olarak dogrulandi | blocked |
+| M8-B01 | blocker | Android device smoke | `adb devices`, `emulator -list-avds` ve yaygin Android SDK kurulum yollarini kontrol et | Android SDK platform-tools/emulator PATH'te yok ve yaygin lokal kurulum yollarinda bulunmuyor | Kod fix yok; ortam/manual cihaz gerekir | Static/config/export/hosted kontroller tamamlandi | blocked |
+| M8-B02 | blocker | Mobile Expo env | Process env ve `apps/mobile/.env.local` icinde `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` key adlarini kontrol et | Mobile runtime env bu checkout'ta kalici yuklu degil | Secret/env degeri yazilmadi; kod fix yok | Key adlari missing; root public key'ler temp env'e map edilince Android export pass | blocked |
 | M8-B03 | blocker | Cross-user ownership | Kullanici A task id'sini Kullanici B session ile `set_task_completion`, `update_task_with_label`, `delete_task_with_progress` icin dene | Bu ortamda ikinci smoke/test kullanicisi yok | Kod fix yok; ikinci test hesabi gerekir | Anon rejection ve tek kullanici RPC ownership smoke pass | blocked |
 
 ## Manuel Cihaz Adimlari

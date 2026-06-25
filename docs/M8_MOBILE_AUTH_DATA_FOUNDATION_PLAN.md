@@ -20,7 +20,7 @@ Dayanak:
 - `create_task_with_label`, `update_task_with_label`, `set_task_completion`, `delete_task_with_progress` owner check'i `auth.uid()` ile yapar.
 - `20260604211117_lock_down_task_profile_writes.sql` authenticated role icin direct `tasks` insert/update/delete grant'lerini kaldirir.
 
-Hosted Supabase metadata bu turda degistirilmedi. 2026-06-26 hosted smoke'ta E2E smoke account ile login/bootstrap, task create/read/update/complete/duplicate complete/uncomplete/delete ve anon rejection gecti. Ikinci kullanici gerektiren cross-user ownership negatif testi manual follow-up olarak kalir.
+Hosted Supabase metadata bu turda degistirilmedi. 2026-06-26 hosted smoke'ta E2E smoke account ile login/bootstrap, task create/read/update/complete/duplicate complete/uncomplete/delete ve anon rejection gecti. Root public Supabase env key'leri temp `EXPO_PUBLIC_*` process env'e map edilerek Expo Android export da gecti. Ikinci kullanici gerektiren cross-user ownership negatif testi manual follow-up olarak kalir.
 
 ## 2. M8 Implementation Scope
 
