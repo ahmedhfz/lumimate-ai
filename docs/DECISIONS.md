@@ -31,7 +31,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Ayrı `Beni hatırla` checkbox'ı kullanılmaz; session persistence Supabase Auth/cookie akışına bırakılır.
 - Raw provider error mesajları kullanıcıya direkt gösterilmez; güvenli Türkçe mesajlara map edilir.
 - SMTP/OAuth ayarları repo kodundan yorumlanmaz; Supabase Dashboard ve canlı smoke ile doğrulanır.
-- Leaked password protection public beta'da aktif değildir çünkü Supabase bu ayarı Pro plan ve üzeri için sunuyor. Bu kod/migration ile çözülecek bir repo ayarı değildir; Supabase projesi Pro plana geçirildikten sonra Dashboard Auth ayarından açılacak ve auth smoke ile doğrulanacak. Mevcut public beta kapsamında platform/plan limiti olarak bilinçli kabul edildi. Owner: Ahmed.
+- Leaked password protection public beta'da aktif değildir çünkü bu kod/migration ile çözülecek bir repo ayarı değildir. Mevcut public beta kapsamında accepted external platform limitation olarak bilinçli kabul edildi.
 - Mobile M8 auth doğrudan Supabase React Native client ile çalışır; yalnızca `EXPO_PUBLIC_SUPABASE_URL` ve `EXPO_PUBLIC_SUPABASE_ANON_KEY` kullanılır.
 - Mobile M8 session persistence için AsyncStorage kullanılır. Bu public beta / M8 için kabul edilen pratik çözümdür; production öncesi SecureStore / Keychain / Keystore tabanlı daha güvenli storage adapter ayrıca audit edilmelidir.
 - Mobile M8 deep link scheme hazırlığı `lumimate` olarak yapılır; production OAuth/reset öncesi universal link / app link değerlendirmesi gerekir.
