@@ -3,9 +3,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Brain, Database, LogOut, Palette, Plus, Shield, Trash2, UserRound } from "lucide-react";
+import {
+  onboardingLabels,
+  aiToneOptions,
+  mainStruggleOptions,
+  motivationDriverOptions,
+  planningStyleOptions,
+  proactivityLevelOptions,
+  supportStyleOptions,
+  type OnboardingAnswers,
+} from "@lumimate/shared";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import type { UserMemoryType } from "@/lib/ai/memory-builder";
+import { defaultUserPreferences, type UserPreferencePayload } from "@/lib/onboarding/preferences";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { useDashboardProfile } from "@/lib/use-dashboard-data";
@@ -29,9 +40,6 @@ type SettingsState = {
   streakReminder: boolean;
   planReminder: boolean;
   reminderTime: string;
-  aiTone: "Nazik" | "Net" | "Motive edici";
-  suggestionFrequency: "Az" | "Dengeli" | "Sık";
-  miniPlanSteps: number;
 };
 
 const settingsKey = "lumimate:settings";
@@ -43,9 +51,6 @@ const defaultSettings: SettingsState = {
   streakReminder: true,
   planReminder: true,
   reminderTime: "09:00",
-  aiTone: "Nazik",
-  suggestionFrequency: "Dengeli",
-  miniPlanSteps: 3,
 };
 
 function normalizeAppearanceMode(value: unknown): AppearanceMode {
@@ -64,9 +69,6 @@ function normalizeSettings(value: unknown): SettingsState {
     streakReminder: stored.streakReminder ?? defaultSettings.streakReminder,
     planReminder: stored.planReminder ?? defaultSettings.planReminder,
     reminderTime: stored.reminderTime ?? defaultSettings.reminderTime,
-    aiTone: stored.aiTone ?? defaultSettings.aiTone,
-    suggestionFrequency: stored.suggestionFrequency ?? defaultSettings.suggestionFrequency,
-    miniPlanSteps: stored.miniPlanSteps ?? defaultSettings.miniPlanSteps,
   };
 }
 
@@ -85,12 +87,40 @@ const memoryTypeOptions = [
   { value: "long_term_goal", label: "Uzun vadeli hedef" },
 ] satisfies { value: UserMemoryType; label: string }[];
 
+type PreferenceFieldKey = keyof UserPreferencePayload;
+
+const preferenceFields = [
+  { key: "aiTone", label: "AI tonu", options: aiToneOptions },
+  { key: "supportStyle", label: "Destek bicimi", options: supportStyleOptions },
+  { key: "planningStyle", label: "Planlama", options: planningStyleOptions },
+  { key: "motivationDriver", label: "Motivasyon", options: motivationDriverOptions },
+  { key: "proactivityLevel", label: "Proaktiflik", options: proactivityLevelOptions },
+  { key: "mainStruggle", label: "Ana zorlanma", options: mainStruggleOptions },
+] satisfies { key: PreferenceFieldKey; label: string; options: readonly string[] }[];
+
 function normalizeSettingsTab(value: string | null): SettingsTab {
   return value === "ai-memory" || value === "experience" || value === "privacy" ? value : "profile";
 }
 
 function getMemoryTypeLabel(type: UserMemoryType) {
   return memoryTypeOptions.find((option) => option.value === type)?.label ?? "Memory";
+}
+
+function getPreferenceOptionLabel(key: PreferenceFieldKey, option: string) {
+  switch (key) {
+    case "aiTone":
+      return onboardingLabels.aiTone[option as OnboardingAnswers["aiTone"]];
+    case "supportStyle":
+      return onboardingLabels.supportStyle[option as OnboardingAnswers["supportStyle"]];
+    case "planningStyle":
+      return onboardingLabels.planningStyle[option as OnboardingAnswers["planningStyle"]];
+    case "motivationDriver":
+      return onboardingLabels.motivationDriver[option as OnboardingAnswers["motivationDriver"]];
+    case "proactivityLevel":
+      return onboardingLabels.proactivityLevel[option as OnboardingAnswers["proactivityLevel"]];
+    case "mainStruggle":
+      return onboardingLabels.mainStruggle[option as OnboardingAnswers["mainStruggle"]];
+  }
 }
 
 function SegmentedControl<T extends string>({
@@ -123,6 +153,115 @@ function SegmentedControl<T extends string>({
         ))}
       </div>
     </div>
+  );
+}
+
+function AIPreferencesPanel({ onAction }: { onAction: (message: string) => void }) {
+  const [preferences, setPreferences] = useState<UserPreferencePayload>(defaultUserPreferences);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadPreferences = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await fetch("/api/user-preferences");
+      const data = (await response.json().catch(() => ({}))) as {
+        preferences?: UserPreferencePayload | null;
+        error?: string;
+      };
+
+      if (!response.ok) {
+        throw new Error(data.error || "AI tercihleri yuklenemedi.");
+      }
+
+      setPreferences(data.preferences ?? defaultUserPreferences);
+    } catch (preferenceError) {
+      setError(preferenceError instanceof Error ? preferenceError.message : "AI tercihleri yuklenemedi.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPreferences();
+  }, [loadPreferences]);
+
+  const updatePreference = (key: PreferenceFieldKey, value: string) => {
+    setPreferences((current) => ({ ...current, [key]: value }));
+  };
+
+  const savePreferences = async () => {
+    if (saving) return;
+
+    setSaving(true);
+    setError("");
+
+    try {
+      const response = await fetch("/api/user-preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preferences }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        preferences?: UserPreferencePayload;
+        error?: string;
+      };
+
+      if (!response.ok || !data.preferences) {
+        throw new Error(data.error || "AI tercihleri kaydedilemedi.");
+      }
+
+      setPreferences(data.preferences);
+      window.dispatchEvent(new Event("gorev-takip:profile-changed"));
+      onAction("AI tercihleri kaydedildi.");
+    } catch (preferenceError) {
+      setError(preferenceError instanceof Error ? preferenceError.message : "AI tercihleri kaydedilemedi.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="rounded-[22px] border border-border bg-hero-lilac p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-semibold text-ink">AI tercihleri</h3>
+          <p className="mt-1 text-sm font-medium text-muted">
+            Onboarding cevaplari burada DB preference olarak tutulur; explicit bellek kayitlarindan ayridir.
+          </p>
+        </div>
+        <Button className="h-10" onClick={savePreferences} disabled={loading || saving}>
+          {saving ? "Kaydediliyor" : "Kaydet"}
+        </Button>
+      </div>
+
+      {error ? (
+        <p className="mt-3 rounded-[14px] bg-pink-50 px-3 py-2 text-sm font-semibold text-rose">{error}</p>
+      ) : null}
+
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
+        {preferenceFields.map((field) => (
+          <label key={field.key} className="grid gap-2 text-sm font-semibold text-muted">
+            {field.label}
+            <select
+              value={preferences[field.key]}
+              onChange={(event) => updatePreference(field.key, event.target.value)}
+              disabled={loading}
+              className="h-11 rounded-[14px] border border-border bg-white px-3 text-sm font-semibold text-ink outline-none focus:border-primary/40 disabled:opacity-60"
+            >
+              {field.options.map((option) => (
+                <option key={option} value={option}>
+                  {getPreferenceOptionLabel(field.key, option)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -216,6 +355,8 @@ function AIMemorySettingsPanel({ onAction }: { onAction: (message: string) => vo
 
   return (
     <div className="space-y-5">
+      <AIPreferencesPanel onAction={onAction} />
+
       <section className="rounded-[22px] border border-border bg-hero-lilac p-4 sm:p-5">
         <div className="flex items-start gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-primary shadow-soft">

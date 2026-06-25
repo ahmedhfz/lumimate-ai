@@ -1,6 +1,6 @@
 # Current Status
 
-Son güncelleme: 2026-06-14
+Son güncelleme: 2026-06-25
 
 Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.md`, kararlar `DECISIONS.md`, env/deployment doğrulamaları `ENVIRONMENT_STATUS.md`, phase yönü `ROADMAP.md` içindedir.
 
@@ -8,7 +8,8 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 
 - Public beta release gate kapatma.
 - Business logic, auth, AI cost guard, observability ve mevcut MVP flow'larını sağlam tutma.
-- Yeni feature, büyük redesign, Clerk migration veya eski migration rewrite yok.
+- Onboarding implementation repo tarafında tamamlandı; hosted Supabase onboarding migration apply ve MCP smoke bu branch'te geçti.
+- Büyük redesign, payment, tool calling, AI DB mutation, Clerk migration veya eski migration rewrite yok.
 
 ## Mevcut MVP
 
@@ -24,6 +25,9 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - Server-side Gemini AI chat.
 - AI thread/message persistence.
 - Explicit Memory v1 ve Settings içinden memory yönetimi.
+- Onboarding placeholder landing + 6 step draft + auth handoff flow'u repo tarafında eklendi.
+- AI preference source-of-truth için `user_preferences` contract/RPC/API/web settings akışı eklendi.
+- `product_events` onboarding/first-task CTA sinyalleri için `ai_logs` dışı minimal event yüzeyi olarak eklendi.
 - `ai_logs` observability MVP.
 - Sentry runtime exception monitoring.
 - Playwright E2E smoke altyapısı.
@@ -58,6 +62,9 @@ Later:
 - AI cost guard eklendi.
 - Hosted Supabase migration uygulandı: `20260610104405_add_ai_daily_usage_limits`.
 - Hosted Supabase migration uygulandı: `20260614165445_harden_ai_usage_and_memory_limits`.
+- Hosted Supabase migration uygulandı: `20260616120000_add_onboarding_preferences`.
+- Hosted/local legacy migration baseline drift repair edildi: `001 002 003 004 005 006 008` remote history'de applied olarak işaretlendi; `007_task_atomic_rpc_and_progress.sql` hosted history ile eşleşmek için `20260522161655_task_atomic_rpc_and_progress.sql` adına taşındı.
+- Hosted onboarding MCP smoke geçti: `user_preferences`, `onboarding_responses`, `product_events`, RPC wrappers, RLS, idempotency, invalid payload rejection, PII guard ve rollback temizliği doğrulandı.
 - Explicit memory komutlarının Gemini'ye gitmeden ve AI günlük kotası tüketmeden işlenmesi tamamlandı.
 - Aktif memory limitinin kullanıcı başına 50 olarak uygulanması kod, migration ve hosted Supabase tarafında tamamlandı.
 - Auth raw provider error mesajları sade Türkçe mesajlara map edildi.
@@ -72,6 +79,7 @@ Later:
 ## Aktif Smoke Route Scope
 
 - `/`
+- `/onboarding`
 - `/login`
 - `/signup`
 - `/dashboard/today`
@@ -86,7 +94,7 @@ Later:
 ## Teknik Borç
 
 - `apps/web/lib/dashboard-data.ts` reports/streak/suggestions için compatibility yükü taşıyor.
-- Settings persistence kararı sadeleştirilmeli: Supabase-backed mi local-only mi?
+- Settings persistence ayrımı: AI preference DB-backed, appearance/density localStorage. Geniş settings migration ayrı fazda değerlendirilmeli.
 - AI cevap kalitesi senaryo bazlı QA ile izlenmeli.
 - Sentry client bundle etkisi takip edilmeli.
 - Dependency audit ayrı task olarak ele alınmalı.
@@ -100,6 +108,6 @@ Later:
 ## Sıradaki En Doğru İşler
 
 1. M8 mobile device/manual smoke'u çalıştır: login/signup/session restore/logout/Today read/task lifecycle.
-2. Hosted Supabase grant/RLS ownership smoke'u tekrar doğrula; hosted apply yapmadan mevcut RPC davranışını test et.
+2. Vercel preview/production route smoke'u deploy sonrası tekrar doğrula.
 3. Expo Go/device uyumluluğu güncellenince SDK upgrade + audit cleanup için ayrı dependency PR'ı aç.
 4. Supabase Pro plana geçildikten sonra Dashboard üzerinden leaked password protection ayarını aç ve auth smoke ile doğrula.

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getDateKey, getTodayDateKey, parseDateKey } from "@/lib/features/date/today-key";
+import { buildPreferenceContext, mapPreferenceRow } from "@/lib/onboarding/preferences";
 
 export type RiskLevel = "low" | "medium" | "high";
 export type CompletionTrend =
@@ -59,6 +60,7 @@ export type UserAIContext = {
     rankName: string | null;
     taskStreak: number | null;
   };
+  preferences: ReturnType<typeof buildPreferenceContext>;
   behavioralSignals: {
     riskLevel: RiskLevel;
     completionTrend: CompletionTrend;
@@ -125,6 +127,15 @@ type StreakContextRow = {
   current_count: number | null;
 };
 
+type PreferenceContextRow = {
+  ai_tone: string | null;
+  support_style: string | null;
+  planning_style: string | null;
+  motivation_driver: string | null;
+  proactivity_level: string | null;
+  main_struggle: string | null;
+};
+
 type DailyTaskStats = {
   date: string;
   totalTasks: number;
@@ -157,12 +168,13 @@ export async function buildUserAIContext(params: BuildUserAIContextParams): Prom
 
   try {
     // Bölümler paralel okunur; her alt builder hata durumunda kendi fallback'ini üretir.
-    const [today, weeklyTrend, habits, goals, gamification] = await Promise.all([
+    const [today, weeklyTrend, habits, goals, gamification, preferences] = await Promise.all([
       getTodayTaskContext(baseParams),
       getWeeklyTaskTrend(baseParams),
       getHabitContext(baseParams),
       getGoalContext(baseParams),
       getGamificationContext(baseParams),
+      getPreferenceContext(baseParams),
     ]);
     const contextBase = {
       date,
@@ -171,6 +183,7 @@ export async function buildUserAIContext(params: BuildUserAIContextParams): Prom
       habits,
       goals,
       gamification,
+      preferences,
       behavioralSignals: buildBehavioralSignals(today, weeklyTrend),
       unavailableSections,
     };
@@ -196,6 +209,7 @@ export async function buildUserAIContext(params: BuildUserAIContextParams): Prom
       habits: createEmptyHabitContext(),
       goals: createEmptyGoalContext(),
       gamification: createEmptyGamificationContext(),
+      preferences: null,
       behavioralSignals: buildBehavioralSignals(today, weeklyTrend),
       unavailableSections,
     };
@@ -464,6 +478,30 @@ async function getGamificationContext(params: ContextFetchParams): Promise<UserA
   }
 
   return gamification;
+}
+
+async function getPreferenceContext(params: ContextFetchParams): Promise<UserAIContext["preferences"]> {
+  try {
+    const { data, error } = await params.supabase
+      .from("user_preferences")
+      .select("ai_tone,support_style,planning_style,motivation_driver,proactivity_level,main_struggle")
+      .eq("user_id", params.userId)
+      .maybeSingle();
+
+    if (error) {
+      addUnavailableSection(params.unavailableSections, "preferences_context_unavailable");
+      return null;
+    }
+
+    if (!data) {
+      return null;
+    }
+
+    return buildPreferenceContext(mapPreferenceRow(data as PreferenceContextRow));
+  } catch {
+    addUnavailableSection(params.unavailableSections, "preferences_context_unavailable");
+    return null;
+  }
 }
 
 function buildBehavioralSignals(

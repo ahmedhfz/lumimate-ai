@@ -1,6 +1,6 @@
 # Docs Index
 
-Son güncelleme: 2026-06-14
+Son güncelleme: 2026-06-16
 
 Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru source-of-truth dosyasını seçmesi için tutulur.
 
@@ -14,6 +14,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 | `docs/ARCHITECTURE.md` | Kalıcı teknik mimari | Backend, frontend, auth, DB, AI route, monitoring işlerinde | Stack, route, data flow veya mimari sınır değişince |
 | `docs/ENVIRONMENT_STATUS.md` | Canlı doğrulama/env/deployment durumu | Vercel, Supabase hosted, env, SMTP/OAuth doğrulamalarında | Canlı doğrulama tekrarlandığında veya env scope değişince |
 | `docs/ROADMAP.md` | Phase yönü ve mühendislik odağı | Önceliklendirme ve planlama işlerinde | Phase yönü veya aktif odak değişince |
+| `docs/ONBOARDING_IMPLEMENTATION_PLAN.md` | Onboarding implementation PR planı | Landing/onboarding/handoff, preference contract veya onboarding analytics planlanırken | Onboarding fazları, data contract veya rollout kararı değişince |
 | `docs/FUTURE_PRODUCT_AREAS.md` | Şimdi build edilmeyecek ürün alanları | Gelecek fikirleri scope'a sokulmak istendiğinde | Backlog alanı eklenince/çıkarılınca |
 | `docs/PHASE_3_AGENTIC_AI.md` | AI phase amacı ve mevcut AI durumu | AI context, memory, prompt, evaluation işlerinde | AI phase durumu veya uygulama sırası değişince |
 | `docs/AI_TOOL_CALLING_PLAN.md` | AI tool calling gelecek planı | AI action, task mutation, confirmation tasarlarken | Tool registry/schema/confirmation planı değişince |
@@ -34,6 +35,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 - Canlı env/deployment durumu: `ENVIRONMENT_STATUS.md`
 - Kararlar: `DECISIONS.md`
 - Phase yönü: `ROADMAP.md`
+- Onboarding implementation planı: `ONBOARDING_IMPLEMENTATION_PLAN.md`
 - AI phase: `PHASE_3_AGENTIC_AI.md`
 - AI tool calling gelecek planı: `AI_TOOL_CALLING_PLAN.md`
 - AI logs: `AI_OBSERVABILITY.md`
