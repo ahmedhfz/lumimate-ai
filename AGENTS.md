@@ -13,6 +13,14 @@ Bu dosya Codex, Cursor, Claude Code ve bu repoda çalışan diğer agent'lar iç
 - Commit, push veya PR sadece kullanıcı açıkça isterse yapılır.
 - MCP, connector veya CLI tarafında reauthentication/token/OAuth/device-login blokajı varsa işi varsayımla sürdürme. Tool'a bağlı işi durdur, hangi bağlantının yenilenmesi gerektiğini ve kullanıcıdan beklenen adımı net yaz; kullanıcı bağlantıyı yenilediğini söyleyince devam et.
 
+## Mission Mode
+
+- Büyük veya çok aşamalı görevlerde `docs/AGENT_MISSIONS.md` içindeki ilgili mission okunur.
+- Mission mode'da agent tek promptla tüm phase'i bitirmeye çalışır; routine validation için tekrar tekrar kullanıcıya dönmez.
+- Sadece blocker, scope belirsizliği, yetki/auth blokajı veya destructive/final aksiyon ihtiyacı varsa durur.
+- Destructive DB işlemi, production deploy, merge, plan/billing değişikliği ve secret/env değişikliği açık izin gerektirir.
+- Kullanıcı commit/push/PR izni verdiyse mission sonunda `docs/GIT_PUBLISH_RULES.md` kurallarıyla publish yapılabilir.
+
 ## Her Task Öncesi Oku
 
 Her işten önce mutlaka:
