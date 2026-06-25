@@ -9,6 +9,7 @@ loadEnvConfig(resolve(process.cwd(), "../.."));
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   devIndicators: false,
+  transpilePackages: ["@lumimate/shared"],
 };
 
 const hasSentrySourceMapEnv = Boolean(

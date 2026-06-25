@@ -15,6 +15,7 @@ import { TodayHero } from "@/components/dashboard/today/TodayHero";
 import { TodaySummaryCard } from "@/components/dashboard/today/TodaySummaryCard";
 import { TodayTasksCard } from "@/components/dashboard/today/TodayTasksCard";
 import type { TodayChatMessage, TodayChatThread } from "@/components/dashboard/today/types";
+import { clearFirstTaskSuggestion, readFirstTaskSuggestion } from "@/lib/onboarding/draft";
 import { centeredPopupToastVariants } from "@/lib/motion-presets";
 
 const initialAssistantText = "Bugün için tek hedef: sıradaki küçük adımı seç ve ilerlet.";
@@ -75,6 +76,8 @@ export default function TodayPage() {
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [initialTaskTitle, setInitialTaskTitle] = useState("");
+  const [firstTaskSuggestion, setFirstTaskSuggestion] = useState<string | null>(null);
   const [taskFeedback, setTaskFeedback] = useState<TaskFeedback>(null);
 
   const todayTasks = selectTasksForDate(tasks, todayKey);
@@ -113,6 +116,14 @@ export default function TodayPage() {
     const timeout = window.setTimeout(() => setTaskFeedback(null), 3200);
     return () => window.clearTimeout(timeout);
   }, [taskFeedback]);
+
+  useEffect(() => {
+    const suggestion = readFirstTaskSuggestion();
+    if (!suggestion) return;
+
+    setFirstTaskSuggestion(suggestion);
+    void trackProductEvent("first_task_cta_shown", { source: "today" });
+  }, []);
 
   const scrollChatToBottom = useCallback(() => {
     const chatScroll = chatScrollRef.current;
@@ -193,21 +204,44 @@ export default function TodayPage() {
 
   const openCreateModal = () => {
     setEditingTaskId(null);
+    setInitialTaskTitle("");
     setModalOpen(true);
+  };
+
+  const openOnboardingTaskModal = () => {
+    if (!firstTaskSuggestion) return;
+
+    setEditingTaskId(null);
+    setInitialTaskTitle(firstTaskSuggestion);
+    setModalOpen(true);
+    void trackProductEvent("first_task_cta_clicked", { source: "today" });
+  };
+
+  const dismissFirstTaskSuggestion = () => {
+    clearFirstTaskSuggestion();
+    setFirstTaskSuggestion(null);
+    setInitialTaskTitle("");
+    void trackProductEvent("first_task_cta_dismissed", { source: "today" });
   };
 
   const openEditModal = (task: AppTask) => {
     setEditingTaskId(task.id);
+    setInitialTaskTitle("");
     setModalOpen(true);
   };
 
   const closeModal = () => {
     setModalOpen(false);
     setEditingTaskId(null);
+    setInitialTaskTitle("");
   };
 
   const handleSaveTask = async (values: TaskFormValues) => {
     await saveTask(values, editingTask?.id);
+    if (!editingTask && firstTaskSuggestion && values.title.trim() === firstTaskSuggestion) {
+      clearFirstTaskSuggestion();
+      setFirstTaskSuggestion(null);
+    }
     closeModal();
   };
 
@@ -322,6 +356,33 @@ export default function TodayPage() {
         </Card>
       ) : null}
 
+      {firstTaskSuggestion ? (
+        <Card className="border-primary/15 bg-lilac/60 p-4" padding="none" data-testid="first-task-cta">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-bold text-primary">Onboarding sonrasi ilk kucuk adim</p>
+              <p className="mt-1 text-sm font-semibold text-ink">{firstTaskSuggestion}</p>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={dismissFirstTaskSuggestion}
+                className="h-10 rounded-button border border-border bg-[var(--surface-card)] px-4 text-sm font-semibold text-muted transition hover:text-primary"
+              >
+                Simdilik gec
+              </button>
+              <button
+                type="button"
+                onClick={openOnboardingTaskModal}
+                className="h-10 rounded-button bg-primary-soft px-4 text-sm font-semibold text-white shadow-button transition"
+              >
+                Gorev olarak ekle
+              </button>
+            </div>
+          </div>
+        </Card>
+      ) : null}
+
       <section className="grid gap-5 lg:h-[calc(100vh-190px)] lg:min-h-[620px] lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_390px] 2xl:grid-cols-[minmax(0,1fr)_430px]">
         <TodayAssistantCard
           messages={chatMessages}
@@ -386,12 +447,21 @@ export default function TodayPage() {
         mode={editingTask ? "edit" : "create"}
         task={editingTask}
         defaultDate={todayKey}
+        initialTitle={initialTaskTitle}
         onClose={closeModal}
         onSubmit={handleSaveTask}
       />
       <TaskUndoToast task={deletedTask} onUndo={undoDeleteTask} onDismiss={dismissDeletedTask} />
     </main>
   );
+}
+
+async function trackProductEvent(eventType: string, metadata: Record<string, string>) {
+  await fetch("/api/product-events", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ eventType, metadata }),
+  }).catch(() => undefined);
 }
 
 function getMemoryAction(memoryAction: ChatMemoryActionResponse | undefined) {

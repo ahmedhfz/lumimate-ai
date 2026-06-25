@@ -1,6 +1,6 @@
 # Environment Status
 
-Son güncelleme: 2026-06-14
+Son güncelleme: 2026-06-25
 
 Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerleri hiçbir zaman yazılmaz.
 
@@ -14,6 +14,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | AI QA | Playwright E2E 19/19 geçti; AI limit `429` targeted production smoke 2026-06-14 geçti |
 | Supabase project | `rvxruspxuqgcdtsqfigh`, healthy hosted project |
 | AI usage migration | `20260614165445_harden_ai_usage_and_memory_limits` hosted migration history içinde |
+| Onboarding migration | `20260616120000_add_onboarding_preferences` hosted migration history içinde; MCP post-apply smoke 2026-06-25 geçti |
 | Vercel env | Production ve preview için Supabase/Gemini/Sentry key adları mevcut |
 
 Monorepo sonrası deploy notu:
@@ -78,14 +79,14 @@ rvxruspxuqgcdtsqfigh
 Hosted migration history içinde bilinen son migration:
 
 ```txt
-20260614165445_harden_ai_usage_and_memory_limits
+20260616120000_add_onboarding_preferences
 ```
 
 Notlar:
 
-- Lokalde legacy `001`-`008` migration dosyaları var.
-- Hosted history ile legacy local baseline birebir aynı görünmeyebilir.
-- Bu fark mevcut production runtime'ı bozmadı, ama yeni ortam bootstrap edilmeden önce ayrıca ele alınmalı.
+- Legacy `001 002 003 004 005 006 008` migration version'ları hosted migration history'de applied olarak repair edildi; bu işlem schema SQL çalıştırmadı.
+- `007_task_atomic_rpc_and_progress.sql`, hosted history'deki `20260522161655_task_atomic_rpc_and_progress` ile eşleşmek için localde timestamp'li ada taşındı; SQL içeriği değişmedi.
+- Onboarding migration apply sonrası hosted DB'de `user_preferences`, `onboarding_responses`, `product_events`, public/private RPC yüzeyi, RLS/grants, idempotency, invalid payload rejection ve product event PII guard transaction rollback smoke ile doğrulandı.
 - Eski migration dosyaları bu branch'te rewrite edilmez.
 
 ## Dashboard / Manuel Ayarlar

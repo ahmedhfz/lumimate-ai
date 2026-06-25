@@ -25,12 +25,13 @@ type TaskFormModalProps = {
   mode: "create" | "edit";
   task?: AppTask | null;
   defaultDate?: string;
+  initialTitle?: string;
   onClose: () => void;
   onSubmit: (values: TaskFormValues) => void | Promise<void>;
 };
 
-const emptyForm = (defaultDate = getTodayDateKey()): TaskFormValues => ({
-  title: "",
+const emptyForm = (defaultDate = getTodayDateKey(), initialTitle = ""): TaskFormValues => ({
+  title: initialTitle,
   description: "",
   category: "İş",
   color: "blue",
@@ -60,6 +61,7 @@ export function TaskFormModal({
   mode,
   task,
   defaultDate,
+  initialTitle,
   onClose,
   onSubmit,
 }: TaskFormModalProps) {
@@ -85,9 +87,9 @@ export function TaskFormModal({
             endTime: task.endTime,
             status: task.status,
           }
-        : emptyForm(defaultDate),
+        : emptyForm(defaultDate, initialTitle),
     );
-  }, [defaultDate, open, task]);
+  }, [defaultDate, initialTitle, open, task]);
 
   const updateValue = <K extends keyof TaskFormValues>(key: K, value: TaskFormValues[K]) => {
     setValues((current) => ({ ...current, [key]: value }));

@@ -9,6 +9,9 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - MVP stabilitesi yeni feature sayısından önemlidir.
 - Suggestions read-only insight üretir; otomatik değişiklik yapmaz.
 - Streak ve Reports ağırlıklı olarak task completion/XP verisinden türetilir.
+- Guest root `/` placeholder landing gösterir; geçerli session varsa root `/dashboard/today` akışına gider.
+- Onboarding signup/login öncesi başlar; signup öncesi LLM çalışmaz ve preview deterministic üretilir.
+- Onboarding sonrası ilk görev otomatik oluşturulmaz; Today ekranında kullanıcı onaylı CTA ile mevcut task create akışı kullanılır.
 - Habit, goal, daily planning, finance, health, subscription, partner rewards ve native mobile gelecek alanlarıdır; otomatik scope'a alınmaz.
 
 ## UX/UI
@@ -45,6 +48,10 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Hosted DB state'i local migration dosyalarıyla aynı varsayılmaz.
 - Eski migration history rewrite edilmez; yeni değişiklik için yeni migration tercih edilir.
 - Hosted/local legacy baseline farkı yeni ortam bootstrap edilmeden önce ayrıca doğrulanır.
+- Onboarding canonical write path `complete_onboarding` RPC'dir; web API route yalnızca authenticated adapter olarak kalır.
+- `user_preferences`, `onboarding_responses` ve `product_events` user-owned RLS ile korunur; anon erişim açılmaz.
+- Guest onboarding draft sadece localStorage + TTL ile tutulur; farklı cihaz/browser email verify durumunda draft kaybı accepted limitation'dır.
+- `product_events`, `ai_logs` yerine geçmez ve raw answers/prompt/message/PII saklamaz.
 
 ## AI
 
@@ -53,6 +60,8 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - AI chat auth gerektirir.
 - AI task/plan mutate etmez ve mutate ettiğini iddia etmez.
 - Explicit Memory v1 yalnızca açık hatırla/unut komutlarıyla çalışır.
+- Onboarding cevapları memory değil preference olarak ele alınır; `user_memories` onboarding için kullanılmaz.
+- AI context `user_preferences` alanını compact label context olarak okuyabilir; raw onboarding answers, preview veya draft id AI prompt'una gitmez.
 - Memory user-owned/RLS korumalıdır ve soft delete kullanır.
 - `ai_logs` raw prompt, raw context, raw user message veya raw memory content tutmaz.
 - AI endpoint limitsiz bırakılmaz:

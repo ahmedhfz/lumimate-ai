@@ -2,6 +2,8 @@
 
 Bu dosya `ai_logs` kapsamını özetler. Runtime exception monitoring `SENTRY_MONITORING.md` içindedir.
 
+Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events` tablosunda tutulur. `product_events`, `ai_logs` yerine geçmez ve AI prompt/context/debug log alanı olarak kullanılmaz.
+
 ## Amaç
 
 `/api/ai/chat` akışında güvenli ve minimal sinyal toplamak:
@@ -52,6 +54,7 @@ Loglanmaz:
 - Kullanıcının ham mesajı.
 - API key, token, secret, private key.
 - Raw provider payload.
+- Raw onboarding answers, preview veya draft id.
 
 RLS:
 
