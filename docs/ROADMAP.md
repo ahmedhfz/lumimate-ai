@@ -6,7 +6,7 @@ Bu dosya faz yönünü tutar. Güncel release durumu `CURRENT_STATUS.md`, backlo
 
 Public beta release gate:
 
-1. Android cihaz/emulator + mobile Expo public env ile M8 mobile manual/device smoke'u tamamla.
+1. Android cihaz/emulator ile M8 mobile manual/device smoke'u tamamla.
 2. İkinci test kullanıcısıyla mobile task cross-user ownership negatif testini tamamla.
 3. Dependency cleanup için ayrı branch aç.
 

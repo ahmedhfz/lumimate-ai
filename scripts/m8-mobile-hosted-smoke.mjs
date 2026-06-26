@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 loadLocalEnv(resolve(process.cwd(), ".env.local"));
+loadLocalEnv(resolve(process.cwd(), "apps/mobile/.env.local"));
+applyMobileEnvFallbacks();
 
 const requiredEnv = [
   "NEXT_PUBLIC_SUPABASE_URL",
@@ -204,6 +206,16 @@ function loadLocalEnv(filePath) {
     if (!process.env[key]) {
       process.env[key] = value;
     }
+  }
+}
+
+function applyMobileEnvFallbacks() {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.EXPO_PUBLIC_SUPABASE_URL) {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  }
+
+  if (!process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY && process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY) {
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
   }
 }
 
