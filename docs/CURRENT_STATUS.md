@@ -45,7 +45,7 @@ Critical:
 
 Important:
 
-- `npm audit` bulguları `DEPENDENCY_AUDIT_PLAN.md` doğrultusunda ayrı dependency branch'inde çözülmeli.
+- `npm audit` kalan moderate bulguları Expo/RN major upgrade hattına bağlıdır; `DEPENDENCY_AUDIT_PLAN.md` içinde deferred olarak tutulur.
 - Hosted/local legacy migration baseline farkı yeni Supabase ortamı bootstrap edilmeden önce ayrıca doğrulanmalı.
 - Supabase leaked password protection kod/migration yüzeyi değildir; mevcut public beta kapsamında accepted external platform limitation olarak kalır.
 
@@ -76,6 +76,7 @@ Later:
 - Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/profile` route'ları smoke scope dışı.
 - Lint, build ve E2E son kontroller geçti.
 - M8 remote/static/hosted smoke infrastructure PR #28 ile main'e alındı; bu PR M8 full manual gate kapatma işi değildir.
+- Dependency audit high `undici` ve OpenTelemetry transitive patch cleanup tamamlandı; audit sonucu high/critical bulgu kalmadı.
 
 ## Aktif Smoke Route Scope
 
@@ -104,14 +105,14 @@ Later:
 - M8 mobile auth + data foundation kodu eklendi: Supabase RN client, AsyncStorage session persistence, email/password login/signup, session restore, logout, Today read ve task create/update/delete/complete RPC akışları.
 - M8 mobile static/config validation ve hosted auth/task lifecycle smoke 2026-06-26 geçti: Expo Doctor, Expo Android export temp env map ile, mobile lint/build, root lint/build, E2E ve `npm.cmd run smoke:m8-mobile-hosted` doğrulandı.
 - M8 mobile manual device smoke ve ikinci kullanıcı cross-user negative smoke Codex Remote ortamında external/manual checklist olarak kalır; yeni feature phase'ini bloke eden aktif repo işi değildir. `apps/mobile/.env.local` key adları bu çalışma alanında doğrulandı; secret değerler yazdırılmadı.
-- Dependency audit cleanup ayrı plan/branch işidir; güncel snapshot ve kararlar `DEPENDENCY_AUDIT_PLAN.md` içinde tutulur. `npm audit fix --force` veya Expo SDK major upgrade bu phase kapsamında yapılmadı.
+- Dependency audit kalan moderate bulguları Expo SDK 56 / React Native 0.86 major upgrade hattındadır; güncel snapshot ve kararlar `DEPENDENCY_AUDIT_PLAN.md` içinde tutulur. `npm audit fix --force` veya Expo SDK major upgrade bu phase kapsamında yapılmadı.
 - Mobile AsyncStorage token persistence public beta / M8 için kabul edildi; production öncesi SecureStore / Keychain / Keystore audit'i future security hardening item olarak takip edilmeli.
 
 ## Sıradaki En Doğru İşler
 
 1. Yeni feature phase'i için temiz branch/worktree aç.
 2. AI read-only insights implementation planlanacaksa `AI_READ_ONLY_INSIGHTS_PLAN.md` contract'ını takip et.
-3. Dependency audit cleanup gerekiyorsa `DEPENDENCY_AUDIT_PLAN.md` doğrultusunda ayrı dependency branch'i aç.
+3. Kalan dependency audit moderate bulguları için Expo/RN major upgrade planı gerektiğinde `DEPENDENCY_AUDIT_PLAN.md` doğrultusunda ayrı branch aç.
 
 ## External / Manual Checklist
 

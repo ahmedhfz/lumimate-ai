@@ -10,7 +10,7 @@ Aktif repo işi:
 
 1. Yeni feature scope'unu netleştir.
 2. AI read-only insights implementation planlanacaksa `AI_READ_ONLY_INSIGHTS_PLAN.md` contract'ını takip et.
-3. Dependency audit cleanup gerekiyorsa `DEPENDENCY_AUDIT_PLAN.md` doğrultusunda ayrı dependency branch'i aç.
+3. Kalan dependency audit moderate bulguları Expo/RN major upgrade gerektirdiği için future hardening branch'inde ele al.
 
 External/manual checklist:
 
