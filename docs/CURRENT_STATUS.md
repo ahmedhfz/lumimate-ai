@@ -6,7 +6,8 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 
 ## Aktif Odak
 
-- Public beta release gate kapatma.
+- Release/M8 remote hardening phase main üzerinde kapandı.
+- Yeni feature phase'i temiz branch/worktree üzerinden başlayabilir.
 - Business logic, auth, AI cost guard, observability ve mevcut MVP flow'larını sağlam tutma.
 - Onboarding implementation repo tarafında tamamlandı; hosted Supabase onboarding migration apply ve MCP smoke bu branch'te geçti.
 - Büyük redesign, payment, tool calling, AI DB mutation, Clerk migration veya eski migration rewrite yok.
@@ -44,7 +45,7 @@ Critical:
 
 Important:
 
-- `npm audit` bulguları ayrı dependency branch'inde çözülmeli.
+- `npm audit` bulguları `DEPENDENCY_AUDIT_PLAN.md` doğrultusunda ayrı dependency branch'inde çözülmeli.
 - Hosted/local legacy migration baseline farkı yeni Supabase ortamı bootstrap edilmeden önce ayrıca doğrulanmalı.
 - Supabase leaked password protection kod/migration yüzeyi değildir; mevcut public beta kapsamında accepted external platform limitation olarak kalır.
 
@@ -74,6 +75,7 @@ Later:
 - Rank fallback launch blocker değil.
 - Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/profile` route'ları smoke scope dışı.
 - Lint, build ve E2E son kontroller geçti.
+- M8 remote/static/hosted smoke infrastructure PR #28 ile main'e alındı; bu PR M8 full manual gate kapatma işi değildir.
 
 ## Aktif Smoke Route Scope
 
@@ -101,13 +103,18 @@ Later:
 - Mobile bootstrap hattı M0-M7 tamamlandı. Web app `apps/web`, mobile app `apps/mobile`, shared/design/config/api-client paket iskeletleri ve Expo SDK 54 cihaz smoke'u hazır.
 - M8 mobile auth + data foundation kodu eklendi: Supabase RN client, AsyncStorage session persistence, email/password login/signup, session restore, logout, Today read ve task create/update/delete/complete RPC akışları.
 - M8 mobile static/config validation ve hosted auth/task lifecycle smoke 2026-06-26 geçti: Expo Doctor, Expo Android export temp env map ile, mobile lint/build, root lint/build, E2E ve `npm.cmd run smoke:m8-mobile-hosted` doğrulandı.
-- M8 mobile manual device smoke henüz kapanmadı: ADB bu ortamda çalışıyor ama bağlı Android cihaz/emulator yok; ikinci test kullanıcısı olmadan cross-user ownership negatif testi `smoke:m8-mobile-hosted` içinde skip ediliyor. `apps/mobile/.env.local` key adları bu çalışma alanında doğrulandı; secret değerler yazdırılmadı.
-- `npm audit` SDK 54 transitive dependency zinciri nedeniyle 4 moderate vulnerability veriyor. NPM fix SDK 56'ya yükselttiği ve cihaz uyumluluğunu bozacağı için bu aşamada uygulanmadı; SDK upgrade + audit cleanup ayrı dependency PR'ı olarak ele alınacak.
+- M8 mobile manual device smoke ve ikinci kullanıcı cross-user negative smoke Codex Remote ortamında external/manual checklist olarak kalır; yeni feature phase'ini bloke eden aktif repo işi değildir. `apps/mobile/.env.local` key adları bu çalışma alanında doğrulandı; secret değerler yazdırılmadı.
+- Dependency audit cleanup ayrı plan/branch işidir; güncel snapshot ve kararlar `DEPENDENCY_AUDIT_PLAN.md` içinde tutulur. `npm audit fix --force` veya Expo SDK major upgrade bu phase kapsamında yapılmadı.
 - Mobile AsyncStorage token persistence public beta / M8 için kabul edildi; production öncesi SecureStore / Keychain / Keystore audit'i future security hardening item olarak takip edilmeli.
 
 ## Sıradaki En Doğru İşler
 
-1. Android cihaz/emulator hazırlanarak M8 manual device smoke'u çalıştır.
-2. İkinci test kullanıcısıyla mobile task cross-user ownership negatif testini tamamla.
-3. Vercel preview/production route smoke'u deploy sonrası tekrar doğrula.
-4. Expo Go/device uyumluluğu güncellenince SDK upgrade + audit cleanup için ayrı dependency PR'ı aç.
+1. Yeni feature phase'i için temiz branch/worktree aç.
+2. AI read-only insights implementation planlanacaksa `AI_READ_ONLY_INSIGHTS_PLAN.md` contract'ını takip et.
+3. Dependency audit cleanup gerekiyorsa `DEPENDENCY_AUDIT_PLAN.md` doğrultusunda ayrı dependency branch'i aç.
+
+## External / Manual Checklist
+
+- Android cihaz/emulator hazırlanarak M8 manual device smoke'u çalıştır.
+- İkinci test kullanıcısıyla mobile task cross-user ownership negatif testini tamamla.
+- Vercel production auto-deploy sonrası route smoke'u tekrar doğrula.
