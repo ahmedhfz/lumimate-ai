@@ -1,6 +1,6 @@
 # Docs Index
 
-Son güncelleme: 2026-06-25
+Son güncelleme: 2026-06-26
 
 Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru source-of-truth dosyasını seçmesi için tutulur.
 
@@ -26,6 +26,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 | `docs/GIT_PUBLISH_RULES.md` | Commit, push, PR kuralları | Commit/push/PR istendiğinde | Publish akışı veya commit disiplini değişince |
 | `docs/MOBILE_BOOTSTRAP_FINAL_SMOKE.md` | M0-M7 mobile bootstrap kapanış ve final smoke özeti | Mobile bootstrap fazının kapanış sonucu veya sonraki mobile phase planlanırken | Final smoke sonucu veya accepted audit risk değişince |
 | `docs/M8_MOBILE_AUTH_DATA_FOUNDATION_PLAN.md` | M8 mobile auth/data foundation planı | Mobile auth, session, Today data, deep link hazırlığı veya M8 implementation planlanırken | M8 scope, security decision, data surface veya implementation adımları değişince |
+| `docs/M8_MOBILE_SMOKE_REPORT.md` | M8 mobile release gate smoke matrisi, bulgular ve karar | M8 release gate, mobile auth/data smoke veya cihaz/manual doğrulama durumunda | M8 smoke sonucu, blocker veya release gate kararı değişince |
 
 ## Source Of Truth Dağılımı
 
@@ -47,3 +48,4 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 - Git/PR kuralları: `GIT_PUBLISH_RULES.md`
 - Mobile bootstrap kapanış: `MOBILE_BOOTSTRAP_FINAL_SMOKE.md`
 - M8 mobile auth/data foundation: `M8_MOBILE_AUTH_DATA_FOUNDATION_PLAN.md`
+- M8 mobile smoke report: `M8_MOBILE_SMOKE_REPORT.md`

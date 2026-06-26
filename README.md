@@ -38,7 +38,7 @@ Kapatılan ana riskler:
 
 Kalan önemli gate:
 
-- Supabase leaked password protection mevcut Supabase planında açılamıyor. Pro plan ve üzeri gerektirdiği için public beta kapsamında kabul edilmiş platform/plan limiti olarak takip ediliyor.
+- Supabase leaked password protection kod/migration yüzeyi değildir; public beta kapsamında accepted external platform limitation olarak kabul edildi.
 
 ## Başlangıç
 

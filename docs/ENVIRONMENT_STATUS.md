@@ -1,6 +1,6 @@
 # Environment Status
 
-Son güncelleme: 2026-06-25
+Son güncelleme: 2026-06-26
 
 Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerleri hiçbir zaman yazılmaz.
 
@@ -61,11 +61,19 @@ EXPO_PUBLIC_SUPABASE_URL
 EXPO_PUBLIC_SUPABASE_ANON_KEY
 ```
 
+Opsiyonel hosted smoke key adları:
+
+```txt
+E2E_SECOND_USER_EMAIL
+E2E_SECOND_USER_PASSWORD
+```
+
 Kurallar:
 
 - Değerler yazılmaz.
 - Key varlığı değerin doğru olduğu anlamına gelmez; kritik akışlar canlı smoke ile doğrulanır.
 - Yeni preview branch açılırsa env scope tekrar kontrol edilir.
+- `E2E_SECOND_USER_*` yalnızca cross-user ownership negatif smoke için opsiyoneldir.
 - Mobile env key'leri public kabul edilir; service role, Gemini key veya private secret Expo bundle'a konmaz.
 
 ## Supabase Hosted Durumu
@@ -93,7 +101,7 @@ Notlar:
 
 Repo env dosyasında tutulmayan ama public beta için kontrol edilmesi gerekenler:
 
-- Supabase leaked password protection: mevcut planda açılamıyor; Pro plan ve üzeri gerektirdiği için public beta kapsamında kabul edilmiş platform/plan limiti.
+- Supabase leaked password protection: kod/migration yüzeyi değildir; public beta kapsamında accepted external platform limitation.
 - Supabase Auth SMTP / Resend ayarları.
 - Google OAuth Client ID/Secret.
 - Production Site URL.
@@ -101,10 +109,7 @@ Repo env dosyasında tutulmayan ama public beta için kontrol edilmesi gerekenle
 
 Leaked password protection notu:
 
-- 2026-06-14 resmi Supabase dokümanı tekrar kontrol edildi: leaked password protection Pro plan ve üzeri gerektirir.
-- Hosted project MCP üzerinden `ACTIVE_HEALTHY` görünüyor, ancak MCP proje detayları plan/billing veya Auth password-security toggle bilgisini döndürmüyor.
-- Lokal ortamda Supabase CLI ve Management API access token yok; bu nedenle agent tarafından güvenli şekilde plan yükseltme veya Auth ayarı değiştirme yapılamadı.
-- Uygulama yolu: Supabase Dashboard'da project Pro plana geçirildikten sonra Authentication > Settings > Password Security içinden leaked password protection açılır; ardından signup/reset-password auth smoke tekrar çalıştırılır.
+- Bu repo veya migration yüzeyiyle kapatılamayan accepted external platform limitation olarak tutulur; aktif roadmap/gate aksiyonu değildir.
 
 ## Public Beta Kalan Gate
 
@@ -114,7 +119,6 @@ Critical:
 
 Important:
 
-- Supabase leaked password protection Pro plan ve dashboard ayarı gerektiriyor. Mevcut public beta için kabul edilmiş risk olarak takip ediliyor; Pro plana geçilince açılacak ve auth smoke ile doğrulanacak. Owner: Ahmed.
 - `npm audit` bulguları ayrı branch'te çözülmeli.
 - Fresh Supabase bootstrap öncesi hosted/local migration baseline kontrol edilmeli.
 

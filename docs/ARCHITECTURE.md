@@ -143,8 +143,7 @@ Kurallar:
 
 ## Kısa Riskler
 
-- Supabase leaked password protection mevcut Supabase planında açılamıyor; Pro plana geçilince açılacak.
-- Leaked password protection kod/migration yüzeyi değil; Supabase Dashboard Auth ayarı olarak açılır ve auth smoke ile doğrulanır.
+- Supabase leaked password protection kod/migration yüzeyi değildir; public beta kapsamında accepted external platform limitation olarak kalır.
 - Dependency audit ayrı branch ister.
 - Habit/goal/daily plan schema var ama görünür product flow yok.
 - Hosted/local legacy migration baseline yeni ortam bootstrap öncesi doğrulanmalı.

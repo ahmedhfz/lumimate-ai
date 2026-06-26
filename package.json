@@ -15,6 +15,7 @@
     "preview:web": "npm --workspace apps/web run preview",
     "start:web": "npm --workspace apps/web run start",
     "lint": "turbo lint",
+    "smoke:m8-mobile-hosted": "node scripts/m8-mobile-hosted-smoke.mjs",
     "test:e2e": "turbo test:e2e",
     "test:e2e:headed": "turbo test:e2e:headed",
     "audit": "npm audit"
