@@ -18,11 +18,11 @@ Dogru yol: Ayrilmis dependency branch'i, kucuk adimlar, her adimdan sonra mobile
 
 ## Mevcut Audit Snapshot
 
-2026-06-26 `npm.cmd audit --json` sonucu:
+2026-06-26 hardening cleanup sonrasi `npm.cmd audit --json` sonucu:
 
-- Toplam: 14 bulgu
-- High: 1
-- Moderate: 13
+- Toplam: 10 bulgu
+- High: 0
+- Moderate: 10
 - Critical: 0
 
 Ana kumeler:
@@ -31,8 +31,8 @@ Ana kumeler:
 | --- | --- | --- |
 | Mobile SDK zinciri | `expo`, `@expo/cli`, `@expo/metro-config`, `postcss` | Fix onerisi `expo@56.0.12`; major SDK hattidir. |
 | React Native test/tool zinciri | `react-native`, `babel-jest`, `babel-plugin-istanbul`, `js-yaml` | Fix onerisi `react-native@0.86.0`; mobile uyumluluk smoke ister. |
-| Runtime/transitive HTTP | `undici` | High bulgu; once lockfile/override ile izole cozulup cozulmedigi denenmeli. |
-| Observability/transitive | `@opentelemetry/core`, `@opentelemetry/resources`, `@opentelemetry/sdk-trace-base` | Transitive patch adayi; Sentry/Next build etkisi kontrol edilmeli. |
+| Runtime/transitive HTTP | `undici` | `undici@6.27.0` override ile high bulgu kapandi. |
+| Observability/transitive | `@opentelemetry/core`, `@opentelemetry/resources`, `@opentelemetry/sdk-trace-base` | `2.8.0` override ile moderate transitive bulgular kapandi. |
 
 ## Scope
 
@@ -40,9 +40,8 @@ Yapilacak:
 
 1. Ayrilmis dependency branch'i ac.
 2. Audit snapshot'i tekrar al.
-3. Once major upgrade gerektirmeyen transitive patch/override adaylarini dene.
-4. High `undici` bulgusunu ilk once kapatmayi hedefle.
-5. Expo/React Native major upgrade gerekiyorsa bunu ayri alt faz olarak ele al.
+3. Major upgrade gerektirmeyen transitive patch/override adaylarini dene. Tamamlandi: `undici@6.27.0` ve OpenTelemetry `2.8.0`.
+4. Expo/React Native major upgrade gerekiyorsa bunu ayri alt faz olarak ele al.
 
 Yapilmayacak:
 
@@ -79,7 +78,8 @@ Hedef:
 
 Yontem:
 
-- Once lockfile-only veya dar `overrides` denenir.
+- `undici` ve OpenTelemetry icin dar `overrides` uygulandi.
+- `js-yaml` mevcut registry latest hattinda major upgrade'e gittigi ve React Native audit fix'i `react-native@0.86.0` onerisine bagli kaldigi icin bu fazda uygulanmadi.
 - Her override gerekcesi PR aciklamasinda yazilir.
 - Override Expo/RN resolver davranisini bozarsa geri alinir.
 
@@ -122,7 +122,7 @@ Expo/RN major upgrade varsa ek olarak:
 Merge edilebilir:
 
 - Critical/high audit bulgusu kalmadiysa.
-- Moderate bulgular ya kapandiysa ya da yazili accepted risk olarak ayrildiysa.
+- Moderate bulgular ya kapandiysa ya da Expo/RN major upgrade gerektirdigi icin yazili deferred risk olarak ayrildiysa.
 - Mobile ve web validation geciyorsa.
 
 Merge edilmez:
