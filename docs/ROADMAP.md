@@ -6,10 +6,9 @@ Bu dosya faz yönünü tutar. Güncel release durumu `CURRENT_STATUS.md`, backlo
 
 Public beta release gate:
 
-1. M8 mobile manual/device smoke'u tamamla.
-2. Hosted Supabase task ownership/RPC smoke'u mobile M8 yüzeyi için tekrar doğrula.
+1. Android cihaz/emulator ile M8 mobile manual/device smoke'u tamamla.
+2. İkinci test kullanıcısıyla mobile task cross-user ownership negatif testini tamamla.
 3. Dependency cleanup için ayrı branch aç.
-4. Supabase Pro plana geçildikten sonra leaked password protection ayarını Dashboard'dan aç ve auth smoke ile doğrula.
 
 ## Phase 1: MVP Stabilization
 
@@ -29,7 +28,7 @@ Kapsam:
 Exit:
 
 - Lint/build/E2E geçmeli.
-- Critical public beta blocker kalmamalı; Pro plan gerektiren Supabase leaked password protection kabul edilmiş platform/plan limiti olarak takip edilmeli.
+- Critical public beta blocker kalmamalı.
 - Auth/task/AI smoke tamamlandı.
 
 ## Phase 2: Product Polish

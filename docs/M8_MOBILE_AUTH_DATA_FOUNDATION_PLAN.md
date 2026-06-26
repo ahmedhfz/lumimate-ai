@@ -1,6 +1,6 @@
 # M8 Mobile Auth + Data Foundation
 
-Son guncelleme: 2026-06-15
+Son guncelleme: 2026-06-26
 
 Bu dokuman M8 mobile auth, Supabase client, Today data ve task RPC entegrasyonunun guvenlik review sonucunu ve mevcut uygulama kapsamni tutar.
 
@@ -20,7 +20,7 @@ Dayanak:
 - `create_task_with_label`, `update_task_with_label`, `set_task_completion`, `delete_task_with_progress` owner check'i `auth.uid()` ile yapar.
 - `20260604211117_lock_down_task_profile_writes.sql` authenticated role icin direct `tasks` insert/update/delete grant'lerini kaldirir.
 
-Hosted Supabase metadata bu turda degistirilmedi. Hosted grant/RLS tekrar dogrulamasi manual smoke/follow-up olarak kalir.
+Hosted Supabase metadata bu turda degistirilmedi. 2026-06-26 `npm.cmd run smoke:m8-mobile-hosted` ile E2E smoke account login/bootstrap, task create/read/update/complete/duplicate complete/uncomplete/delete ve anon rejection gecti. `apps/mobile/.env.local` icindeki Expo public Supabase env key adlariyla Expo Android export da gecti. Ikinci kullanici gerektiren cross-user ownership negatif testi, ikinci smoke user env'i verilirse ayni scriptte calisir; mevcut ortamda skip kalir.
 
 ## 2. M8 Implementation Scope
 
@@ -149,11 +149,11 @@ Mevcut `/api/ai/chat` web cookie-based session ile calisir. Mobile AI icin ileri
 
 ## 8. Accepted Limitations
 
-- Hosted Supabase metadata bu turda canli sorgulanmadi ve degistirilmedi.
-- Hosted RLS/grant verification manual follow-up olarak kalir.
+- Hosted Supabase metadata bu turda degistirilmedi.
+- Ikinci kullanici gerektiren hosted cross-user ownership negatif testi manual follow-up olarak kalir.
 - `MOBILE_EXPO_READINESS_PLAN.md` repoda yok; hayalet docs referansi birakilmadi.
 - `npm audit` SDK 54 transitive dependency zinciri nedeniyle mevcut accepted risk olarak kalir; `npm audit fix` calistirilmadi.
-- Manual device smoke ve gercek hosted auth/task lifecycle smoke kullanici credential/device gerektirir.
+- Manual device smoke kullanici credential/device gerektirir.
 - Reset password ve Google OAuth sadece deep link hazirlik seviyesinde bekler.
 
 ## 9. Validation Plan
@@ -167,6 +167,7 @@ npm.cmd run build
 npm.cmd --workspace apps/mobile run lint
 npm.cmd --workspace apps/mobile run build
 npx.cmd expo install --check
+npm.cmd run smoke:m8-mobile-hosted
 ```
 
 Manual/device:
