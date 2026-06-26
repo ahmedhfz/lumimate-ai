@@ -4,11 +4,19 @@ Bu dosya faz yönünü tutar. Güncel release durumu `CURRENT_STATUS.md`, backlo
 
 ## Şu Anki Odak
 
-Public beta release gate:
+Release/M8 remote hardening phase main üzerinde kapandı. Yeni feature phase'i temiz branch/worktree üzerinden başlayabilir.
 
-1. Android cihaz/emulator ile M8 mobile manual/device smoke'u tamamla.
-2. İkinci test kullanıcısıyla mobile task cross-user ownership negatif testini tamamla.
-3. Dependency cleanup için ayrı branch aç.
+Aktif repo işi:
+
+1. Yeni feature scope'unu netleştir.
+2. AI read-only insights implementation planlanacaksa `AI_READ_ONLY_INSIGHTS_PLAN.md` contract'ını takip et.
+3. Dependency audit cleanup gerekiyorsa `DEPENDENCY_AUDIT_PLAN.md` doğrultusunda ayrı dependency branch'i aç.
+
+External/manual checklist:
+
+- Android cihaz/emulator ile M8 mobile manual/device smoke'u tamamla.
+- İkinci test kullanıcısıyla mobile task cross-user ownership negatif testini tamamla.
+- Production auto-deploy sonrası route smoke'u tekrar doğrula.
 
 ## Phase 1: MVP Stabilization
 
