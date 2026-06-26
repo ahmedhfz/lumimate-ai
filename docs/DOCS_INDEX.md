@@ -19,11 +19,13 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 | `docs/FUTURE_PRODUCT_AREAS.md` | Şimdi build edilmeyecek ürün alanları | Gelecek fikirleri scope'a sokulmak istendiğinde | Backlog alanı eklenince/çıkarılınca |
 | `docs/PHASE_3_AGENTIC_AI.md` | AI phase amacı ve mevcut AI durumu | AI context, memory, prompt, evaluation işlerinde | AI phase durumu veya uygulama sırası değişince |
 | `docs/AI_TOOL_CALLING_PLAN.md` | AI tool calling gelecek planı | AI action, task mutation, confirmation tasarlarken | Tool registry/schema/confirmation planı değişince |
+| `docs/AI_READ_ONLY_INSIGHTS_PLAN.md` | AI read-only insight planı | AI öneri/insight davranışı planlanırken | Read-only insight contract, veri kaynağı veya QA planı değişince |
 | `docs/AI_OBSERVABILITY.md` | `ai_logs` ürün içi AI observability | AI logging, route_type, token/context sinyali işlerinde | `ai_logs` schema veya log güvenliği değişince |
 | `docs/AI_QA_PLAYWRIGHT.md` | Playwright AI smoke/E2E kapsamı | AI davranışı doğrulaması istendiğinde | E2E test kapsamı veya env gereksinimi değişince |
 | `docs/SENTRY_MONITORING.md` | Sentry runtime exception monitoring | Sentry config, scrubber, source map işlerinde | Sentry kapsamı veya config değişince |
 | `docs/DESIGN_SYSTEM.md` | UI guardrail ve mevcut design system | UI, responsive, visual polish işlerinde | UI primitive, token veya redesign policy değişince |
 | `docs/GIT_PUBLISH_RULES.md` | Commit, push, PR kuralları | Commit/push/PR istendiğinde | Publish akışı veya commit disiplini değişince |
+| `docs/DEPENDENCY_AUDIT_PLAN.md` | Dependency audit cleanup planı | `npm audit`, Expo/RN upgrade veya transitive dependency cleanup planlanırken | Audit snapshot, dependency strategy veya validation gate değişince |
 | `docs/MOBILE_BOOTSTRAP_FINAL_SMOKE.md` | M0-M7 mobile bootstrap kapanış ve final smoke özeti | Mobile bootstrap fazının kapanış sonucu veya sonraki mobile phase planlanırken | Final smoke sonucu veya accepted audit risk değişince |
 | `docs/M8_MOBILE_AUTH_DATA_FOUNDATION_PLAN.md` | M8 mobile auth/data foundation planı | Mobile auth, session, Today data, deep link hazırlığı veya M8 implementation planlanırken | M8 scope, security decision, data surface veya implementation adımları değişince |
 | `docs/M8_MOBILE_SMOKE_REPORT.md` | M8 mobile release gate smoke matrisi, bulgular ve karar | M8 release gate, mobile auth/data smoke veya cihaz/manual doğrulama durumunda | M8 smoke sonucu, blocker veya release gate kararı değişince |
@@ -40,8 +42,10 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 - Onboarding implementation planı: `ONBOARDING_IMPLEMENTATION_PLAN.md`
 - AI phase: `PHASE_3_AGENTIC_AI.md`
 - AI tool calling gelecek planı: `AI_TOOL_CALLING_PLAN.md`
+- AI read-only insights planı: `AI_READ_ONLY_INSIGHTS_PLAN.md`
 - AI logs: `AI_OBSERVABILITY.md`
 - Runtime monitoring: `SENTRY_MONITORING.md`
+- Dependency audit planı: `DEPENDENCY_AUDIT_PLAN.md`
 - UI guardrails: `DESIGN_SYSTEM.md`
 - Agent kuralları: `AGENTS.md`
 - Agent mission şablonları: `AGENT_MISSIONS.md`
