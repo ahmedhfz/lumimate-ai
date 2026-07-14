@@ -1,32 +1,19 @@
 import type { Breadcrumb, Event } from "@sentry/nextjs";
 
 const FILTERED = "[Filtered]";
-const MAX_DEPTH = 6;
-const HIGH_RISK_MARKERS = [
-  "CURRENT_USER_CONTEXT",
-  "USER_MEMORY_CONTEXT",
-  "LATEST_USER_MESSAGE",
-  "raw prompt",
-  "raw user message",
-  "memory content",
-  "userContext",
-  "buildUserAIContextMessage",
-  "buildUserMemoryContextMessage",
-];
-
-const SENSITIVE_TEXT_PATTERN =
-  /(api\s*key|x-goog-api-key|gemini_api_key|sentry_auth_token|authorization|bearer|token|password|passphrase|secret|private\s*key|service\s*role|jwt|şifre|sifre|parola)/gi;
+const MAX_DEPTH = 8;
+const HIGH_RISK_TEXT_PATTERN =
+  /(CURRENT_USER_CONTEXT|USER_MEMORY_CONTEXT|LATEST_USER_MESSAGE|raw[ _-]?prompt|raw[ _-]?user[ _-]?message|memory[ _-]?content|userContext|buildUserAIContextMessage|buildUserMemoryContextMessage|recovery[ _-]?code)/i;
+const CREDENTIAL_TEXT_PATTERN =
+  /(api\s*key|x-goog-api-key|gemini_api_key|sentry_auth_token|authorization|bearer|cookie|set-cookie|token|password|passphrase|secret|private\s*key|service\s*role|jwt|şifre|sifre|parola)/i;
+const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 
 const SENSITIVE_KEY_PATTERN =
-  /^(authorization|cookie|cookies|set-cookie|password|passphrase|secret|token|api[_-]?key|private[_-]?key|service[_-]?role|jwt)$/i;
+  /^(authorization|cookie|cookies|set-cookie|password|passphrase|secret|token|api[_-]?key|private[_-]?key|service[_-]?role|jwt|prompt|raw[_-]?(prompt|context)|user[_-]?message|recovery[_-]?(code|token)|email|e-mail)$/i;
 
 const REQUEST_PAYLOAD_KEYS = new Set(["data", "body", "formData", "query_string", "cookies", "headers"]);
 
 export function sanitizeSentryEvent<TEvent extends Event>(event: TEvent): TEvent | null {
-  if (containsHighRiskMarker(event)) {
-    return null;
-  }
-
   const sanitizedEvent = sanitizeValue(event) as TEvent;
 
   delete sanitizedEvent.user;
@@ -35,7 +22,9 @@ export function sanitizeSentryEvent<TEvent extends Event>(event: TEvent): TEvent
     // Request payload ve header'lar prompt/user message/secret taşıyabileceği için Sentry'ye gönderilmez.
     sanitizedEvent.request = {
       method: sanitizedEvent.request.method,
-      url: sanitizeString(sanitizedEvent.request.url),
+      url: sanitizedEvent.request.url
+        ? stripUrlQueryAndHash(sanitizedEvent.request.url)
+        : undefined,
     };
   }
 
@@ -43,10 +32,6 @@ export function sanitizeSentryEvent<TEvent extends Event>(event: TEvent): TEvent
 }
 
 export function sanitizeSentryBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
-  if (containsHighRiskMarker(breadcrumb)) {
-    return null;
-  }
-
   return sanitizeValue(breadcrumb) as Breadcrumb;
 }
 
@@ -56,7 +41,7 @@ function sanitizeValue(value: unknown, depth = 0, parentKey = ""): unknown {
   }
 
   if (typeof value === "string") {
-    return sanitizeString(value);
+    return sanitizeString(value, parentKey);
   }
 
   if (typeof value !== "object" || value === null) {
@@ -90,23 +75,42 @@ function shouldFilterKey(key: string, parentKey: string) {
   return parentKey === "request" && REQUEST_PAYLOAD_KEYS.has(key);
 }
 
-function sanitizeString(value: string | undefined) {
+function sanitizeString(value: string | undefined, key = "") {
   if (!value) {
     return value;
   }
 
-  return value.replace(SENSITIVE_TEXT_PATTERN, FILTERED);
+  const withoutUrlMetadata = isUrlKey(key) || looksLikeUrl(value)
+    ? stripUrlQueryAndHash(value)
+    : value;
+
+  if (
+    HIGH_RISK_TEXT_PATTERN.test(withoutUrlMetadata) ||
+    CREDENTIAL_TEXT_PATTERN.test(withoutUrlMetadata)
+  ) {
+    return FILTERED;
+  }
+
+  return withoutUrlMetadata.replace(EMAIL_PATTERN, FILTERED);
 }
 
-function containsHighRiskMarker(value: unknown) {
-  const serializedValue = safeSerialize(value);
-  return HIGH_RISK_MARKERS.some((marker) => serializedValue.includes(marker));
+function isUrlKey(key: string) {
+  return /(^|[_-])(url|uri|href)$|^(url|uri|href)$/i.test(key);
 }
 
-function safeSerialize(value: unknown) {
+function looksLikeUrl(value: string) {
+  return /^(https?:\/\/|\/)[^\s]+[?#]/i.test(value);
+}
+
+function stripUrlQueryAndHash(value: string) {
   try {
-    return JSON.stringify(value) ?? "";
+    if (value.startsWith("/")) {
+      return value.split(/[?#]/, 1)[0];
+    }
+
+    const url = new URL(value);
+    return `${url.origin}${url.pathname}`;
   } catch {
-    return "";
+    return value.replace(/[?#].*$/, "");
   }
 }
