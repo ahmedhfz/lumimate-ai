@@ -41,8 +41,4 @@ export default withSentryConfig(nextConfig, {
       removeDebugLogging: true,
     },
   },
-  errorHandler: () => {
-    // Upload hatası secret veya uzak servis payload'ı içerebileceği için ayrıntı loglanmaz.
-    console.warn("[sentry] source map upload failed");
-  },
 });

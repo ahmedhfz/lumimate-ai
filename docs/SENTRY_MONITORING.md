@@ -73,7 +73,7 @@ Scrubber request, nested error, breadcrumb, span ve trace fixture'larıyla deter
 - Env tam ise upload aktif.
 - Env eksikse source map upload disable olur.
 - Upload sonrası client source map dosyaları temizlenir.
-- Normal upload özeti build logunda görünür; source map upload başarısız olursa yalnızca redacted warning basılır ve build durdurulmaz.
+- Normal upload özeti build logunda görünür; source map env'i tamken upload başarısız olursa release build fail eder.
 - Turborepo `build.env` allowlist'i Sentry/Gemini/Supabase build key'lerini ve `VERCEL_ENV` değerini build task'ına geçirir; böylece platform env'i filtrelenmez ve preview/production cache ayrımı korunur.
 - Hosted release workflow source map env'ini zorunlu doğrular ve bu env ile production build çalıştırır.
 
