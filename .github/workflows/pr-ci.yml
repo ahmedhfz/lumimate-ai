@@ -1,0 +1,54 @@
+name: PR CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run audit:ci
+
+  schema:
+    name: Schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.109.1
+      - run: npm run test:schema
+      - run: supabase db start
+      - run: supabase db reset --local --no-seed
+      - run: supabase db lint --local --level error --fail-on error
+      - name: Run database tests when present
+        shell: bash
+        run: |
+          if [ -d supabase/tests ]; then
+            supabase test db --local supabase/tests
+          fi
+      - name: Stop local database
+        if: always()
+        run: supabase stop --no-backup

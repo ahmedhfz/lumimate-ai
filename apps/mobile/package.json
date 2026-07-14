@@ -27,6 +27,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint App.tsx index.ts src --no-cache",
+    "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit"
   },
   "private": true

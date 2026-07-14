@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "packageManager": "npm@11.12.1",
+  "engines": {
+    "node": "24.x"
+  },
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -14,11 +17,19 @@
     "build": "turbo build",
     "preview:web": "npm --workspace apps/web run preview",
     "start:web": "npm --workspace apps/web run start",
+    "prebuild": "npm run env:check:build",
     "lint": "turbo lint",
+    "typecheck": "turbo typecheck",
+    "test": "turbo test",
+    "test:schema": "node scripts/validate-migrations.mjs",
     "smoke:m8-mobile-hosted": "node scripts/m8-mobile-hosted-smoke.mjs",
     "test:e2e": "turbo test:e2e",
     "test:e2e:headed": "turbo test:e2e:headed",
-    "audit": "npm audit"
+    "audit": "npm audit",
+    "audit:ci": "npm audit --audit-level=high",
+    "env:check:build": "node scripts/validate-env.mjs build",
+    "env:check:runtime": "node scripts/validate-env.mjs runtime",
+    "env:check:release": "node scripts/validate-env.mjs release"
   },
   "devDependencies": {
     "turbo": "^2.9.18"
