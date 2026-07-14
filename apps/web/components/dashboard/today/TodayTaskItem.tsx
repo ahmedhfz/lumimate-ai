@@ -5,9 +5,9 @@ import { TodayTaskIcon } from "@/components/dashboard/today/TodayTaskIcon";
 
 type TodayTaskItemProps = {
   task: AppTask;
-  onToggle: (task: AppTask) => void | Promise<void>;
+  onToggle: (task: AppTask) => void | Promise<unknown>;
   onEdit: (task: AppTask) => void;
-  onDelete: (taskId: string) => void | Promise<void>;
+  onDelete: (taskId: string) => void | Promise<unknown>;
 };
 
 export function TodayTaskItem({ task, onToggle, onEdit, onDelete }: TodayTaskItemProps) {

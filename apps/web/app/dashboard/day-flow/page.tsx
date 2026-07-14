@@ -32,7 +32,8 @@ export default function DayFlowPage() {
   };
 
   const handleSaveTask = async (values: TaskFormValues) => {
-    await saveTask(values, editingTask?.id);
+    const result = await saveTask(values, editingTask?.id);
+    if (!result.ok) throw new Error(result.error);
     closeModal();
   };
 

@@ -69,7 +69,7 @@ export default function TodayPage() {
   ]);
   const [chatThreads, setChatThreads] = useState<TodayChatThread[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
-  const [selectedChatDate, setSelectedChatDate] = useState(todayKey);
+  const [selectedChatDate, setSelectedChatDate] = useState<string>(todayKey);
   const [chatHistoryLoading, setChatHistoryLoading] = useState(false);
   const [assistantLoading, setAssistantLoading] = useState(false);
   const [assistantError, setAssistantError] = useState("");
@@ -237,7 +237,8 @@ export default function TodayPage() {
   };
 
   const handleSaveTask = async (values: TaskFormValues) => {
-    await saveTask(values, editingTask?.id);
+    const result = await saveTask(values, editingTask?.id);
+    if (!result.ok) throw new Error(result.error);
     if (!editingTask && firstTaskSuggestion && values.title.trim() === firstTaskSuggestion) {
       clearFirstTaskSuggestion();
       setFirstTaskSuggestion(null);
@@ -247,9 +248,9 @@ export default function TodayPage() {
 
   const handleToggleTask = async (task: AppTask) => {
     const completing = task.status !== "done";
-    await toggleTask(task);
+    const result = await toggleTask(task);
 
-    if (completing) {
+    if (completing && result.ok) {
       setTaskFeedback({
         id: `${task.id}-${Date.now()}`,
         message: `+${task.xpReward} XP kaydedildi. Streak ve progress güncellendi.`,

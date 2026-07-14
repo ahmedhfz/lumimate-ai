@@ -14,7 +14,7 @@ type DayFlowBoardProps = {
   loading: boolean;
   onCreateTask: () => void;
   onEditTask: (task: AppTask) => void;
-  onToggleTask: (task: AppTask) => void | Promise<void>;
+  onToggleTask: (task: AppTask) => void | Promise<unknown>;
 };
 
 type FlowState = "completed" | "current" | "upcoming" | "target";
@@ -279,7 +279,7 @@ function FlowNode({
   onToggleTask,
 }: {
   point: FlowPoint;
-  onToggleTask: (task: AppTask) => void | Promise<void>;
+  onToggleTask: (task: AppTask) => void | Promise<unknown>;
 }) {
   const styles = stateStyles[point.state];
   const completed = point.task.status === "done";

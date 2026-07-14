@@ -3,8 +3,8 @@
 import { ArrowRight, BarChart3, CalendarDays, Check, Dumbbell, GraduationCap, Sparkles, Star, SunMedium, Target } from "lucide-react";
 import { useState } from "react";
 import { assets } from "@/lib/assets";
-import { buildReportsData, buildSuggestions } from "@/lib/dashboard-data";
-import { useDashboardTasks } from "@/lib/use-dashboard-data";
+import { buildSuggestions } from "@/lib/dashboard-data";
+import { useDashboardAnalytics, useDashboardTasks } from "@/lib/use-dashboard-data";
 import { Card } from "@/components/ui/Card";
 import { Progress } from "@/components/ui/Progress";
 import { AssetImage } from "@/components/ui/AssetImage";
@@ -17,10 +17,27 @@ const accentMap = {
 };
 
 export default function SuggestionsPage() {
-  const { tasks } = useDashboardTasks();
-  const reports = buildReportsData(tasks);
-  const suggestions = buildSuggestions(tasks);
+  const { tasks, loading: tasksLoading, dataStatus: taskStatus, error: taskError } = useDashboardTasks();
+  const { analytics, loading: analyticsLoading, dataStatus: analyticsStatus, error: analyticsError } = useDashboardAnalytics();
   const [openReason, setOpenReason] = useState(false);
+
+  if (tasksLoading || analyticsLoading || taskStatus !== "ready" || analyticsStatus !== "ready" || !analytics) {
+    const error = taskError || analyticsError;
+    return (
+      <main className="space-y-5">
+        <section>
+          <h1 className="text-[34px] font-semibold leading-tight text-ink">Öneriler</h1>
+          <p className="mt-1.5 text-base font-normal text-[#4F4A68]">Görev yoğunluğunu ve ritmini açıklayan okunabilir içgörüler.</p>
+        </section>
+        <Card className={error ? "border-rose/20 bg-pink-50 p-4 text-sm font-semibold text-rose" : "p-5 text-sm font-semibold text-[#4F4A68]"} padding="none">
+          {tasksLoading || analyticsLoading ? "Öneri verileri yükleniyor." : error || "Öneri verileri eksik döndü; yanıltıcı öneri gösterilmiyor."}
+        </Card>
+      </main>
+    );
+  }
+
+  const reports = analytics.reports;
+  const suggestions = buildSuggestions(tasks);
   const workload = Math.min(100, tasks.filter((task) => task.status !== "done").length * 18);
   const balance = Math.max(0, 100 - workload);
   const summaryItems = [
