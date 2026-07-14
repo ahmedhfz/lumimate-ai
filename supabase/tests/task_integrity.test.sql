@@ -58,8 +58,8 @@ begin
     '20000000-0000-0000-0000-000000000004'::uuid
   ]) as task_id;
 
-  perform dblink_connect('progress_a', format('host=127.0.0.1 port=%s dbname=%s user=%s password=postgres', current_setting('port'), current_database(), current_user));
-  perform dblink_connect('progress_b', format('host=127.0.0.1 port=%s dbname=%s user=%s password=postgres', current_setting('port'), current_database(), current_user));
+  perform dblink_connect('progress_a', format('hostaddr=%s port=%s dbname=%s user=postgres password=postgres', inet_server_addr(), current_setting('port'), current_database()));
+  perform dblink_connect('progress_b', format('hostaddr=%s port=%s dbname=%s user=postgres password=postgres', inet_server_addr(), current_setting('port'), current_database()));
   perform value from dblink(
     'progress_a',
     format('select set_config(%L, %L, false)', 'request.jwt.claim.sub', test_user::text)
