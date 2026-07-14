@@ -6,8 +6,8 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 
 ## Aktif Odak
 
-- Production hardening üç sıralı PR olarak yürütülüyor; guardrail/security/CI fazı tamamlandı.
-- Sonraki faz data integrity ile web/mobile correctness olacak ve güncel `main` üzerinden başlayacak.
+- Production hardening üç sıralı PR olarak yürütülüyor; guardrail/security/CI fazı PR #32 ile tamamlandı.
+- Data integrity ile web/mobile correctness fazı aktif; migration hosted ortama yalnız PR merge/deploy doğrulaması sonrasında uygulanacak.
 - Business logic, auth, AI cost guard, observability ve mevcut MVP flow'larını sağlam tutma.
 - Onboarding implementation repo tarafında tamamlandı; hosted Supabase onboarding migration apply ve MCP smoke bu branch'te geçti.
 - Büyük redesign, payment, tool calling, AI DB mutation, Clerk migration veya eski migration rewrite yok.
@@ -22,7 +22,7 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - Auth flow'ları: login, signup, verify email, forgot/reset password, OAuth callback.
 - Protected dashboard: Today, Gün Akışı, Plan, Streak, Reports, Suggestions, Settings.
 - Task CRUD, completion, undo ve progress etkileri RPC/data layer ile yönetiliyor.
-- XP/rank/streak ve reports/suggestions ağırlıklı olarak task verisinden türetiliyor.
+- XP/rank/streak source-of-truth DB progress mutation katmanıdır; Reports/Streak bounded aggregate RPC sonucunu kullanır.
 - Server-side Gemini AI chat.
 - AI thread/message persistence.
 - Explicit Memory v1 ve Settings içinden memory yönetimi.
@@ -83,6 +83,10 @@ Later:
 - Sentry scrubber request/error/breadcrumb/span/trace fixture'larıyla doğrulandı; URL query/hash, auth/cookie header'ları, prompt/user message, recovery code ve email redaction kapsamına alındı.
 - Security header'ları login/dashboard/AI route local smoke'unda geçti; CSP preview/development için report-only, yalnız production build için enforce edilir.
 - Hosted/local Supabase migration listesi 2026-07-14 tarihinde birebir uyumlu ve linked schema lint hatasız doğrulandı.
+- Data integrity migration'ı aynı kullanıcı progress mutation'larını tek advisory lock altında serialize eder; archive/restore aynı task ID, status, completion, link ve XP etkisini korur.
+- Task read yüzeyi 63 günlük bounded range, 500 kayıtlık cursor sayfalama ve Reports/Streak aggregate RPC'lerine ayrıldı; veri sonucu `ready|incomplete|error` olarak taşınır.
+- Web/mobile task kategori, priority, status, renk ve İstanbul tarih sözleşmeleri `@lumimate/shared` altında birleştirildi; yalnız exact legacy `Is` değeri `İş` olarak normalize edilir.
+- Mobile auth restore/sign-in/sign-out akışı event-driven state machine, tek kullanıcı bootstrap promise'i ve stale async sonuçları engelleyen session epoch guard kullanır.
 
 ## Aktif Smoke Route Scope
 
@@ -101,7 +105,7 @@ Later:
 
 ## Teknik Borç
 
-- `apps/web/lib/dashboard-data.ts` reports/streak/suggestions için compatibility yükü taşıyor.
+- Eski şema ile merge/deploy sıralamasında kesinti olmaması için bounded task/analytics fallback'i migration apply tamamlanana kadar tutulur; hosted apply sonrası kaldırılması ayrı cleanup adayıdır.
 - Settings persistence ayrımı: AI preference DB-backed, appearance/density localStorage. Geniş settings migration ayrı fazda değerlendirilmeli.
 - AI cevap kalitesi senaryo bazlı QA ile izlenmeli.
 - Sentry client bundle etkisi takip edilmeli.
@@ -115,9 +119,8 @@ Later:
 
 ## Sıradaki En Doğru İşler
 
-1. Production hardening PR 1 merge ve deployment smoke'unu kapat.
-2. Güncel `main` üzerinden data integrity ve web/mobile correctness PR'ını başlat.
-3. Son olarak AI write boundary ve retry-safe lifecycle PR'ını güncel `main` üzerinden yürüt.
+1. Data integrity ve web/mobile correctness PR'ını CI/preview smoke ile kapat; production deploy sonrası forward migration ve hosted smoke'u uygula.
+2. Son olarak AI write boundary ve retry-safe lifecycle PR'ını güncel `main` üzerinden yürüt.
 
 ## External / Manual Checklist
 

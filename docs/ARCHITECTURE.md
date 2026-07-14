@@ -61,7 +61,7 @@ Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/p
 - `apps/web/middleware.ts` Supabase auth cookie refresh akışını yönetir.
 - Dashboard route'ları server-side auth guard ile korunur.
 - Auth sonrası `bootstrap_user` RPC kullanılır.
-- Mobile M8 auth sonrası da `bootstrap_user` RPC kullanır.
+- Mobile M8 auth sonrası da `bootstrap_user` RPC kullanır; auth state `onAuthStateChange` event'i, tek in-flight bootstrap ve epoch guard ile uygulanır.
 - Auth provider teknik hataları kullanıcıya raw gösterilmez.
 - SMTP/OAuth ayarları Supabase Dashboard tarafında doğrulanır.
 - Mobile M8 session persistence AsyncStorage ile yapılır; SecureStore / Keychain / Keystore production öncesi ayrı security hardening adayıdır.
@@ -70,11 +70,13 @@ Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/p
 
 - UI `apps/web/lib/use-dashboard-data.ts` ve data layer üzerinden çalışır.
 - Mobile Today `apps/mobile/src/services/tasks.ts` içindeki sade Supabase service layer üzerinden çalışır.
-- Task reads `tasks`, `task_labels`, `task_label_links` tablolarından gelir.
+- Web/mobile task reads `list_tasks_in_date_range` bounded cursor RPC'sinden gelir; migration sıralaması için aynı limitlerle çalışan geçici direct-table fallback vardır.
 - App modeli `apps/web/lib/features/tasks` mapper/selector katmanında üretilir.
-- Task create/update/complete/delete RPC/service sınırında kalır.
+- Task create/update/complete/archive/restore RPC/service sınırında kalır.
 - XP/rank/streak etkileri client UI içine yayılmaz.
-- `apps/web/lib/dashboard-data.ts` compatibility/facade yükü taşır; yeni karmaşıklık buraya eklenmemeli.
+- Reports/Streak `get_task_dashboard_analytics` üzerinden exact 14 günlük haftalık ve 10 günlük recent aggregate okur; incomplete/error durumda sahte sıfır metrik render edilmez.
+- Aynı kullanıcı progress mutation'ları `app_private.lock_user_progress` transaction advisory lock'u ile serialize edilir. Delete undo `app_private.task_delete_snapshots` üzerinden aynı task ID ve ilişkileri korur.
+- `@lumimate/shared` generated Supabase type'ları ile task category/priority/status/color/date contract'ının source-of-truth'udur.
 
 ## Supabase
 
@@ -95,6 +97,10 @@ Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/p
 - `update_task_with_label`
 - `set_task_completion`
 - `delete_task_with_progress`
+- `archive_task_with_progress`
+- `restore_task_with_progress`
+- `list_tasks_in_date_range`
+- `get_task_dashboard_analytics`
 - `consume_ai_daily_usage`
 - `refund_ai_daily_usage` legacy/private function olarak kalabilir ama authenticated kullanıcıya execute açık değildir.
 
