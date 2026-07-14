@@ -25,6 +25,8 @@ Bu testler tam ürün QA değildir; smoke/regression korumasıdır.
 E2E_BASE_URL=http://localhost:3000
 E2E_USER_EMAIL=
 E2E_USER_PASSWORD=
+# Yalnızca Vercel korumalı preview smoke için process-level cookie.
+E2E_VERCEL_BYPASS_COOKIE=
 ```
 
 Ek gereksinimler:
@@ -46,6 +48,8 @@ npm.cmd run test:e2e:headed
 ```
 
 Localhost base URL kullanılırsa Playwright dev server başlatır veya mevcut server'ı reuse eder.
+
+Vercel preview deployment protection açıkken smoke çalıştırılacaksa bypass cookie Vercel CLI ile runtime'da alınır ve `E2E_VERCEL_BYPASS_COOKIE` üzerinden Playwright storage state'e aktarılır. Cookie repo, env dosyası veya log içine yazılmaz; production koruması kapatılmaz.
 
 ## AI Limit 429 Targeted Smoke
 

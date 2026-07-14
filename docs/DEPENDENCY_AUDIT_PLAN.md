@@ -1,6 +1,6 @@
 # Dependency Audit Plan
 
-Son guncelleme: 2026-06-26
+Son guncelleme: 2026-07-14
 
 Bu dokuman public beta oncesi dependency audit temizligini nasil ele alacagimizi planlar. Bu branch docs-only'dir; package, lockfile veya runtime kod degistirmez.
 
@@ -18,11 +18,11 @@ Dogru yol: Ayrilmis dependency branch'i, kucuk adimlar, her adimdan sonra mobile
 
 ## Mevcut Audit Snapshot
 
-2026-06-26 hardening cleanup sonrasi `npm.cmd audit --json` sonucu:
+2026-07-14 temiz `npm.cmd ci` sonrasi `npm.cmd audit --json` sonucu:
 
-- Toplam: 10 bulgu
+- Toplam: 5 bulgu
 - High: 0
-- Moderate: 10
+- Moderate: 5
 - Critical: 0
 
 Ana kumeler:
@@ -30,7 +30,7 @@ Ana kumeler:
 | Kume | Ornek paket | Not |
 | --- | --- | --- |
 | Mobile SDK zinciri | `expo`, `@expo/cli`, `@expo/metro-config`, `postcss` | Fix onerisi `expo@56.0.12`; major SDK hattidir. |
-| React Native test/tool zinciri | `react-native`, `babel-jest`, `babel-plugin-istanbul`, `js-yaml` | Fix onerisi `react-native@0.86.0`; mobile uyumluluk smoke ister. |
+| Build/test tool zinciri | `js-yaml` | Mevcut iki transitive path moderate advisory tasir; high/critical degildir. |
 | Runtime/transitive HTTP | `undici` | `undici@6.27.0` override ile high bulgu kapandi. |
 | Observability/transitive | `@opentelemetry/core`, `@opentelemetry/resources`, `@opentelemetry/sdk-trace-base` | `2.8.0` override ile moderate transitive bulgular kapandi. |
 

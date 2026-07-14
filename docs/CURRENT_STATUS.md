@@ -1,13 +1,13 @@
 # Current Status
 
-Son güncelleme: 2026-06-26
+Son güncelleme: 2026-07-14
 
 Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.md`, kararlar `DECISIONS.md`, env/deployment doğrulamaları `ENVIRONMENT_STATUS.md`, phase yönü `ROADMAP.md` içindedir.
 
 ## Aktif Odak
 
-- Release/M8 remote hardening phase main üzerinde kapandı.
-- Yeni feature phase'i temiz branch/worktree üzerinden başlayabilir.
+- Production hardening üç sıralı PR olarak yürütülüyor; guardrail/security/CI fazı tamamlandı.
+- Sonraki faz data integrity ile web/mobile correctness olacak ve güncel `main` üzerinden başlayacak.
 - Business logic, auth, AI cost guard, observability ve mevcut MVP flow'larını sağlam tutma.
 - Onboarding implementation repo tarafında tamamlandı; hosted Supabase onboarding migration apply ve MCP smoke bu branch'te geçti.
 - Büyük redesign, payment, tool calling, AI DB mutation, Clerk migration veya eski migration rewrite yok.
@@ -77,6 +77,12 @@ Later:
 - Lint, build ve E2E son kontroller geçti.
 - M8 remote/static/hosted smoke infrastructure PR #28 ile main'e alındı; bu PR M8 full manual gate kapatma işi değildir.
 - Dependency audit high `undici` ve OpenTelemetry transitive patch cleanup tamamlandı; audit sonucu high/critical bulgu kalmadı.
+- Node.js 24 LTS repo seviyesinde pinlendi; npm `11.12.1` pini korundu.
+- Web strict TypeScript, workspace typecheck, ESLint CLI ve deterministic Node unit test kapıları eklendi.
+- Credential gerektirmeyen PR CI ile credential zorunlu hosted auth/AI release smoke birbirinden ayrıldı.
+- Sentry scrubber request/error/breadcrumb/span/trace fixture'larıyla doğrulandı; URL query/hash, auth/cookie header'ları, prompt/user message, recovery code ve email redaction kapsamına alındı.
+- Security header'ları login/dashboard/AI route local smoke'unda geçti; CSP preview/development için report-only, yalnız production build için enforce edilir.
+- Hosted/local Supabase migration listesi 2026-07-14 tarihinde birebir uyumlu ve linked schema lint hatasız doğrulandı.
 
 ## Aktif Smoke Route Scope
 
@@ -99,20 +105,19 @@ Later:
 - Settings persistence ayrımı: AI preference DB-backed, appearance/density localStorage. Geniş settings migration ayrı fazda değerlendirilmeli.
 - AI cevap kalitesi senaryo bazlı QA ile izlenmeli.
 - Sentry client bundle etkisi takip edilmeli.
-- Dependency audit ayrı task olarak ele alınmalı.
 - Monorepo sonrası Vercel root directory/app root ayarı `apps/web` olarak doğrulanmalı.
 - Mobile bootstrap hattı M0-M7 tamamlandı. Web app `apps/web`, mobile app `apps/mobile`, shared/design/config/api-client paket iskeletleri ve Expo SDK 54 cihaz smoke'u hazır.
 - M8 mobile auth + data foundation kodu eklendi: Supabase RN client, AsyncStorage session persistence, email/password login/signup, session restore, logout, Today read ve task create/update/delete/complete RPC akışları.
 - M8 mobile static/config validation ve hosted auth/task lifecycle smoke 2026-06-26 geçti: Expo Doctor, Expo Android export temp env map ile, mobile lint/build, root lint/build, E2E ve `npm.cmd run smoke:m8-mobile-hosted` doğrulandı.
 - M8 mobile manual device smoke ve ikinci kullanıcı cross-user negative smoke Codex Remote ortamında external/manual checklist olarak kalır; yeni feature phase'ini bloke eden aktif repo işi değildir. `apps/mobile/.env.local` key adları bu çalışma alanında doğrulandı; secret değerler yazdırılmadı.
-- Dependency audit kalan moderate bulguları Expo SDK 56 / React Native 0.86 major upgrade hattındadır; güncel snapshot ve kararlar `DEPENDENCY_AUDIT_PLAN.md` içinde tutulur. `npm audit fix --force` veya Expo SDK major upgrade bu phase kapsamında yapılmadı.
+- Dependency audit kalan 5 moderate bulgusu Expo SDK major upgrade hattındadır; güncel snapshot ve kararlar `DEPENDENCY_AUDIT_PLAN.md` içinde tutulur. `npm audit fix --force` veya Expo SDK major upgrade bu phase kapsamında yapılmadı.
 - Mobile AsyncStorage token persistence public beta / M8 için kabul edildi; production öncesi SecureStore / Keychain / Keystore audit'i future security hardening item olarak takip edilmeli.
 
 ## Sıradaki En Doğru İşler
 
-1. Yeni feature phase'i için temiz branch/worktree aç.
-2. AI read-only insights implementation planlanacaksa `AI_READ_ONLY_INSIGHTS_PLAN.md` contract'ını takip et.
-3. Kalan dependency audit moderate bulguları için Expo/RN major upgrade planı gerektiğinde `DEPENDENCY_AUDIT_PLAN.md` doğrultusunda ayrı branch aç.
+1. Production hardening PR 1 merge ve deployment smoke'unu kapat.
+2. Güncel `main` üzerinden data integrity ve web/mobile correctness PR'ını başlat.
+3. Son olarak AI write boundary ve retry-safe lifecycle PR'ını güncel `main` üzerinden yürüt.
 
 ## External / Manual Checklist
 

@@ -1,6 +1,6 @@
 # Environment Status
 
-Son güncelleme: 2026-06-26
+Son güncelleme: 2026-07-14
 
 Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerleri hiçbir zaman yazılmaz.
 
@@ -16,6 +16,10 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | AI usage migration | `20260614165445_harden_ai_usage_and_memory_limits` hosted migration history içinde |
 | Onboarding migration | `20260616120000_add_onboarding_preferences` hosted migration history içinde; MCP post-apply smoke 2026-06-25 geçti |
 | Vercel env | Production ve preview için Supabase/Gemini/Sentry key adları mevcut |
+| Supabase migration alignment | 2026-07-14: 20 local migration ile hosted history birebir eşleşti; linked schema lint error vermedi |
+| PR 1 local route smoke | 2026-07-14: login `200`, unauthenticated dashboard `307 -> /login`, AI route `401`; security header'ları ve report-only CSP üç response'ta da mevcut |
+| PR 1 preview smoke | 2026-07-14: korumalı Vercel preview'da Playwright 24 geçti, provider kotasına bağlı 2 kontrollü skip oldu; login/dashboard, task create-update-complete-delete, reports ve authenticated AI doğrulandı; test görevi temizlendi |
+| Dependency audit | 2026-07-14: 5 moderate, 0 high, 0 critical; high gate geçiyor |
 
 Monorepo sonrası deploy notu:
 
@@ -68,6 +72,8 @@ E2E_SECOND_USER_EMAIL
 E2E_SECOND_USER_PASSWORD
 ```
 
+GitHub release smoke ayrıca `E2E_BASE_URL`, `E2E_USER_EMAIL`, `E2E_USER_PASSWORD` ve Sentry release key'lerini zorunlu tutar. Eksik key authenticated/LLM testlerini skip ettirmez; workflow env validation adımında fail eder.
+
 Kurallar:
 
 - Değerler yazılmaz.
@@ -119,7 +125,7 @@ Critical:
 
 Important:
 
-- `npm audit` bulguları ayrı branch'te çözülmeli.
+- Kalan 5 moderate audit bulgusu Expo SDK major upgrade hattında ve `DEPENDENCY_AUDIT_PLAN.md` içinde deferred risk olarak izlenir.
 - Fresh Supabase bootstrap öncesi hosted/local migration baseline kontrol edilmeli.
 
 ## .env.local.example

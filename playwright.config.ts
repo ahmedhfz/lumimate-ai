@@ -5,6 +5,10 @@ import { resolve } from "node:path";
 loadLocalEnv();
 
 const baseURL = process.env.E2E_BASE_URL || "http://localhost:3000";
+const protectionBypassStorageState = getProtectionBypassStorageState(
+  baseURL,
+  process.env.E2E_VERCEL_BYPASS_COOKIE,
+);
 const shouldStartWebServer = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(baseURL);
 const devServerPort = getBaseUrlPort(baseURL);
 const devServerCommand = process.platform === "win32"
@@ -23,6 +27,9 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL,
+    ...(protectionBypassStorageState
+      ? { storageState: protectionBypassStorageState }
+      : {}),
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
@@ -85,5 +92,38 @@ function getBaseUrlPort(url: string) {
     return parsedUrl.protocol === "https:" ? "443" : "80";
   } catch {
     return "3000";
+  }
+}
+
+function getProtectionBypassStorageState(baseUrl: string, setCookieValue?: string) {
+  if (!setCookieValue) {
+    return undefined;
+  }
+
+  try {
+    const [cookiePair] = setCookieValue.split(";", 1);
+    const separatorIndex = cookiePair.indexOf("=");
+
+    if (separatorIndex <= 0) {
+      return undefined;
+    }
+
+    return {
+      cookies: [
+        {
+          name: cookiePair.slice(0, separatorIndex),
+          value: cookiePair.slice(separatorIndex + 1),
+          domain: new URL(baseUrl).hostname,
+          path: "/",
+          expires: -1,
+          httpOnly: true,
+          secure: true,
+          sameSite: "Lax" as const,
+        },
+      ],
+      origins: [],
+    };
+  } catch {
+    return undefined;
   }
 }

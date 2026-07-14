@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "build": "echo \"no build configured\"",
-    "lint": "echo \"no lint configured\""
+    "lint": "echo \"no lint configured\"",
+    "typecheck": "echo \"no TypeScript sources\""
   }
 }

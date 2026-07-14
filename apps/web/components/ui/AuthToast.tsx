@@ -42,7 +42,6 @@ export function AuthToast({
 
     return () => window.clearTimeout(timeout);
     // Toast icerigi degistiginde sure yeniden baslasin.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentKey, timeoutMs]);
 
   return (

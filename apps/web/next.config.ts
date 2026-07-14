@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 import { loadEnvConfig } from "@next/env";
 import { resolve } from "node:path";
+import { buildSecurityHeaders } from "./lib/security/headers";
 
 loadEnvConfig(resolve(process.cwd(), "../.."));
 
@@ -10,6 +11,14 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   devIndicators: false,
   transpilePackages: ["@lumimate/shared"],
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: buildSecurityHeaders(process.env.VERCEL_ENV),
+      },
+    ];
+  },
 };
 
 const hasSentrySourceMapEnv = Boolean(
@@ -20,7 +29,7 @@ export default withSentryConfig(nextConfig, {
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,
   authToken: process.env.SENTRY_AUTH_TOKEN,
-  silent: true,
+  silent: false,
   telemetry: false,
   widenClientFileUpload: hasSentrySourceMapEnv,
   sourcemaps: {
@@ -31,8 +40,5 @@ export default withSentryConfig(nextConfig, {
     treeshake: {
       removeDebugLogging: true,
     },
-  },
-  errorHandler: (error) => {
-    console.warn("[sentry] source map upload skipped:", error.message);
   },
 });
