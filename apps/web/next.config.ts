@@ -29,7 +29,7 @@ export default withSentryConfig(nextConfig, {
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,
   authToken: process.env.SENTRY_AUTH_TOKEN,
-  silent: true,
+  silent: false,
   telemetry: false,
   widenClientFileUpload: hasSentrySourceMapEnv,
   sourcemaps: {
@@ -43,6 +43,6 @@ export default withSentryConfig(nextConfig, {
   },
   errorHandler: () => {
     // Upload hatası secret veya uzak servis payload'ı içerebileceği için ayrıntı loglanmaz.
-    console.warn("[sentry] source map upload skipped");
+    console.warn("[sentry] source map upload failed");
   },
 });
