@@ -42,6 +42,8 @@ Kalan önemli gate:
 
 ## Başlangıç
 
+Gereksinim: Node.js 24 LTS (`.nvmrc`) ve repo tarafından pinlenen npm 11.12.1.
+
 ```powershell
 npm.cmd install
 Copy-Item .env.local.example .env.local
@@ -67,11 +69,14 @@ Supabase SMTP, Google OAuth, Site URL ve redirect URL ayarları app env dosyası
 
 ```powershell
 npm.cmd run lint
+npm.cmd run typecheck
+npm.cmd test
 npm.cmd run build
 npm.cmd run test:e2e
+npm.cmd run audit:ci
 ```
 
-`npm audit` şu an bilinen dependency bulguları döndürüyor. `npm audit fix` bu branch'te çalıştırılmamalı; ayrı dependency branch'i açılmalı.
+`npm audit` 2026-07-14 snapshot'ında 5 moderate, 0 high ve 0 critical bulgu döndürüyor. Moderate bulgular Expo SDK major upgrade hattında deferred risk olarak izlenir; `npm audit fix --force` çalıştırılmaz.
 
 ## Ana Route'lar
 
@@ -131,4 +136,4 @@ Açıkça istenmedikçe yapılmaz:
 - Finance/health integration.
 - Kullanıcı onayı olmadan data mutate eden AI action.
 
-Native mobile bootstrap vardır; auth, gerçek API, deep link ve design entegrasyonu sonraki faz işidir. Bu yüzden domain logic UI katmanından ayrı tutulmalıdır.
+Mobile M8 auth ve task data foundation vardır; manual device smoke ve production-grade secure token storage ayrı hardening alanıdır. Domain logic UI katmanından ayrı tutulmalıdır.

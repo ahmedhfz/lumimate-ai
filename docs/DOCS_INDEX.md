@@ -1,6 +1,6 @@
 # Docs Index
 
-Son güncelleme: 2026-06-26
+Son güncelleme: 2026-07-14
 
 Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru source-of-truth dosyasını seçmesi için tutulur.
 

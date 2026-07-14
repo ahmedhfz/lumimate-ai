@@ -79,8 +79,14 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 ## Teknik
 
 - Framework Next.js olarak kalır.
+- Production ve CI runtime Node.js 24 LTS hattında kalır; repo `.nvmrc` ile exact patch, `engines.node` ile major sürümü pinler.
 - npm ve `package-lock.json` kullanılır.
+- npm `11.12.1` package-manager pini korunur.
 - Repo npm workspaces + Turborepo monorepo yapısını kullanır.
+- Web TypeScript `strict: true` çalışır; root ve TypeScript workspace'leri açık `typecheck` script'i sunar.
+- PR CI production credential gerektirmez ve gerçek LLM/hosted data write çalıştırmaz. Authenticated/LLM smoke ayrı manual/scheduled release workflow'unda çalışır; credential eksikliği skip değil açık failure'dır.
+- E2E Turbo cache kapalıdır; release kanıtı cache replay'e dayanmaz.
+- CSP preview ve development deploylarında report-only doğrulanır. Production deployunda enforce edilir; Supabase, Sentry ve gerekli asset origin'leri explicit allowlist'tedir.
 - Mevcut web app `apps/web` altında kalır.
 - Mobile app Expo React Native olarak `apps/mobile` altında bootstrap edilir.
 - Mobile bootstrap auth, gerçek API entegrasyonu, Supabase değişikliği veya UI redesign içermez.

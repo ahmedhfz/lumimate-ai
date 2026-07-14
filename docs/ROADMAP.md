@@ -4,13 +4,13 @@ Bu dosya faz yönünü tutar. Güncel release durumu `CURRENT_STATUS.md`, backlo
 
 ## Şu Anki Odak
 
-Release/M8 remote hardening phase main üzerinde kapandı. Yeni feature phase'i temiz branch/worktree üzerinden başlayabilir.
+Production hardening üç sıralı PR olarak aktif. Her PR yalnız önceki merge edildikten sonra güncel `main` üzerinden başlar.
 
 Aktif repo işi:
 
-1. Yeni feature scope'unu netleştir.
-2. AI read-only insights implementation planlanacaksa `AI_READ_ONLY_INSIGHTS_PLAN.md` contract'ını takip et.
-3. Kalan dependency audit moderate bulguları Expo/RN major upgrade gerektirdiği için future hardening branch'inde ele al.
+1. Production guardrails, security ve CI PR'ını merge/deploy smoke ile kapat.
+2. Data integrity ile web/mobile correctness PR'ını tamamla.
+3. AI write boundary ile retry-safe lifecycle PR'ını tamamla.
 
 External/manual checklist:
 

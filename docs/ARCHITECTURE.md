@@ -5,6 +5,7 @@ Bu dosya kalıcı teknik mimariyi özetler. Canlı/env durumu `ENVIRONMENT_STATU
 ## Stack
 
 - npm workspaces + Turborepo monorepo.
+- Node.js 24 LTS + npm 11.12.1.
 - `apps/web` altında Next.js 15 App Router.
 - `apps/mobile` altında Expo TypeScript bootstrap.
 - React 19 + TypeScript.
@@ -13,6 +14,7 @@ Bu dosya kalıcı teknik mimariyi özetler. Canlı/env durumu `ENVIRONMENT_STATU
 - Gemini REST API server-side route üzerinden.
 - Sentry runtime exception monitoring.
 - Playwright E2E smoke.
+- GitHub Actions credential'sız PR quality/schema gate'i ve ayrı hosted release smoke.
 
 ## Ana Klasörler
 
@@ -129,6 +131,14 @@ Kurallar:
 - Sentry ve `ai_logs` birbirinin yerine geçmez.
 - Raw prompt, raw context, raw user message, raw memory content ve secret loglanmaz.
 - Mobile M8 AI chat içermez; ileride mobile AI için cookie yerine Bearer-token destekli ayrı server API contract gerekir.
+
+## CI / Security Header
+
+- PR quality gate: temiz `npm ci`, ESLint CLI, strict typecheck, deterministic unit test, build ve high-level npm audit.
+- PR schema gate: migration filename/content kontrolü, local Supabase migration reset ve schema lint.
+- Hosted auth/AI/LLM smoke manual/scheduled release workflow'unda çalışır; gerekli credential eksikse workflow fail eder.
+- E2E Turbo cache kapalıdır.
+- Security header'ları Next.js route header contract'ından uygulanır. CSP preview/development için report-only, production için enforce edilir.
 
 ## Env
 

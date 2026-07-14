@@ -58,6 +58,11 @@ Sentry event scrubber şu verileri drop/redact eder:
 - Raw memory content.
 - `password`, `şifre`, `token`, `api key`, `private key`, `secret`, `service role`.
 - Request body, query string, cookie ve header payload'ları.
+- Request URL query ve hash bilgisi.
+- `Authorization`, `Cookie` ve `Set-Cookie` değerleri.
+- Recovery code ve email adresleri.
+
+Scrubber request, nested error, breadcrumb, span ve trace fixture'larıyla deterministic unit test altında doğrulanır. Redaction test sentinel'leri serialize edilmiş event içinde kalamaz.
 
 `sendDefaultPii: false` kullanılır. Session Replay veya Sentry Logs açılmadı.
 
@@ -69,6 +74,7 @@ Sentry event scrubber şu verileri drop/redact eder:
 - Env eksikse source map upload disable olur.
 - Upload sonrası client source map dosyaları temizlenir.
 - Source map upload başarısız olursa warning basar; build durdurulmaz.
+- Hosted release workflow source map env'ini zorunlu doğrular ve bu env ile production build çalıştırır.
 
 ## Kapsam Dışı
 
