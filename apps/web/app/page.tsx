@@ -18,12 +18,12 @@ export default async function HomePage() {
     <main className="min-h-screen bg-bg px-5 py-6 text-ink">
       <section className="mx-auto flex min-h-[calc(100vh-48px)] w-full max-w-5xl flex-col justify-center gap-8">
         <div className="max-w-2xl">
-          <p className="text-sm font-bold uppercase tracking-[0.16em] text-primary">LumiMate</p>
+          <p className="text-sm font-bold uppercase tracking-[0.16em] text-primary">LumiMate AI</p>
           <h1 className="mt-4 text-[42px] font-semibold leading-tight sm:text-[56px]">
             Gununu tek kucuk adima indiren gorev arkadasi.
           </h1>
           <p className="mt-5 max-w-xl text-base font-medium leading-7 text-muted">
-            Once kisa bir tercih akisiyle LumiMate&apos;i ayarla. Hesap olusturduktan sonra tercihler
+            Once kisa bir tercih akisiyle LumiMate AI&apos;ı ayarla. Hesap olusturduktan sonra tercihler
             DB&apos;ye kaydedilir ve Today ekraninda devam edersin.
           </p>
         </div>

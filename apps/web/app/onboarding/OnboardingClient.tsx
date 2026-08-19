@@ -61,7 +61,7 @@ export function OnboardingClient() {
       <section className="mx-auto grid min-h-[calc(100vh-40px)] w-full max-w-5xl content-center gap-5">
         <div>
           <Link href="/" className="text-sm font-bold text-primary">
-            LumiMate
+            LumiMate AI
           </Link>
           <h1 className="mt-3 text-[34px] font-semibold leading-tight sm:text-[46px]">AI tercihlerini ayarla</h1>
           <p className="mt-3 max-w-2xl text-sm font-medium leading-6 text-muted">

@@ -1,6 +1,6 @@
-# LumiMate
+# LumiMate AI
 
-LumiMate, kişisel üretkenlik ve günlük yaşam yönetimi için geliştirilen bir dashboard uygulamasıdır.
+LumiMate AI, kişisel üretkenlik ve günlük yaşam yönetimi için geliştirilen bir dashboard uygulamasıdır.
 
 Mevcut öncelik yeni feature sayısını artırmak değil; auth, task, progress, AI companion, memory, observability ve public beta güvenliğini sağlam tutmaktır.
 
@@ -9,7 +9,7 @@ Mevcut öncelik yeni feature sayısını artırmak değil; auth, task, progress,
 Repo gerçekliğine göre mevcut MVP:
 
 - npm workspaces + Turborepo monorepo.
-- `apps/web` altında Next.js 15 App Router + React 19 web app.
+- `apps/web` altında Next.js 16 App Router + React 19 web app.
 - `apps/mobile` altında Expo SDK 54 TypeScript bootstrap.
 - Shared package iskeletleri: `packages/shared`, `packages/design`, `packages/config`, `packages/api-client`.
 - Supabase Auth ve Supabase Postgres.

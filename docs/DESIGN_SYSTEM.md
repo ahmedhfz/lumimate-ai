@@ -76,7 +76,7 @@ Yeni primitive oluşturmadan önce mevcut yapı tekrar kullanılmalıdır.
 
 ## Formlar ve Auth UI
 
-- Auth formları LumiMate markasıyla tutarlı kalmalı.
+- Auth formları LumiMate AI markasıyla tutarlı kalmalı.
 - Login/signup password visibility toggle destekler.
 - Verify/forgot/reset flow'ları mevcut Supabase Auth akışını bozmayacak şekilde korunur.
 - Validation mesajları sade olmalı.

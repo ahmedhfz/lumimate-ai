@@ -135,7 +135,7 @@ export const onboardingLabels = {
 export const onboardingSteps = [
   {
     id: "aiTone",
-    question: "LumiMate seninle nasıl konuşsun?",
+    question: "LumiMate AI seninle nasıl konuşsun?",
     options: aiToneOptions,
   },
   {
@@ -160,7 +160,7 @@ export const onboardingSteps = [
   },
   {
     id: "supportStyle",
-    question: "Zor günde LumiMate ne yapsın?",
+    question: "Zor günde LumiMate AI ne yapsın?",
     options: supportStyleOptions,
   },
 ] as const;
@@ -250,7 +250,7 @@ export function buildOnboardingPreview(answers: OnboardingAnswers): OnboardingPr
   return {
     title: `${tone} ajan profili hazır`,
     bullets: [
-      `LumiMate ${aiToneDescriptions[answers.aiTone]} bir asistan gibi davranır.`,
+      `LumiMate AI ${aiToneDescriptions[answers.aiTone]} bir asistan gibi davranır.`,
       `Planlama tarzı: ${planning}. Zorlandığın alan: ${struggle}.`,
       `Zor günlerde varsayılan destek: ${support}; ${planningDescriptions[answers.planningStyle]}.`,
     ],

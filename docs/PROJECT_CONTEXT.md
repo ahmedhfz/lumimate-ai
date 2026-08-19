@@ -1,14 +1,14 @@
-# LumiMate Proje Bağlamı
+# LumiMate AI Proje Bağlamı
 
 Bu dosya ürün bağlamı için source of truth'tur. Güncel engineering durumu `CURRENT_STATUS.md`, canlı env/deployment bilgileri `ENVIRONMENT_STATUS.md`, phase yönü `ROADMAP.md` içinde tutulur.
 
 ## Ürün Özeti
 
-LumiMate kişisel üretkenlik ve yaşam yönetimi dashboard'udur.
+LumiMate AI kişisel üretkenlik ve yaşam yönetimi dashboard'udur.
 
 Mevcut MVP, kullanıcının günlük görevlerini yönetebildiği, ilerlemesini görebildiği, hafif XP/rank/streak döngüsü kurabildiği ve AI günlük asistanından pratik planlama desteği alabildiği bir deneyime odaklanır.
 
-Uzun vadeli yön yapılacaklar listesinden daha geniştir: LumiMate zamanla kullanıcının günlük hayatını, planlarını, hedeflerini, alışkanlıklarını, ilerlemesini ve kişisel bağlamını anlayan agentic bir yaşam asistanına dönüşebilir.
+Uzun vadeli yön yapılacaklar listesinden daha geniştir: LumiMate AI zamanla kullanıcının günlük hayatını, planlarını, hedeflerini, alışkanlıklarını, ilerlemesini ve kişisel bağlamını anlayan agentic bir yaşam asistanına dönüşebilir.
 
 ## Hedef Kullanıcı
 
@@ -24,7 +24,7 @@ Henüz netleşmeyenler:
 
 ## Temel Problem
 
-LumiMate günlük karar yorgunluğunu azaltmalıdır.
+LumiMate AI günlük karar yorgunluğunu azaltmalıdır.
 
 Ürün sadece görev saklamaz. Dağınık iş ve kişisel niyetleri net bir günlük akışa çevirir; completion, XP, rank, streak, reports ve AI yönlendirmesiyle ilerlemeyi görünür yapar.
 
@@ -62,7 +62,7 @@ Bu fikirler uygulanmış özellik değildir. Detay backlog için `FUTURE_PRODUCT
 
 ## Ürün Prensipleri
 
-LumiMate şu hissi vermeli:
+LumiMate AI şu hissi vermeli:
 
 - Premium.
 - Temiz.

@@ -1,6 +1,6 @@
 # Current Status
 
-Son güncelleme: 2026-07-14
+Son güncelleme: 2026-08-19
 
 Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.md`, kararlar `DECISIONS.md`, env/deployment doğrulamaları `ENVIRONMENT_STATUS.md`, phase yönü `ROADMAP.md` içindedir.
 
@@ -14,9 +14,10 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 
 ## Mevcut MVP
 
+- Canonical ürün adı `LumiMate AI`; repository ve hosted project slug'ı `lumimate-ai` olarak standardize edildi.
 - Monorepo root: npm workspaces + Turborepo.
-- Web app: `apps/web` altında Next.js 15 App Router + React 19.
-- Mobile app: `apps/mobile` altında Expo TypeScript bootstrap.
+- Web app: `apps/web` altında Next.js 16 App Router + React 19.
+- Mobile app: `apps/mobile` altında Expo SDK 57 + React Native 0.86 TypeScript uygulaması.
 - Shared package iskeletleri: `packages/shared`, `packages/design`, `packages/config`, `packages/api-client`.
 - Supabase Auth ve Supabase Postgres.
 - Auth flow'ları: login, signup, verify email, forgot/reset password, OAuth callback.

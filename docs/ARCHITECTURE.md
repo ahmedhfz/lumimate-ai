@@ -6,7 +6,7 @@ Bu dosya kalıcı teknik mimariyi özetler. Canlı/env durumu `ENVIRONMENT_STATU
 
 - npm workspaces + Turborepo monorepo.
 - Node.js 24 LTS + npm 11.12.1.
-- `apps/web` altında Next.js 15 App Router.
+- `apps/web` altında Next.js 16 App Router.
 - `apps/mobile` altında Expo TypeScript bootstrap.
 - React 19 + TypeScript.
 - Tailwind CSS.
@@ -14,6 +14,14 @@ Bu dosya kalıcı teknik mimariyi özetler. Canlı/env durumu `ENVIRONMENT_STATU
 - Gemini REST API server-side route üzerinden.
 - Sentry runtime exception monitoring.
 - Playwright E2E smoke.
+
+## İsimlendirme ve Kalıcı Kimlikler
+
+- Kullanıcıya görünen ürün adı `LumiMate AI`.
+- GitHub ve Vercel project slug'ı `lumimate-ai`.
+- Production domain `lumimateai.com` olarak kalır.
+- Workspace package scope'u `@lumimate/*`, browser storage prefix'i `lumimate:*` ve mobile deep-link scheme'i `lumimate://` olarak korunur.
+- Supabase project ref ve bu ref'ten türeyen API URL'leri yeniden adlandırılmaz.
 - GitHub Actions credential'sız PR quality/schema gate'i ve ayrı hosted release smoke.
 
 ## Ana Klasörler

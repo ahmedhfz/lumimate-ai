@@ -39,7 +39,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
     >
       <img
         src={assets.logoFull}
-        alt="LumiMate"
+        alt="LumiMate AI"
         className={cn(
           "w-auto object-contain",
           compact ? "h-8 max-w-[132px]" : "h-12 max-w-[188px]",
