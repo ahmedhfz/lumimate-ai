@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   let response = NextResponse.next({
     request,
   });
@@ -34,7 +34,7 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  // Supabase SSR cookie refresh middleware'de yapılır; layout sadece auth kararını verir.
+  // Supabase SSR cookie refresh proxy'de yapılır; layout sadece auth kararını verir.
   await supabase.auth.getUser();
 
   return response;

@@ -1,19 +1,18 @@
-import { FlatCompat } from "@eslint/eslintrc";
+import { defineConfig, globalIgnores } from "eslint/config";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTypescript from "eslint-config-next/typescript";
 
-const compat = new FlatCompat({
-  baseDirectory: import.meta.dirname,
-});
-
-const eslintConfig = [
-  ...compat.config({
-    extends: ["next/core-web-vitals", "next/typescript"],
+const eslintConfig = defineConfig([
+  ...nextVitals,
+  ...nextTypescript,
+  {
     rules: {
       "@next/next/no-img-element": "off",
+      // Mevcut effect'ler uzak veri, URL ve tarayıcı state'i senkronize ediyor; major upgrade bu akışları topluca değiştirmemeli.
+      "react-hooks/set-state-in-effect": "off",
     },
-  }),
-  {
-    ignores: [".next/**", "next-env.d.ts", "playwright-report/**", "test-results/**"],
   },
-];
+  globalIgnores([".next/**", "next-env.d.ts", "playwright-report/**", "test-results/**"]),
+]);
 
 export default eslintConfig;
