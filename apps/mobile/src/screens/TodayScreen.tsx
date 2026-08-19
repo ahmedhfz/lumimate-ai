@@ -43,6 +43,8 @@ export function TodayScreen() {
   }, [todayKey]);
 
   useEffect(() => {
+    // Effect uzak sunucu durumunu senkronize eder; state yalnızca async istek tamamlanınca güncellenir.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadTasks();
   }, [loadTasks]);
 
