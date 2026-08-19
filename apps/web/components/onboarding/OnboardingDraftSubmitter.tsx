@@ -6,6 +6,7 @@ import {
   readOnboardingDraft,
   writeFirstTaskSuggestion,
 } from "@/lib/onboarding/draft";
+import { PROFILE_CHANGED_EVENT } from "@/lib/events";
 
 type CompleteOnboardingResponse = {
   result?: {
@@ -42,7 +43,7 @@ export function OnboardingDraftSubmitter() {
 
         writeFirstTaskSuggestion(draft.preview.firstTaskSuggestion);
         clearOnboardingDraft();
-        window.dispatchEvent(new Event("gorev-takip:profile-changed"));
+        window.dispatchEvent(new Event(PROFILE_CHANGED_EVENT));
 
         await fetch("/api/product-events", {
           method: "POST",

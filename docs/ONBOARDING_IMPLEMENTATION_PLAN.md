@@ -2,7 +2,7 @@
 
 Son güncelleme: 2026-06-25
 
-Bu doküman LumiMate onboarding implementation için güvenli rollout planını ve mevcut branch durumunu tutar. İlk hedef küçük PR'larla production seviyesinde veri kontratı, güvenli handoff ve çalışabilir placeholder flow kurmaktı.
+Bu doküman LumiMate AI onboarding implementation için güvenli rollout planını ve mevcut branch durumunu tutar. İlk hedef küçük PR'larla production seviyesinde veri kontratı, güvenli handoff ve çalışabilir placeholder flow kurmaktı.
 
 ## Implementation Status
 

@@ -1,6 +1,6 @@
 # Environment Status
 
-Son güncelleme: 2026-07-14
+Son güncelleme: 2026-08-19
 
 Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerleri hiçbir zaman yazılmaz.
 
@@ -9,10 +9,12 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | Alan | Durum |
 | --- | --- |
 | Production domain | `lumimateai.com` Vercel üzerinden cevap veriyor; root auth-first `/login` akışı 2026-06-14 canlı smoke ile doğrulandı |
+| GitHub repository | `ahmedhfz/lumimate-ai` canonical repository adı |
+| Vercel project | `lumimate-ai`; production domain `lumimateai.com` aynı project üzerinde korunur |
 | Production auth smoke | 2026-06-14: unauthenticated root/dashboard redirect, login, authenticated redirects, signup/verify-email sayfaları, forgot-password request ve Google OAuth başlatma doğrulandı |
 | Task smoke | 2026-06-14: hosted Supabase üzerinde task create/update/complete/undo/delete RPC akışı E2E kullanıcıyla doğrulandı ve test kaydı temizlendi |
 | AI QA | Playwright E2E 19/19 geçti; AI limit `429` targeted production smoke 2026-06-14 geçti |
-| Supabase project | `rvxruspxuqgcdtsqfigh`, healthy hosted project |
+| Supabase project | Görünen ad `LumiMate AI`; ref `rvxruspxuqgcdtsqfigh` ve hosted bağlantılar korunur |
 | AI usage migration | `20260614165445_harden_ai_usage_and_memory_limits` hosted migration history içinde |
 | Onboarding migration | `20260616120000_add_onboarding_preferences` hosted migration history içinde; MCP post-apply smoke 2026-06-25 geçti |
 | Vercel env | Production ve preview için Supabase/Gemini/Sentry key adları mevcut |

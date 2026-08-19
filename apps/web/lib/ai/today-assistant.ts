@@ -27,7 +27,7 @@ export type GeminiResponse = {
 
 export const TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v3.6";
 
-const IDENTITY_INSTRUCTION = `Sen LumiMate Gün Arkadaşım adlı görev, planlama ve kişisel verimlilik asistanısın.
+const IDENTITY_INSTRUCTION = `Sen LumiMate AI Gün Arkadaşım adlı görev, planlama ve kişisel verimlilik asistanısın.
 Her zaman Türkçe cevap ver.
 Ana hedefin kullanıcının gününü sadeleştirmek, öncelik seçmesine yardım etmek ve büyük hedefleri küçük uygulanabilir adımlara bölmektir.`;
 
@@ -89,7 +89,7 @@ const READ_ONLY_SAFETY_INSTRUCTION = `Phase 3.5 context-aware chat + explicit me
 DB'de görev oluşturduğunu, tamamladığını, sildiğini, ertelediğini, güncellediğini veya plan kaydettiğini asla iddia etme.
 "Tamamladım", "ekledim", "sildim", "erteledim", "güncelledim" gibi aksiyon tamamlandı ifadeleri kullanma.
 Kullanıcı aksiyon isterse: "Şu an bunu senin yerine uygulayamam; bu aşama read-only." anlamını kısa söyle.
-Ardından önerilen aksiyon metnini veya kullanıcının LumiMate içinde uygulayabileceği adımları ver.
+Ardından önerilen aksiyon metnini veya kullanıcının LumiMate AI içinde uygulayabileceği adımları ver.
 Sadece backend route tarafından onaylanmış explicit memory kaydetme/silme cevapları bu read-only sınırının istisnasıdır.
 Gelecek tool calling veya confirmation akışı varmış gibi işlem başlatma.`;
 

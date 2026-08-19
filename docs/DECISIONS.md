@@ -4,6 +4,8 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 
 ## Ürün
 
+- Kullanıcıya görünen canonical marka `LumiMate AI`, repository ve hosted project slug'ı `lumimate-ai` olarak kullanılır.
+- Mevcut `lumimateai.com` domaini, `@lumimate/*` workspace package scope'u, `lumimate:*` browser storage anahtarları ve `lumimate://` mobile deep-link scheme'i geriye dönük uyumluluk için korunur.
 - Today ana günlük akıştır.
 - Mevcut app public demo değildir; dashboard auth gerektirir.
 - MVP stabilitesi yeni feature sayısından önemlidir.
@@ -38,6 +40,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 
 ## Database / Supabase
 
+- Supabase görünen proje adı marka ile hizalanabilir; kalıcı project ref, API URL'leri, key'ler ve migration history isim değişikliği için yenilenmez.
 - Supabase Postgres ve RLS kullanılır.
 - User-owned tablolarda ownership policy gerekir.
 - Task/progress etkileyen mutation'lar RPC/service sınırında kalır.

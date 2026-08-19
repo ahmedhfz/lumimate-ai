@@ -12,6 +12,7 @@ import {
   updateTask,
 } from "@/lib/dashboard-data";
 import { createClient } from "@/lib/supabase/client";
+import { PROFILE_CHANGED_EVENT } from "@/lib/events";
 
 type TaskDataState = {
   tasks: AppTask[];
@@ -28,8 +29,6 @@ type DashboardTasksApi = TaskDataState & {
   undoDeleteTask: () => Promise<void>;
   dismissDeletedTask: () => void;
 };
-
-const profileChangedEvent = "gorev-takip:profile-changed";
 
 type ProfileChangedEventDetail = {
   source?: symbol;
@@ -71,7 +70,7 @@ function useDashboardTasksController(): DashboardTasksApi {
 
   const notifyProfileDataChanged = useCallback(() => {
     // Task mutation sonrası profile/rank/streak yüzeyleri de taze veri okumalı.
-    window.dispatchEvent(new CustomEvent<ProfileChangedEventDetail>(profileChangedEvent, { detail: { source: eventSource.current } }));
+    window.dispatchEvent(new CustomEvent<ProfileChangedEventDetail>(PROFILE_CHANGED_EVENT, { detail: { source: eventSource.current } }));
   }, []);
 
   useEffect(() => {
@@ -90,10 +89,10 @@ function useDashboardTasksController(): DashboardTasksApi {
       void loadTasks();
     };
 
-    window.addEventListener(profileChangedEvent, handleTasksChanged);
+    window.addEventListener(PROFILE_CHANGED_EVENT, handleTasksChanged);
 
     return () => {
-      window.removeEventListener(profileChangedEvent, handleTasksChanged);
+      window.removeEventListener(PROFILE_CHANGED_EVENT, handleTasksChanged);
     };
   }, [loadTasks]);
 
@@ -245,11 +244,11 @@ function useDashboardProfileController() {
     }
 
     void loadProfile();
-    window.addEventListener(profileChangedEvent, loadProfile);
+    window.addEventListener(PROFILE_CHANGED_EVENT, loadProfile);
 
     return () => {
       active = false;
-      window.removeEventListener(profileChangedEvent, loadProfile);
+      window.removeEventListener(PROFILE_CHANGED_EVENT, loadProfile);
     };
   }, []);
 
