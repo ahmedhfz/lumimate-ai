@@ -7,7 +7,7 @@ Bu dosya kalıcı teknik mimariyi özetler. Canlı/env durumu `ENVIRONMENT_STATU
 - npm workspaces + Turborepo monorepo.
 - Node.js 24 LTS + npm 11.12.1.
 - `apps/web` altında Next.js 16 App Router.
-- `apps/mobile` altında Expo TypeScript bootstrap.
+- `apps/mobile` altında Expo SDK 57 + React Native 0.86 TypeScript uygulaması.
 - React 19 + TypeScript.
 - Tailwind CSS.
 - Supabase Auth, Supabase Postgres, RLS ve RPC.
@@ -66,7 +66,7 @@ Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/p
 
 - Supabase server/browser client'ları `apps/web/lib/supabase/server.ts` ve `apps/web/lib/supabase/client.ts` içindedir.
 - Mobile Supabase React Native client `apps/mobile/src/lib/supabase.ts` içindedir.
-- `apps/web/middleware.ts` Supabase auth cookie refresh akışını yönetir.
+- `apps/web/proxy.ts` Supabase auth cookie refresh akışını yönetir.
 - Dashboard route'ları server-side auth guard ile korunur.
 - Auth sonrası `bootstrap_user` RPC kullanılır.
 - Mobile M8 auth sonrası da `bootstrap_user` RPC kullanır.
