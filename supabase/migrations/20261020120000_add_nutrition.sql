@@ -330,6 +330,19 @@ begin
       raise exception 'Each meal item must be a JSON object' using errcode = '22023';
     end if;
 
+    if exists (
+      select 1
+      from unnest(array['meal', 'name', 'source']) as text_key(key)
+      where jsonb_typeof(item -> text_key.key) is distinct from 'string'
+    ) or exists (
+      select 1
+      from unnest(array['unit', 'food_id']) as text_key(key)
+      where item ? text_key.key
+        and jsonb_typeof(item -> text_key.key) not in ('string', 'null')
+    ) then
+      raise exception 'Meal item text fields must be strings' using errcode = '22023';
+    end if;
+
     if jsonb_typeof(item -> 'kcal') is distinct from 'number' then
       raise exception 'Meal item kcal must be a number' using errcode = '22023';
     end if;
@@ -422,8 +435,9 @@ declare
 begin
   perform app_private.nutrition_check_day(p_eaten_on);
 
-  if p_kcal is null then
-    raise exception 'Meal item kcal is required' using errcode = '22023';
+  -- NaN between kontrolünü geçemez; round(NaN)::integer ham hata vermeden önce reddedilir.
+  if p_kcal is null or p_kcal not between 0 and 10000 then
+    raise exception 'Meal item kcal must be between 0 and 10000' using errcode = '22023';
   end if;
 
   begin
@@ -477,6 +491,7 @@ $$;
 -- p_food_id verilirse o satır güncellenir. Verilmezse aynı barkodlu, barkod yoksa aynı
 -- adlı (büyük/küçük harf duyarsız, barkodsuz) kalem güncellenir; yoksa yeni kalem eklenir.
 -- Böylece onay kartındaki tekrarlı düzeltmeler kütüphanede kopya üretmez.
+-- Güncelleme tam değiştirmedir: null gelen barkod/porsiyon/alias alanları temizlenir.
 create or replace function app_private.upsert_food(
   p_food_id uuid,
   p_name text,
@@ -503,8 +518,8 @@ declare
   target_food_id uuid;
   saved_food public.foods;
 begin
-  if p_kcal is null then
-    raise exception 'Food kcal is required' using errcode = '22023';
+  if p_kcal is null or p_kcal not between 0 and 10000 then
+    raise exception 'Food kcal must be between 0 and 10000' using errcode = '22023';
   end if;
 
   select coalesce(array_agg(distinct btrim(alias)), '{}')
@@ -523,7 +538,8 @@ begin
     select id into target_food_id
     from public.foods
     where id = p_food_id
-      and user_id = current_user_id;
+      and user_id = current_user_id
+    for update;
 
     if target_food_id is null then
       raise exception 'Food not found' using errcode = 'P0002';
@@ -532,7 +548,8 @@ begin
     select id into target_food_id
     from public.foods
     where user_id = current_user_id
-      and barcode = clean_barcode;
+      and barcode = clean_barcode
+    for update;
   else
     select id into target_food_id
     from public.foods
@@ -540,7 +557,8 @@ begin
       and barcode is null
       and lower(name) = lower(clean_name)
     order by updated_at desc, id
-    limit 1;
+    limit 1
+    for update;
   end if;
 
   begin
@@ -595,6 +613,11 @@ begin
     when check_violation or not_null_violation or numeric_value_out_of_range then
       raise exception 'Invalid food: %', sqlerrm using errcode = '22023';
   end;
+
+  -- Hedef satır seçimden sonra silindiyse sessizce boş satır dönmez.
+  if saved_food.id is null then
+    raise exception 'Food not found' using errcode = 'P0002';
+  end if;
 
   return saved_food;
 end;
