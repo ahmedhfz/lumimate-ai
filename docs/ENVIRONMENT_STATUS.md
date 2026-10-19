@@ -23,6 +23,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | PR 1 preview smoke | 2026-07-14: korumalı Vercel preview'da Playwright 24 geçti, provider kotasına bağlı 2 kontrollü skip oldu; login/dashboard, task create-update-complete-delete, reports ve authenticated AI doğrulandı; test görevi temizlendi |
 | PR 2 local DB | 2026-07-14: forward migration fresh izole PostgreSQL'de uygulandı; 34 assertion ile bağımsız session lock, rollback, same-ID restore, 1.205 kayıt pagination, analytics ve label conflict doğrulandı. 2026-10-19: review düzeltmeleri sonrası Supabase CLI 2.109.1 ile `db reset`, `db lint` hatasız ve 38 assertion geçti (canlı streak decay ve case-variant label merge dahil) |
 | Dependency audit | 2026-10-19: 8 moderate, 22 high, 0 critical; high'ların tamamı patch'siz build/CLI-only `image-size`, `braces`, `node-forge` istisnaları; `audit:ci` geçiyor (`DEPENDENCY_AUDIT_PLAN.md`) |
+| PWA local smoke | 2026-10-19: `VERCEL_ENV=production` build + `next start` ile girişsiz `/manifest.webmanifest` yönlendirmesiz `200 application/manifest+json`, 4 ikon `200 image/png`; `/login` head'inde manifest, apple-touch-icon ve theme-color var; enforce CSP altında tarayıcıda ihlal yok. Telefonda kurulum henüz doğrulanmadı |
 
 Monorepo sonrası deploy notu:
 
@@ -45,6 +46,15 @@ Monorepo sonrası deploy notu:
 - AI limit doluyken explicit memory command `200` + `memory_ambiguous` döndü; quota tüketmedi. Bu smoke için oluşan geçici chat mesajları temizlendi.
 
 Bu smoke mailbox link takibi, gerçek şifre reset tamamlama ve gerçek Google hesabıyla final OAuth login adımını kapsamaz; bu adımlar kullanıcı mailbox/Google hesabı gerektirdiği için manuel doğrulanır.
+
+## PWA Kurulumu
+
+Kurulum HTTPS ister (`lumimateai.com`); manifest ve ikonlar girişsiz erişilebilir. Service worker olmadığı için kurulu uygulama çevrimdışı açılmaz.
+
+- Android: Chrome'da site açılır, menüden "Uygulamayı yükle" / "Ana ekrana ekle" seçilir. Chrome WebAPK oluşturur; launcher ikonu maskable varyanttır.
+- Xiaomi HyperOS/MIUI: Chrome'un uygulama bilgisi > Diğer izinler > "Ana ekran kısayolları" izni açık olmalıdır. İzin kapalıysa kurulum hata vermeden başarısız olur ve ikon ana ekranda görünmez.
+- iOS: Safari'de Paylaş > "Ana Ekrana Ekle". Ana ekran adı `LumiMate`, ikon 180x180 apple-touch-icon'dur; uygulama manifest `display: standalone` ile tarayıcı arayüzü olmadan açılır.
+- iOS ana ekran uygulamasının çerez/depolama alanı Safari'den ayrıdır; ilk açılışta yeniden giriş gerekebilir.
 
 ## Vercel Env Key'leri
 

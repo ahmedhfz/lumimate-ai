@@ -155,6 +155,14 @@ Kurallar:
 - E2E Turbo cache kapalıdır.
 - Security header'ları Next.js route header contract'ından uygulanır. CSP preview/development için report-only, production için enforce edilir.
 
+## PWA
+
+- `apps/web/app/manifest.ts` Next metadata route'u olarak `/manifest.webmanifest` sunar; `<link rel="manifest">` Next tarafından eklenir. `start_url` `/dashboard/today`, `scope` `/`, `display` `standalone`; renkler `globals.css` canvas/lilac token'larındandır.
+- İkonlar `apps/web/public/icons/` altındadır (192/512 `any`, 512 `maskable`, 180x180 `apple-touch-icon`) ve `scripts/generate-pwa-icons.mjs` ile `public/assets/logo-icon.svg`'den üretilir; elle düzenlenmez.
+- iOS meta'ları (`appleWebApp`, apple-touch-icon) ve `theme-color` root `layout.tsx` içindeki `metadata`/`viewport` export'larındadır.
+- `proxy.ts` matcher'ı `.webmanifest` ve görsel uzantılarını hariç tutar; manifest ve ikonlar oturum yenilemesi yapılmadan public sunulur. Dashboard auth guard'ı bundan etkilenmez. CSP `manifest-src 'self'` ve `img-src 'self'` ile bunlara izin verir.
+- Service worker ve offline önbellek yoktur: AI ve veri akışları zaten ağ gerektirir; Chrome kurulabilirlik için service worker istemez.
+
 ## Env
 
 Env key yüzeyi `ENVIRONMENT_STATUS.md` içinde tutulur.

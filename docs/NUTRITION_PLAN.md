@@ -23,7 +23,7 @@ Durum: **Planlandı, implementation başlamadı.** Bu dosya ayrı bir "Kalori Sa
 | Kişisel yemek kütüphanesi | Var | Düzeltilen kalemler ve barkodlu ürünler saklanır, sonraki AI isteklerinde bağlama eklenir |
 | Hedefler | Profilden Mifflin-St Jeor ile hesaplanır, elle düzenlenebilir | Elle düzenlendiyse profil değişince yeniden hesaplanmaz |
 | Ek takip | Kilo, su, haftalık özet | Haftalık özet ayrı tabloda tutulmaz, sorguyla hesaplanır |
-| Platform | Web PWA | LumiMate web'de manifest henüz yok, eklenmeli. Android'de kurulum Chrome'dan; Xiaomi HyperOS'ta Chrome'un "Ana ekran kısayolları" izni kapalıysa kurulum sessizce başarısız olur |
+| Platform | Web PWA | Manifest ve ikonlar eklendi (`apps/web/app/manifest.ts`, service worker yok). Android'de kurulum Chrome'dan; Xiaomi HyperOS'ta Chrome'un "Ana ekran kısayolları" izni kapalıysa kurulum sessizce başarısız olur. iOS'ta Safari Paylaş > Ana Ekrana Ekle |
 
 Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel projesi, tema ve animasyon tercihleri. LumiMate'in auth'u, RLS/RPC desenleri ve `DESIGN_SYSTEM.md` geçerlidir.
 
@@ -68,4 +68,4 @@ Hepsi kullanıcıya bağlı, RLS açık; yazma işlemleri LumiMate desenine uygu
 3. Profil alanları ve hedef hesabı.
 4. Öğün ayrıştırma, onay kartı, Today kartı ve beslenme sayfası.
 5. Barkod, kilo, su, haftalık özet.
-6. PWA manifest.
+6. PWA manifest. Beslenme işinden önce eklendi.
