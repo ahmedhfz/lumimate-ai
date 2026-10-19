@@ -80,6 +80,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - `user`: 5/gün
   - `tester`: 20/gün
   - `admin`: 100/gün
+- Sahip hesaplar (sahip ve partneri) kullanıcı bazlı override ile 1000/gün alır. Override rol limitinin yerine geçer ve `app_private.ai_usage_overrides` içinde yalnız admin SQL ile yönetilir; kullanıcı ID'leri migration'a veya repoya yazılmaz. Kullanıcı override okuyamaz, yazamaz ve kendi limitini yükseltemez.
 - Günlük limit server-side RPC ile uygulanır; frontend role bilgisine güvenilmez.
 - Explicit memory komutları AI sağlayıcısına gitmediği için günlük AI kotası tüketmez.
 - Normal chat için günlük limit provider çağrısından önce uygulanır; consume sonrası provider veya persistence hatasında kullanım sayacı geri alınmaz. Public beta için basit ve güvenli karar budur.
@@ -103,6 +104,8 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Mobile app Expo React Native olarak `apps/mobile` altında bootstrap edilir.
 - Mobile bootstrap auth, gerçek API entegrasyonu, Supabase değişikliği veya UI redesign içermez.
 - Uzun vadede native mobile istenebilir; bu yüzden business logic UI'dan ayrı tutulur.
+- Web uygulaması PWA olarak kurulabilir: Android'de Chrome (WebAPK), iOS'ta Safari "Ana Ekrana Ekle". Kurulabilirlik yalnız manifest, ikonlar ve iOS meta'larıyla sağlanır.
+- Service worker ve offline önbellek bilinçli olarak eklenmez. AI ve Supabase akışları ağ gerektirdiği için offline değeri düşüktür; service worker ise auth'lu içeriğin önbelleğe alınması ve deploy sonrası bayat asset riski getirir. Offline ihtiyaç doğarsa ayrı kararla eklenir.
 - Runtime exception monitoring Sentry ile yapılır.
 - `ai_logs` Sentry'nin yerine geçmez; Sentry de AI evaluation yerine geçmez.
 

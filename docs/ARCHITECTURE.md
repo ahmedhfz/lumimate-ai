@@ -98,6 +98,7 @@ Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/p
 - `user_memories`
 - `ai_logs`
 - `ai_usage_daily`
+- `app_private.ai_usage_overrides`: kullanıcı bazlı AI günlük limit override'ı; RLS açık, policy yok, yalnız owner (`postgres`) yetkili.
 
 Önemli RPC'ler:
 
@@ -133,6 +134,22 @@ Kurallar:
   - `user`: 5/gün
   - `tester`: 20/gün
   - `admin`: 100/gün
+- Kullanıcı bazlı override (`app_private.ai_usage_overrides`, 1–1000/gün) varsa rol limitinin yerine geçer. Efektif limit `consume_ai_daily_usage` içinde çözülür ve yanıttaki `limit` alanında döner; `profiles.ai_daily_limit` yalnız rol varsayılanını tutar.
+- Override'lar Supabase SQL editor'dan yönetilir; değişiklik bir sonraki istekte geçerli olur, günün sayacı sıfırlanmaz:
+
+  ```sql
+  -- Ekle veya güncelle
+  insert into app_private.ai_usage_overrides (user_id, daily_limit, reason)
+  values ('<auth-user-uuid>', 1000, 'Sahip hesap')
+  on conflict (user_id) do update
+  set daily_limit = excluded.daily_limit,
+      reason = excluded.reason;
+
+  -- Kaldır (rol limitine döner)
+  delete from app_private.ai_usage_overrides
+  where user_id = '<auth-user-uuid>';
+  ```
+
 - Limit doluysa LLM çağrısı yapılmadan `429` döner.
 - Explicit memory komutları AI sağlayıcısına gitmez ve günlük AI kotası tüketmez.
 - Normal chat için limit provider çağrısından önce enforce edilir; consume sonrası provider/persistence hatasında quota refund edilmez.
@@ -154,6 +171,14 @@ Kurallar:
 - Hosted auth/AI/LLM smoke manual/scheduled release workflow'unda çalışır; gerekli credential eksikse workflow fail eder.
 - E2E Turbo cache kapalıdır.
 - Security header'ları Next.js route header contract'ından uygulanır. CSP preview/development için report-only, production için enforce edilir.
+
+## PWA
+
+- `apps/web/app/manifest.ts` Next metadata route'u olarak `/manifest.webmanifest` sunar; `<link rel="manifest">` Next tarafından eklenir. `start_url` `/dashboard/today`, `scope` `/`, `display` `standalone`; renkler `globals.css` canvas/lilac token'larındandır.
+- İkonlar `apps/web/public/icons/` altındadır (192/512 `any`, 512 `maskable`, 180x180 `apple-touch-icon`) ve `scripts/generate-pwa-icons.mjs` ile `public/assets/logo-icon.svg`'den üretilir; elle düzenlenmez.
+- iOS meta'ları (`appleWebApp`, apple-touch-icon) ve `theme-color` root `layout.tsx` içindeki `metadata`/`viewport` export'larındadır.
+- `proxy.ts` matcher'ı `.webmanifest` ve görsel uzantılarını hariç tutar; manifest ve ikonlar oturum yenilemesi yapılmadan public sunulur. Dashboard auth guard'ı bundan etkilenmez. CSP `manifest-src 'self'` ve `img-src 'self'` ile bunlara izin verir.
+- Service worker ve offline önbellek yoktur: AI ve veri akışları zaten ağ gerektirir. Chrome menüden kurulum ("Uygulamayı yükle") için service worker istemez; otomatik kurulum istemi gelmeyebilir, kurulum menüden yapılır.
 
 ## Env
 

@@ -22,7 +22,7 @@ Repo gerçekliğine göre mevcut MVP:
 - Explicit Memory v1.
 - `ai_logs` ile güvenli AI observability.
 - Sentry runtime exception monitoring.
-- Public beta AI kullanım limiti: `user` 5, `tester` 20, `admin` 100/gün.
+- Public beta AI kullanım limiti: `user` 5, `tester` 20, `admin` 100/gün; kullanıcı bazlı override (en fazla 1000/gün) rol limitinin yerine geçer.
 
 ## Public Beta Durumu
 

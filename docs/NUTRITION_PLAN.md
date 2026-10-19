@@ -23,7 +23,7 @@ Durum: **Planlandı, implementation başlamadı.** Bu dosya ayrı bir "Kalori Sa
 | Kişisel yemek kütüphanesi | Var | Düzeltilen kalemler ve barkodlu ürünler saklanır, sonraki AI isteklerinde bağlama eklenir |
 | Hedefler | Profilden Mifflin-St Jeor ile hesaplanır, elle düzenlenebilir | Elle düzenlendiyse profil değişince yeniden hesaplanmaz |
 | Ek takip | Kilo, su, haftalık özet | Haftalık özet ayrı tabloda tutulmaz, sorguyla hesaplanır |
-| Platform | Web PWA | LumiMate web'de manifest henüz yok, eklenmeli. Android'de kurulum Chrome'dan; Xiaomi HyperOS'ta Chrome'un "Ana ekran kısayolları" izni kapalıysa kurulum sessizce başarısız olur |
+| Platform | Web PWA | Manifest ve ikonlar eklendi (`apps/web/app/manifest.ts`, service worker yok). Kurulum adımları ve Xiaomi HyperOS izni: `ENVIRONMENT_STATUS.md` > PWA Kurulumu |
 
 Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel projesi, tema ve animasyon tercihleri. LumiMate'in auth'u, RLS/RPC desenleri ve `DESIGN_SYSTEM.md` geçerlidir.
 
@@ -58,7 +58,7 @@ Hepsi kullanıcıya bağlı, RLS açık; yazma işlemleri LumiMate desenine uygu
 
 1. `README.md` kapsam disiplinindeki "Finance/health integration" maddesi ve bu dosyadaki "Health integration" satırı için ürün kararı `DECISIONS.md`'ye yazılır.
 2. Tamamlandı: AI sağlayıcı Gemini'den Anthropic'e taşındı (`app/api/ai/chat/route.ts`, `lib/ai/today-assistant.ts`, `scripts/validate-env.mjs`, `turbo.json`, release smoke env, Sentry scrubber).
-3. Öğün ayrıştırma için AI kotası netleşir: mevcut günlük `user` limiti (5) yetersiz; iki kullanıcıya rol verilir veya ayrı bir kota tanımlanır.
+3. Tamamlandı: öğün ayrıştırma için AI kotası. İki hesap kullanıcı bazlı override ile 1000/gün alır (`DECISIONS.md`); `20261019120000_add_ai_usage_overrides` 2026-10-19'da hosted ortama uygulandı ve iki override satırı eklendi.
 4. Profil/onboarding alanları ve hedef hesabı eklenir.
 
 ## Önerilen PR sırası
@@ -68,4 +68,4 @@ Hepsi kullanıcıya bağlı, RLS açık; yazma işlemleri LumiMate desenine uygu
 3. Profil alanları ve hedef hesabı.
 4. Öğün ayrıştırma, onay kartı, Today kartı ve beslenme sayfası.
 5. Barkod, kilo, su, haftalık özet.
-6. PWA manifest.
+6. PWA manifest. Beslenme işinden önce eklendi.
