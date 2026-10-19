@@ -1,67 +1,46 @@
-# Agent Çalışma Rehberi
+# LumiMate AI
 
-Bu dosya Codex, Cursor, Claude Code ve bu repoda çalışan diğer agent'lar için ana giriş noktasıdır.
+## Amaç ve sahiplik
 
-## Temel Kural
+Bu depo LumiMate AI ürününün web ve mobile uygulamalarını, ortak paketlerini
+ve Supabase şemasını birlikte yöneten npm workspaces/Turbo monoreposudur.
+Uygulama davranışının kaynağı kod ve manifestlerdir; dokümantasyon bunları
+özetler.
 
-- Türkçe yaz.
-- Önce mevcut repo durumunu oku, sonra değişiklik yap.
-- En küçük doğru çözümü seç; gereksiz refactor, dependency veya UI polish ekleme.
-- Documentation-only görevlerde application code, migration, package, env veya runtime dosyalarına dokunma.
-- Secret, token, service role key veya private env değerlerini asla yazma.
-- Windows ortamında repo komutları için `npm.cmd` kullan.
-- Commit, push veya PR sadece kullanıcı açıkça isterse yapılır.
-- MCP, connector veya CLI tarafında reauthentication/token/OAuth/device-login blokajı varsa işi varsayımla sürdürme. Tool'a bağlı işi durdur, hangi bağlantının yenilenmesi gerektiğini ve kullanıcıdan beklenen adımı net yaz; kullanıcı bağlantıyı yenilediğini söyleyince devam et.
+## Kaynaklar ve repo haritası
 
-## Mission Mode
+- Workspace sınırları ve komutlar: kök `package.json`, her workspace'in
+  `package.json` dosyası ve Turbo yapılandırması.
+- Runtime sürümleri: `.nvmrc`, package manifestleri ve `package-lock.json`;
+  bu dosyada sürüm numarası sabitlemeyin.
+- Uygulamalar: `apps/web`, `apps/mobile`; ortak kod: `packages/*`.
+- Veritabanı/migration kaynağı: `supabase/migrations/` ve ilgili doğrulama
+  scriptleri.
+- Doküman yönlendirmesi: `docs/DOCS_INDEX.md`, mimari: `docs/ARCHITECTURE.md`.
+  `docs/CURRENT_STATUS.md` tarihe bağlı bağlamdır; kod, manifest veya hosted
+  durum ile çelişirse güncel kaynakları yeniden doğrulayın. Her task'ta bütün
+  status/decision belgelerini okumak gerekmez; görev türüne göre yönlendirin.
 
-- Büyük veya çok aşamalı görevlerde `docs/AGENT_MISSIONS.md` içindeki ilgili mission okunur.
-- Mission mode'da agent tek promptla tüm phase'i bitirmeye çalışır; routine validation için tekrar tekrar kullanıcıya dönmez.
-- Sadece blocker, scope belirsizliği, yetki/auth blokajı veya destructive/final aksiyon ihtiyacı varsa durur.
-- Destructive DB işlemi, production deploy, merge, plan/billing değişikliği ve secret/env değişikliği açık izin gerektirir.
-- Kullanıcı commit/push/PR izni verdiyse mission sonunda `docs/GIT_PUBLISH_RULES.md` kurallarıyla publish yapılabilir.
+## Çalışma ve sınırlar
 
-## Her Task Öncesi Oku
+Kök `package.json` içindeki `dev`, `dev:web`, `dev:mobile`, `build`, `lint`,
+`typecheck`, `test`, `test:schema`, `test:e2e` ve `env:check:*` komutları
+kanoniktir; runtime sürümlerini bu dosyalar dışında sabitlemeyin. İlgili
+workspace komutları için o workspace manifestini kullanın.
 
-Her işten önce mutlaka:
+Supabase migration'ları CLI ve `supabase/migrations/` üzerinden yürür; geçmiş
+uygulama sırasını veya history'yi sessizce yeniden yazmayın. RLS/RPC sahiplik
+sınırlarını koruyun. Public client env ile server/private secret env'i ayırın;
+private key veya service-role değerini web/mobile bundle'ına taşımayın.
 
-1. `docs/CURRENT_STATUS.md`
-2. `docs/DECISIONS.md`
-3. `docs/DOCS_INDEX.md`
+`docs/AGENT_MISSIONS.md` yalnızca task açıkça belirli bir mission adlandırırsa
+uygulanır. Roadmap, karar ve operasyon raporlarını görevin gerektirdiği kadar
+okuyun; bunları her değişiklik için zorunlu checklist'e dönüştürmeyin.
 
-Sonra göreve göre aşağıdaki dosyaları seç:
+## Kanonik dokümantasyon
 
-| Görev tipi | Okunacak dosyalar |
-| --- | --- |
-| Ürün bağlamı, scope, MVP yönü | `docs/PROJECT_CONTEXT.md`, `docs/ROADMAP.md`, `docs/FUTURE_PRODUCT_AREAS.md` |
-| Mimari, route, data flow, auth, database | `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` |
-| AI chat, context, memory, observability | `docs/PHASE_3_AGENTIC_AI.md`, `docs/AI_OBSERVABILITY.md`, `docs/AI_QA_PLAYWRIGHT.md` |
-| AI tool calling veya data mutation planı | `docs/AI_TOOL_CALLING_PLAN.md`, `docs/PHASE_3_AGENTIC_AI.md`, `docs/DECISIONS.md` |
-| Supabase, RLS, migration, hosted state | `docs/ARCHITECTURE.md`, `docs/ENVIRONMENT_STATUS.md`, `docs/DECISIONS.md` |
-| UI, responsive, design guardrail | `docs/DESIGN_SYSTEM.md`, `docs/PROJECT_CONTEXT.md` |
-| Sentry, runtime monitoring | `docs/SENTRY_MONITORING.md`, `docs/ENVIRONMENT_STATUS.md` |
-| Playwright, AI QA, E2E smoke | `docs/AI_QA_PLAYWRIGHT.md`, `docs/AI_OBSERVABILITY.md` |
-| Commit, push, PR | `docs/GIT_PUBLISH_RULES.md`, `docs/CURRENT_STATUS.md`, `docs/DECISIONS.md` |
-
-## Güncel Durum Kuralı
-
-Aktif ürün ve engineering yönü bu dosyada tutulmaz. Güncel durum için `docs/CURRENT_STATUS.md`, phase yönü için `docs/ROADMAP.md`, gelecek backlog alanları için `docs/FUTURE_PRODUCT_AREAS.md` okunur.
-
-## Docs Güncelleme Disiplini
-
-Bir task sonunda davranış, mimari, risk, phase yönü veya karar değiştiyse ilgili markdown dosyası güncellenmelidir.
-
-Commit istenirse commit atmadan önce şunları kontrol et:
-
-- `docs/CURRENT_STATUS.md`
-- `docs/DECISIONS.md`
-- İlgili domain dosyası
-- `docs/ROADMAP.md`
-
-Kod değişikliği docs ile çelişiyorsa önce docs'u güncelle veya final raporda çelişkiyi açıkça belirt.
-
-Documentation-only değişikliklerde doğrulama:
-
-```powershell
-git diff --check
-```
+Belge seçimi `docs/DOCS_INDEX.md` üzerinden yapılır. Mimari ve veri akışı için
+`docs/ARCHITECTURE.md`, ortam/hosted durum için `docs/ENVIRONMENT_STATUS.md`,
+AI kapsamı için ilgili `docs/AI_*` belgeleri kullanılır. Belirli bir davranış
+değiştiğinde onu açıklayan belgeyi güncelleyin; tarihli status raporunu ürün
+otoritesi olarak kullanmayın.
