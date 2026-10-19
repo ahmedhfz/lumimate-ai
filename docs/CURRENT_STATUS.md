@@ -46,7 +46,7 @@ Critical:
 
 Important:
 
-- `npm audit` kalan moderate bulguları Expo/RN major upgrade hattına bağlıdır; `DEPENDENCY_AUDIT_PLAN.md` içinde deferred olarak tutulur.
+- `npm.cmd run audit:ci` 2026-10-19 itibarıyla kırmızı: Next 16.3.8 ve transitive patch turu critical bulguları kapattı, ancak `braces` (GHSA-vfj7-8cjw-p6xm) ve `node-forge` (GHSA-86w9-cpqp-85rv) için upstream patched sürüm yok. Allowlist kararı kullanıcıda; ayrıntı `DEPENDENCY_AUDIT_PLAN.md`.
 - Hosted/local legacy migration baseline farkı yeni Supabase ortamı bootstrap edilmeden önce ayrıca doğrulanmalı.
 - Supabase leaked password protection kod/migration yüzeyi değildir; mevcut public beta kapsamında accepted external platform limitation olarak kalır.
 
@@ -77,7 +77,8 @@ Later:
 - Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/profile` route'ları smoke scope dışı.
 - Lint, build ve E2E son kontroller geçti.
 - M8 remote/static/hosted smoke infrastructure PR #28 ile main'e alındı; bu PR M8 full manual gate kapatma işi değildir.
-- Dependency audit high `undici` ve OpenTelemetry transitive patch cleanup tamamlandı; audit sonucu high/critical bulgu kalmadı.
+- Dependency audit high `undici` ve OpenTelemetry transitive patch cleanup tamamlandı.
+- 2026-10-19 dependency patch turu: `next` 16.3.8 ve semver aralığı içinde `shell-quote`, `sharp`, `source-map-js`, `compression`, `fast-uri`, `js-yaml`, `@xmldom/xmldom`, `brace-expansion` yamaları uygulandı; critical bulgu kalmadı, override eklenmedi.
 - Node.js 24 LTS repo seviyesinde pinlendi; npm `11.12.1` pini korundu.
 - Web strict TypeScript, workspace typecheck, ESLint CLI ve deterministic Node unit test kapıları eklendi.
 - Credential gerektirmeyen PR CI ile credential zorunlu hosted auth/AI release smoke birbirinden ayrıldı.
@@ -111,7 +112,7 @@ Later:
 - M8 mobile auth + data foundation kodu eklendi: Supabase RN client, AsyncStorage session persistence, email/password login/signup, session restore, logout, Today read ve task create/update/delete/complete RPC akışları.
 - M8 mobile static/config validation ve hosted auth/task lifecycle smoke 2026-06-26 geçti: Expo Doctor, Expo Android export temp env map ile, mobile lint/build, root lint/build, E2E ve `npm.cmd run smoke:m8-mobile-hosted` doğrulandı.
 - M8 mobile manual device smoke ve ikinci kullanıcı cross-user negative smoke Codex Remote ortamında external/manual checklist olarak kalır; yeni feature phase'ini bloke eden aktif repo işi değildir. `apps/mobile/.env.local` key adları bu çalışma alanında doğrulandı; secret değerler yazdırılmadı.
-- Dependency audit kalan 5 moderate bulgusu Expo SDK major upgrade hattındadır; güncel snapshot ve kararlar `DEPENDENCY_AUDIT_PLAN.md` içinde tutulur. `npm audit fix --force` veya Expo SDK major upgrade bu phase kapsamında yapılmadı.
+- Dependency audit güncel snapshot'ı ve kalan moderate/patch'siz high bulgular `DEPENDENCY_AUDIT_PLAN.md` içinde tutulur. `npm audit fix --force` veya Expo SDK major upgrade bu phase kapsamında yapılmadı.
 - Mobile AsyncStorage token persistence public beta / M8 için kabul edildi; production öncesi SecureStore / Keychain / Keystore audit'i future security hardening item olarak takip edilmeli.
 
 ## Sıradaki En Doğru İşler

@@ -1,6 +1,6 @@
 # Dependency Audit Plan
 
-Son guncelleme: 2026-08-19
+Son guncelleme: 2026-10-19
 
 Bu dokuman public beta oncesi dependency audit temizligini ve uygulanan risk kararlarini kaydeder.
 
@@ -17,6 +17,43 @@ Neden:
 Dogru yol: Ayrilmis dependency branch'i, resmi uyumluluk surumleri ve her adimdan sonra mobile + web gate.
 
 ## Mevcut Audit Snapshot
+
+2026-10-19 patch turu sonrasi `npm.cmd audit --json` sonucu:
+
+- Toplam: 30 zincir bulgusu (once 39)
+- Critical: 0 (once 2)
+- High: 22 (once 29); hepsi asagidaki uc patch'siz kok advisory'nin transitive etkisidir
+- Moderate: 8 (Expo SDK zincirindeki `uuid`/`xcode` ve dev-only `postcss-selector-parser`)
+
+`npm.cmd run audit:ci` su an **kirmizi**: `braces` ve `node-forge` icin upstream patched surum yoktur ve allowlist karari kullaniciya birakilmistir (asagida "Karar Bekleyen Bulgular").
+
+### 2026-10-19 Patch Turu
+
+`overrides` eklenmedi; tum transitive yamalar mevcut semver araliklari icinde lockfile guncellemesiyle uygulandi. Expo SDK ve `apps/mobile/package.json` degismedi.
+
+| Paket | Once | Sonra | Kapanan advisory |
+| --- | --- | --- | --- |
+| `next` (direct, web) | 16.3.1 | 16.3.8 | GHSA-p293-qw3h-jr36, GHSA-2xp9-vwfh-vxw4, GHSA-vcvr-r3jv-pc5j (critical), GHSA-cjq9-62q9-8jv4 (high), 16.3.8 oncesi moderate'ler |
+| `eslint-config-next` (direct, web dev) | 16.3.1 | 16.3.8 | Next ile ayni hatta tutuldu |
+| `shell-quote` | 1.10.0 | 1.12.0 | GHSA-pqg4-j6r4-53mv (critical) |
+| `sharp` | 0.35.3 | 0.35.5 | GHSA-rgj7-g3m4-5g8c, GHSA-wq5f-xc86-pv6w |
+| `source-map-js` | 1.2.1 | 1.2.2 | GHSA-68fv-2mgg-jv7q |
+| `compression` | 1.8.1 | 1.8.2 | GHSA-vc2v-76pw-4v95 |
+| `fast-uri` | 3.1.5 | 3.1.8 | GHSA-f65p-4m7j-42xc ve ilgili SSRF/host confusion advisory'leri |
+| `js-yaml` | 4.3.1 | 4.3.2 | GHSA-2883-xcg3-v3hh |
+| `@xmldom/xmldom` | 0.8.14 / 0.9.11 | 0.8.15 / 0.9.12 | 0.8.x ve 0.9.x high advisory kumesi |
+| `brace-expansion` | 1.1.18 / 5.0.9 | 1.1.21 / 5.0.12 | GHSA-qhr7-859c-m2p7, GHSA-6j4f-fj2g-mc7p |
+
+### Karar Bekleyen Bulgular
+
+| Advisory | Paket | Patched surum | Kullanim yolu | Not |
+| --- | --- | --- | --- | --- |
+| GHSA-vfj7-8cjw-p6xm (high) | `braces@3.0.3` | Yok (`<= 3.0.3`) | `tailwindcss@3` -> `chokidar`/`micromatch`, Metro `metro-file-map` | Derin ic ice glob ile stack-exhaustion DoS. Yalnizca build/dev zinciri; girdi repo icindeki guvenilir glob pattern'leri. |
+| GHSA-86w9-cpqp-85rv (high) | `node-forge@1.4.0` | Yok (`<= 1.4.0`) | `expo` -> `@expo/cli`, `@expo/code-signing-certificates` | RSA PKCS#1 v1.5 imza dogrulama bypass'i. Yalnizca Expo CLI/dev araci; app bundle'ina girmez, `expo-updates` code signing kullanilmiyor. `expo@57.0.30` de `node-forge ^1.4.0` kullaniyor. |
+
+Secenekler: (A) ikisini `image-size` emsalindeki gibi gerekceli gecici allowlist'e eklemek, (B) patched surum yayinlanana kadar `audit:ci`'i kirmizi birakmak. Bu bir guvenlik risk kabulu oldugu icin karar kullanicidadir; karar verilmeden `scripts/audit-ci.mjs` degistirilmez.
+
+### 2026-08-19 Snapshot (arsiv)
 
 2026-08-19 upgrade sonrasi `npm.cmd audit --json` sonucu:
 
