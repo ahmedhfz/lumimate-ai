@@ -78,11 +78,12 @@ Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/p
 
 - UI `apps/web/lib/use-dashboard-data.ts` ve data layer üzerinden çalışır.
 - Mobile Today `apps/mobile/src/services/tasks.ts` içindeki sade Supabase service layer üzerinden çalışır.
-- Web/mobile task reads `list_tasks_in_date_range` bounded cursor RPC'sinden gelir; migration sıralaması için aynı limitlerle çalışan geçici direct-table fallback vardır.
+- Web/mobile task reads yalnız `list_tasks_in_date_range` bounded cursor RPC'sinden gelir; eski şema için direct-table fallback yoktur.
+- Web dashboard sayfaları ihtiyaç duydukları tarih aralığını `useDashboardTaskRange` / `useDashboardDefaultTaskRange` ile bildirir; Plan'ın seçtiği aralık diğer sayfalara taşınmaz ve yalnız en son task/analytics isteği state'e yazar.
 - App modeli `apps/web/lib/features/tasks` mapper/selector katmanında üretilir.
 - Task create/update/complete/archive/restore RPC/service sınırında kalır.
 - XP/rank/streak etkileri client UI içine yayılmaz.
-- Reports/Streak `get_task_dashboard_analytics` üzerinden exact 14 günlük haftalık ve 10 günlük recent aggregate okur; incomplete/error durumda sahte sıfır metrik render edilmez.
+- Reports/Streak `get_task_dashboard_analytics` üzerinden exact 14 günlük haftalık ve 10 günlük recent aggregate okur; güncel seri istek günü (`p_today`) üzerinden canlı hesaplanır, `streaks.current_count` mutation olmayan günlerde bayat kalabileceği için okunmaz. Incomplete/error durumda sahte sıfır metrik render edilmez.
 - Aynı kullanıcı progress mutation'ları `app_private.lock_user_progress` transaction advisory lock'u ile serialize edilir. Delete undo `app_private.task_delete_snapshots` üzerinden aynı task ID ve ilişkileri korur.
 - `@lumimate/shared` generated Supabase type'ları ile task category/priority/status/color/date contract'ının source-of-truth'udur.
 

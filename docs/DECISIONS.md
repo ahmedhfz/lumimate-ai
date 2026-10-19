@@ -52,7 +52,8 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Task listeleri sınırsız snapshot olarak çekilmez: date-range sorguları en fazla 63 gün, sayfalar en fazla 500 kayıttır; tarihsel gezinme cursor ile yapılır. Reports/Streak client-side global listeden değil bounded aggregate RPC'den beslenir.
 - Data read sonucu `ready`, `incomplete` veya `error`; mutation sonucu `ok` veya `error` olarak typed taşınır. DB başarısı gelmeden success toast/close davranışı üretilmez.
 - Task category/priority/status/color ve İstanbul tarih kontratı `@lumimate/shared` içindedir. Sadece exact legacy `Is`, canonical `İş` değerine çevrilir; kullanıcı tanımlı diğer kategoriler korunur.
-- Mobile auth state'i yalnız Supabase auth event'leriyle uygulanır; aynı kullanıcı bootstrap çağrıları tek promise üzerinde birleştirilir ve session epoch guard stale async sonucu engeller.
+- Mobile auth state'i yalnız Supabase auth event'leriyle uygulanır; aynı kullanıcı bootstrap çağrıları tek promise üzerinde birleştirilir ve session epoch guard stale async sonucu engeller. Bootstrap edilmiş kullanıcının token refresh event'leri signed-in ekranı bootstrapping'e düşürmez.
+- Task/analytics RPC'leri için eski şema fallback'i tutulmaz; production deploy sonrası forward migration hemen uygulanır. Kullanıcı sayısı küçük olduğu için kısa hata penceresi, kalıcı ve test edilmeyen fallback yoluna tercih edilir.
 - Hosted DB state'i local migration dosyalarıyla aynı varsayılmaz.
 - Eski migration history rewrite edilmez; yeni değişiklik için yeni migration tercih edilir.
 - Hosted/local legacy baseline farkı yeni ortam bootstrap edilmeden önce ayrıca doğrulanır.

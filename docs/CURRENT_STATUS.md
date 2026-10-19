@@ -106,7 +106,6 @@ Later:
 
 ## Teknik Borç
 
-- Eski şema ile merge/deploy sıralamasında kesinti olmaması için bounded task/analytics fallback'i migration apply tamamlanana kadar tutulur; hosted apply sonrası kaldırılması ayrı cleanup adayıdır.
 - Settings persistence ayrımı: AI preference DB-backed, appearance/density localStorage. Geniş settings migration ayrı fazda değerlendirilmeli.
 - AI cevap kalitesi senaryo bazlı QA ile izlenmeli.
 - Sentry client bundle etkisi takip edilmeli.
@@ -120,7 +119,7 @@ Later:
 
 ## Sıradaki En Doğru İşler
 
-1. Data integrity ve web/mobile correctness PR'ını CI/preview smoke ile kapat; production deploy sonrası forward migration ve hosted smoke'u uygula.
+1. Data integrity ve web/mobile correctness PR'ını CI/preview smoke ile kapat; production deploy `READY` olur olmaz forward migration'ı uygula ve hosted smoke'u çalıştır. Eski şema fallback'i kaldırıldığı için deploy ile migration arasındaki kısa pencerede task ekranları hata durumu gösterir; veri yazılmaz.
 2. Son olarak AI write boundary ve retry-safe lifecycle PR'ını güncel `main` üzerinden yürüt.
 
 ## External / Manual Checklist
