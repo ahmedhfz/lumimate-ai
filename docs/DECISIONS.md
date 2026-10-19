@@ -77,6 +77,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - `user`: 5/gün
   - `tester`: 20/gün
   - `admin`: 100/gün
+- Sahip hesaplar (sahip ve partneri) kullanıcı bazlı override ile 1000/gün alır. Override rol limitinin yerine geçer ve `app_private.ai_usage_overrides` içinde yalnız admin SQL ile yönetilir; kullanıcı ID'leri migration'a veya repoya yazılmaz. Kullanıcı override okuyamaz, yazamaz ve kendi limitini yükseltemez.
 - Günlük limit server-side RPC ile uygulanır; frontend role bilgisine güvenilmez.
 - Explicit memory komutları Gemini'ye gitmediği için günlük AI kotası tüketmez.
 - Normal chat için günlük limit provider çağrısından önce uygulanır; consume sonrası provider veya persistence hatasında kullanım sayacı geri alınmaz. Public beta için basit ve güvenli karar budur.

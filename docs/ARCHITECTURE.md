@@ -98,6 +98,7 @@ Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/p
 - `user_memories`
 - `ai_logs`
 - `ai_usage_daily`
+- `app_private.ai_usage_overrides`: kullanıcı bazlı AI günlük limit override'ı; RLS açık, policy yok, yalnız owner (`postgres`) yetkili.
 
 Önemli RPC'ler:
 
@@ -133,6 +134,22 @@ Kurallar:
   - `user`: 5/gün
   - `tester`: 20/gün
   - `admin`: 100/gün
+- Kullanıcı bazlı override (`app_private.ai_usage_overrides`, 1–1000/gün) varsa rol limitinin yerine geçer. Efektif limit `consume_ai_daily_usage` içinde çözülür ve yanıttaki `limit` alanında döner; `profiles.ai_daily_limit` yalnız rol varsayılanını tutar.
+- Override'lar Supabase SQL editor'dan yönetilir; değişiklik bir sonraki istekte geçerli olur, günün sayacı sıfırlanmaz:
+
+  ```sql
+  -- Ekle veya güncelle
+  insert into app_private.ai_usage_overrides (user_id, daily_limit, reason)
+  values ('<auth-user-uuid>', 1000, 'Sahip hesap')
+  on conflict (user_id) do update
+  set daily_limit = excluded.daily_limit,
+      reason = excluded.reason;
+
+  -- Kaldır (rol limitine döner)
+  delete from app_private.ai_usage_overrides
+  where user_id = '<auth-user-uuid>';
+  ```
+
 - Limit doluysa LLM çağrısı yapılmadan `429` döner.
 - Explicit memory komutları Gemini'ye gitmez ve günlük AI kotası tüketmez.
 - Normal chat için limit provider çağrısından önce enforce edilir; consume sonrası provider/persistence hatasında quota refund edilmez.
