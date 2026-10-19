@@ -161,7 +161,7 @@ Kurallar:
 - İkonlar `apps/web/public/icons/` altındadır (192/512 `any`, 512 `maskable`, 180x180 `apple-touch-icon`) ve `scripts/generate-pwa-icons.mjs` ile `public/assets/logo-icon.svg`'den üretilir; elle düzenlenmez.
 - iOS meta'ları (`appleWebApp`, apple-touch-icon) ve `theme-color` root `layout.tsx` içindeki `metadata`/`viewport` export'larındadır.
 - `proxy.ts` matcher'ı `.webmanifest` ve görsel uzantılarını hariç tutar; manifest ve ikonlar oturum yenilemesi yapılmadan public sunulur. Dashboard auth guard'ı bundan etkilenmez. CSP `manifest-src 'self'` ve `img-src 'self'` ile bunlara izin verir.
-- Service worker ve offline önbellek yoktur: AI ve veri akışları zaten ağ gerektirir; Chrome kurulabilirlik için service worker istemez.
+- Service worker ve offline önbellek yoktur: AI ve veri akışları zaten ağ gerektirir. Chrome menüden kurulum ("Uygulamayı yükle") için service worker istemez; otomatik kurulum istemi gelmeyebilir, kurulum menüden yapılır.
 
 ## Env
 
