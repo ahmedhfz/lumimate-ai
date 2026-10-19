@@ -106,7 +106,7 @@ function getErrorMessage(error: unknown) {
 }
 
 function containsSensitiveErrorSignal(value: string) {
-  return /\b(api\s*key|x-goog-api-key|authorization|bearer|token|password|secret|private\s*key|service\s*role|jwt)\b/i.test(
+  return /\b(api\s*key|x-api-key|authorization|bearer|token|password|secret|private\s*key|service\s*role|jwt)\b/i.test(
     value,
   );
 }

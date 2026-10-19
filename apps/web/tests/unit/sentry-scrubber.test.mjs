@@ -77,6 +77,28 @@ test("request, error, breadcrumb, span ve trace fixture'ı hassas veriyi tamamen
   assert.equal(serialized.includes("#"), false);
 });
 
+test("Anthropic x-api-key header'ı ve ANTHROPIC_API_KEY anmaları redakte edilir", () => {
+  const breadcrumb = sanitizeSentryBreadcrumb({
+    category: "fetch",
+    data: {
+      url: "https://api.anthropic.com/v1/messages?beta=true",
+      headers: { "x-api-key": "sk-ant-test-value", "X-Api-Key": "sk-ant-test-value" },
+      anthropic_api_key: "sk-ant-test-value",
+      message: "invalid x-api-key",
+      hint: "ANTHROPIC_API_KEY is not configured.",
+    },
+  });
+
+  assert.deepEqual(breadcrumb?.data, {
+    url: "https://api.anthropic.com/v1/messages",
+    headers: { "x-api-key": "[Filtered]", "X-Api-Key": "[Filtered]" },
+    anthropic_api_key: "[Filtered]",
+    message: "[Filtered]",
+    hint: "[Filtered]",
+  });
+  assert.equal(JSON.stringify(breadcrumb).includes("sk-ant-test-value"), false);
+});
+
 test("breadcrumb tek başına da header ve URL metadata'sını temizler", () => {
   const breadcrumb = sanitizeSentryBreadcrumb({
     category: "http",

@@ -221,7 +221,7 @@ Yapılacaklar:
 Acceptance criteria:
 
 - Mobile, web contract'ını yeniden yazmadan kullanır.
-- Service role, Gemini key veya private secret mobile bundle'a girmez.
+- Service role, AI provider key veya private secret mobile bundle'a girmez.
 
 Risk:
 

@@ -211,7 +211,7 @@ AI backend, memory, prompt, observability ve quota değişikliklerini güvenli v
 - AI'a kullanıcı onayı olmadan data mutation yetkisi vermek.
 - Raw prompt/context/user message/memory content loglamak.
 - Client role bilgisine güvenmek.
-- Gemini key veya secret expose etmek.
+- AI provider (Anthropic) key veya secret expose etmek.
 
 ### Stop conditions
 

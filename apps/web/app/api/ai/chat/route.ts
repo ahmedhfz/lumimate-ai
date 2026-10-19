@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type Anthropic from "@anthropic-ai/sdk";
 import * as Sentry from "@sentry/nextjs";
 import type { Json } from "@lumimate/shared";
 import { createAIChatLog } from "@/lib/ai/ai-logger";
@@ -8,13 +9,16 @@ import { buildUserMemoryContext } from "@/lib/ai/memory-builder";
 import { handleExplicitMemoryCommand, isExplicitMemoryCommand } from "@/lib/ai/memory-service";
 import {
   AiMessageRow,
-  GeminiResponse,
   TODAY_ASSISTANT_PROMPT_VERSION,
-  TODAY_ASSISTANT_SYSTEM_INSTRUCTION,
+  buildTodayAssistantRequest,
   buildUserAIContextMessage,
   buildUserMemoryContextMessage,
-  extractGeminiText,
-  toGeminiHistory,
+  createClaudeClient,
+  describeProviderError,
+  describeReplyFailure,
+  resolveAssistantReply,
+  toClaudeMessages,
+  toTokenUsage,
 } from "@/lib/ai/today-assistant";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -29,7 +33,7 @@ import {
   type AiSupabaseClient,
 } from "@/lib/ai/chat-threads";
 
-const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL?.trim() || "claude-opus-5-5";
 const MAX_MESSAGE_LENGTH = 1200;
 const MAX_CONTEXT_MESSAGES = 10;
 const CHAT_HISTORY_PAGE_SIZE = 1000;
@@ -207,7 +211,7 @@ function captureAIChatException({
     // Sentry sadece runtime hata sinyali alır; prompt/context/user message hiçbir extra'ya eklenmez.
     scope.setTag("route", "/api/ai/chat");
     scope.setTag("ai_error_type", errorType);
-    scope.setTag("model", GEMINI_MODEL);
+    scope.setTag("model", CLAUDE_MODEL);
     scope.setTag("prompt_version", TODAY_ASSISTANT_PROMPT_VERSION);
 
     if (typeof status === "number") {
@@ -285,6 +289,7 @@ async function insertAssistantMessage({
   threadId,
   userId,
   content,
+  model = CLAUDE_MODEL,
   tokenCount = null,
   metadata = { source: "today" },
 }: {
@@ -292,6 +297,7 @@ async function insertAssistantMessage({
   threadId: string;
   userId: string;
   content: string;
+  model?: string;
   tokenCount?: number | null;
   metadata?: Json;
 }) {
@@ -302,7 +308,7 @@ async function insertAssistantMessage({
       user_id: userId,
       role: "assistant",
       content,
-      model: GEMINI_MODEL,
+      model,
       token_count: tokenCount,
       metadata,
     })
@@ -483,7 +489,7 @@ export async function POST(request: Request) {
     user_id: user.id,
     role: "user",
     content: message,
-    model: GEMINI_MODEL,
+    model: CLAUDE_MODEL,
     metadata: { source: "today" },
   });
 
@@ -504,7 +510,7 @@ export async function POST(request: Request) {
     return errorResponse("Mesaj kaydedilemedi.", 500);
   }
 
-  // Explicit memory komutları Gemini'ye gitmez; DB işlemi başarılıysa deterministic cevap döner.
+  // Explicit memory komutları AI sağlayıcısına gitmez; DB işlemi başarılıysa deterministic cevap döner.
   const memoryCommandResult = await handleExplicitMemoryCommand({
     supabase,
     userId: user.id,
@@ -576,16 +582,16 @@ export async function POST(request: Request) {
     });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
 
   if (!apiKey) {
-    logAiChatError("missing GEMINI_API_KEY", "GEMINI_API_KEY is not configured.");
+    logAiChatError("missing ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY is not configured.");
     await createAIChatLog({
       supabase,
       userId: user.id,
       threadId,
       routeType: "provider_error",
-      model: GEMINI_MODEL,
+      model: CLAUDE_MODEL,
       promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
       latencyMs: getLatencyMs(startedAt),
       success: false,
@@ -610,129 +616,87 @@ export async function POST(request: Request) {
     }),
   ]);
   const userContext = [buildUserAIContextMessage(aiContext), buildUserMemoryContextMessage(memoryContext)].join("\n\n");
-  const history = toGeminiHistory(((previousMessages ?? []) as AiMessageRow[]).reverse(), message, userContext);
+  const claudeMessages = toClaudeMessages(((previousMessages ?? []) as AiMessageRow[]).reverse(), message, userContext);
+  const contextSignals = {
+    memoryCount: memoryContext.memories.length,
+    contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
+    hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+  };
 
-  let geminiData: GeminiResponse;
-  let geminiResponse: Response;
+  let claudeResponse: Anthropic.Beta.BetaMessage;
 
   try {
-    geminiResponse = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: TODAY_ASSISTANT_SYSTEM_INSTRUCTION }],
-          },
-          contents: history,
-          generationConfig: {
-            temperature: 0.5,
-            maxOutputTokens: 420,
-          },
-        }),
-      },
+    claudeResponse = await createClaudeClient(apiKey).beta.messages.create(
+      buildTodayAssistantRequest(CLAUDE_MODEL, claudeMessages),
     );
-    geminiData = (await geminiResponse.json().catch(() => ({}))) as GeminiResponse;
   } catch (providerError) {
-    logAiChatError("gemini.fetch", providerError);
+    const failure = describeProviderError(providerError);
+
+    logAiChatError(`anthropic.${failure.errorType}`, failure.logDetails);
     captureAIChatException({
-      errorType: "provider_fetch_failed",
-      memoryCount: memoryContext.memories.length,
-      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
-      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+      errorType: failure.errorType,
+      status: failure.status,
+      ...contextSignals,
     });
     await createAIChatLog({
       supabase,
       userId: user.id,
       threadId,
       routeType: "provider_error",
-      model: GEMINI_MODEL,
+      model: CLAUDE_MODEL,
       promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
       latencyMs: getLatencyMs(startedAt),
       success: false,
-      errorType: "provider_fetch_failed",
-      errorMessage: "Provider fetch failed.",
-      memoryCount: memoryContext.memories.length,
-      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
-      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+      errorType: failure.errorType,
+      errorMessage: failure.errorMessage,
+      ...contextSignals,
     });
 
     return errorResponse("AI cevabi alinamadi.", 502);
   }
 
-  if (!geminiResponse.ok) {
-    logAiChatError("gemini.provider_error", {
-      status: geminiResponse.status,
-      message: geminiData.error?.message,
+  const servedModel = claudeResponse.model || CLAUDE_MODEL;
+  const tokenUsage = toTokenUsage(claudeResponse.usage);
+  const assistantReply = resolveAssistantReply(claudeResponse);
+
+  if (assistantReply.status !== "ok") {
+    const failure = describeReplyFailure(assistantReply);
+
+    logAiChatError(`anthropic.${failure.errorType}`, {
+      stopReason: claudeResponse.stop_reason,
+      model: servedModel,
+      messageId: claudeResponse.id,
     });
     captureAIChatException({
-      errorType: "provider_error",
-      status: geminiResponse.status,
-      memoryCount: memoryContext.memories.length,
-      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
-      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+      errorType: failure.errorType,
+      ...contextSignals,
     });
     await createAIChatLog({
       supabase,
       userId: user.id,
       threadId,
       routeType: "provider_error",
-      model: GEMINI_MODEL,
+      model: servedModel,
       promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+      ...tokenUsage,
       latencyMs: getLatencyMs(startedAt),
       success: false,
-      errorType: "provider_error",
-      errorMessage: geminiData.error?.message ?? "Provider returned an error.",
-      memoryCount: memoryContext.memories.length,
-      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
-      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+      errorType: failure.errorType,
+      errorMessage: failure.errorMessage,
+      ...contextSignals,
     });
 
-    return errorResponse("AI cevabi alinamadi.", 502);
+    return errorResponse(failure.userMessage, failure.httpStatus);
   }
 
-  const reply = extractGeminiText(geminiData);
-
-  if (!reply) {
-    logAiChatError("gemini.empty_reply", geminiData);
-    captureAIChatException({
-      errorType: "empty_provider_reply",
-      memoryCount: memoryContext.memories.length,
-      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
-      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
-    });
-    await createAIChatLog({
-      supabase,
-      userId: user.id,
-      threadId,
-      routeType: "provider_error",
-      model: GEMINI_MODEL,
-      promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
-      inputTokens: geminiData.usageMetadata?.promptTokenCount ?? null,
-      outputTokens: geminiData.usageMetadata?.candidatesTokenCount ?? null,
-      totalTokens: geminiData.usageMetadata?.totalTokenCount ?? null,
-      latencyMs: getLatencyMs(startedAt),
-      success: false,
-      errorType: "empty_provider_reply",
-      errorMessage: "Provider returned empty reply.",
-      memoryCount: memoryContext.memories.length,
-      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
-      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
-    });
-
-    return errorResponse("AI cevabi alinamadi.", 502);
-  }
-
+  const reply = assistantReply.text;
   const { data: assistantMessage, error: assistantMessageError } = await insertAssistantMessage({
     supabase,
     threadId,
     userId: user.id,
     content: reply,
-    tokenCount: geminiData.usageMetadata?.totalTokenCount ?? null,
+    model: servedModel,
+    tokenCount: tokenUsage.totalTokens,
     metadata: {
       source: "today",
       memoryContextUnavailable: memoryContext.unavailable,
@@ -744,27 +708,21 @@ export async function POST(request: Request) {
     logAiChatError("ai_messages.assistant_insert", assistantMessageError);
     captureAIChatException({
       errorType: "assistant_message_insert_failed",
-      memoryCount: memoryContext.memories.length,
-      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
-      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+      ...contextSignals,
     });
     await createAIChatLog({
       supabase,
       userId: user.id,
       threadId,
       routeType: "validation_error",
-      model: GEMINI_MODEL,
+      model: servedModel,
       promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
-      inputTokens: geminiData.usageMetadata?.promptTokenCount ?? null,
-      outputTokens: geminiData.usageMetadata?.candidatesTokenCount ?? null,
-      totalTokens: geminiData.usageMetadata?.totalTokenCount ?? null,
+      ...tokenUsage,
       latencyMs: getLatencyMs(startedAt),
       success: false,
       errorType: "assistant_message_insert_failed",
       errorMessage: "Assistant message insert failed.",
-      memoryCount: memoryContext.memories.length,
-      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
-      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+      ...contextSignals,
     });
 
     return errorResponse("AI cevabi kaydedilemedi.", 500);
@@ -776,16 +734,12 @@ export async function POST(request: Request) {
     threadId,
     messageId: (assistantMessage?.id as string | undefined) ?? null,
     routeType: "normal_chat",
-    model: GEMINI_MODEL,
+    model: servedModel,
     promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
-    inputTokens: geminiData.usageMetadata?.promptTokenCount ?? null,
-    outputTokens: geminiData.usageMetadata?.candidatesTokenCount ?? null,
-    totalTokens: geminiData.usageMetadata?.totalTokenCount ?? null,
+    ...tokenUsage,
     latencyMs: getLatencyMs(startedAt),
     success: true,
-    memoryCount: memoryContext.memories.length,
-    contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
-    hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+    ...contextSignals,
   });
 
   return NextResponse.json({ reply, threadId, thread: responseThread });

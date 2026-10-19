@@ -13,7 +13,7 @@ Durum: **Planlandı, implementation başlamadı.** Bu dosya ayrı bir "Kalori Sa
 
 | Konu | Karar | Not |
 | --- | --- | --- |
-| AI sağlayıcı | Claude API, `claude-opus-5-5` | Model adı env değişkeninde; Sonnet 5.5 / Haiku 5.5'e tek satırla geçilebilir. Mevcut Gemini chat de Anthropic'e taşınacak |
+| AI sağlayıcı | Claude API, `claude-opus-5-5` | Model adı env değişkeninde; Sonnet 5.5 / Haiku 5.5'e tek satırla geçilebilir. Mevcut AI chat Gemini'den Anthropic'e taşındı |
 | AI çıktısı | Structured output (JSON schema) | Serbest metin parse edilmez |
 | Maliyet | Kişi başı ~$1–3/ay (günde ~6 kayıt) | Prompt caching yok: istekler saatler arayla gelir, cache 5 dakikada düşer. Anthropic Console'da aylık harcama limiti tanımlanır |
 | Ses | Ayrı STT servisi yok | Klavyenin dikte tuşu kullanılır |
@@ -57,13 +57,13 @@ Hepsi kullanıcıya bağlı, RLS açık; yazma işlemleri LumiMate desenine uygu
 ## Başlamadan önce gerekenler
 
 1. `README.md` kapsam disiplinindeki "Finance/health integration" maddesi ve bu dosyadaki "Health integration" satırı için ürün kararı `DECISIONS.md`'ye yazılır.
-2. AI sağlayıcı Gemini'den Anthropic'e taşınır (`app/api/ai/chat/route.ts`, `lib/ai/today-assistant.ts`, `scripts/validate-env.mjs`, `turbo.json`, release smoke env, Sentry scrubber).
-3. Öğün ayrıştırma için AI kotası: iki hesap kullanıcı bazlı override ile 1000/gün alır (`DECISIONS.md`); `20261019120000_add_ai_usage_overrides` hosted ortama uygulanıp iki override satırı eklenince kapanır.
+2. Tamamlandı: AI sağlayıcı Gemini'den Anthropic'e taşındı (`app/api/ai/chat/route.ts`, `lib/ai/today-assistant.ts`, `scripts/validate-env.mjs`, `turbo.json`, release smoke env, Sentry scrubber).
+3. Tamamlandı: öğün ayrıştırma için AI kotası. İki hesap kullanıcı bazlı override ile 1000/gün alır (`DECISIONS.md`); `20261019120000_add_ai_usage_overrides` 2026-10-19'da hosted ortama uygulandı ve iki override satırı eklendi.
 4. Profil/onboarding alanları ve hedef hesabı eklenir.
 
 ## Önerilen PR sırası
 
-1. Gemini → Claude geçişi.
+1. Gemini → Claude geçişi (tamamlandı).
 2. Beslenme şeması ve RPC'leri.
 3. Profil alanları ve hedef hesabı.
 4. Öğün ayrıştırma, onay kartı, Today kartı ve beslenme sayfası.

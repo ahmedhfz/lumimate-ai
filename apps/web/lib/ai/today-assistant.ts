@@ -1,3 +1,4 @@
+import Anthropic from "@anthropic-ai/sdk";
 import type { UserAIContext } from "@/lib/ai/context-builder";
 import type { UserMemoryContext } from "@/lib/ai/memory-builder";
 
@@ -9,23 +10,23 @@ export type AiMessageRow = {
   created_at: string;
 };
 
-export type GeminiResponse = {
-  candidates?: {
-    content?: {
-      parts?: { text?: string }[];
-    };
-  }[];
-  usageMetadata?: {
-    promptTokenCount?: number;
-    candidatesTokenCount?: number;
-    totalTokenCount?: number;
-  };
-  error?: {
-    message?: string;
-  };
+export type AssistantReply =
+  | { status: "ok"; text: string }
+  | { status: "refusal"; category: string | null }
+  | { status: "max_tokens" }
+  | { status: "empty" };
+
+type ChatTurn = {
+  role: "user" | "assistant";
+  content: Anthropic.Beta.BetaTextBlockParam[];
 };
 
-export const TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v3.6";
+export const TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v3.7";
+
+// Thinking max_tokens'a dahildir; cevap uzunluğunu system prompt sınırlar, bu değer non-streaming güvenli tavandır.
+const CLAUDE_MAX_TOKENS = 16000;
+const CLAUDE_REQUEST_TIMEOUT_MS = 60_000;
+const SERVER_SIDE_FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
 const IDENTITY_INSTRUCTION = `Sen LumiMate AI Gün Arkadaşım adlı görev, planlama ve kişisel verimlilik asistanısın.
 Her zaman Türkçe cevap ver.
@@ -56,6 +57,7 @@ Generic productivity advice verme; kullanıcı app state'iyle ilgili soru soruyo
 Kullanıcı plan, görev, motivasyon, reflection, ilerleme, öncelik, hedef, habit veya app state sormuyorsa context'i cevaba sokma.
 Önce sonucu söyle, sonra gerekirse kısa gerekçe ver.
 Uzun paragraf yazma; gerektiğinde kısa maddeler kullan.
+Kullanıcı açıkça detay istemedikçe cevabı 150 kelimenin altında tut.
 Kullanıcı yorgun veya isteksizse en fazla 3 küçük adım öner.
 Kullanıcı çözüm isterken gereksiz soru sorma; yeterli bilgi varsa mini plan ver.
 Süre tahmini gerekiyorsa kısa ve makul varsayım yap, ama tarih/saat uydurma.
@@ -112,29 +114,175 @@ export function buildUserMemoryContextMessage(context: UserMemoryContext): strin
   return `USER_MEMORY_CONTEXT:\n${JSON.stringify(context)}`;
 }
 
-export function toGeminiHistory(messages: AiMessageRow[], currentMessage: string, userContext: string) {
-  // Latest message ayrı verilir; eski history ve context intent'i ezmesin.
-  const history = messages
-    .filter((message) => message.role === "user" || message.role === "assistant")
-    .map((message) => ({
-      role: message.role === "assistant" ? "model" : "user",
-      parts: [{ text: message.content }],
-    }));
-
-  return [
-    ...history,
-    { role: "user", parts: [{ text: userContext }] },
-    {
-      role: "user",
-      parts: [
-        {
-          text: `LATEST_USER_MESSAGE:\n${currentMessage}\n\nYanıt intentini bu son mesaj belirler. Son mesaj casual/general chat ise app context analizi yapma.`,
-        },
-      ],
-    },
-  ];
+export function createClaudeClient(apiKey: string) {
+  return new Anthropic({
+    apiKey,
+    // Serverless route'ta 10 dk varsayılan timeout ve iki retry, hata log/Sentry yolunu fonksiyon süre sınırının arkasına itmesin.
+    timeout: CLAUDE_REQUEST_TIMEOUT_MS,
+    maxRetries: 1,
+    // ANTHROPIC_LOG=debug istek/cevap gövdesini, OTel content modu prompt'u span'e yazar; ikisi de env ile açılamasın.
+    logLevel: "warn",
+    openTelemetry: { traces: { contentMode: "metadata_only" } },
+  });
 }
 
-export function extractGeminiText(data: GeminiResponse) {
-  return data.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim() ?? "";
+export function buildTodayAssistantRequest(
+  model: string,
+  messages: Anthropic.Beta.BetaMessageParam[],
+): Anthropic.Beta.MessageCreateParamsNonStreaming {
+  // Opus 5.5'te thinking kapatılamaz, sampling parametreleri ve prefill 400 döner; kısa chat için effort low.
+  // Safety classifier reddi server-side fallback ile kategoriye uygun modelde tekrar denenir.
+  return {
+    model,
+    max_tokens: CLAUDE_MAX_TOKENS,
+    system: TODAY_ASSISTANT_SYSTEM_INSTRUCTION,
+    messages,
+    output_config: { effort: "low" },
+    betas: [SERVER_SIDE_FALLBACK_BETA],
+    fallbacks: "default",
+  };
+}
+
+// Typed SDK hataları mevcut provider_error/log/Sentry yollarına bağlanır; raw provider payload loglanmaz.
+export function describeProviderError(error: unknown) {
+  // APIConnectionError (timeout dahil) APIError alt sınıfıdır; status taşımadığı için önce ayrılır.
+  if (error instanceof Anthropic.APIConnectionError) {
+    return {
+      errorType: "provider_fetch_failed",
+      status: undefined,
+      errorMessage: "Provider connection failed.",
+      logDetails: { name: error.name, message: error.message },
+    };
+  }
+
+  if (error instanceof Anthropic.APIError) {
+    return {
+      errorType: "provider_error",
+      status: error.status,
+      errorMessage: `Provider returned ${error.status ?? "unknown status"} ${error.type ?? "error"}.`,
+      logDetails: { status: error.status, type: error.type, requestId: error.requestID },
+    };
+  }
+
+  return {
+    errorType: "provider_fetch_failed",
+    status: undefined,
+    errorMessage: "Provider request failed.",
+    logDetails: error,
+  };
+}
+
+export function toClaudeMessages(
+  messages: AiMessageRow[],
+  currentMessage: string,
+  userContext: string,
+): Anthropic.Beta.BetaMessageParam[] {
+  // Latest message ayrı verilir; eski history ve context intent'i ezmesin.
+  const turns = [
+    ...messages.flatMap((message) =>
+      message.role === "user" || message.role === "assistant" ? [{ role: message.role, text: message.content }] : [],
+    ),
+    { role: "user" as const, text: userContext },
+    {
+      role: "user" as const,
+      text: `LATEST_USER_MESSAGE:\n${currentMessage}\n\nYanıt intentini bu son mesaj belirler. Son mesaj casual/general chat ise app context analizi yapma.`,
+    },
+  ];
+  const claudeMessages: ChatTurn[] = [];
+
+  for (const turn of turns) {
+    // API boş text block'u reddeder; konuşma user ile başlamalı, art arda aynı rol tek mesajda birleşir.
+    if (!turn.text.trim() || (claudeMessages.length === 0 && turn.role === "assistant")) {
+      continue;
+    }
+
+    const block: Anthropic.Beta.BetaTextBlockParam = { type: "text", text: turn.text };
+    const previousMessage = claudeMessages.at(-1);
+
+    if (previousMessage?.role === turn.role) {
+      previousMessage.content.push(block);
+    } else {
+      claudeMessages.push({ role: turn.role, content: [block] });
+    }
+  }
+
+  return claudeMessages;
+}
+
+export function extractAssistantText(content: readonly Anthropic.Beta.BetaContentBlock[]) {
+  // Yalnız text block'lar cevaptır; thinking ve diğer block'lar kullanıcıya gösterilmez.
+  return content
+    .flatMap((block) => (block.type === "text" ? [block.text] : []))
+    .join("")
+    .trim();
+}
+
+export function resolveAssistantReply(
+  message: Pick<Anthropic.Beta.BetaMessage, "content" | "stop_reason" | "stop_details">,
+): AssistantReply {
+  // Content okunmadan önce stop_reason kontrol edilir; refusal ve max_tokens cevabı eksik ya da kısmidir.
+  if (message.stop_reason === "refusal") {
+    return { status: "refusal", category: message.stop_details?.category ?? null };
+  }
+
+  if (message.stop_reason === "max_tokens") {
+    return { status: "max_tokens" };
+  }
+
+  const text = extractAssistantText(message.content);
+
+  return text ? { status: "ok", text } : { status: "empty" };
+}
+
+export function describeReplyFailure(reply: Exclude<AssistantReply, { status: "ok" }>) {
+  // Kullanıcıya güvenli, kategori sızdırmayan mesaj döner; ayrıntı yalnız log'a gider.
+  switch (reply.status) {
+    case "refusal":
+      return {
+        errorType: "provider_refusal",
+        errorMessage: `Provider refused the request (category: ${reply.category ?? "unknown"}).`,
+        userMessage: "Bu isteğe yanıt veremiyorum. Sorunu farklı bir şekilde ifade edip yeni bir sohbette tekrar deneyebilirsin.",
+        httpStatus: 422,
+      };
+    case "max_tokens":
+      return {
+        errorType: "provider_max_tokens",
+        errorMessage: "Provider reply hit max_tokens.",
+        userMessage: "AI cevabı tamamlanamadı. Sorunu daha kısa sorup tekrar deneyebilirsin.",
+        httpStatus: 502,
+      };
+    case "empty":
+      return {
+        errorType: "empty_provider_reply",
+        errorMessage: "Provider returned empty reply.",
+        userMessage: "AI cevabi alinamadi.",
+        httpStatus: 502,
+      };
+  }
+}
+
+type TokenCounts = Pick<
+  Anthropic.Beta.BetaUsage,
+  "input_tokens" | "output_tokens" | "cache_creation_input_tokens" | "cache_read_input_tokens"
+>;
+
+export function toTokenUsage(usage: TokenCounts & Partial<Pick<Anthropic.Beta.BetaUsage, "iterations">>) {
+  // Fallback olursa top-level usage yalnız cevabı üreten denemeyi kapsar; deneme bazlı kaynak iterations'dır.
+  const attempts: TokenCounts[] = (usage.iterations ?? []).filter(
+    (iteration) => iteration.type === "message" || iteration.type === "fallback_message",
+  );
+  let inputTokens = 0;
+  let outputTokens = 0;
+
+  for (const attempt of attempts.length > 0 ? attempts : [usage]) {
+    inputTokens +=
+      attempt.input_tokens + (attempt.cache_creation_input_tokens ?? 0) + (attempt.cache_read_input_tokens ?? 0);
+    outputTokens += attempt.output_tokens;
+  }
+
+  return {
+    inputTokens,
+    outputTokens,
+    totalTokens: inputTokens + outputTokens,
+  };
 }
