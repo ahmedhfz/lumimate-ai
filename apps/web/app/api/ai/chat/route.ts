@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 import * as Sentry from "@sentry/nextjs";
 import type { Json } from "@lumimate/shared";
 import { createAIChatLog } from "@/lib/ai/ai-logger";
@@ -10,9 +10,11 @@ import { handleExplicitMemoryCommand, isExplicitMemoryCommand } from "@/lib/ai/m
 import {
   AiMessageRow,
   TODAY_ASSISTANT_PROMPT_VERSION,
-  TODAY_ASSISTANT_SYSTEM_INSTRUCTION,
+  buildTodayAssistantRequest,
   buildUserAIContextMessage,
   buildUserMemoryContextMessage,
+  createClaudeClient,
+  describeProviderError,
   describeReplyFailure,
   resolveAssistantReply,
   toClaudeMessages,
@@ -32,9 +34,6 @@ import {
 } from "@/lib/ai/chat-threads";
 
 const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL?.trim() || "claude-opus-5-5";
-// Thinking max_tokens'a dahildir; cevap uzunluğunu system prompt sınırlar, bu değer non-streaming güvenli tavandır.
-const CLAUDE_MAX_TOKENS = 16000;
-const SERVER_SIDE_FALLBACK_BETA = "server-side-fallback-2026-07-01";
 const MAX_MESSAGE_LENGTH = 1200;
 const MAX_CONTEXT_MESSAGES = 10;
 const CHAT_HISTORY_PAGE_SIZE = 1000;
@@ -227,35 +226,6 @@ function captureAIChatException({
 
     Sentry.captureException(new Error(errorType));
   });
-}
-
-// Typed SDK hataları mevcut provider_error/log/Sentry yollarına bağlanır; raw provider payload loglanmaz.
-function describeProviderError(error: unknown) {
-  // APIConnectionError (timeout dahil) APIError alt sınıfıdır; status taşımadığı için önce ayrılır.
-  if (error instanceof Anthropic.APIConnectionError) {
-    return {
-      errorType: "provider_fetch_failed",
-      status: undefined,
-      errorMessage: "Provider connection failed.",
-      logDetails: { name: error.name, message: error.message },
-    };
-  }
-
-  if (error instanceof Anthropic.APIError) {
-    return {
-      errorType: "provider_error",
-      status: error.status,
-      errorMessage: `Provider returned ${error.status ?? "unknown status"} ${error.type ?? "error"}.`,
-      logDetails: { status: error.status, type: error.type, requestId: error.requestID },
-    };
-  }
-
-  return {
-    errorType: "provider_fetch_failed",
-    status: undefined,
-    errorMessage: "Provider request failed.",
-    logDetails: error,
-  };
 }
 
 async function getAuthenticatedUser() {
@@ -656,20 +626,9 @@ export async function POST(request: Request) {
   let claudeResponse: Anthropic.Beta.BetaMessage;
 
   try {
-    // SDK span'leri Sentry tracer'ına düşer; prompt/cevap içeriği env ile açılamasın diye metadata_only sabitlenir.
-    const anthropic = new Anthropic({ apiKey, openTelemetry: { traces: { contentMode: "metadata_only" } } });
-
-    // Opus 5.5'te thinking kapatılamaz, sampling parametreleri ve prefill 400 döner; kısa chat için effort low.
-    // Safety classifier reddi server-side fallback ile kategoriye uygun modelde tekrar denenir.
-    claudeResponse = await anthropic.beta.messages.create({
-      model: CLAUDE_MODEL,
-      max_tokens: CLAUDE_MAX_TOKENS,
-      system: TODAY_ASSISTANT_SYSTEM_INSTRUCTION,
-      messages: claudeMessages,
-      output_config: { effort: "low" },
-      betas: [SERVER_SIDE_FALLBACK_BETA],
-      fallbacks: "default",
-    });
+    claudeResponse = await createClaudeClient(apiKey).beta.messages.create(
+      buildTodayAssistantRequest(CLAUDE_MODEL, claudeMessages),
+    );
   } catch (providerError) {
     const failure = describeProviderError(providerError);
 

@@ -1,4 +1,4 @@
-import type Anthropic from "@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk";
 import type { UserAIContext } from "@/lib/ai/context-builder";
 import type { UserMemoryContext } from "@/lib/ai/memory-builder";
 
@@ -22,6 +22,11 @@ type ChatTurn = {
 };
 
 export const TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v3.7";
+
+// Thinking max_tokens'a dahildir; cevap uzunluğunu system prompt sınırlar, bu değer non-streaming güvenli tavandır.
+const CLAUDE_MAX_TOKENS = 16000;
+const CLAUDE_REQUEST_TIMEOUT_MS = 60_000;
+const SERVER_SIDE_FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
 const IDENTITY_INSTRUCTION = `Sen LumiMate AI Gün Arkadaşım adlı görev, planlama ve kişisel verimlilik asistanısın.
 Her zaman Türkçe cevap ver.
@@ -109,6 +114,64 @@ export function buildUserMemoryContextMessage(context: UserMemoryContext): strin
   return `USER_MEMORY_CONTEXT:\n${JSON.stringify(context)}`;
 }
 
+export function createClaudeClient(apiKey: string) {
+  return new Anthropic({
+    apiKey,
+    // Serverless route'ta 10 dk varsayılan timeout ve iki retry, hata log/Sentry yolunu fonksiyon süre sınırının arkasına itmesin.
+    timeout: CLAUDE_REQUEST_TIMEOUT_MS,
+    maxRetries: 1,
+    // ANTHROPIC_LOG=debug istek/cevap gövdesini, OTel content modu prompt'u span'e yazar; ikisi de env ile açılamasın.
+    logLevel: "warn",
+    openTelemetry: { traces: { contentMode: "metadata_only" } },
+  });
+}
+
+export function buildTodayAssistantRequest(
+  model: string,
+  messages: Anthropic.Beta.BetaMessageParam[],
+): Anthropic.Beta.MessageCreateParamsNonStreaming {
+  // Opus 5.5'te thinking kapatılamaz, sampling parametreleri ve prefill 400 döner; kısa chat için effort low.
+  // Safety classifier reddi server-side fallback ile kategoriye uygun modelde tekrar denenir.
+  return {
+    model,
+    max_tokens: CLAUDE_MAX_TOKENS,
+    system: TODAY_ASSISTANT_SYSTEM_INSTRUCTION,
+    messages,
+    output_config: { effort: "low" },
+    betas: [SERVER_SIDE_FALLBACK_BETA],
+    fallbacks: "default",
+  };
+}
+
+// Typed SDK hataları mevcut provider_error/log/Sentry yollarına bağlanır; raw provider payload loglanmaz.
+export function describeProviderError(error: unknown) {
+  // APIConnectionError (timeout dahil) APIError alt sınıfıdır; status taşımadığı için önce ayrılır.
+  if (error instanceof Anthropic.APIConnectionError) {
+    return {
+      errorType: "provider_fetch_failed",
+      status: undefined,
+      errorMessage: "Provider connection failed.",
+      logDetails: { name: error.name, message: error.message },
+    };
+  }
+
+  if (error instanceof Anthropic.APIError) {
+    return {
+      errorType: "provider_error",
+      status: error.status,
+      errorMessage: `Provider returned ${error.status ?? "unknown status"} ${error.type ?? "error"}.`,
+      logDetails: { status: error.status, type: error.type, requestId: error.requestID },
+    };
+  }
+
+  return {
+    errorType: "provider_fetch_failed",
+    status: undefined,
+    errorMessage: "Provider request failed.",
+    logDetails: error,
+  };
+}
+
 export function toClaudeMessages(
   messages: AiMessageRow[],
   currentMessage: string,
@@ -178,7 +241,7 @@ export function describeReplyFailure(reply: Exclude<AssistantReply, { status: "o
       return {
         errorType: "provider_refusal",
         errorMessage: `Provider refused the request (category: ${reply.category ?? "unknown"}).`,
-        userMessage: "Bu isteğe yanıt veremiyorum. Sorunu farklı bir şekilde ifade edip tekrar deneyebilirsin.",
+        userMessage: "Bu isteğe yanıt veremiyorum. Sorunu farklı bir şekilde ifade edip yeni bir sohbette tekrar deneyebilirsin.",
         httpStatus: 422,
       };
     case "max_tokens":
@@ -198,18 +261,28 @@ export function describeReplyFailure(reply: Exclude<AssistantReply, { status: "o
   }
 }
 
-export function toTokenUsage(
-  usage: Pick<
-    Anthropic.Beta.BetaUsage,
-    "input_tokens" | "output_tokens" | "cache_creation_input_tokens" | "cache_read_input_tokens"
-  >,
-) {
-  const inputTokens =
-    usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
+type TokenCounts = Pick<
+  Anthropic.Beta.BetaUsage,
+  "input_tokens" | "output_tokens" | "cache_creation_input_tokens" | "cache_read_input_tokens"
+>;
+
+export function toTokenUsage(usage: TokenCounts & Partial<Pick<Anthropic.Beta.BetaUsage, "iterations">>) {
+  // Fallback olursa top-level usage yalnız cevabı üreten denemeyi kapsar; deneme bazlı kaynak iterations'dır.
+  const attempts: TokenCounts[] = (usage.iterations ?? []).filter(
+    (iteration) => iteration.type === "message" || iteration.type === "fallback_message",
+  );
+  let inputTokens = 0;
+  let outputTokens = 0;
+
+  for (const attempt of attempts.length > 0 ? attempts : [usage]) {
+    inputTokens +=
+      attempt.input_tokens + (attempt.cache_creation_input_tokens ?? 0) + (attempt.cache_read_input_tokens ?? 0);
+    outputTokens += attempt.output_tokens;
+  }
 
   return {
     inputTokens,
-    outputTokens: usage.output_tokens,
-    totalTokens: inputTokens + usage.output_tokens,
+    outputTokens,
+    totalTokens: inputTokens + outputTokens,
   };
 }
