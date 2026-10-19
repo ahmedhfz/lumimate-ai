@@ -1,6 +1,6 @@
 # Future Product Areas
 
-Son güncelleme: 2026-06-11
+Son güncelleme: 2026-10-19
 
 Bu dosya şu an build edilmeyecek ama unutulmaması gereken ürün alanlarını backlog seviyesinde tutar. Buradaki maddeler uygulanmış sistem gibi yazılmamalı.
 
@@ -20,7 +20,7 @@ Bu dosya şu an build edilmeyecek ama unutulmaması gereken ürün alanlarını 
 | Daily planning | Schema kısmen mevcut, generation flow yok | AI daily planning MVP loop stabil olduktan sonra düşünülmeli |
 | Native mobile | Uzun vadeli yön | Expo bootstrap hazır; auth/API/deep link/design entegrasyonu ayrı fazda planlanmalı |
 | Finance integration | Uzun vadeli fikir | Güvenlik, regülasyon ve veri hassasiyeti yüksek; MVP işi değil |
-| Health integration | Uzun vadeli fikir | Hassas veri ve izin modeli gerektirir; MVP işi değil. AI destekli kalori takibi için kararlar ve plan: `docs/NUTRITION_PLAN.md` |
+| Health integration | Beslenme takibi kapsamda; diğer entegrasyonlar uzun vadeli fikir | Beslenme (kalori) takibi sahip ve partneri için 2026-10-19'da kapsama alındı (`DECISIONS.md`, `NUTRITION_PLAN.md`). Giyilebilir cihaz/sağlık uygulaması senkronu gibi diğer entegrasyonlar hassas veri ve izin modeli gerektirir; MVP işi değil |
 | Partner rewards / rank-based discounts | Uzun vadeli fikir | Rank sistemi olgunlaşmadan reward ekonomisi kurulmaz |
 
 ## Agent Notu
