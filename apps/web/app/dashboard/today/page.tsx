@@ -12,6 +12,7 @@ import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
 import { TodayAssistantCard } from "@/components/dashboard/today/TodayAssistantCard";
 import { TodayHero } from "@/components/dashboard/today/TodayHero";
+import { TodayNutritionCard } from "@/components/dashboard/today/TodayNutritionCard";
 import { TodaySummaryCard } from "@/components/dashboard/today/TodaySummaryCard";
 import { TodayTasksCard } from "@/components/dashboard/today/TodayTasksCard";
 import type { TodayChatMessage, TodayChatThread } from "@/components/dashboard/today/types";
@@ -384,6 +385,8 @@ export default function TodayPage() {
           </div>
         </Card>
       ) : null}
+
+      <TodayNutritionCard />
 
       <section className="grid gap-5 lg:h-[calc(100vh-190px)] lg:min-h-[620px] lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_390px] 2xl:grid-cols-[minmax(0,1fr)_430px]">
         <TodayAssistantCard

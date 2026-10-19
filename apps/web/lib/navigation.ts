@@ -7,6 +7,7 @@ import {
   Flame,
   Lightbulb,
   Sun,
+  UtensilsCrossed,
   type LucideIcon,
 } from "lucide-react";
 
@@ -17,9 +18,10 @@ export const dashboardNavItems = [
   { label: "Streak", href: "/dashboard/streak", icon: Flame },
   { label: "Raporlar", href: "/dashboard/reports", icon: BarChart3 },
   { label: "Öneriler", href: "/dashboard/suggestions", icon: Lightbulb },
+  { label: "Beslenme", href: "/dashboard/nutrition", icon: UtensilsCrossed },
 ] satisfies { label: string; href: string; icon: LucideIcon }[];
 
-export type FloatingNavKey = "streak" | "reports" | "today" | "day-flow" | "plan" | "suggestions";
+export type FloatingNavKey = "streak" | "reports" | "today" | "day-flow" | "plan" | "suggestions" | "nutrition";
 
 export const dashboardFloatingNavItems = [
   {
@@ -58,6 +60,12 @@ export const dashboardFloatingNavItems = [
     href: "/dashboard/suggestions",
     icon: Lightbulb,
   },
+  {
+    key: "nutrition",
+    label: "Beslenme",
+    href: "/dashboard/nutrition",
+    icon: UtensilsCrossed,
+  },
 ] satisfies {
   key: FloatingNavKey;
   label: string;
@@ -72,5 +80,6 @@ export const dashboardPageResults = [
   { title: "Streak", href: "/dashboard/streak", description: "Seri, XP ve ödüller" },
   { title: "Raporlar", href: "/dashboard/reports", description: "Haftalık performans" },
   { title: "Öneriler", href: "/dashboard/suggestions", description: "Akıllı yönlendirmeler" },
+  { title: "Beslenme", href: "/dashboard/nutrition", description: "Kalori, makro, su ve kilo takibi" },
   { title: "Ayarlar", href: "/dashboard/settings", description: "Profil ve tercihler" },
 ] satisfies { title: string; href: string; description: string }[];

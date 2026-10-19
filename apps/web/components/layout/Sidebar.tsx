@@ -19,12 +19,14 @@ import {
   tapScale,
 } from "@/lib/motion-presets";
 
+// 7 sayfadan aktif olmayan 6'sı iki iç içe yay halinde dizilir; 390px telefonda öğeler (86x~96px) üst üste binmez.
 const floatingNavSlots = [
-  { position: "left-0 top-[96px] w-[86px]" },
-  { position: "left-[15%] top-[28px] w-[86px]" },
-  { position: "left-[calc(50%-43px)] top-[4px] w-[86px]" },
-  { position: "right-[15%] top-[28px] w-[86px]" },
-  { position: "right-0 top-[96px] w-[86px]" },
+  { position: "left-[6%] top-[28px] w-[86px]" },
+  { position: "left-[calc(50%-43px)] top-0 w-[86px]" },
+  { position: "right-[6%] top-[28px] w-[86px]" },
+  { position: "left-0 top-[150px] w-[86px]" },
+  { position: "left-[calc(50%-43px)] top-[124px] w-[86px]" },
+  { position: "right-0 top-[150px] w-[86px]" },
 ];
 
 // Marka alanı: logoya tıklanınca bugünün dashboarduna gider.
@@ -96,7 +98,7 @@ function MobileFloatingNav() {
           {open ? (
             <motion.div
               key="floating-nav-menu"
-              className="pointer-events-none relative mb-4 h-[220px] w-[calc(100vw-16px)] max-w-[380px] origin-bottom"
+              className="pointer-events-none relative mb-4 h-[250px] w-[calc(100vw-16px)] max-w-[380px] origin-bottom"
               variants={floatingNavPanelVariants}
               initial="hidden"
               animate="visible"
