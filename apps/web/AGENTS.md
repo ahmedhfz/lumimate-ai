@@ -1,0 +1,29 @@
+# LumiMate Web
+
+## Sınırlar ve kanonik akışlar
+
+- Next App Router kodu `apps/web/app/` altındadır. Supabase browser/server
+  ayrımı `lib/supabase/client.ts` ve `lib/supabase/server.ts` ile korunur;
+  cookie/session yenilemesi `proxy.ts` içindedir.
+- Dashboard sayfaları server auth/bootstrap kararlarını kullanır. Task veri
+  katmanı `lib/use-dashboard-data.ts` ve `lib/dashboard-data.ts` üzerinden
+  ilerler; doğrudan sayfa içinde paralel bir veri kaynağı oluşturmayın.
+- AI endpoint ve thread akışı `app/api/ai/chat/` ile `lib/ai/` altındadır.
+  Gemini/API key, service-role ve diğer private env değerleri yalnız server
+  tarafında kalır; browser bundle'ına veya client env'e taşınmaz.
+- Supabase RLS ve kullanıcı sahipliği web sorgu/mutation'larında korunur.
+  Cookie tabanlı web oturumu mobile'ın AsyncStorage modelinden ayrıdır.
+
+## Doğrulama
+
+Komutların kaynağı `apps/web/package.json` ve kök `package.json` dosyasıdır.
+İlgili değişiklikte `npm --workspace apps/web run lint`, `typecheck`, `test`
+ve gerekirse `build` çalıştırın; web E2E için kök Playwright yapılandırmasını
+ve `test:e2e` script'ini kullanın. Environment doğrulaması kökteki
+`env:check:*` scriptleriyle yapılır.
+
+## Kanonik dokümantasyon
+
+Web veri/auth mimarisi için `docs/ARCHITECTURE.md`; AI route, gözlemlenebilirlik
+ve QA sınırları için `docs/AI_OBSERVABILITY.md` ve `docs/AI_QA_PLAYWRIGHT.md`
+kanoniktir.
