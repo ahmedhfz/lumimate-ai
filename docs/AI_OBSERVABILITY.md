@@ -23,7 +23,7 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - `user_id`, `thread_id`, `message_id`
 - `route`, `route_type`
 - `model`, `prompt_version`
-- `input_tokens`, `output_tokens`, `total_tokens` (Anthropic `response.usage`'dan; `input_tokens` cache creation/read token'larını da içerir, `total_tokens = input_tokens + output_tokens`)
+- `input_tokens`, `output_tokens`, `total_tokens` (Anthropic `response.usage`'dan; `input_tokens` cache creation/read token'larını da içerir, `total_tokens = input_tokens + output_tokens`; server-side fallback çalışırsa `usage.iterations` içindeki tüm denemeler toplanır)
 - `latency_ms`
 - `success`, `error_type`, `error_message`
 - `memory_count`, `context_unavailable_count`, `has_enough_signal`

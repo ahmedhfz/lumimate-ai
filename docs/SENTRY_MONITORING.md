@@ -66,7 +66,7 @@ Scrubber request, nested error, breadcrumb, span ve trace fixture'larıyla deter
 
 `sendDefaultPii: false` kullanılır. Session Replay veya Sentry Logs açılmadı.
 
-Anthropic SDK OpenTelemetry span'leri Sentry tracer'ına düşer; route client'ı `contentMode: "metadata_only"` ile sabitler, böylece prompt/cevap içeriği env ile span'e açılamaz.
+Anthropic SDK OpenTelemetry span'leri Sentry tracer'ına düşer. Client `contentMode: "metadata_only"` ve `logLevel: "warn"` ile sabitlenir; böylece `ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE` veya `ANTHROPIC_LOG=debug` env'i prompt/cevap içeriğini span'e ya da runtime log'una açamaz.
 
 ## Source Map Notu
 
