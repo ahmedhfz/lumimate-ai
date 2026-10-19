@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useId, useRef, useState } from "react";
+import { FormEvent, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { Info, Trash2, X } from "lucide-react";
 import type { MutationResult } from "@lumimate/shared";
@@ -8,6 +9,7 @@ import type { MealParseItem, MealParseResult } from "@/lib/ai/nutrition/meal-par
 import { formatNumber } from "@/lib/features/nutrition/labels";
 import {
   isCorrectedItem,
+  resolveLibraryFoodId,
   sumValidDrafts,
   toMealDraft,
   validateMealDraft,
@@ -51,6 +53,9 @@ function toConfirmItems(result: MealParseResult): ConfirmItem[] {
 export function MealConfirmDialog({ request, onClose, onConfirm, onSaved }: MealConfirmDialogProps) {
   const titleId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  // Portal hedefi (document.body) yalnız tarayıcıda vardır.
+  const isClient = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const [items, setItems] = useState<ConfirmItem[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState("");
@@ -69,7 +74,11 @@ export function MealConfirmDialog({ request, onClose, onConfirm, onSaved }: Meal
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !saving) onClose();
+      if (event.key === "Escape" && !saving) {
+        onClose();
+        return;
+      }
+      if (event.key === "Tab") trapFocus(event, formRef.current);
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
@@ -106,7 +115,7 @@ export function MealConfirmDialog({ request, onClose, onConfirm, onSaved }: Meal
       }
       confirmed.push({
         values: validated.value,
-        libraryFoodId: item.original.library_food_id,
+        libraryFoodId: resolveLibraryFoodId(validated.value, item.original),
         saveToLibrary: item.saveToLibrary && isCorrectedItem(validated.value, item.original),
       });
     }
@@ -131,7 +140,11 @@ export function MealConfirmDialog({ request, onClose, onConfirm, onSaved }: Meal
     onSaved(`${confirmed.length} kalem eklendi.${libraryNote}`);
   };
 
-  return (
+  if (!isClient) return null;
+
+  // Dialog body'ye taşınır: sticky/transform'lu ata (composer kartı) fixed konumu ve z-index'i bozmasın,
+  // mobil floating menü onay butonlarının üstüne binmesin.
+  return createPortal(
     <MotionConfig reducedMotion="user">
       <AnimatePresence>
         {request ? (
@@ -143,6 +156,7 @@ export function MealConfirmDialog({ request, onClose, onConfirm, onSaved }: Meal
             exit="exit"
           >
             <motion.form
+              ref={formRef}
               role="dialog"
               aria-modal="true"
               aria-labelledby={titleId}
@@ -234,6 +248,31 @@ export function MealConfirmDialog({ request, onClose, onConfirm, onSaved }: Meal
           </motion.div>
         ) : null}
       </AnimatePresence>
-    </MotionConfig>
+    </MotionConfig>,
+    document.body,
   );
+}
+
+function subscribeNoop() {
+  return () => {};
+}
+
+const FOCUSABLE_SELECTOR = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+
+// Tab odağı dialog içinde döner; arka plandaki sayfaya çıkmaz.
+function trapFocus(event: KeyboardEvent, container: HTMLElement | null) {
+  if (!container) return;
+  const focusable = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+  if (focusable.length === 0) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  const active = document.activeElement;
+
+  if (event.shiftKey && (active === first || !container.contains(active))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || !container.contains(active))) {
+    event.preventDefault();
+    first.focus();
+  }
 }

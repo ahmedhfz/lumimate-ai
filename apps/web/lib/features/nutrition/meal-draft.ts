@@ -69,6 +69,11 @@ export function parseDraftNumber(value: string): number | null {
 type NumberRule = { label: string; max: number; decimals: number; positive?: boolean; required?: boolean };
 
 function readDraftNumber(value: string, rule: NumberRule): { ok: true; value: number | null } | { ok: false; error: string } {
+  // Tam sayı alanında ayırıcı ("1.200") binlik mi ondalık mı belli değildir; sessizce 1'e yuvarlanmasın.
+  if (rule.decimals === 0 && /[.,]/.test(value)) {
+    return { ok: false, error: `${rule.label} tam sayı olmalı (nokta veya virgül kullanma).` };
+  }
+
   const parsed = parseDraftNumber(value);
 
   if (parsed === null) {
@@ -140,6 +145,18 @@ export function isCorrectedItem(values: MealDraftValues, original: DraftSource) 
     values.carbs_g !== original.carbs_g ||
     values.fat_g !== original.fat_g
   );
+}
+
+function normalizeName(name: string) {
+  return name.trim().toLocaleLowerCase("tr-TR");
+}
+
+/**
+ * AI'ın eşlediği kütüphane kalemi yalnız kullanıcı adı değiştirmediyse korunur. Ad değiştiyse eşleşme yanlıştır:
+ * öğün kaydı o kaleme bağlanmaz, kütüphane düzeltmesi de o kalemin üstüne yazılmaz (ad eşleşmesi/yeni kalem yolu).
+ */
+export function resolveLibraryFoodId(values: MealDraftValues, original: Pick<MealParseItem, "name" | "library_food_id">) {
+  return original.library_food_id && normalizeName(values.name) === normalizeName(original.name) ? original.library_food_id : null;
 }
 
 export function toMealEntryInput(values: MealDraftValues, foodId: string | null): MealEntryInput {

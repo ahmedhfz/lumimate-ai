@@ -6,7 +6,6 @@ import {
   NUTRITION_ACTIVITY_LEVELS,
   NUTRITION_GOALS,
   NUTRITION_SEXES,
-  calculateAgeYears,
   calculateNutritionTargets,
   isTaskDateKey,
   type MutationResult,
@@ -38,11 +37,17 @@ type NutritionProfileFormProps = {
 type TargetDraft = { kcal: string; protein: string; carbs: string; fat: string };
 
 function readInRange(value: string, min: number, max: number, decimals = 0) {
+  // Tam sayı alanında "1.200" binlik ayırıcı olabilir; sessizce 1'e yuvarlanmasın.
+  if (decimals === 0 && /[.,]/.test(value)) return null;
   const parsed = parseDraftNumber(value);
   if (parsed === null || Number.isNaN(parsed)) return null;
   const factor = 10 ** decimals;
   const rounded = Math.round(parsed * factor) / factor;
   return rounded >= min && rounded <= max ? rounded : null;
+}
+
+function shiftYears(dateKey: TaskDateKey, years: number) {
+  return `${Number(dateKey.slice(0, 4)) + years}${dateKey.slice(4)}`;
 }
 
 function toTargetDraft(targets: NutritionTargets): TargetDraft {
@@ -128,8 +133,8 @@ export function NutritionProfileForm({ profile, latestWeightKg, todayKey, onSubm
 
   const heightCm = readInRange(height, 100, 250, 1);
   const weightKg = readInRange(weight, 20, 400, 1);
-  const age = isTaskDateKey(birthDate) ? calculateAgeYears(birthDate, todayKey) : null;
-  const validAge = age !== null && age >= 13 && age <= 100;
+  // upsert_nutrition_profile ile aynı sınır: doğum tarihi (bugün − 100 yıl) ile (bugün − 13 yıl) arasında.
+  const validAge = isTaskDateKey(birthDate) && birthDate >= shiftYears(todayKey, -100) && birthDate <= shiftYears(todayKey, -13);
   const calculated =
     sex && goal && heightCm !== null && weightKg !== null && validAge && isTaskDateKey(birthDate)
       ? calculateNutritionTargets({ sex, birthDate, heightCm, weightKg, activityLevel, goal, today: todayKey })

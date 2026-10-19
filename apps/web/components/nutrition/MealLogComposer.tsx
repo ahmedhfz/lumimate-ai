@@ -23,6 +23,7 @@ export function MealLogComposer({ onConfirm, className }: MealLogComposerProps) 
   const inputId = useId();
   const statusId = useId();
   const abortRef = useRef<AbortController | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState("");
@@ -63,8 +64,14 @@ export function MealLogComposer({ onConfirm, className }: MealLogComposerProps) 
     }
   };
 
-  const handleSaved = (message: string) => {
+  // Dialog kapanınca odak giriş alanına döner.
+  const closeDialog = () => {
     setConfirmRequest(null);
+    window.requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  const handleSaved = (message: string) => {
+    closeDialog();
     setText("");
     setStatus(message);
   };
@@ -74,6 +81,7 @@ export function MealLogComposer({ onConfirm, className }: MealLogComposerProps) 
       <form onSubmit={handleSubmit} className="flex items-center gap-2">
         <label htmlFor={inputId} className="sr-only">Ne yedin?</label>
         <input
+          ref={inputRef}
           id={inputId}
           value={text}
           onChange={(event) => setText(event.target.value)}
@@ -82,7 +90,9 @@ export function MealLogComposer({ onConfirm, className }: MealLogComposerProps) 
           autoComplete="off"
           placeholder="Ne yedin? Örn. öğlen 2 lahmacun 1 ayran"
           aria-describedby={statusId}
-          disabled={parsing}
+          // disabled yerine readOnly: ayrıştırma sırasında odak alanda kalır.
+          readOnly={parsing}
+          aria-busy={parsing}
           className={cn(nutritionInputClassName, "h-12 rounded-[16px] text-[15px]")}
         />
         <button
@@ -102,7 +112,7 @@ export function MealLogComposer({ onConfirm, className }: MealLogComposerProps) 
 
       <MealConfirmDialog
         request={confirmRequest}
-        onClose={() => setConfirmRequest(null)}
+        onClose={closeDialog}
         onConfirm={onConfirm}
         onSaved={handleSaved}
       />

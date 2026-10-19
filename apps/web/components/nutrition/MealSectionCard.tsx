@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import type { MutationResult, NutritionDaySummary, NutritionMeal } from "@lumimate/shared";
 import { MEAL_LABELS, formatNumber } from "@/lib/features/nutrition/labels";
@@ -34,6 +34,12 @@ export function MealSectionCard({ meal, entries, totalKcal, onUpdate, onDelete }
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null);
+
+  // Silme onayı açılınca odak "Vazgeç"e geçer; kaybolan ikon butonuyla odak sayfa başına düşmez.
+  useEffect(() => {
+    if (confirmDeleteId) cancelDeleteRef.current?.focus();
+  }, [confirmDeleteId]);
 
   const startEdit = (entry: MealEntry) => {
     setEditingId(entry.id);
@@ -115,10 +121,24 @@ export function MealSectionCard({ meal, entries, totalKcal, onUpdate, onDelete }
                 </div>
                 {confirmDeleteId === entry.id ? (
                   <div className="flex shrink-0 gap-1.5">
-                    <Button size="sm" variant="secondary" className="h-11" onClick={() => setConfirmDeleteId(null)} disabled={busy}>
+                    <Button
+                      ref={cancelDeleteRef}
+                      size="sm"
+                      variant="secondary"
+                      className="h-11"
+                      onClick={() => setConfirmDeleteId(null)}
+                      disabled={busy}
+                      aria-label={`${entry.name} silmekten vazgeç`}
+                    >
                       Vazgeç
                     </Button>
-                    <Button size="sm" className="h-11 bg-none bg-rose" onClick={() => confirmDelete(entry)} disabled={busy}>
+                    <Button
+                      size="sm"
+                      className="h-11 bg-none bg-rose"
+                      onClick={() => confirmDelete(entry)}
+                      disabled={busy}
+                      aria-label={`${entry.name} kalemini sil`}
+                    >
                       Sil
                     </Button>
                   </div>

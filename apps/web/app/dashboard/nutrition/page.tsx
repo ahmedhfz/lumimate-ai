@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
-import { NUTRITION_MEALS } from "@lumimate/shared";
+import { NUTRITION_MEALS, type TaskDateKey } from "@lumimate/shared";
 import {
   addWaterLog,
   deleteMealEntry,
@@ -62,8 +62,8 @@ export default function NutritionPage() {
           todayKey={todayKey}
           onCancel={profile ? () => setEditingProfile(false) : undefined}
           onSubmit={async (values, weightKg) => {
-            const result = await runMutation((supabase) =>
-              saveNutritionProfile(supabase, values, weightKg === null ? null : { day: todayKey, weightKg }),
+            const result = await runMutation((supabase, today) =>
+              saveNutritionProfile(supabase, values, weightKg === null ? null : { day: today, weightKg }),
             );
             if (result.ok) setEditingProfile(false);
             return result;
@@ -83,7 +83,7 @@ export default function NutritionPage() {
                 entries={day.entries.filter((entry) => entry.meal === meal)}
                 totalKcal={day.meals.find((total) => total.meal === meal)?.kcal ?? 0}
                 onUpdate={(entry, values) =>
-                  runMutation((supabase) => updateMealEntry(supabase, entry.id, todayKey, values))
+                  runMutation((supabase) => updateMealEntry(supabase, entry.id, entry.eaten_on as TaskDateKey, values))
                 }
                 onDelete={(entry) => runMutation((supabase) => deleteMealEntry(supabase, entry.id))}
               />
@@ -95,7 +95,7 @@ export default function NutritionPage() {
             <Card className="p-3 shadow-card" padding="none">
               <MealLogComposer
                 onConfirm={(items, rawText) =>
-                  runMutation((supabase) => saveConfirmedMeal(supabase, { eatenOn: todayKey, rawInput: rawText, items }))
+                  runMutation((supabase, today) => saveConfirmedMeal(supabase, { eatenOn: today, rawInput: rawText, items }))
                 }
               />
             </Card>
@@ -106,13 +106,13 @@ export default function NutritionPage() {
               waterMl={day.water_ml}
               targetMl={profile.water_ml_target}
               logs={day.water_logs}
-              onAdd={(amountMl) => runMutation((supabase) => addWaterLog(supabase, todayKey, amountMl))}
+              onAdd={(amountMl) => runMutation((supabase, today) => addWaterLog(supabase, today, amountMl))}
               onUndo={(logId) => runMutation((supabase) => deleteWaterLog(supabase, logId))}
             />
             <WeightCard
               weightKg={day.weight_kg}
               latestWeight={day.latest_weight}
-              onSave={(weightKg) => runMutation((supabase) => upsertWeightLog(supabase, todayKey, weightKg))}
+              onSave={(weightKg) => runMutation((supabase, today) => upsertWeightLog(supabase, today, weightKg))}
             />
           </section>
 

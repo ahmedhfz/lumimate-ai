@@ -14,7 +14,7 @@ const NUTRITION_HREF = "/dashboard/nutrition";
 
 // Bugün ekranındaki kompakt "Ne yedin?" kartı: kalan kalori ve Beslenme sayfasıyla aynı onay akışı.
 export function TodayNutritionCard() {
-  const { todayKey, day, loading, error, runMutation } = useNutritionDay();
+  const { day, loading, error, runMutation } = useNutritionDay();
   const profile = day?.profile ?? null;
 
   return (
@@ -53,7 +53,7 @@ export function TodayNutritionCard() {
           </div>
           <MealLogComposer
             onConfirm={(items, rawText) =>
-              runMutation((supabase) => saveConfirmedMeal(supabase, { eatenOn: todayKey, rawInput: rawText, items }))
+              runMutation((supabase, today) => saveConfirmedMeal(supabase, { eatenOn: today, rawInput: rawText, items }))
             }
           />
         </div>

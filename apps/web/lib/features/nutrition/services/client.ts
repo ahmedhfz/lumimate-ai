@@ -96,14 +96,19 @@ export async function addMealEntries(
   items: MealEntryInput[],
   rawInput: string | null,
 ): Promise<MutationResult<void>> {
-  const { error } = await supabase.rpc("add_meal_entries", {
-    p_eaten_on: eatenOn,
-    p_items: items,
-    p_raw_input: rawInput,
-  });
+  let { error } = await insertMealEntries(supabase, eatenOn, items, rawInput);
+
+  // Ayrıştırma ile onay arasında bağlı kütüphane kalemi silindiyse (P0002) kalemler bağlantısız bir kez daha denenir.
+  if (error?.code === "P0002" && items.some((item) => item.food_id)) {
+    ({ error } = await insertMealEntries(supabase, eatenOn, items.map((item) => ({ ...item, food_id: null })), rawInput));
+  }
 
   if (error) return { ok: false, error: getNutritionErrorMessage(error, "Öğün kaydedilemedi.") };
   return { ok: true, data: undefined };
+}
+
+function insertMealEntries(supabase: SupabaseAppClient, eatenOn: TaskDateKey, items: MealEntryInput[], rawInput: string | null) {
+  return supabase.rpc("add_meal_entries", { p_eaten_on: eatenOn, p_items: items, p_raw_input: rawInput });
 }
 
 export async function updateMealEntry(

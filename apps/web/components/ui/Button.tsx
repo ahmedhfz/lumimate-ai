@@ -1,7 +1,8 @@
-﻿import type { ButtonHTMLAttributes } from "react";
+﻿import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+// React 19: ref normal prop olarak geçer (ComponentProps ref içerir).
+type ButtonProps = ComponentProps<"button"> & {
   variant?: "primary" | "secondary" | "ghost" | "soft";
   size?: "sm" | "md" | "lg";
 };
