@@ -51,7 +51,8 @@ function labelOutput(overrides = {}) {
   return {
     product_name: "Yulaf Ezmesi",
     serving_grams: 40,
-    per_100g: { kcal: 372, protein_g: 13.5, carbs_g: 58.7, fat_g: 7 },
+    per_100_unit: "g",
+    per_100: { kcal: 372, protein_g: 13.5, carbs_g: 58.7, fat_g: 7 },
     per_serving: { kcal: null, protein_g: null, carbs_g: null, fat_g: null },
     notes: null,
     ...overrides,
@@ -257,12 +258,14 @@ test("validateMealParseOutput fazla kalemi ve eksik alanları reddeder", () => {
     reason: "items:too_many",
   });
 
-  const withoutKcal = mealItem();
-  delete withoutKcal.kcal;
-  assert.deepEqual(validateMealParseOutput({ items: [withoutKcal], notes: null }), {
-    ok: false,
-    reason: "items[0].kcal:not_finite_number",
-  });
+  for (const field of ["name", "quantity", "unit", "grams", "kcal", "protein_g", "confidence", "library_food_id"]) {
+    const item = mealItem();
+    delete item[field];
+    assert.deepEqual(validateMealParseOutput({ items: [item], notes: null }), {
+      ok: false,
+      reason: `items[0].${field}:missing`,
+    });
+  }
   assert.deepEqual(validateMealParseOutput({ items: [mealItem({ meal: "brunch" })], notes: null }), {
     ok: false,
     reason: "items[0].meal:invalid",
@@ -288,10 +291,36 @@ test("validateMealParseOutput fazla kalemi ve eksik alanları reddeder", () => {
   });
 });
 
+test("validateMealParseOutput sınırı yuvarlanmış değere uygular", () => {
+  // 0.004 adet / 0.04 g, DB hassasiyetinde (2 ve 1 ondalık) 0'a düşer ve ">0" kuralını bozar.
+  assert.deepEqual(validateMealParseOutput({ items: [mealItem({ quantity: 0.004 })], notes: null }), {
+    ok: false,
+    reason: "items[0].quantity:below_min",
+  });
+  assert.deepEqual(validateMealParseOutput({ items: [mealItem({ grams: 0.04 })], notes: null }), {
+    ok: false,
+    reason: "items[0].grams:below_min",
+  });
+
+  const boundary = validateMealParseOutput({
+    items: [mealItem({ quantity: 0.005, grams: 0.05, kcal: 10000.4, protein_g: 1000.04 })],
+    notes: null,
+  });
+  assert.equal(boundary.ok, true);
+  assert.equal(boundary.value.items[0].quantity, 0.01);
+  assert.equal(boundary.value.items[0].grams, 0.1);
+  assert.equal(boundary.value.items[0].kcal, 10000);
+  assert.equal(boundary.value.items[0].protein_g, 1000);
+});
+
 test("validateMealParseOutput yalnız bağlamdaki kütüphane id'sini korur ve notları kısaltır", () => {
   const result = validateMealParseOutput(
     {
-      items: [mealItem({ library_food_id: LIBRARY_ID }), mealItem({ library_food_id: "uydurma-id" })],
+      items: [
+        mealItem({ library_food_id: LIBRARY_ID }),
+        mealItem({ library_food_id: "uydurma-id" }),
+        mealItem({ library_food_id: "x".repeat(200) }),
+      ],
       notes: "n".repeat(800),
     },
     new Set([LIBRARY_ID]),
@@ -300,6 +329,7 @@ test("validateMealParseOutput yalnız bağlamdaki kütüphane id'sini korur ve n
   assert.equal(result.ok, true);
   assert.equal(result.value.items[0].library_food_id, LIBRARY_ID);
   assert.equal(result.value.items[1].library_food_id, null);
+  assert.equal(result.value.items[2].library_food_id, null);
   assert.equal(result.value.notes.length, 500);
 });
 
@@ -403,8 +433,13 @@ test("buildLabelParseRequest görseli ve ürün adı ipucunu structured output i
   assert.deepEqual(imageBlock, { type: "image", source: { type: "base64", media_type: "image/png", data: PNG_BASE64 } });
   assert.match(textBlock.text, /<product_name>\nYulaf\n<\/product_name>/);
   assert.deepEqual(request.output_config, { effort: "medium", format: { type: "json_schema", schema: LABEL_PARSE_SCHEMA } });
+  assert.deepEqual(request.betas, ["server-side-fallback-2026-07-01"]);
   assert.equal(request.fallbacks, "default");
-  assert.equal("thinking" in request, false);
+  assert.ok(request.max_tokens >= 16000);
+
+  for (const key of ["thinking", "temperature", "top_p", "top_k", "tool_choice", "tools", "stream"]) {
+    assert.equal(key in request, false, key);
+  }
 
   const withoutName = buildLabelParseRequest({ model: "m", image: { media_type: "image/png", data: PNG_BASE64 } });
   assert.equal(withoutName.messages[0].content[1].text.includes("PRODUCT_NAME_HINT"), false);
@@ -419,31 +454,48 @@ test("validateLabelParseOutput okunamayan alanları null bırakır ve sınırlar
   const unreadable = labelOutput({
     product_name: null,
     serving_grams: null,
-    per_100g: { kcal: null, protein_g: null, carbs_g: null, fat_g: null },
+    per_100_unit: null,
+    per_100: { kcal: null, protein_g: null, carbs_g: null, fat_g: null },
     notes: "Tablo okunamadı.",
   });
   assert.deepEqual(validateLabelParseOutput(unreadable), { ok: true, value: unreadable });
 
-  assert.deepEqual(validateLabelParseOutput(labelOutput({ per_100g: { kcal: 950, protein_g: 1, carbs_g: 1, fat_g: 1 } })), {
-    ok: false,
-    reason: "per_100g.kcal:above_max",
-  });
-  assert.deepEqual(validateLabelParseOutput(labelOutput({ per_100g: { kcal: 300, protein_g: 101, carbs_g: 1, fat_g: 1 } })), {
-    ok: false,
-    reason: "per_100g.protein_g:above_max",
-  });
-  assert.deepEqual(validateLabelParseOutput(labelOutput({ serving_grams: -5 })), {
-    ok: false,
-    reason: "serving_grams:below_min",
-  });
-  assert.deepEqual(validateLabelParseOutput(labelOutput({ per_serving: null })), {
-    ok: false,
-    reason: "per_serving:not_object",
-  });
+  const cases = [
+    [{ per_100: { kcal: 900, protein_g: 100, carbs_g: 0, fat_g: 100 } }, null],
+    [{ per_100: { kcal: 901, protein_g: 1, carbs_g: 1, fat_g: 1 } }, "per_100.kcal:above_max"],
+    [{ per_100: { kcal: 300, protein_g: 101, carbs_g: 1, fat_g: 1 } }, "per_100.protein_g:above_max"],
+    [{ per_100: { kcal: 300, protein_g: 1, carbs_g: -1, fat_g: 1 } }, "per_100.carbs_g:below_min"],
+    [{ per_100: { kcal: 300, protein_g: 1, carbs_g: 1, fat_g: Number.NaN } }, "per_100.fat_g:not_finite_number"],
+    [{ per_100_unit: null }, "per_100_unit:missing"],
+    [{ per_100_unit: "oz" }, "per_100_unit:invalid"],
+    [{ per_serving: { kcal: 10001, protein_g: null, carbs_g: null, fat_g: null } }, "per_serving.kcal:above_max"],
+    [{ per_serving: { kcal: 200, protein_g: 1001, carbs_g: null, fat_g: null } }, "per_serving.protein_g:above_max"],
+    [{ serving_grams: -5 }, "serving_grams:below_min"],
+    [{ serving_grams: 0.04 }, "serving_grams:below_min"],
+    [{ per_serving: null }, "per_serving:not_object"],
+  ];
 
-  const withoutNotes = labelOutput();
-  delete withoutNotes.notes;
-  assert.deepEqual(validateLabelParseOutput(withoutNotes), { ok: false, reason: "notes:missing" });
+  for (const [overrides, reason] of cases) {
+    const result = validateLabelParseOutput(labelOutput(overrides));
+    assert.deepEqual(result.ok ? null : result.reason, reason, JSON.stringify(overrides));
+  }
+
+  // Bal gibi yoğun sıvılarda 100 ml'de 100 g'ı aşan karbonhidrat doğru bir okumadır.
+  const honey = validateLabelParseOutput(
+    labelOutput({ per_100_unit: "ml", per_100: { kcal: 430, protein_g: 0.4, carbs_g: 115, fat_g: 0 } }),
+  );
+  assert.equal(honey.ok, true);
+  assert.equal(honey.value.per_100_unit, "ml");
+  assert.deepEqual(
+    validateLabelParseOutput(labelOutput({ per_100_unit: "ml", per_100: { kcal: 1301, protein_g: 0, carbs_g: 0, fat_g: 0 } })),
+    { ok: false, reason: "per_100.kcal:above_max" },
+  );
+
+  for (const key of ["notes", "per_100_unit", "product_name"]) {
+    const output = labelOutput();
+    delete output[key];
+    assert.deepEqual(validateLabelParseOutput(output), { ok: false, reason: `${key}:missing` });
+  }
 });
 
 test("parseNutritionLabel max_tokens cevabını başarılı saymaz", async () => {
@@ -533,6 +585,28 @@ test("validateNutritionParseBody görsel türünü, boyutunu ve imzasını doğr
   assert.equal(oversized.ok, false);
   assert.equal(oversized.status, 413);
   assert.equal(oversized.errorType, "label_image_too_large");
+
+  // Sınırın tam üstü 413, tam sınır kabul edilir.
+  const atLimit = "iVBORw0KGgo" + "A".repeat(MAX_LABEL_IMAGE_BASE64_LENGTH - 11);
+  assert.equal(validateNutritionParseBody({ kind: "label", image: { media_type: "image/png", data: atLimit } }).ok, true);
+  assert.equal(
+    validateNutritionParseBody({ kind: "label", image: { media_type: "image/png", data: atLimit + "AAAA" } }).status,
+    413,
+  );
+
+  // Gerçek imzalar: JPEG FFD8FF, GIF89a, RIFF....WEBP.
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]).toString("base64");
+  const gif = Buffer.from("GIF89a\x01\x00\x01\x00\x00\x00", "latin1").toString("base64");
+  const webp = Buffer.from("RIFF\x24\x00\x00\x00WEBPVP8 ", "latin1").toString("base64");
+  const wav = Buffer.from("RIFF\x24\x00\x00\x00WAVEfmt ", "latin1").toString("base64");
+
+  assert.equal(validateNutritionParseBody({ kind: "label", image: { media_type: "image/jpeg", data: jpeg } }).ok, true);
+  assert.equal(validateNutritionParseBody({ kind: "label", image: { media_type: "image/gif", data: gif } }).ok, true);
+  assert.equal(validateNutritionParseBody({ kind: "label", image: { media_type: "image/webp", data: webp } }).ok, true);
+  assert.equal(
+    validateNutritionParseBody({ kind: "label", image: { media_type: "image/webp", data: wav } }).errorType,
+    "invalid_label_image",
+  );
 
   const cases = [
     [{ kind: "label" }, "missing_label_image"],

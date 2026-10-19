@@ -9,7 +9,9 @@ export type AIChatLogRouteType =
   | "memory_rejected"
   | "provider_error"
   | "validation_error"
-  | "auth_error";
+  | "auth_error"
+  | "nutrition_parse"
+  | "nutrition_label";
 
 export type AIChatLogRow = {
   id: string;
