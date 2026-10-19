@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import Anthropic from "@anthropic-ai/sdk";
+
 import {
+  buildTodayAssistantRequest,
+  createClaudeClient,
+  describeProviderError,
   describeReplyFailure,
   extractAssistantText,
   resolveAssistantReply,
@@ -141,6 +146,7 @@ test("describeReplyFailure refusal ve max_tokens için güvenli Türkçe mesaj d
   assert.match(refusal.errorMessage, /category: bio/);
   assert.equal(refusal.userMessage.includes("bio"), false);
   assert.match(refusal.userMessage, /yanıt veremiyorum/);
+  assert.match(refusal.userMessage, /yeni bir sohbette/);
 
   assert.equal(maxTokens.errorType, "provider_max_tokens");
   assert.equal(maxTokens.httpStatus, 502);
@@ -169,3 +175,109 @@ test("toTokenUsage cache token'larını input'a, toplamı input + output'a dahil
     { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
   );
 });
+
+test("toTokenUsage fallback olduğunda iterations'daki tüm denemeleri toplar", () => {
+  assert.deepEqual(
+    toTokenUsage({
+      input_tokens: 50,
+      output_tokens: 40,
+      cache_creation_input_tokens: 0,
+      cache_read_input_tokens: 0,
+      iterations: [
+        {
+          type: "message",
+          model: "claude-opus-5-5",
+          input_tokens: 900,
+          output_tokens: 0,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 100,
+          cache_creation: null,
+        },
+        {
+          type: "fallback_message",
+          model: "claude-opus-5",
+          input_tokens: 50,
+          output_tokens: 40,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          cache_creation: null,
+        },
+        { type: "compaction", input_tokens: 999, output_tokens: 999 },
+      ],
+    }),
+    { inputTokens: 1050, outputTokens: 40, totalTokens: 1090 },
+  );
+});
+
+test("buildTodayAssistantRequest Opus 5.5 sözleşmesine uygun istek üretir", () => {
+  const request = buildTodayAssistantRequest("claude-opus-5-5", toClaudeMessages([], "Selam", USER_CONTEXT));
+
+  assert.equal(request.model, "claude-opus-5-5");
+  assert.equal(request.max_tokens, 16000);
+  assert.deepEqual(request.output_config, { effort: "low" });
+  // "default" fallback formu yalnız -2026-07-01 beta header'ıyla geçerlidir; array formu -2026-06-01 ister.
+  assert.deepEqual(request.betas, ["server-side-fallback-2026-07-01"]);
+  assert.equal(request.fallbacks, "default");
+  assert.equal(typeof request.system, "string");
+  assert.match(request.system, /Her zaman Türkçe cevap ver/);
+  assert.equal(request.messages[0].role, "user");
+  assert.equal(request.messages.at(-1).role, "user");
+
+  for (const key of ["thinking", "temperature", "top_p", "top_k", "tool_choice", "tools", "stream"]) {
+    assert.equal(key in request, false, `${key} gönderilmemeli`);
+  }
+});
+
+test("createClaudeClient timeout/retry sınırlar ve içerik loglamayı env'e karşı kapalı tutar", () => {
+  const previousLog = process.env.ANTHROPIC_LOG;
+  const previousContentMode = process.env.ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE;
+  process.env.ANTHROPIC_LOG = "debug";
+  process.env.ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE = "content";
+
+  try {
+    const client = createClaudeClient("test-key-not-real");
+
+    assert.equal(client.timeout, 60_000);
+    assert.equal(client.maxRetries, 1);
+    assert.equal(client.logLevel, "warn");
+    assert.equal(client.openTelemetry.traces.contentMode, "metadata_only");
+  } finally {
+    restoreEnv("ANTHROPIC_LOG", previousLog);
+    restoreEnv("ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE", previousContentMode);
+  }
+});
+
+test("describeProviderError typed SDK hatalarını raw payload sızdırmadan eşler", () => {
+  const timeout = describeProviderError(new Anthropic.APIConnectionTimeoutError());
+
+  assert.equal(timeout.errorType, "provider_fetch_failed");
+  assert.equal(timeout.status, undefined);
+
+  const rateLimit = describeProviderError(
+    Anthropic.APIError.generate(
+      429,
+      { type: "error", error: { type: "rate_limit_error", message: "ham provider mesajı" } },
+      undefined,
+      new Headers({ "request-id": "req_test" }),
+    ),
+  );
+
+  assert.equal(rateLimit.errorType, "provider_error");
+  assert.equal(rateLimit.status, 429);
+  assert.equal(rateLimit.errorMessage, "Provider returned 429 rate_limit_error.");
+  assert.deepEqual(rateLimit.logDetails, { status: 429, type: "rate_limit_error", requestId: "req_test" });
+  assert.equal(JSON.stringify(rateLimit).includes("ham provider mesajı"), false);
+
+  const unknown = describeProviderError(new Error("beklenmeyen"));
+
+  assert.equal(unknown.errorType, "provider_fetch_failed");
+  assert.equal(unknown.errorMessage, "Provider request failed.");
+});
+
+function restoreEnv(key, value) {
+  if (value === undefined) {
+    delete process.env[key];
+  } else {
+    process.env[key] = value;
+  }
+}
