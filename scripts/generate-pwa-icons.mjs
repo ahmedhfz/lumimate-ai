@@ -8,8 +8,9 @@ let sharp;
 
 try {
   ({ default: sharp } = await import("sharp"));
-} catch {
-  console.error("sharp bulunamadı. Önce kökte `npm ci` çalıştırın (Next ile birlikte kurulur).");
+} catch (error) {
+  console.error("sharp yüklenemedi. Önce kökte `npm ci` çalıştırın (Next ile birlikte kurulur).");
+  console.error(error);
   process.exit(1);
 }
 
