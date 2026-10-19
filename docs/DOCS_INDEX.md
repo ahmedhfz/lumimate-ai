@@ -17,6 +17,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 | `docs/ROADMAP.md` | Phase yönü ve mühendislik odağı | Önceliklendirme ve planlama işlerinde | Phase yönü veya aktif odak değişince |
 | `docs/ONBOARDING_IMPLEMENTATION_PLAN.md` | Onboarding implementation PR planı | Landing/onboarding/handoff, preference contract veya onboarding analytics planlanırken | Onboarding fazları, data contract veya rollout kararı değişince |
 | `docs/FUTURE_PRODUCT_AREAS.md` | Şimdi build edilmeyecek ürün alanları | Gelecek fikirleri scope'a sokulmak istendiğinde | Backlog alanı eklenince/çıkarılınca |
+| `docs/NUTRITION_PLAN.md` | AI destekli kalori takibi kararları ve planı | Beslenme/kalori özelliği planlanırken veya implementation başlarken | Karar veya implementation durumu değişince |
 | `docs/PHASE_3_AGENTIC_AI.md` | AI phase amacı ve mevcut AI durumu | AI context, memory, prompt, evaluation işlerinde | AI phase durumu veya uygulama sırası değişince |
 | `docs/AI_TOOL_CALLING_PLAN.md` | AI tool calling gelecek planı | AI action, task mutation, confirmation tasarlarken | Tool registry/schema/confirmation planı değişince |
 | `docs/AI_READ_ONLY_INSIGHTS_PLAN.md` | AI read-only insight planı | AI öneri/insight davranışı planlanırken | Read-only insight contract, veri kaynağı veya QA planı değişince |
