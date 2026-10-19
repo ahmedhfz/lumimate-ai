@@ -179,35 +179,44 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+type NumberBounds = { min?: number; max: number; exclusiveMin?: boolean; decimals?: number };
+
 export function readNumber(
   value: unknown,
   path: string,
-  { min = 0, max, exclusiveMin = false }: { min?: number; max: number; exclusiveMin?: boolean },
+  { min = 0, max, exclusiveMin = false, decimals }: NumberBounds,
 ): ValidationResult<number> {
+  if (value === undefined) {
+    return { ok: false, reason: `${path}:missing` };
+  }
+
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return { ok: false, reason: `${path}:not_finite_number` };
   }
 
-  if (exclusiveMin ? value <= min : value < min) {
+  // Sınırlar yuvarlanmış değere uygulanır; 0.004 gibi bir miktar 0'a düşüp ">0" kuralını bozmasın.
+  const rounded = decimals === undefined ? value : roundTo(value, decimals);
+
+  if (exclusiveMin ? rounded <= min : rounded < min) {
     return { ok: false, reason: `${path}:below_min` };
   }
 
-  if (value > max) {
+  if (rounded > max) {
     return { ok: false, reason: `${path}:above_max` };
   }
 
-  return { ok: true, value };
+  return { ok: true, value: rounded };
 }
 
-export function readNullableNumber(
-  value: unknown,
-  path: string,
-  bounds: { min?: number; max: number; exclusiveMin?: boolean },
-): ValidationResult<number | null> {
+export function readNullableNumber(value: unknown, path: string, bounds: NumberBounds): ValidationResult<number | null> {
   return value === null ? { ok: true, value: null } : readNumber(value, path, bounds);
 }
 
 export function readString(value: unknown, path: string, maxLength: number): ValidationResult<string> {
+  if (value === undefined) {
+    return { ok: false, reason: `${path}:missing` };
+  }
+
   if (typeof value !== "string") {
     return { ok: false, reason: `${path}:not_string` };
   }

@@ -7,7 +7,6 @@ import {
   readNullableNumber,
   readNullableString,
   runStructuredNutritionRequest,
-  roundTo,
   type NutritionClient,
   type ValidationResult,
 } from "./common.ts";
@@ -18,12 +17,17 @@ export const LABEL_IMAGE_MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp",
 const MAX_LABEL_NOTES_LENGTH = 500;
 const MAX_PRODUCT_NAME_LENGTH = 120;
 
-// 100 g'da kcal en fazla saf yağ (~900) olabilir; makro gramı 100'ü geçemez. Porsiyon sınırları foods check'leriyle aynıdır.
-const PER_100G_LIMITS = { maxKcal: 900, maxMacroGrams: 100 };
+// 100 g'da kcal en fazla saf yağ (~900) olabilir, makro gramı 100'ü geçemez. 100 ml'de yoğunluk 1'i geçebildiği için
+// (bal, şurup, yağ) sınırlar daha geniştir. Porsiyon sınırları foods check'leriyle aynıdır.
+const PER_100_LIMITS = {
+  g: { maxKcal: 900, maxMacroGrams: 100 },
+  ml: { maxKcal: 1300, maxMacroGrams: 150 },
+} as const;
 const PER_SERVING_LIMITS = { maxKcal: 10000, maxMacroGrams: 1000 };
 const MAX_SERVING_GRAMS = 5000;
 
 export type LabelImageMediaType = (typeof LABEL_IMAGE_MEDIA_TYPES)[number];
+export type LabelPer100Unit = keyof typeof PER_100_LIMITS;
 
 export type LabelNutrients = {
   kcal: number | null;
@@ -35,7 +39,8 @@ export type LabelNutrients = {
 export type LabelParseResult = {
   product_name: string | null;
   serving_grams: number | null;
-  per_100g: LabelNutrients;
+  per_100_unit: LabelPer100Unit | null;
+  per_100: LabelNutrients;
   per_serving: LabelNutrients;
   notes: string | null;
 };
@@ -51,7 +56,8 @@ Kayıt yapmazsın; çıktın kullanıcıya onay kartı olarak gösterilir.
 
 Kurallar:
 - Yalnız fotoğrafta okunabilen değerleri yaz. Okunamayan, görünmeyen veya emin olmadığın her alan null olsun; tahmin etme ve hesaplayarak doldurma.
-- per_100g 100 g (veya 100 ml) başına, per_serving bir porsiyon başına değerlerdir. Tablo yalnız birini veriyorsa diğeri null kalır.
+- per_100 tablodaki 100 g veya 100 ml başına değerlerdir; per_100_unit hangisi olduğunu "g" veya "ml" ile belirtir, per_100 tamamen boşsa null olur.
+- per_serving bir porsiyon başına değerlerdir. Tablo yalnız birini veriyorsa diğeri null kalır.
 - kcal enerji değeridir; tabloda yalnız kJ varsa kcal null kalır ve notes'ta belirtilir.
 - protein_g, carbs_g (toplam karbonhidrat) ve fat_g (toplam yağ) gram cinsindendir.
 - serving_grams etikette yazan porsiyon gramıdır; yoksa null.
@@ -76,11 +82,12 @@ export const LABEL_PARSE_SCHEMA = {
   properties: {
     product_name: NULLABLE_STRING_SCHEMA,
     serving_grams: NULLABLE_NUMBER_SCHEMA,
-    per_100g: NUTRIENTS_SCHEMA,
+    per_100_unit: { anyOf: [{ type: "string", enum: ["g", "ml"] }, { type: "null" }] },
+    per_100: NUTRIENTS_SCHEMA,
     per_serving: NUTRIENTS_SCHEMA,
     notes: NULLABLE_STRING_SCHEMA,
   },
-  required: ["product_name", "serving_grams", "per_100g", "per_serving", "notes"],
+  required: ["product_name", "serving_grams", "per_100_unit", "per_100", "per_serving", "notes"],
   additionalProperties: false,
 };
 
@@ -117,26 +124,16 @@ function validateNutrients(
     return { ok: false, reason: `${path}:not_object` };
   }
 
-  const kcal = readNullableNumber(value.kcal, `${path}.kcal`, { max: limits.maxKcal });
+  const kcal = readNullableNumber(value.kcal, `${path}.kcal`, { max: limits.maxKcal, decimals: 0 });
   if (!kcal.ok) return kcal;
-  const protein = readNullableNumber(value.protein_g, `${path}.protein_g`, { max: limits.maxMacroGrams });
+  const protein = readNullableNumber(value.protein_g, `${path}.protein_g`, { max: limits.maxMacroGrams, decimals: 1 });
   if (!protein.ok) return protein;
-  const carbs = readNullableNumber(value.carbs_g, `${path}.carbs_g`, { max: limits.maxMacroGrams });
+  const carbs = readNullableNumber(value.carbs_g, `${path}.carbs_g`, { max: limits.maxMacroGrams, decimals: 1 });
   if (!carbs.ok) return carbs;
-  const fat = readNullableNumber(value.fat_g, `${path}.fat_g`, { max: limits.maxMacroGrams });
+  const fat = readNullableNumber(value.fat_g, `${path}.fat_g`, { max: limits.maxMacroGrams, decimals: 1 });
   if (!fat.ok) return fat;
 
-  const round = (field: number | null, decimals: number) => (field === null ? null : roundTo(field, decimals));
-
-  return {
-    ok: true,
-    value: {
-      kcal: round(kcal.value, 0),
-      protein_g: round(protein.value, 1),
-      carbs_g: round(carbs.value, 1),
-      fat_g: round(fat.value, 1),
-    },
-  };
+  return { ok: true, value: { kcal: kcal.value, protein_g: protein.value, carbs_g: carbs.value, fat_g: fat.value } };
 }
 
 export function validateLabelParseOutput(value: unknown): ValidationResult<LabelParseResult> {
@@ -144,7 +141,7 @@ export function validateLabelParseOutput(value: unknown): ValidationResult<Label
     return { ok: false, reason: "root:not_object" };
   }
 
-  for (const key of ["product_name", "serving_grams", "notes"]) {
+  for (const key of ["product_name", "serving_grams", "per_100_unit", "notes"]) {
     if (!(key in value)) {
       return { ok: false, reason: `${key}:missing` };
     }
@@ -155,10 +152,24 @@ export function validateLabelParseOutput(value: unknown): ValidationResult<Label
   const servingGrams = readNullableNumber(value.serving_grams, "serving_grams", {
     max: MAX_SERVING_GRAMS,
     exclusiveMin: true,
+    decimals: 1,
   });
   if (!servingGrams.ok) return servingGrams;
-  const per100g = validateNutrients(value.per_100g, "per_100g", PER_100G_LIMITS);
-  if (!per100g.ok) return per100g;
+
+  const per100Unit = value.per_100_unit;
+
+  if (per100Unit !== null && per100Unit !== "g" && per100Unit !== "ml") {
+    return { ok: false, reason: "per_100_unit:invalid" };
+  }
+
+  // Birim yokken en geniş sınırla okunur; değer varsa birimsiz kabul edilmez.
+  const per100 = validateNutrients(value.per_100, "per_100", PER_100_LIMITS[per100Unit ?? "ml"]);
+  if (!per100.ok) return per100;
+
+  if (per100Unit === null && Object.values(per100.value).some((field) => field !== null)) {
+    return { ok: false, reason: "per_100_unit:missing" };
+  }
+
   const perServing = validateNutrients(value.per_serving, "per_serving", PER_SERVING_LIMITS);
   if (!perServing.ok) return perServing;
   const notes = readNullableString(value.notes, "notes", Number.POSITIVE_INFINITY);
@@ -168,8 +179,9 @@ export function validateLabelParseOutput(value: unknown): ValidationResult<Label
     ok: true,
     value: {
       product_name: productName.value?.slice(0, MAX_PRODUCT_NAME_LENGTH) ?? null,
-      serving_grams: servingGrams.value === null ? null : roundTo(servingGrams.value, 1),
-      per_100g: per100g.value,
+      serving_grams: servingGrams.value,
+      per_100_unit: per100Unit,
+      per_100: per100.value,
       per_serving: perServing.value,
       notes: notes.value?.slice(0, MAX_LABEL_NOTES_LENGTH) ?? null,
     },

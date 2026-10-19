@@ -28,13 +28,19 @@ const MAX_ALIASES = 20;
 const MAX_SERVING_DESCRIPTION_LENGTH = 80;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
-// Bildirilen media_type ile dosya imzası uyuşmazsa sağlayıcı 400 döner; erken ve anlaşılır hata verilir.
-const IMAGE_SIGNATURES: Record<LabelImageMediaType, string> = {
-  "image/jpeg": "/9j/",
-  "image/png": "iVBORw0KGgo",
-  "image/gif": "R0lGOD",
-  "image/webp": "UklGR",
+// Bildirilen media_type ile dosya imzası uyuşmazsa sağlayıcı 400 döner; kota yanmadan erken ve anlaşılır hata verilir.
+const IMAGE_SIGNATURES: Record<LabelImageMediaType, (header: string) => boolean> = {
+  "image/jpeg": (header) => header.startsWith("\xFF\xD8\xFF"),
+  "image/png": (header) => header.startsWith("\x89PNG\r\n\x1A\n"),
+  "image/gif": (header) => header.startsWith("GIF87a") || header.startsWith("GIF89a"),
+  // WebP bir RIFF kabıdır; yalnız "RIFF" değil 8–11. baytlardaki "WEBP" de kontrol edilir.
+  "image/webp": (header) => header.startsWith("RIFF") && header.slice(8, 12) === "WEBP",
 };
+
+function hasImageSignature(data: string, mediaType: LabelImageMediaType) {
+  // İlk 16 base64 karakteri 12 bayttır; atob baytları latin1 karakterleri olarak döner.
+  return IMAGE_SIGNATURES[mediaType](atob(data.slice(0, 16)));
+}
 
 export type NutritionParseRequest =
   | {
@@ -218,7 +224,7 @@ function validateLabelRequest(body: Record<string, unknown>): NutritionRequestVa
   if (
     image.data.length % 4 !== 0 ||
     !BASE64_PATTERN.test(image.data) ||
-    !image.data.startsWith(IMAGE_SIGNATURES[typedMediaType])
+    !hasImageSignature(image.data, typedMediaType)
   ) {
     return invalid("invalid_label_image", "Fotoğraf okunamadı.");
   }
