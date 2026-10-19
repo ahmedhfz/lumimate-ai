@@ -3,7 +3,7 @@ import "./globals.css";
 
 // Sayfa başlığı ve açıklaması: tarayıcı sekmesi/SEO bilgisi.
 export const metadata: Metadata = {
-  title: "LumiMate",
+  title: "LumiMate AI",
   description:
     "AI destekli kişisel gün arkadaşı, görev planlama, alışkanlık ve rank takip arayüzü.",
   icons: {
@@ -20,7 +20,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="tr">
+    <html lang="tr" data-scroll-behavior="smooth">
       <body>{children}</body>
     </html>
   );

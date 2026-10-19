@@ -203,7 +203,7 @@ export function LoginClient() {
           <div className="mb-5 flex items-center justify-center">
             <img
               src={assets.logoFull}
-              alt="LumiMate"
+              alt="LumiMate AI"
               className="h-20 w-auto max-w-[300px] object-contain"
             />
           </div>

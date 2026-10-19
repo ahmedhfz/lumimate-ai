@@ -1,5 +1,5 @@
 {
-  "name": "lumimate",
+  "name": "lumimate-ai",
   "version": "0.1.0",
   "private": true,
   "packageManager": "npm@11.12.1",
@@ -26,7 +26,7 @@
     "test:e2e": "turbo test:e2e",
     "test:e2e:headed": "turbo test:e2e:headed",
     "audit": "npm audit",
-    "audit:ci": "npm audit --audit-level=high",
+    "audit:ci": "node scripts/audit-ci.mjs",
     "env:check:build": "node scripts/validate-env.mjs build",
     "env:check:runtime": "node scripts/validate-env.mjs runtime",
     "env:check:release": "node scripts/validate-env.mjs release"
@@ -38,13 +38,7 @@
     "@opentelemetry/core": "2.8.0",
     "@opentelemetry/resources": "2.8.0",
     "@opentelemetry/sdk-trace-base": "2.8.0",
-    "next": {
-      "postcss": "8.5.15"
-    },
-    "undici": "6.27.0",
-    "xcode": {
-      "uuid": "^11.1.1"
-    }
+    "undici": "6.27.0"
   },
   "optionalDependencies": {
     "@sentry/cli-linux-x64": "2.58.6",

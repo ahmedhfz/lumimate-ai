@@ -45,7 +45,7 @@ export function AuthScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.eyebrow}>LumiMate Mobile</Text>
+        <Text style={styles.eyebrow}>LumiMate AI Mobile</Text>
         <Text style={styles.title}>{mode === "login" ? "Giris yap" : "Hesap olustur"}</Text>
         <Text style={styles.subtitle}>Mobile M8, Supabase email/sifre oturumunu kullanir.</Text>
       </View>

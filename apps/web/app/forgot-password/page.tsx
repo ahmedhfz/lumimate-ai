@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Eye, Lock, Mail, MailCheck, RotateCcw, ShieldCheck } from "lucide-react";
 import { assets } from "@/lib/assets";
@@ -81,6 +82,7 @@ function normalizeCode(value: string) {
 }
 
 export default function ForgotPasswordPage() {
+  const router = useRouter();
   const [step, setStep] = useState<FlowStep>("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -219,7 +221,7 @@ export default function ForgotPasswordPage() {
     setLoadingAction(null);
     setToast(forgotMessages.update_success);
     window.setTimeout(() => {
-      window.location.assign("/login");
+      router.replace("/login");
     }, 900);
   }
 
@@ -252,7 +254,7 @@ export default function ForgotPasswordPage() {
           <div className="mb-5 flex items-center justify-center">
             <img
               src={assets.logoFull}
-              alt="LumiMate"
+              alt="LumiMate AI"
               className="h-20 w-auto max-w-[300px] object-contain"
             />
           </div>

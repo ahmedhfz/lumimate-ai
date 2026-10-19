@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "LumiMate Mobile",
-    "slug": "lumimate-mobile",
+    "name": "LumiMate AI Mobile",
+    "slug": "lumimate-ai-mobile",
     "scheme": "lumimate",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -21,6 +21,9 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-status-bar"
+    ]
   }
 }

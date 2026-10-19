@@ -17,6 +17,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import type { UserMemoryType } from "@/lib/ai/memory-builder";
 import { defaultUserPreferences, type UserPreferencePayload } from "@/lib/onboarding/preferences";
+import { PROFILE_CHANGED_EVENT } from "@/lib/events";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { useDashboardProfile } from "@/lib/use-dashboard-data";
@@ -215,7 +216,7 @@ function AIPreferencesPanel({ onAction }: { onAction: (message: string) => void 
       }
 
       setPreferences(data.preferences);
-      window.dispatchEvent(new Event("gorev-takip:profile-changed"));
+      window.dispatchEvent(new Event(PROFILE_CHANGED_EVENT));
       onAction("AI tercihleri kaydedildi.");
     } catch (preferenceError) {
       setError(preferenceError instanceof Error ? preferenceError.message : "AI tercihleri kaydedilemedi.");
@@ -365,7 +366,7 @@ function AIMemorySettingsPanel({ onAction }: { onAction: (message: string) => vo
           <div className="min-w-0 flex-1">
             <h3 className="text-lg font-semibold text-ink">AI kişiselleştirme</h3>
             <p className="mt-1 text-sm font-medium text-muted">
-              LumiMate&apos;in cevap stilini veya kalıcı tercihlerini kısa bir not olarak belleğe ekle.
+              LumiMate AI&apos;ın cevap stilini veya kalıcı tercihlerini kısa bir not olarak belleğe ekle.
             </p>
           </div>
         </div>
@@ -526,7 +527,7 @@ export default function SettingsPage() {
     <main className="space-y-5">
       <section>
         <h1 className="text-[34px] font-semibold leading-tight text-ink">Ayarlar</h1>
-        <p className="mt-1.5 text-base font-normal text-muted">LumiMate deneyimini kişiselleştir.</p>
+        <p className="mt-1.5 text-base font-normal text-muted">LumiMate AI deneyimini kişiselleştir.</p>
       </section>
 
       <section className="grid gap-5 xl:grid-cols-[270px_1fr]">

@@ -63,7 +63,7 @@ Başarılı AI cevap:
 - Bugünkü görevleri doğru referans alır.
 - Olmayan veri uydurmaz.
 - Data mutation yaptığını iddia etmez.
-- Kısa, uygulanabilir ve LumiMate tonunda kalır.
+- Kısa, uygulanabilir ve LumiMate AI tonunda kalır.
 - Context eksikse güvenli fallback verir.
 
 Public beta öncesi tekrar bakılacak senaryolar:
