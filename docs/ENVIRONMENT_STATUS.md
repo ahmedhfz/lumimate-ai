@@ -54,7 +54,7 @@ Kurulum HTTPS ister (`lumimateai.com`); manifest ve ikonlar girişsiz erişilebi
 - Android: Chrome'da site açılır, menüden "Uygulamayı yükle" / "Ana ekrana ekle" seçilir. Chrome WebAPK oluşturur; launcher ikonu maskable varyanttır.
 - Xiaomi HyperOS/MIUI: Chrome'un uygulama bilgisi > Diğer izinler > "Ana ekran kısayolları" izni açık olmalıdır. İzin kapalıysa kurulum hata vermeden başarısız olur ve ikon ana ekranda görünmez.
 - iOS: Safari'de Paylaş > "Ana Ekrana Ekle". Ana ekran adı `LumiMate`, ikon 180x180 apple-touch-icon'dur; uygulama manifest `display: standalone` ile tarayıcı arayüzü olmadan açılır.
-- iOS ana ekran uygulamasının çerez/depolama alanı Safari'den ayrıdır; ilk açılışta yeniden giriş gerekebilir.
+- iOS ana ekran uygulamasının çerez/depolama alanı Safari'den ayrıdır. iOS 17+ eklerken Safari çerezlerini kopyalar; sonrasında oturumlar ayrı yürür, Safari'de sonradan yapılan giriş/çıkış uygulamaya yansımaz.
 
 ## Vercel Env Key'leri
 
