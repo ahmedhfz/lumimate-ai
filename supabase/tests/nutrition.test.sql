@@ -2,7 +2,7 @@ create extension if not exists pgtap with schema extensions;
 
 set search_path = public, extensions, pg_catalog;
 
-select plan(73);
+select plan(75);
 
 -- 40000000-...-0001 sahibi (A), ...-0002 başka kullanıcı (B), ...-0003 yalnız cascade kontrolü için.
 do $$
@@ -265,6 +265,13 @@ select throws_ok(
   ]'::jsonb)$$,
   '22023', null, 'an out-of-range macro rejects the whole batch'
 );
+select throws_ok(
+  $$select * from public.add_meal_entries((now() at time zone 'Europe/Istanbul')::date, '[
+    {"meal": "dinner", "name": "Pilav", "kcal": 350, "source": "ai"},
+    {"meal": "dinner", "name": {"x": 1}, "kcal": 100, "source": "ai"}
+  ]'::jsonb)$$,
+  '22023', null, 'a non-string name rejects the whole batch'
+);
 select is(
   (select count(*)::bigint from public.meal_entries where name in ('Pilav', 'Bozuk')),
   0::bigint,
@@ -338,6 +345,14 @@ select throws_ok(
     'lunch', 'Ayran', 1, null, 200, 80, -1, 5.5, 4
   )$$,
   '22023', null, 'update rejects negative macros'
+);
+select throws_ok(
+  $$select public.update_meal_entry(
+    (select id from nutrition_ids where label = 'entry_Ayran'),
+    (now() at time zone 'Europe/Istanbul')::date,
+    'lunch', 'Ayran', 1, null, 200, 'NaN'::numeric, 1, 5.5, 4
+  )$$,
+  '22023', null, 'update rejects a NaN kcal'
 );
 select throws_ok(
   $$select public.update_meal_entry(
