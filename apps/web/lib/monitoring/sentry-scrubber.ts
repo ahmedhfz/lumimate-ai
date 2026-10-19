@@ -5,11 +5,11 @@ const MAX_DEPTH = 8;
 const HIGH_RISK_TEXT_PATTERN =
   /(CURRENT_USER_CONTEXT|USER_MEMORY_CONTEXT|LATEST_USER_MESSAGE|raw[ _-]?prompt|raw[ _-]?user[ _-]?message|memory[ _-]?content|userContext|buildUserAIContextMessage|buildUserMemoryContextMessage|recovery[ _-]?code)/i;
 const CREDENTIAL_TEXT_PATTERN =
-  /(api\s*key|x-goog-api-key|gemini_api_key|sentry_auth_token|authorization|bearer|cookie|set-cookie|token|password|passphrase|secret|private\s*key|service\s*role|jwt|şifre|sifre|parola)/i;
+  /(api\s*key|x-api-key|anthropic_api_key|sentry_auth_token|authorization|bearer|cookie|set-cookie|token|password|passphrase|secret|private\s*key|service\s*role|jwt|şifre|sifre|parola)/i;
 const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 
 const SENSITIVE_KEY_PATTERN =
-  /^(authorization|cookie|cookies|set-cookie|password|passphrase|secret|token|api[_-]?key|private[_-]?key|service[_-]?role|jwt|prompt|raw[_-]?(prompt|context)|user[_-]?message|recovery[_-]?(code|token)|email|e-mail)$/i;
+  /^(authorization|cookie|cookies|set-cookie|password|passphrase|secret|token|(x-)?api[_-]?key|anthropic[_-]api[_-]key|private[_-]?key|service[_-]?role|jwt|prompt|raw[_-]?(prompt|context)|user[_-]?message|recovery[_-]?(code|token)|email|e-mail)$/i;
 
 const REQUEST_PAYLOAD_KEYS = new Set(["data", "body", "formData", "query_string", "cookies", "headers"]);
 
