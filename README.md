@@ -93,6 +93,7 @@ Güncel audit snapshot'ı, kabul edilen istisnalar ve deferred riskler `docs/DEP
 - `/dashboard/streak`
 - `/dashboard/reports`
 - `/dashboard/suggestions`
+- `/dashboard/nutrition`
 - `/dashboard/settings`
 - `/dashboard/companion`
 

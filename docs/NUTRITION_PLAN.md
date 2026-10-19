@@ -1,8 +1,8 @@
 # Beslenme (Kalori) Takibi Planı
 
-Son güncelleme: 2026-10-19
+Son güncelleme: 2026-10-20
 
-Durum: **Faz 1 tamamlandı (2026-10-19).** Faz 1A veri katmanı (şema, RPC'ler, `@lumimate/shared` hedef hesabı, PR #44) ve Faz 1B AI ayrıştırma route'u (`/api/nutrition/parse`) main'de; `20261020120000_add_nutrition` ve `20261020130000_allow_nutrition_ai_log_routes` hosted ortama uygulandı. Sıradaki: Faz 2 UI.
+Durum: **Faz 2 tamamlandı (2026-10-20).** Faz 1A veri katmanı (PR #44) ve Faz 1B AI ayrıştırma route'u (PR #45) main'de; `20261020120000_add_nutrition` ve `20261020130000_allow_nutrition_ai_log_routes` hosted ortama uygulandı. Faz 2'de Beslenme sayfası, onay kartı ve Bugün kartı eklendi; route bağlamı artık sunucuda okunur. Sıradaki: Faz 3 barkod (Open Food Facts + etiket fotoğrafı).
 
 ## Amaç ve kullanıcılar
 
@@ -32,7 +32,7 @@ Durum: **Faz 1 tamamlandı (2026-10-19).** Faz 1A veri katmanı (şema, RPC'ler,
 - Bugün ekranına "Ne yedin?" kartı eklenir; mobil yelpaze menüye 7. öğe olarak Beslenme eklenir.
 - Profil kurulumu Beslenme sekmesinin ilk açılışında yapılır (`get_nutrition_day` → `profile: null`), sonradan düzenlenebilir.
 - XP/streak bağlantısı şimdilik yok.
-- Sayfa düzeni: üstte özet halkası ve makro barları, ortada 4 öğün kartı, altta sabit "Ne yedin?" çubuğu (barkod butonu ile), aşağıda su, kilo ve 7 günlük grafik.
+- Sayfa düzeni: üstte özet halkası ve makro barları, ortada 4 öğün kartı, altta sabit "Ne yedin?" çubuğu (barkod butonu Faz 3'te eklenir), aşağıda su, kilo ve 7 günlük grafik.
 - UI sade ve mevcut bileşenlerle kurulur; ileride bütün uygulama yeniden tasarlanacağı için bu alanda ayrı tasarım yatırımı yapılmaz.
 
 Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel projesi, tema ve animasyon tercihleri. LumiMate'in auth'u, RLS/RPC desenleri ve `DESIGN_SYSTEM.md` geçerlidir.
@@ -41,9 +41,9 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
 
 ```
 "öğlen 2 lahmacun 1 ayran"
-  → POST /api/nutrition/parse { kind: "meal", text, todaySummary?, library? }
+  → POST /api/nutrition/parse { kind: "meal", text }
       oturum zorunlu, günlük AI kotası tüketir (consume_ai_daily_usage)
-      bağlam: İstanbul yerel saati, bugünkü kayıtlar, kişisel yemek kütüphanesi (en fazla 50)
+      bağlam sunucuda okunur: İstanbul yerel saati, get_nutrition_day kayıtları, foods kütüphanesi (en fazla 50)
   → parseMealText (lib/ai/nutrition/meal-parser.ts), Claude structured output
       { items: [{ meal, name, quantity, unit, grams, kcal, protein_g, carbs_g, fat_g, confidence, library_food_id }], notes }
   → uygulama validator'ı (sonlu, negatif olmayan sayılar; beslenme şemasındaki meal_entries check'leri ve hassasiyeti; en fazla 30 kalem)
@@ -53,11 +53,20 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
 
 - Model `ANTHROPIC_NUTRITION_MODEL`, boşsa `claude-opus-5-5`; effort `medium`, server-side fallback açık. `stop_reason` içerikten önce kontrol edilir: refusal `422`, max_tokens/geçersiz çıktı `502`.
 - Öğün belirtilmezse yerel saatten tahmin edilir (system prompt kuralı: 05–11 kahvaltı, 11–16 öğle, 16–18 ara öğün, 18–23 akşam, 23–05 ara öğün).
-- Kütüphanede ad veya takma adla eşleşen kalemde kütüphane değerleri öncelikli kullanılır ve `library_food_id` döner; istekteki kütüphanede olmayan id'ler `null`'a düşürülür. Kütüphane şimdilik istemciden geldiği için `library_food_id` güvenilmeyen bir ipucudur; sahiplik yazma tarafında (`meal_entries` `(food_id, user_id)` foreign key'i) doğrulanır.
+- Kütüphanede ad veya takma adla eşleşen kalemde kütüphane değerleri öncelikli kullanılır ve `library_food_id` döner; bağlamdaki kütüphanede olmayan id'ler `null`'a düşürülür. Kütüphane oturum sahibinin `foods` satırlarından okunur; sahiplik yazma tarafında da (`meal_entries` `(food_id, user_id)` foreign key'i) doğrulanır.
 - Barkod fazında paket besin tablosu fotoğrafı `{ kind: "label", image: { media_type, data }, productName? }` ile aynı route'a gelir; `parseNutritionLabel` (`lib/ai/nutrition/label-parser.ts`) 100 g veya 100 ml başına (`per_100` + `per_100_unit: "g" | "ml"`) ve porsiyon başına (`per_serving`) kcal/makro ile porsiyon gramını döner, okunamayan alanlar `null` kalır.
 - İstek sınırları: metin en fazla 1000 karakter; görsel base64 en fazla 4.000.000 karakter (~3 MB, Vercel'in 4,5 MB gövde sınırı altında) ve JPEG/PNG/WebP/GIF. Gövde doğrulaması `lib/ai/nutrition/request-body.ts` içindedir.
-- Bugünkü kayıtlar ve kütüphane şimdilik istek gövdesinden gelir; beslenme tabloları geldiğinde route bunları DB'den okuyacak şekilde değiştirilir.
+- Bugünkü kayıtlar ve kütüphane route'ta sunucudan okunur (`lib/ai/nutrition/context.ts`); gövdedeki eski `todaySummary`/`library` alanları yok sayılır. Okuma hatasında kota tüketilmeden 500 döner.
 - Kartta düzeltilen kalem kişisel kütüphaneye kaydedilmek üzere önerilir.
+
+## Arayüz (Faz 2)
+
+- Sayfa: `app/dashboard/nutrition/page.tsx`; bileşenler `components/nutrition/`, istemci servisleri ve saf dönüşümler `lib/features/nutrition/` (testler: `apps/web/tests/unit/nutrition-ui.test.mjs`).
+- İlk açılışta `profile: null` ise `NutritionProfileForm` açılır: cinsiyet, doğum tarihi, boy, kilo, aktivite, hedef ve su hedefi. Hedefler `calculateNutritionTargets` ile gösterilir; "Hedefleri elle düzenle" `targets_overridden: true` yazar. Kayıt önce `upsert_weight_log`, sonra `upsert_nutrition_profile`; düzenlemede kilo değişmediyse kilo kaydı yazılmaz. Profil sayfadaki "Profil ve hedefler" ile düzenlenir.
+- Düzen: `NutritionSummaryCard` (kalan kalori halkası, makro barları) → 4 `MealSectionCard` (kalemler, toplam, kalem düzenle/sil) → sabit `MealLogComposer` çubuğu → `WaterCard` (+250 ml, son eklemeyi geri al), `WeightCard` (bugünün kilosu, son kayıt), `WeeklyKcalChart` (recharts, hedef çizgisi).
+- Onay kartı (`MealConfirmDialog`): kalemlerin ad, miktar/birim, gram, kcal, makro ve öğünü düzenlenir, kalem çıkarılır, AI notu gösterilir. "Ekle" `add_meal_entries` (source `ai`, `raw_input` kullanıcının metni, `food_id` kütüphane eşleşmesi) çağırır. Besin değeri düzeltilen kalemde "Düzeltmeyi kütüphaneme kaydet" (varsayılan kapalı) `upsert_food` (`ai_correction`) çağırır; güncellenen kütüphane kaleminin takma adları ve barkodu korunur, yenen miktar tek porsiyon olarak saklanır.
+- Bugün ekranında `TodayNutritionCard`: kalan kalori ve aynı giriş/onay akışı; profil yoksa Beslenme kurulumuna link verir.
+- Menüler: masaüstü sidebar, 7 öğeli mobil yelpaze (6 öğe iki yay halinde) ve Topbar araması. XP/streak bağlantısı yoktur.
 
 ## Veri modeli
 
@@ -100,8 +109,8 @@ Hedef hesabı (`calculateNutritionTargets`): Mifflin-St Jeor BMR × aktivite ça
 ## Önerilen PR sırası
 
 1. Gemini → Claude geçişi (tamamlandı).
-2. Faz 1A: beslenme şeması, RPC'leri, profil alanları ve hedef hesabı.
-3. Faz 1B: öğün/etiket ayrıştırma route'u (`/api/nutrition/parse`).
-4. Faz 2: onay kartı, Today kartı ve beslenme sayfası.
-5. Barkod (Open Food Facts + etiket fotoğrafı) ve kilo/su/haftalık özet UI'ı.
+2. Faz 1A: beslenme şeması, RPC'leri, profil alanları ve hedef hesabı (tamamlandı).
+3. Faz 1B: öğün/etiket ayrıştırma route'u (`/api/nutrition/parse`) (tamamlandı).
+4. Faz 2: onay kartı, Today kartı ve beslenme sayfası; kilo, su ve 7 günlük grafik (tamamlandı).
+5. Faz 3: barkod (Open Food Facts + etiket fotoğrafı) ve "Ne yedin?" çubuğuna barkod butonu.
 6. PWA manifest. Beslenme işinden önce eklendi.
