@@ -36,15 +36,15 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
       bağlam: İstanbul yerel saati, bugünkü kayıtlar, kişisel yemek kütüphanesi (en fazla 50)
   → parseMealText (lib/ai/nutrition/meal-parser.ts), Claude structured output
       { items: [{ meal, name, quantity, unit, grams, kcal, protein_g, carbs_g, fat_g, confidence, library_food_id }], notes }
-  → uygulama validator'ı (sonlu, negatif olmayan sayılar; meal_entries sınırları; en fazla 30 kalem)
+  → uygulama validator'ı (sonlu, negatif olmayan sayılar; beslenme şemasındaki meal_entries check'leri ve hassasiyeti; en fazla 30 kalem)
   → onay kartı (kalemler düzenlenebilir)
   → "Ekle" → RPC ile yazılır (route kayıt yapmaz)
 ```
 
 - Model `ANTHROPIC_NUTRITION_MODEL`, boşsa `claude-opus-5-5`; effort `medium`, server-side fallback açık. `stop_reason` içerikten önce kontrol edilir: refusal `422`, max_tokens/geçersiz çıktı `502`.
 - Öğün belirtilmezse yerel saatten tahmin edilir (system prompt kuralı: 05–11 kahvaltı, 11–16 öğle, 16–18 ara öğün, 18–23 akşam, 23–05 ara öğün).
-- Kütüphanede ad veya takma adla eşleşen kalemde kütüphane değerleri öncelikli kullanılır ve `library_food_id` döner; bağlamda olmayan id'ler `null`'a düşürülür.
-- Barkod fazında paket besin tablosu fotoğrafı `{ kind: "label", image: { media_type, data }, productName? }` ile aynı route'a gelir; `parseNutritionLabel` (`lib/ai/nutrition/label-parser.ts`) 100 g ve porsiyon başına kcal/makro ile porsiyon gramını döner, okunamayan alanlar `null` kalır.
+- Kütüphanede ad veya takma adla eşleşen kalemde kütüphane değerleri öncelikli kullanılır ve `library_food_id` döner; istekteki kütüphanede olmayan id'ler `null`'a düşürülür. Kütüphane şimdilik istemciden geldiği için `library_food_id` güvenilmeyen bir ipucudur; sahiplik yazma tarafında (`meal_entries` `(food_id, user_id)` foreign key'i) doğrulanır.
+- Barkod fazında paket besin tablosu fotoğrafı `{ kind: "label", image: { media_type, data }, productName? }` ile aynı route'a gelir; `parseNutritionLabel` (`lib/ai/nutrition/label-parser.ts`) 100 g veya 100 ml başına (`per_100` + `per_100_unit: "g" | "ml"`) ve porsiyon başına (`per_serving`) kcal/makro ile porsiyon gramını döner, okunamayan alanlar `null` kalır.
 - İstek sınırları: metin en fazla 1000 karakter; görsel base64 en fazla 4.000.000 karakter (~3 MB, Vercel'in 4,5 MB gövde sınırı altında) ve JPEG/PNG/WebP/GIF. Gövde doğrulaması `lib/ai/nutrition/request-body.ts` içindedir.
 - Bugünkü kayıtlar ve kütüphane şimdilik istek gövdesinden gelir; beslenme tabloları geldiğinde route bunları DB'den okuyacak şekilde değiştirilir.
 - Kartta düzeltilen kalem kişisel kütüphaneye kaydedilmek üzere önerilir.
