@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
+import { getIstanbulDateKey, type NutritionDaySummary } from "@lumimate/shared";
 import { createAIChatLog } from "@/lib/ai/ai-logger";
 import { createClaudeClient, describeProviderError } from "@/lib/ai/anthropic-client";
 import { AI_DAILY_LIMIT_REACHED_MESSAGE, consumeAIUsage } from "@/lib/ai/rate-limit";
 import { describeNutritionFailure, getNutritionModel, type NutritionParseOutcome } from "@/lib/ai/nutrition/common";
+import { MAX_LIBRARY_FOODS, toLibraryFoods, toTodaySummary } from "@/lib/ai/nutrition/context";
 import { NUTRITION_LABEL_PROMPT_VERSION, parseNutritionLabel, type LabelParseResult } from "@/lib/ai/nutrition/label-parser";
 import { NUTRITION_MEAL_PROMPT_VERSION, parseMealText, type MealParseResult } from "@/lib/ai/nutrition/meal-parser";
 import { MAX_NUTRITION_REQUEST_BYTES, validateNutritionParseBody } from "@/lib/ai/nutrition/request-body";
@@ -73,6 +75,33 @@ async function getAuthenticatedUser() {
   return { supabase, user };
 }
 
+type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
+
+// Bağlam oturum sahibinin verisinden okunur (RLS + user_id filtresi); istemci gövdesindeki bağlama güvenilmez.
+async function readMealParseContext(supabase: ServerSupabaseClient, userId: string) {
+  const [dayResult, foodsResult] = await Promise.all([
+    supabase.rpc("get_nutrition_day", { p_day: getIstanbulDateKey() }),
+    supabase
+      .from("foods")
+      .select("id, name, aliases, serving_description, serving_grams, kcal, protein_g, carbs_g, fat_g")
+      .eq("user_id", userId)
+      .order("updated_at", { ascending: false })
+      .limit(MAX_LIBRARY_FOODS),
+  ]);
+
+  if (dayResult.error || foodsResult.error) {
+    return { ok: false as const, error: dayResult.error ?? foodsResult.error };
+  }
+
+  const entries = (dayResult.data as NutritionDaySummary | null)?.entries;
+
+  return {
+    ok: true as const,
+    todaySummary: toTodaySummary(Array.isArray(entries) ? entries : []),
+    library: toLibraryFoods(foodsResult.data ?? []),
+  };
+}
+
 function toResponseBody(kind: ParseKind, outcome: NutritionParseOutcome<MealParseResult | LabelParseResult> & { status: "ok" }) {
   return kind === "meal"
     ? { kind, ...(outcome.data as MealParseResult) }
@@ -140,6 +169,20 @@ export async function POST(request: Request) {
     return errorResponse("AI servisi su an yapilandirilmamis.", 500);
   }
 
+  // Bağlam okunamazsa kota tüketilmeden dönülür.
+  const mealContext = kind === "meal" ? await readMealParseContext(supabase, user.id) : null;
+
+  if (mealContext && !mealContext.ok) {
+    logNutritionError("nutrition_context.read", mealContext.error);
+    await writeLog(kind, {
+      success: false,
+      errorType: "nutrition_context_read_failed",
+      errorMessage: "Nutrition context read failed.",
+    });
+
+    return errorResponse("Beslenme verileri okunamadı. Tekrar dene.", 500);
+  }
+
   const usage = await consumeAIUsage(supabase);
 
   if (usage.error) {
@@ -173,8 +216,8 @@ export async function POST(request: Request) {
             model: NUTRITION_MODEL,
             text: parseRequest.text,
             now: new Date(),
-            todaySummary: parseRequest.todaySummary,
-            library: parseRequest.library,
+            todaySummary: mealContext?.ok ? mealContext.todaySummary : [],
+            library: mealContext?.ok ? mealContext.library : [],
           })
         : await parseNutritionLabel(client, {
             model: NUTRITION_MODEL,

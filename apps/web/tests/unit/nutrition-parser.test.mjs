@@ -23,6 +23,12 @@ import {
   validateMealParseOutput,
 } from "../../lib/ai/nutrition/meal-parser.ts";
 import {
+  MAX_LIBRARY_FOODS,
+  MAX_TODAY_ENTRIES,
+  toLibraryFoods,
+  toTodaySummary,
+} from "../../lib/ai/nutrition/context.ts";
+import {
   MAX_LABEL_IMAGE_BASE64_LENGTH,
   validateNutritionParseBody,
 } from "../../lib/ai/nutrition/request-body.ts";
@@ -518,10 +524,10 @@ test("validateNutritionParseBody yanlış kind ve gövdeyi reddeder", () => {
   assert.equal(validateNutritionParseBody({ kind: "photo" }).errorType, "invalid_parse_kind");
 });
 
-test("validateNutritionParseBody metin uzunluğunu ve bağlamı doğrular", () => {
+test("validateNutritionParseBody metin uzunluğunu doğrular, istemci bağlamını yok sayar", () => {
   assert.deepEqual(validateNutritionParseBody({ kind: "meal", text: "  2 lahmacun  " }), {
     ok: true,
-    request: { kind: "meal", text: "2 lahmacun", todaySummary: [], library: [] },
+    request: { kind: "meal", text: "2 lahmacun" },
   });
   assert.equal(validateNutritionParseBody({ kind: "meal", text: "a".repeat(1000) }).ok, true);
 
@@ -532,41 +538,54 @@ test("validateNutritionParseBody metin uzunluğunu ve bağlamı doğrular", () =
   assert.equal(validateNutritionParseBody({ kind: "meal", text: "   " }).errorType, "empty_meal_text");
   assert.equal(validateNutritionParseBody({ kind: "meal", text: 42 }).errorType, "empty_meal_text");
 
-  const food = { id: LIBRARY_ID.toUpperCase(), name: "Ev yoğurdu", aliases: ["yoğurt"], serving_grams: 200, kcal: 120 };
-  const valid = validateNutritionParseBody({
+  // Bugünkü kayıtlar ve kütüphane artık sunucuda okunur; gövdedeki bağlam alanları isteğe taşınmaz.
+  const withClientContext = validateNutritionParseBody({
     kind: "meal",
     text: "yoğurt",
     todaySummary: [{ meal: "breakfast", name: "Simit", kcal: 280 }],
-    library: [food],
+    library: [{ id: LIBRARY_ID, name: "Ev yoğurdu", kcal: 120 }],
   });
-  assert.equal(valid.ok, true);
-  assert.deepEqual(valid.request.library[0], {
+  assert.deepEqual(withClientContext, { ok: true, request: { kind: "meal", text: "yoğurt" } });
+});
+
+test("toTodaySummary ve toLibraryFoods DB satırlarını sınırlı prompt bağlamına çevirir", () => {
+  const entries = [
+    { meal: "breakfast", name: "Simit", kcal: 280, id: "x", protein_g: 9 },
+    { meal: "brunch", name: "Geçersiz öğün", kcal: 10 },
+    ...Array.from({ length: 60 }, (_, index) => ({ meal: "lunch", name: `Kalem ${index}`, kcal: index })),
+  ];
+  const summary = toTodaySummary(entries);
+
+  assert.equal(summary.length, MAX_TODAY_ENTRIES);
+  assert.deepEqual(summary[0], { meal: "breakfast", name: "Simit", kcal: 280 });
+  assert.ok(summary.every((entry) => entry.meal !== "brunch"));
+
+  const rows = Array.from({ length: 55 }, (_, index) => ({
+    id: index === 0 ? LIBRARY_ID.toUpperCase() : LIBRARY_ID,
+    name: "Ev yoğurdu",
+    aliases: index === 0 ? null : ["yoğurt"],
+    serving_description: "1 kase",
+    serving_grams: index === 0 ? null : "200.0",
+    kcal: 120,
+    protein_g: null,
+    carbs_g: 8.5,
+    fat_g: 6,
+  }));
+  const library = toLibraryFoods(rows);
+
+  assert.equal(library.length, MAX_LIBRARY_FOODS);
+  assert.deepEqual(library[0], {
     id: LIBRARY_ID,
     name: "Ev yoğurdu",
-    aliases: ["yoğurt"],
-    serving_description: null,
-    serving_grams: 200,
+    aliases: [],
+    serving_description: "1 kase",
+    serving_grams: null,
     kcal: 120,
     protein_g: 0,
-    carbs_g: 0,
-    fat_g: 0,
+    carbs_g: 8.5,
+    fat_g: 6,
   });
-
-  for (const context of [
-    { library: Array.from({ length: 51 }, () => food) },
-    { library: [{ ...food, id: "not-a-uuid" }] },
-    { library: [{ ...food, kcal: -5 }] },
-    { library: [{ ...food, aliases: Array.from({ length: 21 }, () => "a") }] },
-    { library: "liste" },
-    { todaySummary: [{ meal: "brunch", name: "Simit", kcal: 280 }] },
-    { todaySummary: [{ meal: "lunch", name: "Simit", kcal: Number.NaN }] },
-    { todaySummary: Array.from({ length: 51 }, () => ({ meal: "lunch", name: "Simit", kcal: 1 })) },
-  ]) {
-    const result = validateNutritionParseBody({ kind: "meal", text: "yoğurt", ...context });
-
-    assert.equal(result.ok, false);
-    assert.equal(result.errorType, "invalid_nutrition_context");
-  }
+  assert.equal(library[1].serving_grams, 200);
 });
 
 test("validateNutritionParseBody görsel türünü, boyutunu ve imzasını doğrular", () => {
