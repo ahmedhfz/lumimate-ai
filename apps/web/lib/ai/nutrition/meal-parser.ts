@@ -15,22 +15,12 @@ import {
   type NutritionMeal,
   type ValidationResult,
 } from "./common.ts";
+import { MAX_MEAL_ITEMS, MEAL_ITEM_LIMITS } from "./limits.ts";
+
+export { MAX_MEAL_ITEMS, MAX_MEAL_TEXT_LENGTH, MEAL_ITEM_LIMITS } from "./limits.ts";
 
 export const NUTRITION_MEAL_PROMPT_VERSION = "nutrition-meal-v1";
-export const MAX_MEAL_TEXT_LENGTH = 1000;
-export const MAX_MEAL_ITEMS = 30;
 export const MAX_NOTES_LENGTH = 500;
-
-// Sınırlar ve yuvarlama, beslenme şemasının (20261020120000_add_nutrition) meal_entries/foods check'leri ve
-// numeric hassasiyetleriyle aynıdır; onaylanan kalem RPC'ye dönüştürülmeden yazılabilsin.
-export const MEAL_ITEM_LIMITS = {
-  nameLength: 120,
-  unitLength: 30,
-  maxQuantity: 10000,
-  maxGrams: 5000,
-  maxKcal: 10000,
-  maxMacroGrams: 1000,
-} as const;
 
 export type MealParseItem = {
   meal: NutritionMeal;
