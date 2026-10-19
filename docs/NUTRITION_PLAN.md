@@ -58,7 +58,7 @@ Hepsi kullanıcıya bağlı, RLS açık; yazma işlemleri LumiMate desenine uygu
 
 1. `README.md` kapsam disiplinindeki "Finance/health integration" maddesi ve bu dosyadaki "Health integration" satırı için ürün kararı `DECISIONS.md`'ye yazılır.
 2. AI sağlayıcı Gemini'den Anthropic'e taşınır (`app/api/ai/chat/route.ts`, `lib/ai/today-assistant.ts`, `scripts/validate-env.mjs`, `turbo.json`, release smoke env, Sentry scrubber).
-3. Öğün ayrıştırma için AI kotası netleşir: mevcut günlük `user` limiti (5) yetersiz; iki kullanıcıya rol verilir veya ayrı bir kota tanımlanır.
+3. Öğün ayrıştırma için AI kotası: iki hesap kullanıcı bazlı override ile 1000/gün alır (`DECISIONS.md`); `20261019120000_add_ai_usage_overrides` hosted ortama uygulanıp iki override satırı eklenince kapanır.
 4. Profil/onboarding alanları ve hedef hesabı eklenir.
 
 ## Önerilen PR sırası
