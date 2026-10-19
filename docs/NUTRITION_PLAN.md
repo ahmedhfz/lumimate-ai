@@ -23,7 +23,7 @@ Durum: **Planlandı, implementation başlamadı.** Bu dosya ayrı bir "Kalori Sa
 | Kişisel yemek kütüphanesi | Var | Düzeltilen kalemler ve barkodlu ürünler saklanır, sonraki AI isteklerinde bağlama eklenir |
 | Hedefler | Profilden Mifflin-St Jeor ile hesaplanır, elle düzenlenebilir | Elle düzenlendiyse profil değişince yeniden hesaplanmaz |
 | Ek takip | Kilo, su, haftalık özet | Haftalık özet ayrı tabloda tutulmaz, sorguyla hesaplanır |
-| Platform | Web PWA | Manifest ve ikonlar eklendi (`apps/web/app/manifest.ts`, service worker yok). Android'de kurulum Chrome'dan; Xiaomi HyperOS'ta Chrome'un "Ana ekran kısayolları" izni kapalıysa kurulum sessizce başarısız olur. iOS'ta Safari Paylaş > Ana Ekrana Ekle |
+| Platform | Web PWA | Manifest ve ikonlar eklendi (`apps/web/app/manifest.ts`, service worker yok). Kurulum adımları ve Xiaomi HyperOS izni: `ENVIRONMENT_STATUS.md` > PWA Kurulumu |
 
 Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel projesi, tema ve animasyon tercihleri. LumiMate'in auth'u, RLS/RPC desenleri ve `DESIGN_SYSTEM.md` geçerlidir.
 
