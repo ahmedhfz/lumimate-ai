@@ -6,7 +6,7 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 
 ## Amaç
 
-`/api/ai/chat` akışında güvenli ve minimal sinyal toplamak:
+`/api/ai/chat` ve `/api/nutrition/parse` akışlarında güvenli ve minimal sinyal toplamak:
 
 - Chat başarılı mı?
 - Memory command işlendi mi?
@@ -38,8 +38,12 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - `provider_error`
 - `validation_error`
 - `auth_error`
+- `nutrition_parse` (`/api/nutrition/parse`, öğün metni)
+- `nutrition_label` (`/api/nutrition/parse`, besin tablosu fotoğrafı)
 
-Provider kaynaklı hata tipleri (`provider_error` route type ile):
+Beslenme route'u bütün sonuçlarını kendi route type'ıyla yazar (`route = '/api/nutrition/parse'`); başarı/başarısızlık `success` ve `error_type` ile ayrılır. Yalnız `kind` belirlenemeyen geçersiz istekler `validation_error` olur. `prompt_version` `nutrition-meal-v1` veya `nutrition-label-v1`'dir. Ek hata tipleri: istek doğrulama kodları (`meal_text_too_long`, `label_image_too_large`, `invalid_parse_kind` vb.) ve `invalid_provider_output` (model çıktısı JSON değil ya da uygulama sınırlarını aşıyor; `error_message` yalnız alan yolu ve kural adını içerir).
+
+Provider kaynaklı hata tipleri (chat'te `provider_error` route type ile; beslenme route'unda kendi route type'ıyla):
 
 - `missing_provider_config`: `ANTHROPIC_API_KEY` yok.
 - `provider_fetch_failed`: bağlantı/timeout veya beklenmeyen istemci hatası.
@@ -64,6 +68,7 @@ Loglanmaz:
 - API key, token, secret, private key.
 - Raw provider payload.
 - Raw onboarding answers, preview veya draft id.
+- Beslenme route'unda öğün metni, etiket fotoğrafı, ürün adı, bugünkü kayıtlar ve yemek kütüphanesi.
 
 RLS:
 

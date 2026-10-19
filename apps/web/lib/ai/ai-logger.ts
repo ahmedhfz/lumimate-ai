@@ -8,13 +8,16 @@ export type AIChatRouteType =
   | "memory_rejected"
   | "provider_error"
   | "validation_error"
-  | "auth_error";
+  | "auth_error"
+  | "nutrition_parse"
+  | "nutrition_label";
 
 type CreateAIChatLogParams = {
   supabase: SupabaseClient;
   userId: string;
   threadId?: string | null;
   messageId?: string | null;
+  route?: string;
   routeType: AIChatRouteType;
   model?: string | null;
   promptVersion?: string | null;
@@ -41,7 +44,7 @@ export async function createAIChatLog(params: CreateAIChatLogParams) {
       user_id: params.userId,
       thread_id: params.threadId ?? null,
       message_id: params.messageId ?? null,
-      route: AI_CHAT_ROUTE,
+      route: params.route ?? AI_CHAT_ROUTE,
       route_type: params.routeType,
       model: normalizeText(params.model, MAX_TEXT_LENGTH),
       prompt_version: normalizeText(params.promptVersion, MAX_TEXT_LENGTH),
