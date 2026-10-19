@@ -23,7 +23,7 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - `user_id`, `thread_id`, `message_id`
 - `route`, `route_type`
 - `model`, `prompt_version`
-- `input_tokens`, `output_tokens`, `total_tokens`
+- `input_tokens`, `output_tokens`, `total_tokens` (Anthropic `response.usage`'dan; `input_tokens` cache creation/read token'larını da içerir, `total_tokens = input_tokens + output_tokens`)
 - `latency_ms`
 - `success`, `error_type`, `error_message`
 - `memory_count`, `context_unavailable_count`, `has_enough_signal`
@@ -38,6 +38,15 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - `provider_error`
 - `validation_error`
 - `auth_error`
+
+Provider kaynaklı hata tipleri (`provider_error` route type ile):
+
+- `missing_provider_config`: `ANTHROPIC_API_KEY` yok.
+- `provider_fetch_failed`: bağlantı/timeout veya beklenmeyen istemci hatası.
+- `provider_error`: SDK `APIError`; HTTP status ve error type log mesajında ve Sentry `provider_status` tag'inde.
+- `provider_refusal`: `stop_reason: "refusal"` (fallback dahil zincir reddetti); kategori yalnız log mesajındadır, kullanıcıya güvenli Türkçe mesaj ve `422` döner.
+- `provider_max_tokens`: `stop_reason: "max_tokens"`; kesilmiş cevap persist edilmez.
+- `empty_provider_reply`: cevapta text block yok.
 
 AI limit kaynaklı hata tipleri:
 
@@ -71,7 +80,7 @@ Normal chat:
 3. Günlük AI kullanım limiti RPC ile kontrol edilir.
 4. User message persist edilir.
 5. Context/memory hazırlanır.
-6. Gemini çağrılır.
+6. Anthropic Claude çağrılır; `stop_reason` content okunmadan önce kontrol edilir, yalnız text block'lar cevap olarak alınır.
 7. Assistant message persist edilir.
 8. `normal_chat` log yazılır.
 
@@ -90,7 +99,7 @@ Provider/persistence hatası olursa:
 Memory command:
 
 - Açık hatırla/unut komutları deterministic servisle işlenir.
-- Gemini çağrısı yapılmaz.
+- AI sağlayıcı çağrısı yapılmaz.
 - Günlük AI kotası tüketilmez.
 - İlgili memory route type loglanır.
 - Aktif memory limiti kullanıcı başına 50'dir.
@@ -100,7 +109,7 @@ Memory command:
 Aktif prompt version:
 
 ```ts
-TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v3.6"
+TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v3.7"
 ```
 
 Prompt contract değişirse bu constant güncellenmelidir.

@@ -1,6 +1,6 @@
 # Environment Status
 
-Son güncelleme: 2026-08-19
+Son güncelleme: 2026-10-19
 
 Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerleri hiçbir zaman yazılmaz.
 
@@ -17,7 +17,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | Supabase project | Görünen ad `LumiMate AI`; ref `rvxruspxuqgcdtsqfigh` ve hosted bağlantılar korunur |
 | AI usage migration | `20260614165445_harden_ai_usage_and_memory_limits` hosted migration history içinde |
 | Onboarding migration | `20260616120000_add_onboarding_preferences` hosted migration history içinde; MCP post-apply smoke 2026-06-25 geçti |
-| Vercel env | Production ve preview için Supabase/Gemini/Sentry key adları mevcut |
+| Vercel env | Production ve preview için Supabase/Sentry key adları mevcut; AI sağlayıcısı 2026-10-19'da Gemini'den Anthropic'e taşındı, `ANTHROPIC_API_KEY` henüz doğrulanmadı |
 | Supabase migration alignment | 2026-07-14: 20 local migration ile hosted history birebir eşleşti; linked schema lint error vermedi |
 | PR 1 local route smoke | 2026-07-14: login `200`, unauthenticated dashboard `307 -> /login`, AI route `401`; security header'ları ve report-only CSP üç response'ta da mevcut |
 | PR 1 preview smoke | 2026-07-14: korumalı Vercel preview'da Playwright 24 geçti, provider kotasına bağlı 2 kontrollü skip oldu; login/dashboard, task create-update-complete-delete, reports ve authenticated AI doğrulandı; test görevi temizlendi |
@@ -53,13 +53,15 @@ Production/preview tarafında beklenen app key adları:
 ```txt
 NEXT_PUBLIC_SUPABASE_URL
 NEXT_PUBLIC_SUPABASE_ANON_KEY
-GEMINI_API_KEY
-GEMINI_MODEL
+ANTHROPIC_API_KEY
+ANTHROPIC_MODEL
 NEXT_PUBLIC_SENTRY_DSN
 SENTRY_AUTH_TOKEN
 SENTRY_ORG
 SENTRY_PROJECT
 ```
+
+Claude geçişi notu: `ANTHROPIC_API_KEY` merge'den önce sahip tarafından Vercel'e (production ve preview), release smoke için GitHub Actions secrets'a eklenmelidir; aksi halde chat `missing_provider_config` ile `500` döner ve `env:check:release` fail eder. `ANTHROPIC_MODEL` opsiyoneldir (Vercel env / GitHub `vars`); boşsa `claude-opus-5-5` kullanılır. Eski Gemini key'leri artık okunmaz.
 
 Mobile M8 lokal/Expo public key adları:
 
@@ -83,7 +85,7 @@ Kurallar:
 - Key varlığı değerin doğru olduğu anlamına gelmez; kritik akışlar canlı smoke ile doğrulanır.
 - Yeni preview branch açılırsa env scope tekrar kontrol edilir.
 - `E2E_SECOND_USER_*` yalnızca cross-user ownership negatif smoke için opsiyoneldir.
-- Mobile env key'leri public kabul edilir; service role, Gemini key veya private secret Expo bundle'a konmaz.
+- Mobile env key'leri public kabul edilir; service role, Anthropic key veya private secret Expo bundle'a konmaz.
 
 ## Supabase Hosted Durumu
 

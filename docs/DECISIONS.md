@@ -64,8 +64,10 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 
 ## AI
 
-- Provider Gemini'dir ve server-side API route üzerinden çağrılır.
-- `GEMINI_API_KEY` server-side kalır.
+- Provider Anthropic Claude API'dir; 2026-10'da Gemini'den taşındı çünkü planlanan kalori takibi de Claude structured output kullanacak ve tek sağlayıcı tercih edildi. Resmi `@anthropic-ai/sdk` ile server-side API route üzerinden çağrılır.
+- `ANTHROPIC_API_KEY` yalnız server-side kalır. Model `ANTHROPIC_MODEL` env'inden okunur, varsayılan `claude-opus-5-5`; model değişikliği kod değişikliği gerektirmez.
+- Claude Opus 5.5'te thinking kapatılamaz ve sampling parametreleri kabul edilmez; kısa chat `output_config.effort: "low"` ve 16000 `max_tokens` ile çalışır, cevap uzunluğunu system prompt sınırlar.
+- Safety classifier reddi için server-side fallback (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`) açıktır; fallback desteklemeyen bir modelde istek yalnız seçili modelde çalışır. Nihai `refusal` ve `max_tokens` cevapları kullanıcıya güvenli Türkçe hata olarak döner ve `provider_error` loglanır.
 - AI chat auth gerektirir.
 - AI task/plan mutate etmez ve mutate ettiğini iddia etmez.
 - Explicit Memory v1 yalnızca açık hatırla/unut komutlarıyla çalışır.
@@ -78,7 +80,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - `tester`: 20/gün
   - `admin`: 100/gün
 - Günlük limit server-side RPC ile uygulanır; frontend role bilgisine güvenilmez.
-- Explicit memory komutları Gemini'ye gitmediği için günlük AI kotası tüketmez.
+- Explicit memory komutları AI sağlayıcısına gitmediği için günlük AI kotası tüketmez.
 - Normal chat için günlük limit provider çağrısından önce uygulanır; consume sonrası provider veya persistence hatasında kullanım sayacı geri alınmaz. Public beta için basit ve güvenli karar budur.
 - `refund_ai_daily_usage` authenticated kullanıcıya açık değildir; kullanıcı tarafından direkt RPC ile quota düşürülemez.
 - AI chat history tabloları user-owned RLS ile korunur. `ai_messages.role` DB tarafında `user` ve `assistant` ile sınırlıdır. Mevcut SSR route authenticated Supabase client ile yazdığı için DB direct insert ile route insert'i aynı rolde görünür; bu nedenle `assistant` metadata sahteleme riski cost doğurmaz ama history/observability kirliliği olarak accepted limitation kabul edilir.

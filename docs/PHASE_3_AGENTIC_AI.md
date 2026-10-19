@@ -17,7 +17,7 @@ LumiMate AI, generic chatbot değil; kullanıcının gününü sadeleştiren, co
 ## Mevcut Durum
 
 - AI route `apps/web/app/api/ai/chat/route.ts` içindedir.
-- Provider Gemini REST API'dir.
+- Provider Anthropic Claude API'dir (resmi `@anthropic-ai/sdk`; model `ANTHROPIC_MODEL`, varsayılan `claude-opus-5-5`).
 - Chat auth gerektirir.
 - Thread/message persistence vardır.
 - Today chat birden fazla thread ve geçmiş seçimi destekler.
@@ -47,7 +47,7 @@ LumiMate AI, generic chatbot değil; kullanıcının gününü sadeleştiren, co
 - Memory user-owned ve RLS korumalıdır.
 - Memory context raw row/id/user_id/timestamp içermez.
 - Aktif memory limiti kullanıcı başına 50'dir; soft-delete edilen kayıtlar limite dahil değildir.
-- Explicit memory komutları Gemini'ye gitmez ve günlük AI kotası tüketmez.
+- Explicit memory komutları AI sağlayıcısına gitmez ve günlük AI kotası tüketmez.
 
 ## Observability Kuralları
 

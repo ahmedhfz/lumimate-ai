@@ -126,7 +126,7 @@ Observability:
 - Kullanici onayi olmadan task mutation.
 - Client role bilgisine guvenmek.
 - Raw prompt/context/user message/memory loglamak.
-- Gemini key veya secret'i client/mobile tarafina cikarmak.
+- AI provider (Anthropic) key veya secret'i client/mobile tarafina cikarmak.
 - Insight bahanesiyle habit/goal feature'i build etmek.
 
 ## Validation Gate

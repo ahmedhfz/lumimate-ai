@@ -56,7 +56,7 @@ Sentry event scrubber şu verileri drop/redact eder:
 - Raw prompt.
 - Raw user message.
 - Raw memory content.
-- `password`, `şifre`, `token`, `api key`, `private key`, `secret`, `service role`.
+- `password`, `şifre`, `token`, `api key`, `x-api-key`, `ANTHROPIC_API_KEY`, `private key`, `secret`, `service role`.
 - Request body, query string, cookie ve header payload'ları.
 - Request URL query ve hash bilgisi.
 - `Authorization`, `Cookie` ve `Set-Cookie` değerleri.
@@ -66,6 +66,8 @@ Scrubber request, nested error, breadcrumb, span ve trace fixture'larıyla deter
 
 `sendDefaultPii: false` kullanılır. Session Replay veya Sentry Logs açılmadı.
 
+Anthropic SDK OpenTelemetry span'leri Sentry tracer'ına düşer; route client'ı `contentMode: "metadata_only"` ile sabitler, böylece prompt/cevap içeriği env ile span'e açılamaz.
+
 ## Source Map Notu
 
 `next.config.ts` içinde `withSentryConfig` source map upload için env kontrollüdür:
@@ -74,7 +76,7 @@ Scrubber request, nested error, breadcrumb, span ve trace fixture'larıyla deter
 - Env eksikse source map upload disable olur.
 - Upload sonrası client source map dosyaları temizlenir.
 - Normal upload özeti build logunda görünür; source map env'i tamken upload başarısız olursa release build fail eder.
-- Turborepo `build.env` allowlist'i Sentry/Gemini/Supabase build key'lerini ve `VERCEL_ENV` değerini build task'ına geçirir; böylece platform env'i filtrelenmez ve preview/production cache ayrımı korunur.
+- Turborepo `build.env` allowlist'i Sentry/Anthropic/Supabase build key'lerini ve `VERCEL_ENV` değerini build task'ına geçirir; böylece platform env'i filtrelenmez ve preview/production cache ayrımı korunur.
 - Hosted release workflow source map env'ini zorunlu doğrular ve bu env ile production build çalıştırır.
 
 ## Kapsam Dışı

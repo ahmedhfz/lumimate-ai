@@ -6,7 +6,7 @@
   `index.ts` ve `src/`'dir.
 - Supabase mobile client `src/lib/supabase.ts` içindedir. Yalnız public
   `EXPO_PUBLIC_SUPABASE_URL` ve `EXPO_PUBLIC_SUPABASE_ANON_KEY` değerlerini
-  kullanın; private key, service-role veya Gemini/API key bundle'a girmez.
+  kullanın; private key, service-role veya Anthropic/API key bundle'a girmez.
 - Oturum mevcut uygulamada `AsyncStorage` ile persist edilir ve
   `src/auth/AuthProvider.tsx` tarafından yüklenir. Web'deki cookie/server auth
   modelini mobile'a kopyalamayın; SecureStore ayrı bir hardening kararıdır.

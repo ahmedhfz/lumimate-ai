@@ -24,7 +24,7 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - Protected dashboard: Today, Gün Akışı, Plan, Streak, Reports, Suggestions, Settings.
 - Task CRUD, completion, undo ve progress etkileri RPC/data layer ile yönetiliyor.
 - XP/rank/streak source-of-truth DB progress mutation katmanıdır; Reports/Streak bounded aggregate RPC sonucunu kullanır.
-- Server-side Gemini AI chat.
+- Server-side Anthropic Claude AI chat (Gemini'den taşındı; varsayılan model `claude-opus-5-5`).
 - AI thread/message persistence.
 - Explicit Memory v1 ve Settings içinden memory yönetimi.
 - Onboarding placeholder landing + 6 step draft + auth handoff flow'u repo tarafında eklendi.
@@ -67,7 +67,7 @@ Later:
 - Hosted Supabase migration uygulandı: `20260714173000_harden_task_integrity_and_queries` (2026-10-19, PR #33 merge'ünden önce).
 - Hosted/local legacy migration baseline drift repair edildi: `001 002 003 004 005 006 008` remote history'de applied olarak işaretlendi; `007_task_atomic_rpc_and_progress.sql` hosted history ile eşleşmek için `20260522161655_task_atomic_rpc_and_progress.sql` adına taşındı.
 - Hosted onboarding MCP smoke geçti: `user_preferences`, `onboarding_responses`, `product_events`, RPC wrappers, RLS, idempotency, invalid payload rejection, PII guard ve rollback temizliği doğrulandı.
-- Explicit memory komutlarının Gemini'ye gitmeden ve AI günlük kotası tüketmeden işlenmesi tamamlandı.
+- Explicit memory komutlarının AI sağlayıcısına gitmeden ve AI günlük kotası tüketmeden işlenmesi tamamlandı.
 - Aktif memory limitinin kullanıcı başına 50 olarak uygulanması kod, migration ve hosted Supabase tarafında tamamlandı.
 - Auth raw provider error mesajları sade Türkçe mesajlara map edildi.
 - Production auth/env/redirect smoke 2026-06-14 canlı ortamda tekrar geçti.

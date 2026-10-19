@@ -17,7 +17,7 @@ Repo gerçekliğine göre mevcut MVP:
 - Dashboard route'ları: Today, Gün Akışı, Plan, Streak, Reports, Suggestions, Settings, Companion redirect.
 - Task CRUD, completion, undo ve progress etkileri.
 - XP/rank/streak ve task-derived reports/suggestions.
-- Server-side Gemini destekli AI chat.
+- Server-side Anthropic Claude destekli AI chat (resmi `@anthropic-ai/sdk`, varsayılan model `claude-opus-5-5`).
 - AI thread/message persistence.
 - Explicit Memory v1.
 - `ai_logs` ile güvenli AI observability.
@@ -55,8 +55,8 @@ Temel env key'leri:
 ```txt
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
-GEMINI_API_KEY=
-GEMINI_MODEL=gemini-2.5-flash
+ANTHROPIC_API_KEY=
+ANTHROPIC_MODEL=claude-opus-5-5
 NEXT_PUBLIC_SENTRY_DSN=
 SENTRY_AUTH_TOKEN=
 SENTRY_ORG=

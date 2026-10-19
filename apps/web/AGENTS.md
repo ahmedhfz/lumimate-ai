@@ -9,7 +9,7 @@
   katmanı `lib/use-dashboard-data.ts` ve `lib/dashboard-data.ts` üzerinden
   ilerler; doğrudan sayfa içinde paralel bir veri kaynağı oluşturmayın.
 - AI endpoint ve thread akışı `app/api/ai/chat/` ile `lib/ai/` altındadır.
-  Gemini/API key, service-role ve diğer private env değerleri yalnız server
+  Anthropic API key, service-role ve diğer private env değerleri yalnız server
   tarafında kalır; browser bundle'ına veya client env'e taşınmaz.
 - Supabase RLS ve kullanıcı sahipliği web sorgu/mutation'larında korunur.
   Cookie tabanlı web oturumu mobile'ın AsyncStorage modelinden ayrıdır.

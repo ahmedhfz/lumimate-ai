@@ -11,7 +11,7 @@ Bu dosya kalıcı teknik mimariyi özetler. Canlı/env durumu `ENVIRONMENT_STATU
 - React 19 + TypeScript.
 - Tailwind CSS.
 - Supabase Auth, Supabase Postgres, RLS ve RPC.
-- Gemini REST API server-side route üzerinden.
+- Anthropic Claude API, resmi `@anthropic-ai/sdk` ile server-side route üzerinden.
 - Sentry runtime exception monitoring.
 - Playwright E2E smoke.
 
@@ -123,7 +123,7 @@ Kurallar:
 ## AI / LLM
 
 - Ana route: `apps/web/app/api/ai/chat/route.ts`.
-- Provider: Gemini REST API.
+- Provider: Anthropic Claude API (`@anthropic-ai/sdk`); model `ANTHROPIC_MODEL` env'inden okunur, varsayılan `claude-opus-5-5`. Safety classifier reddi için server-side fallback (`fallbacks: "default"`) açıktır.
 - GET/POST auth gerektirir.
 - Normal chat ve explicit memory akışları persist edilir.
 - Chat title ilk kullanıcı mesajından deterministic türetilir.
@@ -134,7 +134,7 @@ Kurallar:
   - `tester`: 20/gün
   - `admin`: 100/gün
 - Limit doluysa LLM çağrısı yapılmadan `429` döner.
-- Explicit memory komutları Gemini'ye gitmez ve günlük AI kotası tüketmez.
+- Explicit memory komutları AI sağlayıcısına gitmez ve günlük AI kotası tüketmez.
 - Normal chat için limit provider çağrısından önce enforce edilir; consume sonrası provider/persistence hatasında quota refund edilmez.
 - `ai_threads` ve `ai_messages` RLS ile user-owned kalır. `ai_messages.role` DB tarafında `user` ve `assistant` ile sınırlıdır. Route ve direkt DB insert aynı authenticated rolü kullandığı için assistant metadata direct insert'i tamamen ayrılamaz; bu cost doğurmaz ama history/observability kirliliği accepted limitation'dır.
 - `user_memories` aktif kayıt limiti kullanıcı başına 50'dir; soft-delete edilen kayıtlar sayılmaz.

@@ -145,7 +145,7 @@ Accepted limitation:
 
 Mobile AI chat M8 kapsaminda yoktur.
 
-Mevcut `/api/ai/chat` web cookie-based session ile calisir. Mobile AI icin ileride Bearer-token destekli ayri server API contract tasarlanmalidir. `GEMINI_API_KEY` mobile'a cikmayacak.
+Mevcut `/api/ai/chat` web cookie-based session ile calisir. Mobile AI icin ileride Bearer-token destekli ayri server API contract tasarlanmalidir. AI provider key'i (`ANTHROPIC_API_KEY`) mobile'a cikmayacak.
 
 ## 8. Accepted Limitations
 
@@ -181,7 +181,7 @@ Manual/device:
 - Task create/update/delete.
 - Task complete/uncomplete.
 - Baska kullanici task id'siyle RPC denemesi reject.
-- Mobile bundle/env icinde service role, Gemini key veya private secret olmadigini kontrol.
+- Mobile bundle/env icinde service role, AI provider key veya private secret olmadigini kontrol.
 
 Cross-user RPC rejection checklist:
 
