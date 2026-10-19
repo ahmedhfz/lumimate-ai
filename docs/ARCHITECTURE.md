@@ -99,6 +99,7 @@ Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/p
 - `ai_logs`
 - `ai_usage_daily`
 - `app_private.ai_usage_overrides`: kullanıcı bazlı AI günlük limit override'ı; RLS açık, policy yok, yalnız owner (`postgres`) yetkili.
+- Beslenme (`NUTRITION_PLAN.md`): `nutrition_profiles`, `foods`, `meal_entries`, `weight_logs`, `water_logs`. Hepsi `profiles` üzerinden cascade ile silinir; authenticated yalnız kendi satırlarını select eder, direkt yazma yetkisi yoktur.
 
 Önemli RPC'ler:
 
@@ -112,6 +113,8 @@ Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/p
 - `list_tasks_in_date_range`
 - `get_task_dashboard_analytics`
 - `consume_ai_daily_usage`
+- Beslenme yazma: `upsert_nutrition_profile`, `add_meal_entries`, `update_meal_entry`, `delete_meal_entry`, `upsert_food`, `delete_food`, `add_water_log`, `delete_water_log`, `upsert_weight_log`, `delete_weight_log` (`app_private` security definer gövde + public security invoker wrapper).
+- Beslenme okuma: `get_nutrition_day` (günlük özet jsonb), `get_nutrition_week` (7 günlük satırlar); security invoker, RLS altında çalışır.
 - `refund_ai_daily_usage` legacy/private function olarak kalabilir ama authenticated kullanıcıya execute açık değildir.
 
 Kurallar:

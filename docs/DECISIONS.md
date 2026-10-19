@@ -14,7 +14,8 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Guest root `/` placeholder landing gösterir; geçerli session varsa root `/dashboard/today` akışına gider.
 - Onboarding signup/login öncesi başlar; signup öncesi LLM çalışmaz ve preview deterministic üretilir.
 - Onboarding sonrası ilk görev otomatik oluşturulmaz; Today ekranında kullanıcı onaylı CTA ile mevcut task create akışı kullanılır.
-- Habit, goal, daily planning, finance, health, subscription, partner rewards ve native mobile gelecek alanlarıdır; otomatik scope'a alınmaz.
+- Habit, goal, daily planning, finance, health, subscription, partner rewards ve native mobile gelecek alanlarıdır; otomatik scope'a alınmaz. İstisna: beslenme takibi.
+- 2026-10-19: AI destekli beslenme (kalori) takibi sahip ve partneri için kapsama alındı (`NUTRITION_PLAN.md`). Bu sağlık verisidir: satırlar yalnız sahibine RLS ile okunur, yazmalar kontrollü RPC'lerle yapılır, başka kullanıcıyla paylaşılmaz. Özellik bu iki hesap dışındaki kullanıcılara açılırsa önce açık rıza ve aydınlatma metni (KVKK özel nitelikli veri) eklenir. Diğer health entegrasyonları (giyilebilir cihaz, sağlık uygulaması senkronu vb.) kapsam dışıdır.
 
 ## UX/UI
 
@@ -58,6 +59,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Eski migration history rewrite edilmez; yeni değişiklik için yeni migration tercih edilir.
 - Hosted/local legacy baseline farkı yeni ortam bootstrap edilmeden önce ayrıca doğrulanır.
 - Onboarding canonical write path `complete_onboarding` RPC'dir; web API route yalnızca authenticated adapter olarak kalır.
+- Beslenme tablolarında (`nutrition_profiles`, `foods`, `meal_entries`, `weight_logs`, `water_logs`) authenticated yalnız kendi satırlarını select edebilir; insert/update/delete yalnız `app_private` security definer RPC'leri ve public security invoker wrapper'ları üzerinden yapılır. Onay kartındaki kalemler `add_meal_entries` ile tek transaction'da yazılır; bir kalem geçersizse hiçbiri yazılmaz.
 - `user_preferences`, `onboarding_responses` ve `product_events` user-owned RLS ile korunur; anon erişim açılmaz.
 - Guest onboarding draft sadece localStorage + TTL ile tutulur; farklı cihaz/browser email verify durumunda draft kaybı accepted limitation'dır.
 - `product_events`, `ai_logs` yerine geçmez ve raw answers/prompt/message/PII saklamaz.
