@@ -22,7 +22,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | PR 1 local route smoke | 2026-07-14: login `200`, unauthenticated dashboard `307 -> /login`, AI route `401`; security header'ları ve report-only CSP üç response'ta da mevcut |
 | PR 1 preview smoke | 2026-07-14: korumalı Vercel preview'da Playwright 24 geçti, provider kotasına bağlı 2 kontrollü skip oldu; login/dashboard, task create-update-complete-delete, reports ve authenticated AI doğrulandı; test görevi temizlendi |
 | PR 2 local DB | 2026-07-14: forward migration fresh izole PostgreSQL'de uygulandı; 34 assertion ile bağımsız session lock, rollback, same-ID restore, 1.205 kayıt pagination, analytics ve label conflict doğrulandı. 2026-10-19: review düzeltmeleri sonrası Supabase CLI 2.109.1 ile `db reset`, `db lint` hatasız ve 38 assertion geçti (canlı streak decay ve case-variant label merge dahil) |
-| Dependency audit | 2026-07-14: 5 moderate, 0 high, 0 critical; high gate geçiyor |
+| Dependency audit | 2026-10-19: 8 moderate, 22 high, 0 critical; high'ların tamamı patch'siz build/CLI-only `image-size`, `braces`, `node-forge` istisnaları; `audit:ci` geçiyor (`DEPENDENCY_AUDIT_PLAN.md`) |
 
 Monorepo sonrası deploy notu:
 
@@ -130,7 +130,7 @@ Critical:
 
 Important:
 
-- Kalan 5 moderate audit bulgusu Expo SDK major upgrade hattında ve `DEPENDENCY_AUDIT_PLAN.md` içinde deferred risk olarak izlenir.
+- Kalan audit bulguları (Expo SDK zinciri moderate'leri ve patch'siz `braces`/`node-forge` high'ları) `DEPENDENCY_AUDIT_PLAN.md` içinde izlenir.
 - Fresh Supabase bootstrap öncesi hosted/local migration baseline kontrol edilmeli.
 
 ## .env.local.example
