@@ -12,7 +12,7 @@ import {
 
 type TaskUndoToastProps = {
   task: AppTask | null;
-  onUndo: () => void | Promise<void>;
+  onUndo: () => void | Promise<unknown>;
   onDismiss: () => void;
 };
 

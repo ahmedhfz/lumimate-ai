@@ -4,38 +4,38 @@ import { type CSSProperties } from "react";
 import { ArrowRight, Check, Circle, Flame, Gift, Medal, Sparkles, Star } from "lucide-react";
 import Link from "next/link";
 import { assets } from "@/lib/assets";
-import { buildStreakData } from "@/lib/dashboard-data";
-import { useDashboardProfile, useDashboardTasks } from "@/lib/use-dashboard-data";
+import { useDashboardAnalytics, useDashboardProfile } from "@/lib/use-dashboard-data";
 import { Card } from "@/components/ui/Card";
 import { Progress } from "@/components/ui/Progress";
 import { AssetImage } from "@/components/ui/AssetImage";
 import { RobotMascot } from "@/components/mascot/RobotMascot";
 
 export default function StreakPage() {
-  const { tasks } = useDashboardTasks();
   const profile = useDashboardProfile();
-  const {
-    currentStreak,
-    days,
-    totalXp,
-    currentRank,
-    nextRank,
-    rankProgress,
-    xpRemaining,
-  } = buildStreakData(
-    tasks,
-    profile ?? {
-      displayName: "Kullanıcı",
-      email: "",
-      avatarUrl: null,
-      initials: "K",
-      totalXp: 0,
-      currentRank: 1,
-      rankName: "Rank 1",
-      currentRankMinXp: 0,
-      nextRankMinXp: 100,
-    },
-  );
+  const { analytics, loading, dataStatus, error } = useDashboardAnalytics();
+
+  if (loading || dataStatus !== "ready" || !analytics || !profile) {
+    return (
+      <main className="space-y-5">
+        <section>
+          <h1 className="text-[34px] font-semibold leading-tight text-ink">Streak</h1>
+          <p className="mt-1.5 text-base font-normal text-[#4F4A68]">Devamlılığını gerçek tamamlanan görevlerinle takip et.</p>
+        </section>
+        <Card className={error ? "border-rose/20 bg-pink-50 p-4 text-sm font-semibold text-rose" : "p-5 text-sm font-semibold text-[#4F4A68]"} padding="none">
+          {loading || !profile ? "Streak verileri yükleniyor." : error || "Streak verileri eksik döndü; yanıltıcı seri gösterilmiyor."}
+        </Card>
+      </main>
+    );
+  }
+
+  const { currentStreak, days } = analytics.streak;
+  const { totalXp, currentRank } = profile;
+  const nextRank = profile.nextRankMinXp ? currentRank + 1 : currentRank;
+  const span = profile.nextRankMinXp ? profile.nextRankMinXp - profile.currentRankMinXp : 1;
+  const rankProgress = profile.nextRankMinXp
+    ? Math.min(100, Math.round(((totalXp - profile.currentRankMinXp) / span) * 100))
+    : 100;
+  const xpRemaining = profile.nextRankMinXp ? Math.max(profile.nextRankMinXp - totalXp, 0) : 0;
   const rankProgressStyle = {
     "--summary-progress-angle": `${rankProgress * 3.6}deg`,
   } as CSSProperties;
@@ -71,7 +71,7 @@ export default function StreakPage() {
             <div className="grid min-w-[460px] grid-cols-[repeat(10,minmax(0,1fr))] gap-1.5 sm:min-w-[620px] sm:gap-2">
               {days.map((day) => {
                 const [weekday, date, month] = day.label.split(" ");
-                const stateClass = day.state === "done" ? "bg-primary text-white" : day.state === "partial" ? "bg-warning text-white" : "bg-[#C9C7D5] text-white";
+                const stateClass = day.state === "done" ? "bg-primary text-white" : "bg-[#C9C7D5] text-white";
 
                 return (
                   <div key={day.label} className={`rounded-2xl border p-2 text-center sm:p-3 ${day.today ? "border-primary/25 bg-lilac" : "border-border/85 bg-white/55"}`}>
@@ -90,7 +90,6 @@ export default function StreakPage() {
           </div>
           <div className="mt-5 flex flex-wrap gap-6 text-sm font-medium text-[#4F4A68]">
             <span className="inline-flex items-center gap-2"><Circle size={15} fill="#6D4AFF" className="text-primary" />Tamamlandı</span>
-            <span className="inline-flex items-center gap-2"><Circle size={15} fill="#F5A524" className="text-warning" />Kısmi</span>
             <span className="inline-flex items-center gap-2"><Circle size={15} fill="#C9C7D5" className="text-[#C9C7D5]" />Kaçırıldı</span>
           </div>
         </Card>

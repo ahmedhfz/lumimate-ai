@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 type PlanTaskItemProps = {
   task: AppTask;
   onEditTask: (task: AppTask) => void;
-  onToggleTask: (task: AppTask) => void | Promise<void>;
-  onDeleteTask: (taskId: string) => void | Promise<void>;
+  onToggleTask: (task: AppTask) => void | Promise<unknown>;
+  onDeleteTask: (taskId: string) => void | Promise<unknown>;
 };
 
 export function PlanTaskItem({ task, onEditTask, onToggleTask, onDeleteTask }: PlanTaskItemProps) {

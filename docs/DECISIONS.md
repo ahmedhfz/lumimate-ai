@@ -45,9 +45,15 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - User-owned tablolarda ownership policy gerekir.
 - Task/progress etkileyen mutation'lar RPC/service sınırında kalır.
 - `tasks` için authenticated direct insert/update/delete açık tutulmaz.
-- Mobile M8 task create/update/delete/complete/uncomplete akışları direct table mutation değil `create_task_with_label`, `update_task_with_label`, `set_task_completion`, `delete_task_with_progress` RPC'leriyle yapılır.
+- Web/mobile task create/update/archive/restore/complete/uncomplete akışları direct table mutation değil kontrollü task RPC'leriyle yapılır; kullanıcı silme deneyimi fiziksel delete yerine aynı-ID archive/restore kullanır.
 - Profile progress alanları system-owned kabul edilir.
 - Privileged RPC internals public execution surface dışında tutulur; public wrapper'lar kontrollü olmalıdır.
+- Aynı kullanıcıya ait XP/rank/streak etkileyen bütün task mutation'ları aynı transaction advisory lock'unu alır; progress yalnız `xp_events` ve tamamlanmış task source-of-truth'undan yeniden hesaplanır.
+- Task listeleri sınırsız snapshot olarak çekilmez: date-range sorguları en fazla 63 gün, sayfalar en fazla 500 kayıttır; tarihsel gezinme cursor ile yapılır. Reports/Streak client-side global listeden değil bounded aggregate RPC'den beslenir.
+- Data read sonucu `ready`, `incomplete` veya `error`; mutation sonucu `ok` veya `error` olarak typed taşınır. DB başarısı gelmeden success toast/close davranışı üretilmez.
+- Task category/priority/status/color ve İstanbul tarih kontratı `@lumimate/shared` içindedir. Sadece exact legacy `Is`, canonical `İş` değerine çevrilir; kullanıcı tanımlı diğer kategoriler korunur.
+- Mobile auth state'i yalnız Supabase auth event'leriyle uygulanır; aynı kullanıcı bootstrap çağrıları tek promise üzerinde birleştirilir ve session epoch guard stale async sonucu engeller. Bootstrap edilmiş kullanıcının token refresh event'leri signed-in ekranı bootstrapping'e düşürmez.
+- Task/analytics RPC'leri için eski şema fallback'i tutulmaz. Geriye uyumlu forward migration'lar app deploy'undan önce hosted ortama uygulanır; böylece yeni kod eksik RPC ile karşılaşmaz. Kullanıcı sayısı küçük olduğu için eski kodun kısa geçiş penceresi, kalıcı ve test edilmeyen fallback yoluna tercih edilir.
 - Hosted DB state'i local migration dosyalarıyla aynı varsayılmaz.
 - Eski migration history rewrite edilmez; yeni değişiklik için yeni migration tercih edilir.
 - Hosted/local legacy baseline farkı yeni ortam bootstrap edilmeden önce ayrıca doğrulanır.

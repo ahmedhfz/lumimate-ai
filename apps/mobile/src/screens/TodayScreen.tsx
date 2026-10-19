@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useAuth } from "../auth/AuthProvider";
 import { getIstanbulDateKey } from "../lib/date";
 import {
@@ -20,7 +20,7 @@ const colors: readonly TaskColor[] = ["purple", "blue", "green", "orange", "pink
 
 export function TodayScreen() {
   const { bootstrapError, signOut, user } = useAuth();
-  const todayKey = useMemo(() => getIstanbulDateKey(), []);
+  const [todayKey, setTodayKey] = useState(() => getIstanbulDateKey());
   const [tasks, setTasks] = useState<MobileTask[]>([]);
   const [form, setForm] = useState<TaskFormInput>(() => createDefaultTaskInput(todayKey));
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -33,8 +33,13 @@ export function TodayScreen() {
     setLoading(true);
 
     try {
-      const nextTasks = await fetchTodayTasks(todayKey);
-      setTasks(nextTasks);
+      const result = await fetchTodayTasks(todayKey);
+      if (result.status === "ready") {
+        setTasks(result.data);
+      } else {
+        setTasks([]);
+        setError(result.status === "error" ? result.error : result.reason);
+      }
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Bugunun gorevleri alinamadi.");
     } finally {
@@ -47,6 +52,24 @@ export function TodayScreen() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadTasks();
   }, [loadTasks]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+
+      const nextTodayKey = getIstanbulDateKey();
+      if (nextTodayKey !== todayKey) {
+        setTodayKey(nextTodayKey);
+        setEditingTaskId(null);
+        setForm(createDefaultTaskInput(nextTodayKey));
+        return;
+      }
+
+      void loadTasks();
+    });
+
+    return () => subscription.remove();
+  }, [loadTasks, todayKey]);
 
   function updateForm(patch: Partial<TaskFormInput>) {
     setForm((current) => ({ ...current, ...patch }));
@@ -82,9 +105,11 @@ export function TodayScreen() {
 
     try {
       if (editingTaskId) {
-        await updateTask(editingTaskId, form);
+        const result = await updateTask(editingTaskId, form);
+        if (!result.ok) throw new Error(result.error);
       } else {
-        await createTask(form);
+        const result = await createTask(form);
+        if (!result.ok) throw new Error(result.error);
       }
 
       resetForm();
@@ -100,7 +125,8 @@ export function TodayScreen() {
     setError(null);
 
     try {
-      await setTaskCompletion(task.id, task.status !== "done");
+      const result = await setTaskCompletion(task.id, task.status !== "done");
+      if (!result.ok) throw new Error(result.error);
       await loadTasks();
     } catch (toggleError) {
       setError(toggleError instanceof Error ? toggleError.message : "Gorev durumu guncellenemedi.");
@@ -124,7 +150,8 @@ export function TodayScreen() {
     setError(null);
 
     try {
-      await deleteTask(taskId);
+      const result = await deleteTask(taskId);
+      if (!result.ok) throw new Error(result.error);
       if (editingTaskId === taskId) resetForm();
       await loadTasks();
     } catch (deleteError) {

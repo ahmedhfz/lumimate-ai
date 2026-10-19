@@ -2,14 +2,28 @@
 
 import { ArrowRight, BarChart3, CheckCircle2, Flame, Lightbulb, Star, SunMedium, Target, TrendingUp } from "lucide-react";
 import Link from "next/link";
-import { buildReportsData } from "@/lib/dashboard-data";
-import { useDashboardTasks } from "@/lib/use-dashboard-data";
+import { useDashboardAnalytics } from "@/lib/use-dashboard-data";
 import { Card } from "@/components/ui/Card";
 import { CompletedTasksChart, XpAreaChart } from "@/components/reports/ReportsCharts";
 
 export default function ReportsPage() {
-  const { tasks, loading, error } = useDashboardTasks();
-  const reports = buildReportsData(tasks);
+  const { analytics, loading, dataStatus, error } = useDashboardAnalytics();
+
+  if (loading || dataStatus !== "ready" || !analytics) {
+    return (
+      <main className="space-y-5">
+        <section>
+          <h1 className="text-[34px] font-semibold leading-tight text-ink">Raporlar</h1>
+          <p className="mt-1.5 text-base font-normal text-[#4F4A68]">Ritmini gerçek görev verilerinle gör.</p>
+        </section>
+        <Card className={error ? "border-rose/20 bg-pink-50 p-4 text-sm font-semibold text-rose" : "p-5 text-sm font-semibold text-[#4F4A68]"} padding="none">
+          {loading ? "Rapor verileri yükleniyor." : error || "Rapor verileri eksik döndü; yanıltıcı skor gösterilmiyor."}
+        </Card>
+      </main>
+    );
+  }
+
+  const reports = analytics.reports;
   const completionDelta = reports.completedThisWeek - reports.previousWeekCompleted;
   const xpDelta = reports.xpThisWeek - reports.previousWeekXp;
   const kpis = [
@@ -43,12 +57,6 @@ export default function ReportsPage() {
         <h1 className="text-[34px] font-semibold leading-tight text-ink">Raporlar</h1>
         <p className="mt-1.5 text-base font-normal text-[#4F4A68]">Ritmini gerçek görev verilerinle gör.</p>
       </section>
-
-      {error ? (
-        <Card className="border-rose/20 bg-pink-50 p-4 text-sm font-semibold text-rose" padding="none">
-          {error}
-        </Card>
-      ) : null}
 
       <section className="grid gap-5 xl:grid-cols-3">
         {kpis.map((kpi) => {

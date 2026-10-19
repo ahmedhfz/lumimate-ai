@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
+import type { Json } from "@lumimate/shared";
 import { createAIChatLog } from "@/lib/ai/ai-logger";
 import { AI_DAILY_LIMIT_REACHED_MESSAGE, consumeAIUsage } from "@/lib/ai/rate-limit";
 import { buildUserAIContext } from "@/lib/ai/context-builder";
@@ -292,7 +293,7 @@ async function insertAssistantMessage({
   userId: string;
   content: string;
   tokenCount?: number | null;
-  metadata?: Record<string, unknown>;
+  metadata?: Json;
 }) {
   return supabase
     .from("ai_messages")

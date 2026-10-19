@@ -8,8 +8,8 @@ Production hardening üç sıralı PR olarak aktif. Her PR yalnız önceki merge
 
 Aktif repo işi:
 
-1. Production guardrails, security ve CI PR'ını merge/deploy smoke ile kapat.
-2. Data integrity ile web/mobile correctness PR'ını tamamla.
+1. Production guardrails, security ve CI PR'ı tamamlandı.
+2. Data integrity ile web/mobile correctness PR'ını CI, preview, production migration ve hosted smoke ile tamamla.
 3. AI write boundary ile retry-safe lifecycle PR'ını tamamla.
 
 External/manual checklist:

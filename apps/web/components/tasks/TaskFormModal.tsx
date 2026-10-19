@@ -30,7 +30,7 @@ type TaskFormModalProps = {
   onSubmit: (values: TaskFormValues) => void | Promise<void>;
 };
 
-const emptyForm = (defaultDate = getTodayDateKey(), initialTitle = ""): TaskFormValues => ({
+const emptyForm = (defaultDate: string = getTodayDateKey(), initialTitle = ""): TaskFormValues => ({
   title: initialTitle,
   description: "",
   category: "İş",

@@ -21,6 +21,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | Supabase migration alignment | 2026-07-14: 20 local migration ile hosted history birebir eşleşti; linked schema lint error vermedi |
 | PR 1 local route smoke | 2026-07-14: login `200`, unauthenticated dashboard `307 -> /login`, AI route `401`; security header'ları ve report-only CSP üç response'ta da mevcut |
 | PR 1 preview smoke | 2026-07-14: korumalı Vercel preview'da Playwright 24 geçti, provider kotasına bağlı 2 kontrollü skip oldu; login/dashboard, task create-update-complete-delete, reports ve authenticated AI doğrulandı; test görevi temizlendi |
+| PR 2 local DB | 2026-07-14: forward migration fresh izole PostgreSQL'de uygulandı; 34 assertion ile bağımsız session lock, rollback, same-ID restore, 1.205 kayıt pagination, analytics ve label conflict doğrulandı. 2026-10-19: review düzeltmeleri sonrası Supabase CLI 2.109.1 ile `db reset`, `db lint` hatasız ve 38 assertion geçti (canlı streak decay ve case-variant label merge dahil) |
 | Dependency audit | 2026-10-19: 8 moderate, 22 high, 0 critical; high'ların tamamı patch'siz build/CLI-only `image-size`, `braces`, `node-forge` istisnaları; `audit:ci` geçiyor (`DEPENDENCY_AUDIT_PLAN.md`) |
 
 Monorepo sonrası deploy notu:
@@ -95,8 +96,10 @@ rvxruspxuqgcdtsqfigh
 Hosted migration history içinde bilinen son migration:
 
 ```txt
-20260616120000_add_onboarding_preferences
+20260714173000_harden_task_integrity_and_queries
 ```
+
+`20260714173000_harden_task_integrity_and_queries` 2026-10-19'da PR #33 merge'ünden önce Supabase MCP `apply_migration` ile hosted ortama uygulandı; MCP'nin atadığı version history'de repo version'ına (`20260714173000`) eşitlendi. Post-apply kontrol: legacy `Is` label kalmadı, orphan link yok, task sayısı korundu, yeni RPC'ler yalnız `authenticated` için açık, security advisor'da yeni bulgu yok.
 
 Notlar:
 
