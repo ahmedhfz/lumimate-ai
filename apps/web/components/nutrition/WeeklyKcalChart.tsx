@@ -39,7 +39,7 @@ export function WeeklyKcalChart({ week, kcalTarget }: WeeklyKcalChartProps) {
                 formatter={(value) => [`${formatNumber(Number(value))} kcal`, "Kalori"]}
                 contentStyle={{ border: "1px solid #E9E3F5", borderRadius: 16, boxShadow: "0 18px 48px rgba(65, 40, 130, 0.08)" }}
               />
-              <ReferenceLine y={kcalTarget} stroke="#F6A23A" strokeDasharray="6 4" />
+              <ReferenceLine y={kcalTarget} stroke="#F6A23A" strokeDasharray="6 4" ifOverflow="extendDomain" />
               <Bar dataKey="kcal" radius={[8, 8, 0, 0]} fill="#7C55FF" maxBarSize={36} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>

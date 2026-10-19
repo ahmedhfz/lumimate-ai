@@ -109,7 +109,9 @@ export default function NutritionPage() {
               onAdd={(amountMl) => runMutation((supabase, today) => addWaterLog(supabase, today, amountMl))}
               onUndo={(logId) => runMutation((supabase) => deleteWaterLog(supabase, logId))}
             />
+            {/* Sunucudaki kilo veya gün değişince taslak sıfırlanır; eski değer kaydı ezmez. */}
             <WeightCard
+              key={`${todayKey}:${day.weight_kg ?? ""}`}
               weightKg={day.weight_kg}
               latestWeight={day.latest_weight}
               onSave={(weightKg) => runMutation((supabase, today) => upsertWeightLog(supabase, today, weightKg))}

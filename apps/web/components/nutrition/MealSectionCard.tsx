@@ -35,6 +35,8 @@ export function MealSectionCard({ meal, entries, totalKcal, onUpdate, onDelete }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
+  // Düzenlenen/silinmek üzere seçilen kalem yenilemede listeden çıktıysa (başka sekme, gün değişimi) seçim yok sayılır.
+  const activeEditingId = entries.some((entry) => entry.id === editingId) ? editingId : null;
 
   // Silme onayı açılınca odak "Vazgeç"e geçer; kaybolan ikon butonuyla odak sayfa başına düşmez.
   useEffect(() => {
@@ -96,7 +98,7 @@ export function MealSectionCard({ meal, entries, totalKcal, onUpdate, onDelete }
           {entries.map((entry) => {
             const amount = describeAmount(entry);
 
-            if (editingId === entry.id && draft) {
+            if (activeEditingId === entry.id && draft) {
               return (
                 <li key={entry.id} className="py-3">
                   <MealItemFields draft={draft} idPrefix={`edit-${entry.id}`} onChange={setDraft} />
@@ -149,7 +151,7 @@ export function MealSectionCard({ meal, entries, totalKcal, onUpdate, onDelete }
                       onClick={() => startEdit(entry)}
                       aria-label={`${entry.name} kalemini düzenle`}
                       className={nutritionIconButtonClassName}
-                      disabled={busy || editingId !== null}
+                      disabled={busy || activeEditingId !== null}
                     >
                       <Pencil size={18} />
                     </button>
@@ -161,7 +163,7 @@ export function MealSectionCard({ meal, entries, totalKcal, onUpdate, onDelete }
                       }}
                       aria-label={`${entry.name} kalemini sil`}
                       className={nutritionIconButtonClassName}
-                      disabled={busy || editingId !== null}
+                      disabled={busy || activeEditingId !== null}
                     >
                       <Trash2 size={18} />
                     </button>
@@ -172,7 +174,7 @@ export function MealSectionCard({ meal, entries, totalKcal, onUpdate, onDelete }
           })}
         </ul>
       )}
-      {error && editingId === null ? <p className="mt-2 text-sm font-semibold text-rose" role="alert">{error}</p> : null}
+      {error && activeEditingId === null ? <p className="mt-2 text-sm font-semibold text-rose" role="alert">{error}</p> : null}
     </Card>
   );
 }

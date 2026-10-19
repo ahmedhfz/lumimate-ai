@@ -45,11 +45,12 @@ export function useNutritionDay({ includeWeek = false }: { includeWeek?: boolean
 
     // Geç dönen eski istek yeni veriyi ezmez.
     if (requestId !== latestRequest.current) return;
-    loadedDayKey.current = todayKey;
 
     if (dayResult.status !== "ready") {
+      // Gün değiştiyse önceki günün verisi "bugün" diye gösterilmez; zamanlayıcı yeniden dener.
       setState((current) => ({
         ...current,
+        ...(current.todayKey !== todayKey ? { day: null, week: null } : {}),
         todayKey,
         loading: false,
         error: dayResult.status === "error" ? dayResult.error : dayResult.reason,
@@ -57,10 +58,11 @@ export function useNutritionDay({ includeWeek = false }: { includeWeek?: boolean
       return;
     }
 
+    loadedDayKey.current = todayKey;
     setState((current) => ({
       todayKey,
       day: dayResult.data,
-      week: weekResult?.status === "ready" ? weekResult.data : current.week,
+      week: weekResult?.status === "ready" ? weekResult.data : current.todayKey === todayKey ? current.week : null,
       loading: false,
       error: weekResult && weekResult.status !== "ready" ? "Haftalık özet alınamadı." : "",
     }));
@@ -74,7 +76,7 @@ export function useNutritionDay({ includeWeek = false }: { includeWeek?: boolean
       if (document.visibilityState === "visible") void reload();
     };
     const interval = window.setInterval(() => {
-      if (loadedDayKey.current && loadedDayKey.current !== getTodayDateKey()) void reload();
+      if (loadedDayKey.current !== getTodayDateKey()) void reload();
     }, DAY_CHECK_INTERVAL_MS);
 
     document.addEventListener("visibilitychange", handleVisibility);
