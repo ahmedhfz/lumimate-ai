@@ -124,7 +124,7 @@ Kurallar:
 ## AI / LLM
 
 - Ana route: `apps/web/app/api/ai/chat/route.ts`.
-- Provider: Anthropic Claude API (`@anthropic-ai/sdk`); model `ANTHROPIC_MODEL` env'inden okunur, varsayılan `claude-opus-5-5`. Safety classifier reddi için server-side fallback (`fallbacks: "default"`) açıktır.
+- Provider: Anthropic Claude API (`@anthropic-ai/sdk`); chat modeli `ANTHROPIC_MODEL` env'inden okunur, varsayılan `claude-sonnet-5-5`. Safety classifier reddi için server-side fallback (`fallbacks: "default"`) açıktır.
 - GET/POST auth gerektirir.
 - Normal chat ve explicit memory akışları persist edilir.
 - Chat title ilk kullanıcı mesajından deterministic türetilir.

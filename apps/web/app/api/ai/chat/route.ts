@@ -33,7 +33,7 @@ import {
   type AiSupabaseClient,
 } from "@/lib/ai/chat-threads";
 
-const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL?.trim() || "claude-opus-5-5";
+const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL?.trim() || "claude-sonnet-5-5";
 const MAX_MESSAGE_LENGTH = 1200;
 const MAX_CONTEXT_MESSAGES = 10;
 const CHAT_HISTORY_PAGE_SIZE = 1000;

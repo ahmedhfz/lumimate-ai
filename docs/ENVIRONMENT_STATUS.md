@@ -17,7 +17,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | Supabase project | Görünen ad `LumiMate AI`; ref `rvxruspxuqgcdtsqfigh` ve hosted bağlantılar korunur |
 | AI usage migration | `20260614165445_harden_ai_usage_and_memory_limits` hosted migration history içinde |
 | Onboarding migration | `20260616120000_add_onboarding_preferences` hosted migration history içinde; MCP post-apply smoke 2026-06-25 geçti |
-| Vercel env | Production ve preview için Supabase/Sentry key adları mevcut; AI sağlayıcısı 2026-10-19'da Gemini'den Anthropic'e taşındı; `ANTHROPIC_API_KEY` 2026-10-19'da production'a eklendi (preview'da yok), `ANTHROPIC_MODEL` tanımsız (varsayılan `claude-opus-5-5`) |
+| Vercel env | Production ve preview için Supabase/Sentry key adları mevcut; AI sağlayıcısı 2026-10-19'da Gemini'den Anthropic'e taşındı; `ANTHROPIC_API_KEY` 2026-10-19'da production'a eklendi (preview'da yok), `ANTHROPIC_MODEL` tanımsız (chat varsayılanı `claude-sonnet-5-5`) |
 | Supabase migration alignment | 2026-07-14: 20 local migration ile hosted history birebir eşleşti; linked schema lint error vermedi |
 | PR 1 local route smoke | 2026-07-14: login `200`, unauthenticated dashboard `307 -> /login`, AI route `401`; security header'ları ve report-only CSP üç response'ta da mevcut |
 | PR 1 preview smoke | 2026-07-14: korumalı Vercel preview'da Playwright 24 geçti, provider kotasına bağlı 2 kontrollü skip oldu; login/dashboard, task create-update-complete-delete, reports ve authenticated AI doğrulandı; test görevi temizlendi |
@@ -71,7 +71,7 @@ SENTRY_ORG
 SENTRY_PROJECT
 ```
 
-Claude geçişi notu: `ANTHROPIC_API_KEY` Vercel production'da tanımlı (2026-10-19). Preview'da tanımlı değil; preview deploy'larında chat `missing_provider_config` ile `500` döner. Release smoke için GitHub Actions secret'ı `ANTHROPIC_API_KEY` eklenene kadar `env:check:release` fail eder. `ANTHROPIC_MODEL` opsiyoneldir (Vercel env / GitHub `vars`); boşsa `claude-opus-5-5` kullanılır. Eski Gemini key'leri artık okunmaz.
+Claude geçişi notu: `ANTHROPIC_API_KEY` Vercel production'da tanımlı (2026-10-19). Preview'da tanımlı değil; preview deploy'larında chat `missing_provider_config` ile `500` döner. Release smoke için GitHub Actions secret'ı `ANTHROPIC_API_KEY` eklenene kadar `env:check:release` fail eder. `ANTHROPIC_MODEL` opsiyoneldir (Vercel env / GitHub `vars`); boşsa chat için `claude-sonnet-5-5` kullanılır. Eski Gemini key'leri artık okunmaz.
 
 Mobile M8 lokal/Expo public key adları:
 

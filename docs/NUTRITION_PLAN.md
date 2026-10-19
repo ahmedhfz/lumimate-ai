@@ -13,7 +13,7 @@ Durum: **Planlandı, implementation başlamadı.** Bu dosya ayrı bir "Kalori Sa
 
 | Konu | Karar | Not |
 | --- | --- | --- |
-| AI sağlayıcı | Claude API, `claude-opus-5-5` | Model adı env değişkeninde; Sonnet 5.5 / Haiku 5.5'e tek satırla geçilebilir. Mevcut AI chat Gemini'den Anthropic'e taşındı |
+| AI sağlayıcı | Claude API; öğün ve etiket ayrıştırma `claude-opus-5-5` | Genel AI chat `claude-sonnet-5-5` kullanır (2026-10-19 kararı); kalori ayrıştırması doğruluk için Opus'ta kalır |
 | AI çıktısı | Structured output (JSON schema) | Serbest metin parse edilmez |
 | Maliyet | Kişi başı ~$1–3/ay (günde ~6 kayıt) | Prompt caching yok: istekler saatler arayla gelir, cache 5 dakikada düşer. Anthropic Console'da aylık harcama limiti tanımlanır |
 | Ses | Ayrı STT servisi yok | Klavyenin dikte tuşu kullanılır |
