@@ -1,0 +1,111 @@
+"use client";
+
+import { FormEvent, useEffect, useId, useRef, useState } from "react";
+import { Loader2, Send } from "lucide-react";
+import type { MutationResult } from "@lumimate/shared";
+import { MAX_MEAL_TEXT_LENGTH } from "@/lib/ai/nutrition/limits";
+import type { ConfirmedMealItem } from "@/lib/features/nutrition/services/client";
+import { requestMealParse } from "@/lib/features/nutrition/services/parse";
+import { cn } from "@/lib/utils";
+import { MealConfirmDialog, type MealConfirmRequest } from "@/components/nutrition/MealConfirmDialog";
+import { nutritionInputClassName } from "@/components/nutrition/form-styles";
+
+type MealLogComposerProps = {
+  onConfirm: (items: ConfirmedMealItem[], rawText: string) => Promise<MutationResult<{ libraryFailures: number }>>;
+  className?: string;
+};
+
+/**
+ * "Ne yedin?" girişi: metni (veya klavye diktesini) AI'a ayrıştırtır ve onay kartını açar.
+ * AI kayıt yapmaz; kayıt onay kartındaki "Ekle" ile yapılır.
+ */
+export function MealLogComposer({ onConfirm, className }: MealLogComposerProps) {
+  const inputId = useId();
+  const statusId = useId();
+  const abortRef = useRef<AbortController | null>(null);
+  const [text, setText] = useState("");
+  const [parsing, setParsing] = useState(false);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const [confirmRequest, setConfirmRequest] = useState<MealConfirmRequest | null>(null);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  useEffect(() => {
+    if (!status) return;
+    const timeout = window.setTimeout(() => setStatus(""), 4000);
+    return () => window.clearTimeout(timeout);
+  }, [status]);
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const cleanText = text.trim();
+    if (!cleanText || parsing) return;
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setParsing(true);
+    setError("");
+    setStatus("");
+
+    try {
+      const result = await requestMealParse(cleanText, controller.signal);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setConfirmRequest({ rawText: cleanText, result: result.data });
+    } catch {
+      // İstek bileşen kapanırken iptal edildi.
+    } finally {
+      if (abortRef.current === controller) setParsing(false);
+    }
+  };
+
+  const handleSaved = (message: string) => {
+    setConfirmRequest(null);
+    setText("");
+    setStatus(message);
+  };
+
+  return (
+    <div className={className}>
+      <form onSubmit={handleSubmit} className="flex items-center gap-2">
+        <label htmlFor={inputId} className="sr-only">Ne yedin?</label>
+        <input
+          id={inputId}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          maxLength={MAX_MEAL_TEXT_LENGTH}
+          enterKeyHint="send"
+          autoComplete="off"
+          placeholder="Ne yedin? Örn. öğlen 2 lahmacun 1 ayran"
+          aria-describedby={statusId}
+          disabled={parsing}
+          className={cn(nutritionInputClassName, "h-12 rounded-[16px] text-[15px]")}
+        />
+        <button
+          type="submit"
+          disabled={parsing || !text.trim()}
+          aria-label={parsing ? "Ayrıştırılıyor" : "Gönder"}
+          className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-primary-soft text-white shadow-button transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
+        >
+          {parsing ? <Loader2 size={20} className="animate-spin" /> : <Send size={20} />}
+        </button>
+      </form>
+      <div id={statusId} aria-live="polite">
+        {parsing ? <p className="mt-2 text-sm text-muted">Öğün ayrıştırılıyor…</p> : null}
+        {error ? <p className="mt-2 text-sm font-semibold text-rose">{error}</p> : null}
+        {status ? <p className="mt-2 text-sm font-semibold text-success">{status}</p> : null}
+      </div>
+
+      <MealConfirmDialog
+        request={confirmRequest}
+        onClose={() => setConfirmRequest(null)}
+        onConfirm={onConfirm}
+        onSaved={handleSaved}
+      />
+    </div>
+  );
+}

@@ -12,7 +12,7 @@ import type {
   TaskDateKey,
 } from "@lumimate/shared";
 import { getNutritionErrorMessage } from "@/lib/features/nutrition/errors";
-import { toLibraryFoodValues, type MealDraftValues } from "@/lib/features/nutrition/meal-draft";
+import { toLibraryFoodValues, toMealEntryInput, type MealDraftValues } from "@/lib/features/nutrition/meal-draft";
 
 // Beslenme RPC servisleri. Bütün yazmalar RPC ile yapılır (tablolarda authenticated'a insert/update yoktur).
 
@@ -202,4 +202,35 @@ export async function upsertWeightLog(supabase: SupabaseAppClient, day: TaskDate
 
   if (error) return { ok: false, error: getNutritionErrorMessage(error, "Kilo kaydedilemedi.") };
   return { ok: true, data: undefined };
+}
+
+export type ConfirmedMealItem = {
+  values: MealDraftValues;
+  libraryFoodId: string | null;
+  saveToLibrary: boolean;
+};
+
+/**
+ * Onay kartının "Ekle"si: önce kalemler tek çağrıda yazılır, sonra kullanıcının işaretlediği düzeltmeler
+ * kütüphaneye kaydedilir. Kütüphane hatası eklenen öğünü geri almaz; sayısı döner.
+ */
+export async function saveConfirmedMeal(
+  supabase: SupabaseAppClient,
+  { eatenOn, rawInput, items }: { eatenOn: TaskDateKey; rawInput: string; items: ConfirmedMealItem[] },
+): Promise<MutationResult<{ libraryFailures: number }>> {
+  const added = await addMealEntries(
+    supabase,
+    eatenOn,
+    items.map((item) => toMealEntryInput(item.values, item.libraryFoodId)),
+    rawInput.trim().slice(0, 1000) || null,
+  );
+  if (!added.ok) return added;
+
+  let libraryFailures = 0;
+  for (const item of items.filter((candidate) => candidate.saveToLibrary)) {
+    const saved = await saveFoodCorrection(supabase, item.values, item.libraryFoodId);
+    if (!saved.ok) libraryFailures += 1;
+  }
+
+  return { ok: true, data: { libraryFailures } };
 }
