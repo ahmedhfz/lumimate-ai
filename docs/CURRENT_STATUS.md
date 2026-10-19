@@ -32,6 +32,7 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - `product_events` onboarding/first-task CTA sinyalleri için `ai_logs` dışı minimal event yüzeyi olarak eklendi.
 - `ai_logs` observability MVP.
 - Sentry runtime exception monitoring.
+- Web PWA manifest'i ve ikonları: Android Chrome ve iOS Safari'den ana ekrana kurulabilir; service worker yok, telefonda kurulum henüz doğrulanmadı.
 - Playwright E2E smoke altyapısı.
 - Public beta AI günlük kullanım limiti:
   - `user`: 5/gün
