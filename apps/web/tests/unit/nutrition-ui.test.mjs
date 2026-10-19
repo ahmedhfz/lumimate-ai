@@ -7,6 +7,7 @@ import {
   entryToMealDraft,
   isCorrectedItem,
   parseDraftNumber,
+  resolveLibraryFoodId,
   sumValidDrafts,
   toLibraryFoodValues,
   toMealDraft,
@@ -116,6 +117,8 @@ test("validateMealDraft DB sınırlarını ve yuvarlanmış değeri uygular", ()
     { grams: "5000,06" },
     { protein_g: "1000,1" },
     { fat_g: "-1" },
+    { kcal: "1.200" },
+    { kcal: "540,0" },
   ];
 
   for (const patch of invalidCases) {
@@ -124,12 +127,13 @@ test("validateMealDraft DB sınırlarını ve yuvarlanmış değeri uygular", ()
     assert.equal(typeof result.error, "string");
   }
 
-  const rounded = validateMealDraft({ ...base, name: "  Ayran ", unit: " ", kcal: "99,6", protein_g: "", grams: "200,04", quantity: "1,256" });
+  const rounded = validateMealDraft({ ...base, name: "  Ayran ", unit: " ", kcal: " 100 ", protein_g: "", carbs_g: "12,34", grams: "200,04", quantity: "1,256" });
   assert.equal(rounded.ok, true);
   assert.equal(rounded.value.name, "Ayran");
   assert.equal(rounded.value.unit, null);
   assert.equal(rounded.value.kcal, 100);
   assert.equal(rounded.value.protein_g, 0);
+  assert.equal(rounded.value.carbs_g, 12.3);
   assert.equal(rounded.value.grams, 200);
   assert.equal(rounded.value.quantity, 1.26);
 });
@@ -142,6 +146,16 @@ test("isCorrectedItem besin değeri düzeltmesini algılar, öğün değişikli�
   assert.equal(isCorrectedItem(validateMealDraft({ ...draft, kcal: "600" }).value, item), true);
   assert.equal(isCorrectedItem(validateMealDraft({ ...draft, name: "Fındık lahmacun" }).value, item), true);
   assert.equal(isCorrectedItem(validateMealDraft({ ...draft, grams: "" }).value, item), true);
+});
+
+test("resolveLibraryFoodId ad değiştiyse yanlış kütüphane eşleşmesini düşürür", () => {
+  const item = parseItem({ name: "Kefir", library_food_id: LIBRARY_ID });
+  const draft = toMealDraft(item, "k");
+
+  assert.equal(resolveLibraryFoodId(validateMealDraft(draft).value, item), LIBRARY_ID);
+  assert.equal(resolveLibraryFoodId(validateMealDraft({ ...draft, kcal: "90", name: " kefir " }).value, item), LIBRARY_ID);
+  assert.equal(resolveLibraryFoodId(validateMealDraft({ ...draft, name: "Ayran" }).value, item), null);
+  assert.equal(resolveLibraryFoodId(validateMealDraft(draft).value, parseItem()), null);
 });
 
 test("toMealEntryInput source ai ve kütüphane bağlantısıyla RPC kalemi üretir", () => {
