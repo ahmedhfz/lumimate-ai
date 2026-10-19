@@ -46,7 +46,7 @@ Critical:
 
 Important:
 
-- `npm.cmd run audit:ci` 2026-10-19 itibarıyla kırmızı: Next 16.3.8 ve transitive patch turu critical bulguları kapattı, ancak `braces` (GHSA-vfj7-8cjw-p6xm) ve `node-forge` (GHSA-86w9-cpqp-85rv) için upstream patched sürüm yok. Allowlist kararı kullanıcıda; ayrıntı `DEPENDENCY_AUDIT_PLAN.md`.
+- `npm.cmd run audit:ci` 2026-10-19 itibarıyla yeşil. Upstream patch'i olmayan build/CLI-only `braces` (GHSA-vfj7-8cjw-p6xm) ve `node-forge` (GHSA-86w9-cpqp-85rv) advisory'leri kullanıcı onayıyla geçici allowlist'e alındı; 2026-11-19'da yeniden kontrol edilir. Ayrıntı `DEPENDENCY_AUDIT_PLAN.md`.
 - Hosted/local legacy migration baseline farkı yeni Supabase ortamı bootstrap edilmeden önce ayrıca doğrulanmalı.
 - Supabase leaked password protection kod/migration yüzeyi değildir; mevcut public beta kapsamında accepted external platform limitation olarak kalır.
 

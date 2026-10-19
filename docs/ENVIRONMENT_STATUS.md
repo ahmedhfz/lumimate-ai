@@ -21,7 +21,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | Supabase migration alignment | 2026-07-14: 20 local migration ile hosted history birebir eşleşti; linked schema lint error vermedi |
 | PR 1 local route smoke | 2026-07-14: login `200`, unauthenticated dashboard `307 -> /login`, AI route `401`; security header'ları ve report-only CSP üç response'ta da mevcut |
 | PR 1 preview smoke | 2026-07-14: korumalı Vercel preview'da Playwright 24 geçti, provider kotasına bağlı 2 kontrollü skip oldu; login/dashboard, task create-update-complete-delete, reports ve authenticated AI doğrulandı; test görevi temizlendi |
-| Dependency audit | 2026-10-19: 8 moderate, 22 high, 0 critical; `braces` ve `node-forge` patch'siz high advisory'leri yüzünden `audit:ci` kırmızı, allowlist kararı bekleniyor (`DEPENDENCY_AUDIT_PLAN.md`) |
+| Dependency audit | 2026-10-19: 8 moderate, 22 high, 0 critical; high'ların tamamı patch'siz build/CLI-only `image-size`, `braces`, `node-forge` istisnaları; `audit:ci` geçiyor (`DEPENDENCY_AUDIT_PLAN.md`) |
 
 Monorepo sonrası deploy notu:
 

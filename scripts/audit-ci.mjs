@@ -9,6 +9,14 @@ const ALLOWED_ADVISORIES = new Map([
     "GHSA-5p2g-fcmc-qvqq",
     "image-size JXL/HEIF DoS: patched release yok; paket yalnizca Metro bundle arac zincirinde kullaniliyor.",
   ],
+  [
+    "GHSA-vfj7-8cjw-p6xm",
+    "braces stack-exhaustion DoS: patched release yok; paket yalnizca tailwindcss/Metro build zincirinde guvenilir glob'larla kullaniliyor.",
+  ],
+  [
+    "GHSA-86w9-cpqp-85rv",
+    "node-forge RSA imza dogrulama bypass'i: patched release yok; paket yalnizca Expo CLI arac zincirinde, app bundle'inda yok.",
+  ],
 ]);
 
 const severityRank = {
