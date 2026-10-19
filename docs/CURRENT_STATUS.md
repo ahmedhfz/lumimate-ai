@@ -64,6 +64,7 @@ Later:
 - Hosted Supabase migration uygulandı: `20260610104405_add_ai_daily_usage_limits`.
 - Hosted Supabase migration uygulandı: `20260614165445_harden_ai_usage_and_memory_limits`.
 - Hosted Supabase migration uygulandı: `20260616120000_add_onboarding_preferences`.
+- Hosted Supabase migration uygulandı: `20260714173000_harden_task_integrity_and_queries` (2026-10-19, PR #33 merge'ünden önce).
 - Hosted/local legacy migration baseline drift repair edildi: `001 002 003 004 005 006 008` remote history'de applied olarak işaretlendi; `007_task_atomic_rpc_and_progress.sql` hosted history ile eşleşmek için `20260522161655_task_atomic_rpc_and_progress.sql` adına taşındı.
 - Hosted onboarding MCP smoke geçti: `user_preferences`, `onboarding_responses`, `product_events`, RPC wrappers, RLS, idempotency, invalid payload rejection, PII guard ve rollback temizliği doğrulandı.
 - Explicit memory komutlarının Gemini'ye gitmeden ve AI günlük kotası tüketmeden işlenmesi tamamlandı.
@@ -119,7 +120,7 @@ Later:
 
 ## Sıradaki En Doğru İşler
 
-1. Data integrity ve web/mobile correctness PR'ını CI/preview smoke ile kapat; production deploy `READY` olur olmaz forward migration'ı uygula ve hosted smoke'u çalıştır. Eski şema fallback'i kaldırıldığı için deploy ile migration arasındaki kısa pencerede task ekranları hata durumu gösterir; veri yazılmaz.
+1. Data integrity ve web/mobile correctness PR'ını CI/preview smoke ile kapat ve production deploy sonrası hosted smoke'u çalıştır; forward migration hosted ortama merge öncesinde uygulandı.
 2. Son olarak AI write boundary ve retry-safe lifecycle PR'ını güncel `main` üzerinden yürüt.
 
 ## External / Manual Checklist

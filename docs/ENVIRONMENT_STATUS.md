@@ -96,10 +96,10 @@ rvxruspxuqgcdtsqfigh
 Hosted migration history içinde bilinen son migration:
 
 ```txt
-20260616120000_add_onboarding_preferences
+20260714173000_harden_task_integrity_and_queries
 ```
 
-`20260714173000_harden_task_integrity_and_queries` local/PR migration'ıdır; hosted apply PR merge ve production deploy doğrulaması sonrasındaki kontrollü adım olarak bekler.
+`20260714173000_harden_task_integrity_and_queries` 2026-10-19'da PR #33 merge'ünden önce Supabase MCP `apply_migration` ile hosted ortama uygulandı; MCP'nin atadığı version history'de repo version'ına (`20260714173000`) eşitlendi. Post-apply kontrol: legacy `Is` label kalmadı, orphan link yok, task sayısı korundu, yeni RPC'ler yalnız `authenticated` için açık, security advisor'da yeni bulgu yok.
 
 Notlar:
 
