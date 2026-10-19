@@ -70,10 +70,10 @@ RPC'ler (imzalar ve dönüş tipleri `packages/shared/src/database.types.ts` iç
 
 | RPC | Not |
 | --- | --- |
-| `upsert_nutrition_profile` | Hedefleri client `calculateNutritionTargets` ile hesaplar; `targets_overridden` true ise profil değişince yeniden hesaplanmaz |
+| `upsert_nutrition_profile` | RPC hesaplama yapmaz, gelen değerleri yazar. Hedefleri client `calculateNutritionTargets` ile hesaplar (kilo: `latest_weight`); `targets_overridden` true ise client profil değişince hedefleri yeniden hesaplamaz. İlk kurulumda kilo `upsert_weight_log` ile ayrı çağrıda yazılır |
 | `add_meal_entries(p_eaten_on, p_items, p_raw_input)` | Onay kartı: 1–30 kalemlik jsonb dizisi tek transaction'da yazılır, bir kalem geçersizse hiçbiri yazılmaz |
 | `update_meal_entry`, `delete_meal_entry` | Yalnız sahibinin kalemi |
-| `upsert_food`, `delete_food` | id yoksa aynı barkodlu, barkod da yoksa aynı adlı kalem güncellenir; kütüphanede kopya oluşmaz |
+| `upsert_food`, `delete_food` | id yoksa aynı barkodlu, barkod da yoksa aynı adlı kalem güncellenir; kütüphanede kopya oluşmaz. Güncelleme tam değiştirmedir: null gönderilen barkod/porsiyon/alias temizlenir |
 | `add_water_log`, `delete_water_log` | |
 | `upsert_weight_log`, `delete_weight_log` | Gün başına bir kayıt |
 | `get_nutrition_day(p_day)` | Profil/hedefler, kalemler, öğün bazında ve günlük toplamlar, su, günün kilosu ve son kilo |
@@ -83,7 +83,7 @@ Hata kodları: doğrulama `22023`, bulunamayan/başkasına ait satır `P0002`, o
 
 Hedef hesabı (`calculateNutritionTargets`): Mifflin-St Jeor BMR × aktivite çarpanı (1.2 / 1.375 / 1.55 / 1.725 / 1.9), hedefe göre −500 / 0 / +300 kcal, en az 1200 kcal. Protein 1.8 g/kg, yağ kalorinin %25'i, kalan kalori karbonhidrat.
 
-## Başlamadan önce gerekenler
+## Ön koşullar (tamamlandı)
 
 1. Tamamlandı: beslenme takibi için ürün kararı `DECISIONS.md`'ye yazıldı; `README.md` kapsam satırı ve `FUTURE_PRODUCT_AREAS.md` health satırı güncellendi.
 2. Tamamlandı: AI sağlayıcı Gemini'den Anthropic'e taşındı (`app/api/ai/chat/route.ts`, `lib/ai/today-assistant.ts`, `scripts/validate-env.mjs`, `turbo.json`, release smoke env, Sentry scrubber).
@@ -96,5 +96,5 @@ Hedef hesabı (`calculateNutritionTargets`): Mifflin-St Jeor BMR × aktivite ça
 2. Faz 1A: beslenme şeması, RPC'leri, profil alanları ve hedef hesabı.
 3. Faz 1B: öğün/etiket ayrıştırma route'u (`/api/nutrition/parse`).
 4. Faz 2: onay kartı, Today kartı ve beslenme sayfası.
-5. Barkod, kilo, su, haftalık özet.
+5. Barkod (Open Food Facts + etiket fotoğrafı) ve kilo/su/haftalık özet UI'ı.
 6. PWA manifest. Beslenme işinden önce eklendi.
