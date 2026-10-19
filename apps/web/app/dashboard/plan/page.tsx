@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isTaskDateKey } from "@lumimate/shared";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, Grid2X2 } from "lucide-react";
 import { AppTask, TaskFormValues, getMonthDays, getTodayDateKey, getWeekDays } from "@/lib/task-data";
 import { selectTaskById, selectTasksForDate, selectTasksForDateKeys } from "@/lib/features/tasks/selectors";
-import { useDashboardTasks } from "@/lib/use-dashboard-data";
+import { useDashboardTaskRange, useDashboardTasks } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/Card";
 import { RobotMascot } from "@/components/mascot/RobotMascot";
@@ -23,7 +24,7 @@ export default function PlanPage() {
   const searchParams = useSearchParams();
   const todayKey = getTodayDateKey();
   const { tasks, loading, error, saveTask, toggleTask, deleteTask, deletedTask, undoDeleteTask, dismissDeletedTask } = useDashboardTasks();
-  const [selectedDate, setSelectedDate] = useState(todayKey);
+  const [selectedDate, setSelectedDate] = useState<string>(todayKey);
   const [viewMode, setViewMode] = useState<PlanViewMode>("weekly");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -37,6 +38,16 @@ export default function PlanPage() {
   const visibleTasks = selectTasksForDateKeys(tasks, viewMode === "weekly" ? weekDateKeys : monthDateKeys);
   const editingTask = selectTaskById(tasks, editingTaskId);
   const selectedDayTasks = selectTasksForDate(tasks, selectedDate);
+
+  // Query tarihi yalnız değiştiğinde uygulanır; kullanıcının sonraki tarih seçimini geri almaz.
+  useEffect(() => {
+    if (dateFromQuery && isTaskDateKey(dateFromQuery)) setSelectedDate(dateFromQuery);
+  }, [dateFromQuery]);
+
+  const rangeFrom = viewMode === "weekly" ? weekDays[0].key : monthDays[0].key;
+  const rangeTo = (viewMode === "weekly" ? weekDays.at(-1)?.key : monthDays.at(-1)?.key) ?? rangeFrom;
+
+  useDashboardTaskRange({ from: rangeFrom, to: rangeTo });
 
   useEffect(() => {
     if (!taskFromQuery) return;
@@ -71,7 +82,8 @@ export default function PlanPage() {
   };
 
   const handleSaveTask = async (values: TaskFormValues) => {
-    await saveTask(values, editingTask?.id);
+    const result = await saveTask(values, editingTask?.id);
+    if (!result.ok) throw new Error(result.error);
     closeModal();
   };
 
@@ -101,7 +113,9 @@ export default function PlanPage() {
           </div>
           <label className="flex h-12 w-full items-center gap-2 rounded-[16px] border border-border bg-white px-3 text-sm font-semibold text-[#4F4A68] shadow-soft sm:w-auto">
             <CalendarDays size={18} className="text-primary" />
-            <input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} className="min-w-0 flex-1 bg-transparent outline-none" />
+            <input type="date" value={selectedDate} onChange={(event) => {
+              if (isTaskDateKey(event.target.value)) setSelectedDate(event.target.value);
+            }} className="min-w-0 flex-1 bg-transparent outline-none" />
           </label>
         </div>
       </section>

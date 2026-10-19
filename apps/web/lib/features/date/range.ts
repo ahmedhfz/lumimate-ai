@@ -1,58 +1,70 @@
-import { getDateKey, getTodayDateKey, parseDateKey } from "@/lib/features/date/today-key";
+import {
+  addDaysToDateKey,
+  getIstanbulDateKey,
+  isTaskDateKey,
+  parseTaskDateKey,
+  type TaskDateKey,
+} from "@lumimate/shared";
+
+function asDateKey(value: string): TaskDateKey {
+  if (!isTaskDateKey(value)) throw new Error("Geçersiz tarih.");
+  return value;
+}
+
+function formatCalendarDate(dateKey: TaskDateKey, options: Intl.DateTimeFormatOptions) {
+  return new Intl.DateTimeFormat("tr-TR", { ...options, timeZone: "UTC" }).format(parseTaskDateKey(dateKey));
+}
 
 export function addDays(date: Date, amount: number) {
-  const next = new Date(date);
-  next.setDate(next.getDate() + amount);
-  return next;
+  return parseTaskDateKey(addDaysToDateKey(getIstanbulDateKey(date), amount));
 }
 
-export function getWeekStart(dateKey = getTodayDateKey()) {
-  const date = parseDateKey(dateKey);
-  const day = date.getDay();
+export function getWeekStartDateKey(dateKey: string = getIstanbulDateKey()): TaskDateKey {
+  const key = asDateKey(dateKey);
+  const day = parseTaskDateKey(key).getUTCDay();
   const mondayOffset = day === 0 ? -6 : 1 - day;
-  date.setDate(date.getDate() + mondayOffset);
-
-  return date;
+  return addDaysToDateKey(key, mondayOffset);
 }
 
-export function getWeekDays(dateKey = getTodayDateKey()) {
-  const todayKey = getTodayDateKey();
-  const start = getWeekStart(dateKey);
+export function getWeekStart(date = new Date()) {
+  return parseTaskDateKey(getWeekStartDateKey(getIstanbulDateKey(date)));
+}
+
+export function getWeekDays(dateKey: string = getIstanbulDateKey()) {
+  const todayKey = getIstanbulDateKey();
+  const startKey = getWeekStartDateKey(dateKey);
 
   return Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(start);
-    date.setDate(start.getDate() + index);
-    const key = getDateKey(date);
+    const key = addDaysToDateKey(startKey, index);
 
     return {
       key,
-      day: new Intl.DateTimeFormat("tr-TR", { weekday: "long" }).format(date),
-      date: new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short" }).format(date),
+      day: formatCalendarDate(key, { weekday: "long" }),
+      date: formatCalendarDate(key, { day: "numeric", month: "short" }),
       today: key === todayKey,
     };
   });
 }
 
-export function getMonthDays(dateKey = getTodayDateKey()) {
-  const todayKey = getTodayDateKey();
-  const selected = parseDateKey(dateKey);
-  const month = selected.getMonth();
-  const firstOfMonth = new Date(selected.getFullYear(), month, 1);
-  const firstDay = firstOfMonth.getDay();
+export function getMonthDays(dateKey: string = getIstanbulDateKey()) {
+  const todayKey = getIstanbulDateKey();
+  const selectedKey = asDateKey(dateKey);
+  const selected = parseTaskDateKey(selectedKey);
+  const month = selected.getUTCMonth();
+  const firstOfMonth = `${selected.getUTCFullYear()}-${String(month + 1).padStart(2, "0")}-01` as TaskDateKey;
+  const firstDay = parseTaskDateKey(firstOfMonth).getUTCDay();
   const mondayOffset = firstDay === 0 ? -6 : 1 - firstDay;
-  const start = new Date(firstOfMonth);
-  start.setDate(firstOfMonth.getDate() + mondayOffset);
+  const startKey = addDaysToDateKey(firstOfMonth, mondayOffset);
 
   return Array.from({ length: 42 }, (_, index) => {
-    const date = new Date(start);
-    date.setDate(start.getDate() + index);
-    const key = getDateKey(date);
+    const key = addDaysToDateKey(startKey, index);
+    const date = parseTaskDateKey(key);
 
     return {
       key,
-      dayNumber: date.getDate(),
-      weekday: new Intl.DateTimeFormat("tr-TR", { weekday: "short" }).format(date),
-      currentMonth: date.getMonth() === month,
+      dayNumber: date.getUTCDate(),
+      weekday: formatCalendarDate(key, { weekday: "short" }),
+      currentMonth: date.getUTCMonth() === month,
       today: key === todayKey,
     };
   });

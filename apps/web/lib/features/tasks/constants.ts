@@ -1,13 +1,7 @@
-import type { TaskColor, TaskPriority, TaskScope } from "@/lib/features/tasks/types";
+import { TASK_CATEGORIES, TASK_PRIORITIES, type TaskColor } from "@lumimate/shared";
+import type { TaskPriority, TaskScope } from "@/lib/features/tasks/types";
 
-export const categoryOptions = [
-  "İş",
-  "Kişisel",
-  "Sağlık",
-  "Öğrenme",
-  "Ev",
-  "Sosyal",
-];
+export const categoryOptions = [...TASK_CATEGORIES];
 
 export const taskColorOptions: { value: TaskColor; label: string; className: string }[] = [
   { value: "purple", label: "Mor", className: "bg-lilac text-primary border-primary/25" },
@@ -25,12 +19,17 @@ export const scopeLabel: Record<TaskScope, string> = {
   health: "Sağlık",
 };
 
-export const priorityOptions: { value: TaskPriority; label: string }[] = [
-  { value: "low", label: "Düşük" },
-  { value: "medium", label: "Orta" },
-  { value: "high", label: "Yüksek" },
-  { value: "urgent", label: "Acil" },
-];
+const priorityLabels: Record<TaskPriority, string> = {
+  low: "Düşük",
+  medium: "Orta",
+  high: "Yüksek",
+  urgent: "Acil",
+};
+
+export const priorityOptions = TASK_PRIORITIES.map((value) => ({
+  value,
+  label: priorityLabels[value],
+}));
 
 export const categoryAccent: Record<string, string> = {
   İş: "bg-blue-100 text-helper",
@@ -59,12 +58,7 @@ export const categoryDefaultColor: Record<string, TaskColor> = {
   Sosyal: "orange",
 };
 
-export const priorityLabel: Record<TaskPriority, string> = {
-  low: "Düşük",
-  medium: "Orta",
-  high: "Yüksek",
-  urgent: "Acil",
-};
+export const priorityLabel = priorityLabels;
 
 export const defaultTaskLabels = categoryOptions.map((name) => ({
   name,

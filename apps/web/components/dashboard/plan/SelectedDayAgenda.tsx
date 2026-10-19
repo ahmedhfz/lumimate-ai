@@ -10,8 +10,8 @@ type SelectedDayAgendaProps = {
   tasks: AppTask[];
   onAddTask: (dateKey: string) => void;
   onEditTask: (task: AppTask) => void;
-  onToggleTask: (task: AppTask) => void | Promise<void>;
-  onDeleteTask: (taskId: string) => void | Promise<void>;
+  onToggleTask: (task: AppTask) => void | Promise<unknown>;
+  onDeleteTask: (taskId: string) => void | Promise<unknown>;
 };
 
 export function SelectedDayAgenda({

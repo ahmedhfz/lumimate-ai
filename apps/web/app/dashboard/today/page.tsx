@@ -5,7 +5,7 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { AppTask, TaskFormValues, getTodayDateKey } from "@/lib/task-data";
 import { calculateTaskCompletionSummary, calculateTaskTempo } from "@/lib/features/tasks/calculations";
 import { selectTaskById, selectTasksForDate } from "@/lib/features/tasks/selectors";
-import { useDashboardProfile, useDashboardTasks } from "@/lib/use-dashboard-data";
+import { useDashboardDefaultTaskRange, useDashboardProfile, useDashboardTasks } from "@/lib/use-dashboard-data";
 import { useAnimatedNumber } from "@/lib/use-animated-number";
 import { Card } from "@/components/ui/Card";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
@@ -63,13 +63,14 @@ export default function TodayPage() {
   const todayKey = getTodayDateKey();
   const profile = useDashboardProfile();
   const { tasks, loading, error, saveTask, toggleTask, deleteTask, deletedTask, undoDeleteTask, dismissDeletedTask } = useDashboardTasks();
+  useDashboardDefaultTaskRange();
   const [assistantDraft, setAssistantDraft] = useState("");
   const [chatMessages, setChatMessages] = useState<TodayChatMessage[]>([
     { id: "initial-assistant-message", role: "assistant", content: initialAssistantText },
   ]);
   const [chatThreads, setChatThreads] = useState<TodayChatThread[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
-  const [selectedChatDate, setSelectedChatDate] = useState(todayKey);
+  const [selectedChatDate, setSelectedChatDate] = useState<string>(todayKey);
   const [chatHistoryLoading, setChatHistoryLoading] = useState(false);
   const [assistantLoading, setAssistantLoading] = useState(false);
   const [assistantError, setAssistantError] = useState("");
@@ -237,7 +238,8 @@ export default function TodayPage() {
   };
 
   const handleSaveTask = async (values: TaskFormValues) => {
-    await saveTask(values, editingTask?.id);
+    const result = await saveTask(values, editingTask?.id);
+    if (!result.ok) throw new Error(result.error);
     if (!editingTask && firstTaskSuggestion && values.title.trim() === firstTaskSuggestion) {
       clearFirstTaskSuggestion();
       setFirstTaskSuggestion(null);
@@ -247,9 +249,9 @@ export default function TodayPage() {
 
   const handleToggleTask = async (task: AppTask) => {
     const completing = task.status !== "done";
-    await toggleTask(task);
+    const result = await toggleTask(task);
 
-    if (completing) {
+    if (completing && result.ok) {
       setTaskFeedback({
         id: `${task.id}-${Date.now()}`,
         message: `+${task.xpReward} XP kaydedildi. Streak ve progress güncellendi.`,

@@ -10,9 +10,9 @@ type TodayTasksCardProps = {
   remainingCount: number;
   completedCount: number;
   onCreateTask: () => void;
-  onToggleTask: (task: AppTask) => void | Promise<void>;
+  onToggleTask: (task: AppTask) => void | Promise<unknown>;
   onEditTask: (task: AppTask) => void;
-  onDeleteTask: (taskId: string) => void | Promise<void>;
+  onDeleteTask: (taskId: string) => void | Promise<unknown>;
 };
 
 export function TodayTasksCard({
