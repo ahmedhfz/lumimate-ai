@@ -17,7 +17,7 @@ LumiMate AI, generic chatbot değil; kullanıcının gününü sadeleştiren, co
 ## Mevcut Durum
 
 - AI route `apps/web/app/api/ai/chat/route.ts` içindedir.
-- Provider Anthropic Claude API'dir (resmi `@anthropic-ai/sdk`; model `ANTHROPIC_MODEL`, varsayılan `claude-opus-5-5`).
+- Provider Anthropic Claude API'dir (resmi `@anthropic-ai/sdk`; chat modeli `ANTHROPIC_MODEL`, varsayılan `claude-sonnet-5-5`).
 - Chat auth gerektirir.
 - Thread/message persistence vardır.
 - Today chat birden fazla thread ve geçmiş seçimi destekler.

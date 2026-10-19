@@ -65,7 +65,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 ## AI
 
 - Provider Anthropic Claude API'dir; 2026-10'da Gemini'den taşındı çünkü planlanan kalori takibi de Claude structured output kullanacak ve tek sağlayıcı tercih edildi. Resmi `@anthropic-ai/sdk` ile server-side API route üzerinden çağrılır.
-- `ANTHROPIC_API_KEY` yalnız server-side kalır. Model `ANTHROPIC_MODEL` env'inden okunur, varsayılan `claude-opus-5-5`; model değişikliği kod değişikliği gerektirmez.
+- `ANTHROPIC_API_KEY` yalnız server-side kalır. Chat modeli `ANTHROPIC_MODEL` env'inden okunur, varsayılan `claude-sonnet-5-5`. 2026-10-19 kararı: kısa sohbet için Opus gereksiz, Sonnet maliyeti yarıya indirir. Kalori/fotoğraf ayrıştırma ayrı route'ta doğruluk için `claude-opus-5-5` kullanacaktır. Model değişikliği kod değişikliği gerektirmez.
 - Claude Opus 5.5'te thinking kapatılamaz ve sampling parametreleri kabul edilmez; kısa chat `output_config.effort: "low"` ve 16000 `max_tokens` ile çalışır, cevap uzunluğunu system prompt sınırlar. SDK isteği serverless süre sınırına sığması için 60 sn timeout ve 1 retry ile sınırlanır.
 - `ANTHROPIC_MODEL`, `output_config.effort` destekleyen güncel nesil bir model olmalıdır (varsayılan Opus 5.5; Sonnet 5.5 ve Haiku 5.5 de uyumludur). Effort desteklemeyen eski modeller (ör. Haiku 4.5) her istekte 400 döner.
 - Safety classifier reddi için server-side fallback (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`) açıktır; fallback desteklemeyen bir modelde istek yalnız seçili modelde çalışır. Nihai `refusal` ve `max_tokens` cevapları kullanıcıya güvenli Türkçe hata olarak döner ve `provider_error` loglanır.

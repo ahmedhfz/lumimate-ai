@@ -24,7 +24,7 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - Protected dashboard: Today, Gün Akışı, Plan, Streak, Reports, Suggestions, Settings.
 - Task CRUD, completion, undo ve progress etkileri RPC/data layer ile yönetiliyor.
 - XP/rank/streak source-of-truth DB progress mutation katmanıdır; Reports/Streak bounded aggregate RPC sonucunu kullanır.
-- Server-side Anthropic Claude AI chat (Gemini'den taşındı; varsayılan model `claude-opus-5-5`).
+- Server-side Anthropic Claude AI chat (Gemini'den taşındı; varsayılan model `claude-sonnet-5-5`).
 - AI thread/message persistence.
 - Explicit Memory v1 ve Settings içinden memory yönetimi.
 - Onboarding placeholder landing + 6 step draft + auth handoff flow'u repo tarafında eklendi.
