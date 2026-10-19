@@ -1,0 +1,71 @@
+# Beslenme (Kalori) Takibi Planı
+
+Son güncelleme: 2026-10-19
+
+Durum: **Planlandı, implementation başlamadı.** Bu dosya ayrı bir "Kalori Sayar" prototipi için kullanıcıyla alınan kararları LumiMate'e taşır. Uygulanmış sistem gibi okunmamalı.
+
+## Amaç ve kullanıcılar
+
+- Ücretli kalori uygulamalarının yerine, doğal dilden öğün kaydeden AI destekli, basit bir kalori takibi.
+- Kullanıcılar: ürün sahibi ve partneri (iki kişi). Bu alan herkese açılırsa sağlık verisi için açık rıza ve aydınlatma metni gerekir (KVKK özel nitelikli veri).
+
+## Alınan kararlar
+
+| Konu | Karar | Not |
+| --- | --- | --- |
+| AI sağlayıcı | Claude API, `claude-opus-5-5` | Model adı env değişkeninde; Sonnet 5.5 / Haiku 5.5'e tek satırla geçilebilir. Mevcut Gemini chat de Anthropic'e taşınacak |
+| AI çıktısı | Structured output (JSON schema) | Serbest metin parse edilmez |
+| Maliyet | Kişi başı ~$1–3/ay (günde ~6 kayıt) | Prompt caching yok: istekler saatler arayla gelir, cache 5 dakikada düşer. Anthropic Console'da aylık harcama limiti tanımlanır |
+| Ses | Ayrı STT servisi yok | Klavyenin dikte tuşu kullanılır |
+| Tabak fotoğrafı | v1'de yok | Fotoğraftan kalori tahmini sonraki faza kalır |
+| Barkod | Open Food Facts (ücretsiz) | Bulunamazsa paketin besin tablosu fotoğrafını Claude okur (~$0.006/okutma), ürün kütüphaneye kaydedilir |
+| Kayıt akışı | Önce onay kartı, "Ekle" ile kaydet | LumiMate'in "kullanıcı onayı olmadan AI mutasyonu yok" kuralıyla uyumlu |
+| Kişisel yemek kütüphanesi | Var | Düzeltilen kalemler ve barkodlu ürünler saklanır, sonraki AI isteklerinde bağlama eklenir |
+| Hedefler | Profilden Mifflin-St Jeor ile hesaplanır, elle düzenlenebilir | Elle düzenlendiyse profil değişince yeniden hesaplanmaz |
+| Ek takip | Kilo, su, haftalık özet | Haftalık özet ayrı tabloda tutulmaz, sorguyla hesaplanır |
+| Platform | Web PWA | LumiMate web'de manifest henüz yok, eklenmeli. Android'de kurulum Chrome'dan; Xiaomi HyperOS'ta Chrome'un "Ana ekran kısayolları" izni kapalıysa kurulum sessizce başarısız olur |
+
+Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel projesi, tema ve animasyon tercihleri. LumiMate'in auth'u, RLS/RPC desenleri ve `DESIGN_SYSTEM.md` geçerlidir.
+
+## AI kayıt akışı
+
+```
+"öğlen 2 lahmacun 1 ayran"
+  → server route (oturum zorunlu, AI kotası tüketir)
+      bağlam: İstanbul yerel saati, bugünkü kayıtlar, kişisel yemek kütüphanesi
+  → Claude structured output
+      [{ meal, name, quantity, unit, grams, kcal, protein_g, carbs_g, fat_g, confidence }]
+  → onay kartı (kalemler düzenlenebilir)
+  → "Ekle" → RPC ile yazılır
+```
+
+- Öğün belirtilmezse yerel saatten tahmin edilir.
+- Kartta düzeltilen kalem kişisel kütüphaneye kaydedilmek üzere önerilir.
+
+## Veri modeli taslağı
+
+Hepsi kullanıcıya bağlı, RLS açık; yazma işlemleri LumiMate desenine uygun olarak `app_private` RPC'leri üzerinden yapılır.
+
+| Tablo | İçerik |
+| --- | --- |
+| profil alanları | cinsiyet, doğum tarihi, boy, aktivite seviyesi, hedef (ver/koru/al), kalori ve makro hedefleri, `targets_overridden`, su hedefi. `profiles` veya ayrı bir tabloya eklenmesi implementation'da kararlaştırılır |
+| `foods` | kişisel kütüphane: ad, takma adlar, barkod (kullanıcı başına unique), porsiyon açıklaması/gramı, kcal ve makrolar, kaynak (`manual`, `ai_correction`, `open_food_facts`, `label_photo`) |
+| `meal_entries` | gün (yerel tarih), öğün (`breakfast`, `lunch`, `dinner`, `snack`), ad, miktar/birim/gram, kcal ve makrolar, `food_id`, kaynak, ham girdi |
+| `weight_logs` | günde bir ölçüm (kullanıcı + gün unique) |
+| `water_logs` | her ekleme bir satır |
+
+## Başlamadan önce gerekenler
+
+1. `README.md` kapsam disiplinindeki "Finance/health integration" maddesi ve bu dosyadaki "Health integration" satırı için ürün kararı `DECISIONS.md`'ye yazılır.
+2. AI sağlayıcı Gemini'den Anthropic'e taşınır (`app/api/ai/chat/route.ts`, `lib/ai/today-assistant.ts`, `scripts/validate-env.mjs`, `turbo.json`, release smoke env, Sentry scrubber).
+3. Öğün ayrıştırma için AI kotası netleşir: mevcut günlük `user` limiti (5) yetersiz; iki kullanıcıya rol verilir veya ayrı bir kota tanımlanır.
+4. Profil/onboarding alanları ve hedef hesabı eklenir.
+
+## Önerilen PR sırası
+
+1. Gemini → Claude geçişi.
+2. Beslenme şeması ve RPC'leri.
+3. Profil alanları ve hedef hesabı.
+4. Öğün ayrıştırma, onay kartı, Today kartı ve beslenme sayfası.
+5. Barkod, kilo, su, haftalık özet.
+6. PWA manifest.
