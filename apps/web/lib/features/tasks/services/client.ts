@@ -7,14 +7,7 @@ import {
   type MutationResult,
   type TaskDateKey,
 } from "@lumimate/shared";
-import {
-  mapTaskListRows,
-  mapTasks,
-  type TaskLabelLinkRow,
-  type TaskLabelRow,
-  type TaskListRow,
-  type TaskRow,
-} from "@/lib/features/tasks/mappers";
+import { mapTaskListRows, type TaskListRow } from "@/lib/features/tasks/mappers";
 import type { AppTask, TaskFormValues } from "@/lib/features/tasks/types";
 
 type SupabaseAppClient = SupabaseClient<Database>;
@@ -40,14 +33,6 @@ function getErrorMessage(error: RpcError | null, fallback: string) {
   return error?.message || fallback;
 }
 
-function isMissingRpcError(error: RpcError | null, functionName: string) {
-  return Boolean(
-    error &&
-      (error.code === "PGRST202" ||
-        (error.message.includes("Could not find the function") && error.message.includes(functionName))),
-  );
-}
-
 export async function fetchTaskBundle(
   supabase: SupabaseAppClient,
   range: TaskQueryRange,
@@ -65,14 +50,7 @@ export async function fetchTaskBundle(
       p_limit: PAGE_SIZE,
     });
 
-    if (error) {
-      if (page === 0 && isMissingRpcError(error, "list_tasks_in_date_range")) {
-        // Migration deploy edilene kadar eski production şemasıyla kesintisiz çalışır.
-        return fetchTaskBundleCompatibility(supabase, range);
-      }
-
-      return { status: "error", error: getErrorMessage(error, "Görev verileri alınamadı.") };
-    }
+    if (error) return { status: "error", error: getErrorMessage(error, "Görev verileri alınamadı.") };
 
     const pageRows = (data ?? []) as TaskListRow[];
     rows.push(...pageRows);
@@ -95,65 +73,6 @@ export async function fetchTaskBundle(
   }
 
   return { status: "incomplete", reason: "Görev aralığı güvenli sayfalama sınırını aştı." };
-}
-
-async function fetchTaskBundleCompatibility(
-  supabase: SupabaseAppClient,
-  range: TaskQueryRange,
-): Promise<DataResult<TaskBundle>> {
-  const taskRows: TaskRow[] = [];
-
-  for (let page = 0; page < MAX_PAGES; page += 1) {
-    const from = page * PAGE_SIZE;
-    const { data, error } = await supabase
-      .from("tasks")
-      .select("id,title,description,status,priority,due_date,start_time,end_time,completed_at,created_at,xp_reward")
-      .gte("due_date", range.from)
-      .lte("due_date", range.to)
-      .neq("status", "archived")
-      .order("due_date", { ascending: true })
-      .order("id", { ascending: true })
-      .range(from, from + PAGE_SIZE - 1);
-
-    if (error) return { status: "error", error: error.message };
-
-    const pageRows = (data ?? []) as TaskRow[];
-    taskRows.push(...pageRows);
-    if (pageRows.length < PAGE_SIZE) break;
-
-    if (page === MAX_PAGES - 1) {
-      return { status: "incomplete", reason: "Uyumluluk sorgusu güvenli sayfalama sınırını aştı." };
-    }
-  }
-
-  const links: TaskLabelLinkRow[] = [];
-  for (let offset = 0; offset < taskRows.length; offset += 100) {
-    const taskIds = taskRows.slice(offset, offset + 100).map((task) => task.id);
-    if (taskIds.length === 0) continue;
-
-    const { data, error } = await supabase
-      .from("task_label_links")
-      .select("task_id,label_id")
-      .in("task_id", taskIds);
-
-    if (error) return { status: "error", error: error.message };
-    links.push(...((data ?? []) as TaskLabelLinkRow[]));
-  }
-
-  const labels: TaskLabelRow[] = [];
-  const labelIds = [...new Set(links.map((link) => link.label_id))];
-  for (let offset = 0; offset < labelIds.length; offset += 100) {
-    const ids = labelIds.slice(offset, offset + 100);
-    const { data, error } = await supabase.from("task_labels").select("id,name,color").in("id", ids);
-    if (error) return { status: "error", error: error.message };
-    labels.push(...((data ?? []) as TaskLabelRow[]));
-  }
-
-  try {
-    return { status: "ready", data: { tasks: mapTasks(taskRows, labels, links) } };
-  } catch (error) {
-    return { status: "incomplete", reason: error instanceof Error ? error.message : "Görev verisi eksik." };
-  }
 }
 
 export async function createTask(
@@ -219,13 +138,6 @@ export async function deleteTask(
 ): Promise<MutationResult<string>> {
   const { data, error } = await supabase.rpc("archive_task_with_progress", { p_task_id: taskId });
 
-  if (error && isMissingRpcError(error, "archive_task_with_progress")) {
-    const legacyResult = await supabase.rpc("delete_task_with_progress", { p_task_id: taskId });
-    return legacyResult.error
-      ? { ok: false, error: legacyResult.error.message }
-      : { ok: true, data: taskId };
-  }
-
   if (error || !data) return { ok: false, error: getErrorMessage(error, "Görev silinemedi.") };
   return { ok: true, data };
 }
@@ -235,32 +147,6 @@ export async function restoreTask(
   task: AppTask,
 ): Promise<MutationResult<string>> {
   const { data, error } = await supabase.rpc("restore_task_with_progress", { p_task_id: task.id });
-
-  if (error && isMissingRpcError(error, "restore_task_with_progress")) {
-    const createResult = await createTask(supabase, {
-      title: task.title,
-      description: task.description,
-      category: task.category,
-      color: task.color,
-      priority: task.priority,
-      dueDate: task.dueDate,
-      startTime: task.startTime,
-      endTime: task.endTime,
-    });
-
-    if (!createResult.ok) return createResult;
-
-    if (task.status === "done") {
-      const completionResult = await toggleTaskStatus(supabase, {
-        ...task,
-        id: createResult.data,
-        status: "todo",
-      });
-      if (!completionResult.ok) return completionResult;
-    }
-
-    return createResult;
-  }
 
   if (error || !data) return { ok: false, error: getErrorMessage(error, "Görev geri alınamadı.") };
   return { ok: true, data };

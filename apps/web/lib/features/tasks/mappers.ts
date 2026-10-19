@@ -26,17 +26,6 @@ export type TaskRow = {
   xp_reward: number;
 };
 
-export type TaskLabelRow = {
-  id: string;
-  name: string;
-  color: string | null;
-};
-
-export type TaskLabelLinkRow = {
-  task_id: string;
-  label_id: string;
-};
-
 export type TaskListRow = TaskRow & {
   category: string;
   color: string | null;
@@ -73,25 +62,6 @@ function formatDbTime(value: string | null, fallback: string) {
     hour12: false,
     timeZone: "Europe/Istanbul",
   }).format(new Date(value));
-}
-
-export function mapTasks(tasks: TaskRow[], labels: TaskLabelRow[], links: TaskLabelLinkRow[]): AppTask[] {
-  const labelById = new Map(labels.map((label) => [label.id, label]));
-  const labelByTaskId = new Map<string, TaskLabelRow>();
-
-  links.forEach((link) => {
-    const label = labelById.get(link.label_id);
-    if (label && !labelByTaskId.has(link.task_id)) {
-      labelByTaskId.set(link.task_id, label);
-    }
-  });
-
-  return sortTasksByTime(
-    tasks.map((task) => {
-      const label = labelByTaskId.get(task.id);
-      return mapTaskRow(task, label?.name, label?.color);
-    }),
-  );
 }
 
 export function mapTaskListRows(rows: TaskListRow[]): AppTask[] {
