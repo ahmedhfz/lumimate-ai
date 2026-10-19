@@ -126,6 +126,8 @@ Kurallar:
 - Ana route: `apps/web/app/api/ai/chat/route.ts`.
 - Provider: Anthropic Claude API (`@anthropic-ai/sdk`); chat modeli `ANTHROPIC_MODEL` env'inden okunur, varsayılan `claude-sonnet-5-5`. Safety classifier reddi için server-side fallback (`fallbacks: "default"`) açıktır.
 - GET/POST auth gerektirir.
+- Beslenme ayrıştırma route'u: `apps/web/app/api/nutrition/parse/route.ts` (POST, auth zorunlu). Öğün metnini (`kind: "meal"`) veya paket besin tablosu fotoğrafını (`kind: "label"`) structured output (JSON schema) ile ayrıştırır, çıktıyı `lib/ai/nutrition/` validator'larıyla ayrıca doğrular ve yalnız sonucu döner; kayıt yapmaz. Model `ANTHROPIC_NUTRITION_MODEL` env'inden okunur, varsayılan `claude-opus-5-5`, effort `medium`, server-side fallback açık. Chat ile aynı günlük AI kotasını tüketir.
+- Ortak Anthropic client (60 sn timeout, 1 retry, `logLevel: "warn"`), SDK hata eşleme ve token toplama `lib/ai/anthropic-client.ts` içindedir.
 - Normal chat ve explicit memory akışları persist edilir.
 - Chat title ilk kullanıcı mesajından deterministic türetilir.
 - Explicit Memory v1 açık komutlarla çalışır; implicit extraction yoktur.
