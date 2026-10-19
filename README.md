@@ -76,7 +76,7 @@ npm.cmd run test:e2e
 npm.cmd run audit:ci
 ```
 
-`npm audit` 2026-07-14 snapshot'ında 5 moderate, 0 high ve 0 critical bulgu döndürüyor. Moderate bulgular Expo SDK major upgrade hattında deferred risk olarak izlenir; `npm audit fix --force` çalıştırılmaz.
+Güncel audit snapshot'ı, kabul edilen istisnalar ve deferred riskler `docs/DEPENDENCY_AUDIT_PLAN.md` içinde tutulur; `npm audit fix --force` çalıştırılmaz.
 
 ## Ana Route'lar
 
