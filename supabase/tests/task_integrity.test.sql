@@ -3,7 +3,7 @@ create extension if not exists dblink with schema extensions;
 
 set search_path = public, extensions, pg_catalog;
 
-select plan(34);
+select plan(38);
 
 do $$
 declare
@@ -254,6 +254,7 @@ select is((select jsonb_array_length(week_days) from public.get_task_dashboard_a
 select is((select jsonb_array_length(recent_days) from public.get_task_dashboard_analytics((now() at time zone 'Europe/Istanbul')::date)), 10, 'analytics returns exactly 10 recent days');
 select is((select total_xp from public.get_task_dashboard_analytics((now() at time zone 'Europe/Istanbul')::date)), 10, 'analytics total XP matches profile source of truth');
 select is((select current_streak from public.get_task_dashboard_analytics((now() at time zone 'Europe/Istanbul')::date)), 1, 'analytics streak matches serialized progress');
+select is((select current_streak from public.get_task_dashboard_analytics((now() at time zone 'Europe/Istanbul')::date + 2)), 0, 'analytics current streak decays without a new mutation');
 
 do $$
 declare
@@ -282,6 +283,31 @@ select is((select count(*)::bigint from public.task_labels where user_id = '1000
 select is((select count(*)::bigint from public.task_label_links links join public.task_labels labels on labels.id = links.label_id where links.task_id = '20000000-0000-0000-0000-000000000004' and labels.name = 'İş'), 1::bigint, 'legacy link converges on one canonical İş link');
 select is((select count(*)::bigint from public.task_label_links links left join public.tasks tasks on tasks.id = links.task_id and tasks.user_id = links.user_id left join public.task_labels labels on labels.id = links.label_id and labels.user_id = links.user_id where tasks.id is null or labels.id is null), 0::bigint, 'label migration leaves no orphan links');
 select is((select count(*)::bigint from public.task_labels where user_id = '10000000-0000-0000-0000-000000000001' and name = 'Özel'), 1::bigint, 'custom categories remain intact');
+
+do $$
+declare
+  test_user constant uuid := '10000000-0000-0000-0000-000000000001';
+  legacy_label_id uuid;
+begin
+  -- Exact "İş" yerine yalnız lower() eşdeğeri bir varyant varken legacy rename unique index'e çarpmamalı.
+  update public.task_labels
+  set name = 'İŞ'
+  where user_id = test_user and name = 'İş';
+
+  insert into public.task_labels (user_id, name, color)
+  values (test_user, 'Is', 'orange')
+  returning id into legacy_label_id;
+
+  insert into public.task_label_links (user_id, task_id, label_id)
+  values (test_user, '20000000-0000-0000-0000-000000000004', legacy_label_id);
+
+  perform app_private.merge_legacy_task_labels();
+end;
+$$;
+
+select is((select count(*)::bigint from public.task_labels where user_id = '10000000-0000-0000-0000-000000000001' and name = 'Is'), 0::bigint, 'legacy Is label merges into case-variant canonical label');
+select is((select count(*)::bigint from public.task_labels where user_id = '10000000-0000-0000-0000-000000000001' and lower(name) = lower('İş')), 1::bigint, 'exactly one canonical label remains under the unique lower(name) rule');
+select is((select count(*)::bigint from public.task_label_links links join public.task_labels labels on labels.id = links.label_id where links.task_id = '20000000-0000-0000-0000-000000000004' and lower(labels.name) = lower('İş')), 1::bigint, 'case-variant merge keeps a single canonical link');
 
 do $$
 begin

@@ -26,6 +26,8 @@ set search_path = pg_catalog, public, app_private
 as $$
 begin
   -- Aynı kullanıcıda iki etiket varsa linkleri canonical etikette birleştiriyoruz.
+  -- Canonical eşleşme unique index ile aynı lower(name) kuralını kullanır; "İŞ" gibi
+  -- varyantlar da canonical sayılır, böylece son rename adımı unique index'e çarpmaz.
   insert into public.task_label_links (user_id, task_id, label_id, created_at)
   select
     legacy_link.user_id,
@@ -35,7 +37,7 @@ begin
   from public.task_labels legacy_label
   join public.task_labels canonical_label
     on canonical_label.user_id = legacy_label.user_id
-    and canonical_label.name = 'İş'
+    and lower(canonical_label.name) = lower('İş')
   join public.task_label_links legacy_link
     on legacy_link.user_id = legacy_label.user_id
     and legacy_link.label_id = legacy_label.id
@@ -48,13 +50,13 @@ begin
     and legacy_label.id = legacy_link.label_id
     and legacy_label.user_id = legacy_link.user_id
     and canonical_label.user_id = legacy_label.user_id
-    and canonical_label.name = 'İş';
+    and lower(canonical_label.name) = lower('İş');
 
   delete from public.task_labels legacy_label
   using public.task_labels canonical_label
   where legacy_label.name = 'Is'
     and canonical_label.user_id = legacy_label.user_id
-    and canonical_label.name = 'İş';
+    and lower(canonical_label.name) = lower('İş');
 
   update public.task_labels
   set name = 'İş'
@@ -739,6 +741,8 @@ as $$
 declare
   current_user_id uuid := auth.uid();
   current_week_start date;
+  live_current_streak integer := 0;
+  streak_cursor date;
 begin
   if current_user_id is null then
     raise exception 'get_task_dashboard_analytics requires an authenticated user';
@@ -749,6 +753,20 @@ begin
   end if;
 
   current_week_start := p_today - (extract(isodow from p_today)::integer - 1);
+
+  -- streaks.current_count yalnız mutation anında hesaplanır; mutation olmayan günlerde
+  -- bayatlamaması için güncel seri p_today'den geriye canlı sayılır.
+  streak_cursor := p_today;
+  while exists (
+    select 1
+    from public.tasks task
+    where task.user_id = current_user_id
+      and task.status = 'done'
+      and task.due_date = streak_cursor
+  ) loop
+    live_current_streak := live_current_streak + 1;
+    streak_cursor := streak_cursor - 1;
+  end loop;
 
   return query
   with week_dates as (
@@ -807,8 +825,8 @@ begin
   )
   select
     profile.total_xp,
-    coalesce(task_streak.current_count, 0),
-    coalesce(task_streak.best_count, 0),
+    live_current_streak,
+    greatest(coalesce(task_streak.best_count, 0), live_current_streak),
     week_payload.value,
     recent_payload.value
   from public.profiles profile
