@@ -4,7 +4,7 @@ import { ArrowRight, BarChart3, CalendarDays, Check, Dumbbell, GraduationCap, Sp
 import { useState } from "react";
 import { assets } from "@/lib/assets";
 import { buildSuggestions } from "@/lib/dashboard-data";
-import { useDashboardAnalytics, useDashboardTasks } from "@/lib/use-dashboard-data";
+import { useDashboardAnalytics, useDashboardDefaultTaskRange, useDashboardTasks } from "@/lib/use-dashboard-data";
 import { Card } from "@/components/ui/Card";
 import { Progress } from "@/components/ui/Progress";
 import { AssetImage } from "@/components/ui/AssetImage";
@@ -19,6 +19,7 @@ const accentMap = {
 export default function SuggestionsPage() {
   const { tasks, loading: tasksLoading, dataStatus: taskStatus, error: taskError } = useDashboardTasks();
   const { analytics, loading: analyticsLoading, dataStatus: analyticsStatus, error: analyticsError } = useDashboardAnalytics();
+  useDashboardDefaultTaskRange();
   const [openReason, setOpenReason] = useState(false);
 
   if (tasksLoading || analyticsLoading || taskStatus !== "ready" || analyticsStatus !== "ready" || !analytics) {

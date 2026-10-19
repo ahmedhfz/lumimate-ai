@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -41,6 +42,7 @@ type TaskDataState = {
 
 type DashboardTasksApi = TaskDataState & {
   reload: (options?: { showLoading?: boolean; range?: TaskQueryRange }) => Promise<void>;
+  ensureRange: (range: TaskQueryRange) => void;
   saveTask: (values: TaskFormValues, taskId?: string) => Promise<MutationResult<void>>;
   toggleTask: (task: AppTask) => Promise<MutationResult<void>>;
   deleteTask: (taskId: string) => Promise<MutationResult<void>>;
@@ -64,9 +66,13 @@ const dashboardTasksContext = createContext<DashboardTasksApi | null>(null);
 const dashboardProfileContext = createContext<DashboardProfile | null | undefined>(undefined);
 const dashboardAnalyticsContext = createContext<DashboardAnalyticsApi | null>(null);
 
-function getDefaultTaskRange(): TaskQueryRange {
-  const days = getMonthDays(getTodayDateKey());
+function getDefaultTaskRange(todayKey: string = getTodayDateKey()): TaskQueryRange {
+  const days = getMonthDays(todayKey);
   return { from: days[0].key, to: days.at(-1)?.key ?? days[0].key };
+}
+
+function isSameRange(left: TaskQueryRange, right: TaskQueryRange) {
+  return left.from === right.from && left.to === right.to;
 }
 
 function getResultError<T>(result: DataResult<T>) {
@@ -76,6 +82,7 @@ function getResultError<T>(result: DataResult<T>) {
 function useDashboardTasksController(): DashboardTasksApi {
   const eventSource = useRef(Symbol("dashboard-tasks"));
   const activeRange = useRef<TaskQueryRange>(getDefaultTaskRange());
+  const latestRequest = useRef(0);
   const tasksRef = useRef<AppTask[]>([]);
   const [state, setState] = useState<TaskDataState>({
     tasks: [],
@@ -88,6 +95,8 @@ function useDashboardTasksController(): DashboardTasksApi {
   const loadTasks = useCallback(async (options?: { showLoading?: boolean; range?: TaskQueryRange }) => {
     const range = options?.range ?? activeRange.current;
     activeRange.current = range;
+    // Yalnız en son istek state'e yazar; geç dönen eski aralık yeni aralığı ezmez.
+    const requestId = ++latestRequest.current;
     setState((current) => ({
       ...current,
       loading: options?.showLoading ? true : current.loading,
@@ -95,6 +104,8 @@ function useDashboardTasksController(): DashboardTasksApi {
     }));
 
     const result = await fetchTaskBundle(createClient(), range);
+    if (requestId !== latestRequest.current) return;
+
     if (result.status === "ready") {
       tasksRef.current = result.data.tasks;
       setState((current) => ({
@@ -116,6 +127,14 @@ function useDashboardTasksController(): DashboardTasksApi {
       error: getResultError(result),
     }));
   }, []);
+
+  const ensureRange = useCallback(
+    (range: TaskQueryRange) => {
+      if (isSameRange(activeRange.current, range)) return;
+      void loadTasks({ range, showLoading: true });
+    },
+    [loadTasks],
+  );
 
   const notifyProfileDataChanged = useCallback(() => {
     window.dispatchEvent(
@@ -174,6 +193,7 @@ function useDashboardTasksController(): DashboardTasksApi {
           : item,
       );
 
+      latestRequest.current += 1; // Havadaki eski yükleme optimistic state'i geri almaz.
       tasksRef.current = optimisticTasks;
       setState((current) => ({
         ...current,
@@ -203,6 +223,7 @@ function useDashboardTasksController(): DashboardTasksApi {
       if (!task) return { ok: false, error: "Silinecek görev bulunamadı." };
 
       const optimisticTasks = previousTasks.filter((item) => item.id !== taskId);
+      latestRequest.current += 1; // Havadaki eski yükleme optimistic state'i geri almaz.
       tasksRef.current = optimisticTasks;
       setState((current) => ({
         ...current,
@@ -250,6 +271,7 @@ function useDashboardTasksController(): DashboardTasksApi {
   return {
     ...state,
     reload: loadTasks,
+    ensureRange,
     saveTask,
     toggleTask,
     deleteTask: removeTask,
@@ -287,9 +309,14 @@ function useDashboardAnalyticsController(): DashboardAnalyticsApi {
     error: "",
   });
 
+  const latestRequest = useRef(0);
+
   const loadAnalytics = useCallback(async () => {
-    setState((current) => ({ ...current, loading: true, error: "" }));
+    const requestId = ++latestRequest.current;
+    // Mevcut veri varken arka plan yenilemesi sayfayı loading kartına düşürmez.
+    setState((current) => ({ ...current, loading: current.analytics === null, error: "" }));
     const result = await fetchTaskAnalytics(createClient());
+    if (requestId !== latestRequest.current) return;
 
     if (result.status === "ready") {
       setState({ analytics: result.data, loading: false, dataStatus: "ready", error: "" });
@@ -333,6 +360,23 @@ export function useDashboardTasks() {
   const tasks = useContext(dashboardTasksContext);
   if (!tasks) throw new Error("useDashboardTasks must be used inside DashboardDataProvider.");
   return tasks;
+}
+
+// Her sayfa ihtiyaç duyduğu aralığı bildirir; Plan'ın seçtiği aralık diğer sayfalarda kalmaz.
+export function useDashboardTaskRange(range: TaskQueryRange) {
+  const { ensureRange } = useDashboardTasks();
+  const { from, to } = range;
+
+  useEffect(() => {
+    ensureRange({ from, to });
+  }, [ensureRange, from, to]);
+}
+
+// Bugünü içeren varsayılan ay aralığı; Today, Gün Akışı ve Öneriler bunu kullanır.
+export function useDashboardDefaultTaskRange() {
+  const todayKey = getTodayDateKey();
+  const range = useMemo(() => getDefaultTaskRange(todayKey), [todayKey]);
+  useDashboardTaskRange(range);
 }
 
 export function useDashboardProfile() {

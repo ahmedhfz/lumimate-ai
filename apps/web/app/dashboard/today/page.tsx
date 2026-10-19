@@ -5,7 +5,7 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { AppTask, TaskFormValues, getTodayDateKey } from "@/lib/task-data";
 import { calculateTaskCompletionSummary, calculateTaskTempo } from "@/lib/features/tasks/calculations";
 import { selectTaskById, selectTasksForDate } from "@/lib/features/tasks/selectors";
-import { useDashboardProfile, useDashboardTasks } from "@/lib/use-dashboard-data";
+import { useDashboardDefaultTaskRange, useDashboardProfile, useDashboardTasks } from "@/lib/use-dashboard-data";
 import { useAnimatedNumber } from "@/lib/use-animated-number";
 import { Card } from "@/components/ui/Card";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
@@ -63,6 +63,7 @@ export default function TodayPage() {
   const todayKey = getTodayDateKey();
   const profile = useDashboardProfile();
   const { tasks, loading, error, saveTask, toggleTask, deleteTask, deletedTask, undoDeleteTask, dismissDeletedTask } = useDashboardTasks();
+  useDashboardDefaultTaskRange();
   const [assistantDraft, setAssistantDraft] = useState("");
   const [chatMessages, setChatMessages] = useState<TodayChatMessage[]>([
     { id: "initial-assistant-message", role: "assistant", content: initialAssistantText },

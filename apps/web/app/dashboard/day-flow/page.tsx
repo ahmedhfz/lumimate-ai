@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AppTask, TaskFormValues, getTodayDateKey } from "@/lib/task-data";
 import { selectTaskById, selectTasksForDate } from "@/lib/features/tasks/selectors";
-import { useDashboardTasks } from "@/lib/use-dashboard-data";
+import { useDashboardDefaultTaskRange, useDashboardTasks } from "@/lib/use-dashboard-data";
 import { DayFlowBoard } from "@/components/dashboard/day-flow/DayFlowBoard";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
@@ -11,6 +11,7 @@ import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
 export default function DayFlowPage() {
   const todayKey = getTodayDateKey();
   const { tasks, loading, saveTask, toggleTask, deletedTask, undoDeleteTask, dismissDeletedTask } = useDashboardTasks();
+  useDashboardDefaultTaskRange();
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const todayTasks = selectTasksForDate(tasks, todayKey);

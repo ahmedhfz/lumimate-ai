@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, Grid2X2 } from "lucide-react";
 import { AppTask, TaskFormValues, getMonthDays, getTodayDateKey, getWeekDays } from "@/lib/task-data";
 import { selectTaskById, selectTasksForDate, selectTasksForDateKeys } from "@/lib/features/tasks/selectors";
-import { useDashboardTasks } from "@/lib/use-dashboard-data";
+import { useDashboardTaskRange, useDashboardTasks } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/Card";
 import { RobotMascot } from "@/components/mascot/RobotMascot";
@@ -23,7 +23,7 @@ export default function PlanPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const todayKey = getTodayDateKey();
-  const { tasks, loading, error, reload, saveTask, toggleTask, deleteTask, deletedTask, undoDeleteTask, dismissDeletedTask } = useDashboardTasks();
+  const { tasks, loading, error, saveTask, toggleTask, deleteTask, deletedTask, undoDeleteTask, dismissDeletedTask } = useDashboardTasks();
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
   const [viewMode, setViewMode] = useState<PlanViewMode>("weekly");
   const [modalOpen, setModalOpen] = useState(false);
@@ -39,19 +39,15 @@ export default function PlanPage() {
   const editingTask = selectTaskById(tasks, editingTaskId);
   const selectedDayTasks = selectTasksForDate(tasks, selectedDate);
 
+  // Query tarihi yalnız değiştiğinde uygulanır; kullanıcının sonraki tarih seçimini geri almaz.
   useEffect(() => {
-    if (dateFromQuery && isTaskDateKey(dateFromQuery) && dateFromQuery !== selectedDate) {
-      setSelectedDate(dateFromQuery);
-    }
-  }, [dateFromQuery, selectedDate]);
+    if (dateFromQuery && isTaskDateKey(dateFromQuery)) setSelectedDate(dateFromQuery);
+  }, [dateFromQuery]);
 
   const rangeFrom = viewMode === "weekly" ? weekDays[0].key : monthDays[0].key;
-  const rangeTo = viewMode === "weekly" ? weekDays.at(-1)?.key : monthDays.at(-1)?.key;
+  const rangeTo = (viewMode === "weekly" ? weekDays.at(-1)?.key : monthDays.at(-1)?.key) ?? rangeFrom;
 
-  useEffect(() => {
-    if (!rangeTo) return;
-    void reload({ range: { from: rangeFrom, to: rangeTo } });
-  }, [rangeFrom, rangeTo, reload]);
+  useDashboardTaskRange({ from: rangeFrom, to: rangeTo });
 
   useEffect(() => {
     if (!taskFromQuery) return;
