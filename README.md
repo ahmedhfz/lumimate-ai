@@ -133,7 +133,7 @@ Açıkça istenmedikçe yapılmaz:
 - Bottom navigation değişikliği.
 - Mobile auth/API/deep link/design entegrasyonunu tek PR'da karıştırmak.
 - Payment/subscription.
-- Finance/health integration.
+- Finance integration ve beslenme takibi dışındaki health integration. Beslenme takibi sahip ve partneri için kapsamdadır (`docs/DECISIONS.md`, `docs/NUTRITION_PLAN.md`).
 - Kullanıcı onayı olmadan data mutate eden AI action.
 
 Mobile M8 auth ve task data foundation vardır; manual device smoke ve production-grade secure token storage ayrı hardening alanıdır. Domain logic UI katmanından ayrı tutulmalıdır.

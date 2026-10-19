@@ -93,7 +93,7 @@ Olası alanlar:
 - Clerk migration.
 - Mobile auth/API/deep link/design entegrasyonunu tek PR'da karıştırmak.
 - Payment/subscription.
-- Finance/health integration.
+- Finance/health integration (beslenme takibi hariç; bkz. `DECISIONS.md`, `NUTRITION_PLAN.md`).
 - Marketplace/reward sistemi.
 - Complex automation.
 - Büyük visual redesign.

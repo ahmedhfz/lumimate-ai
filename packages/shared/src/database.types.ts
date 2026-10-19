@@ -378,6 +378,65 @@ export type Database = {
           },
         ]
       }
+      foods: {
+        Row: {
+          aliases: string[]
+          barcode: string | null
+          carbs_g: number
+          created_at: string
+          fat_g: number
+          id: string
+          kcal: number
+          name: string
+          protein_g: number
+          serving_description: string | null
+          serving_grams: number | null
+          source: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          aliases?: string[]
+          barcode?: string | null
+          carbs_g?: number
+          created_at?: string
+          fat_g?: number
+          id?: string
+          kcal: number
+          name: string
+          protein_g?: number
+          serving_description?: string | null
+          serving_grams?: number | null
+          source: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          aliases?: string[]
+          barcode?: string | null
+          carbs_g?: number
+          created_at?: string
+          fat_g?: number
+          id?: string
+          kcal?: number
+          name?: string
+          protein_g?: number
+          serving_description?: string | null
+          serving_grams?: number | null
+          source?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "foods_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       goals: {
         Row: {
           category: string | null
@@ -527,6 +586,140 @@ export type Database = {
             foreignKeyName: "habits_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meal_entries: {
+        Row: {
+          carbs_g: number
+          created_at: string
+          eaten_on: string
+          fat_g: number
+          food_id: string | null
+          grams: number | null
+          id: string
+          kcal: number
+          meal: string
+          name: string
+          protein_g: number
+          quantity: number | null
+          raw_input: string | null
+          source: string
+          unit: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          carbs_g?: number
+          created_at?: string
+          eaten_on: string
+          fat_g?: number
+          food_id?: string | null
+          grams?: number | null
+          id?: string
+          kcal: number
+          meal: string
+          name: string
+          protein_g?: number
+          quantity?: number | null
+          raw_input?: string | null
+          source: string
+          unit?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          carbs_g?: number
+          created_at?: string
+          eaten_on?: string
+          fat_g?: number
+          food_id?: string | null
+          grams?: number | null
+          id?: string
+          kcal?: number
+          meal?: string
+          name?: string
+          protein_g?: number
+          quantity?: number | null
+          raw_input?: string | null
+          source?: string
+          unit?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meal_entries_food_id_user_id_fkey"
+            columns: ["food_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "foods"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "meal_entries_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      nutrition_profiles: {
+        Row: {
+          activity_level: string
+          birth_date: string
+          carbs_g_target: number
+          created_at: string
+          fat_g_target: number
+          goal: string
+          height_cm: number
+          kcal_target: number
+          protein_g_target: number
+          sex: string
+          targets_overridden: boolean
+          updated_at: string
+          user_id: string
+          water_ml_target: number
+        }
+        Insert: {
+          activity_level: string
+          birth_date: string
+          carbs_g_target: number
+          created_at?: string
+          fat_g_target: number
+          goal: string
+          height_cm: number
+          kcal_target: number
+          protein_g_target: number
+          sex: string
+          targets_overridden?: boolean
+          updated_at?: string
+          user_id: string
+          water_ml_target?: number
+        }
+        Update: {
+          activity_level?: string
+          birth_date?: string
+          carbs_g_target?: number
+          created_at?: string
+          fat_g_target?: number
+          goal?: string
+          height_cm?: number
+          kcal_target?: number
+          protein_g_target?: number
+          sex?: string
+          targets_overridden?: boolean
+          updated_at?: string
+          user_id?: string
+          water_ml_target?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nutrition_profiles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -1048,6 +1241,73 @@ export type Database = {
           },
         ]
       }
+      water_logs: {
+        Row: {
+          amount_ml: number
+          created_at: string
+          id: string
+          logged_on: string
+          user_id: string
+        }
+        Insert: {
+          amount_ml: number
+          created_at?: string
+          id?: string
+          logged_on: string
+          user_id: string
+        }
+        Update: {
+          amount_ml?: number
+          created_at?: string
+          id?: string
+          logged_on?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "water_logs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      weight_logs: {
+        Row: {
+          created_at: string
+          id: string
+          logged_on: string
+          updated_at: string
+          user_id: string
+          weight_kg: number
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          logged_on: string
+          updated_at?: string
+          user_id: string
+          weight_kg: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          logged_on?: string
+          updated_at?: string
+          user_id?: string
+          weight_kg?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weight_logs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       xp_events: {
         Row: {
           amount: number
@@ -1094,6 +1354,50 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_meal_entries: {
+        Args: { p_eaten_on: string; p_items: Json; p_raw_input?: string | null }
+        Returns: {
+          carbs_g: number
+          created_at: string
+          eaten_on: string
+          fat_g: number
+          food_id: string | null
+          grams: number | null
+          id: string
+          kcal: number
+          meal: string
+          name: string
+          protein_g: number
+          quantity: number | null
+          raw_input: string | null
+          source: string
+          unit: string | null
+          updated_at: string
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "meal_entries"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      add_water_log: {
+        Args: { p_amount_ml: number; p_logged_on: string }
+        Returns: {
+          amount_ml: number
+          created_at: string
+          id: string
+          logged_on: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "water_logs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       archive_task_with_progress: {
         Args: { p_task_id: string }
         Returns: string
@@ -1147,9 +1451,27 @@ export type Database = {
         }
         Returns: string
       }
+      delete_food: { Args: { p_food_id: string }; Returns: undefined }
+      delete_meal_entry: { Args: { p_entry_id: string }; Returns: undefined }
       delete_task_with_progress: {
         Args: { p_task_id: string }
         Returns: undefined
+      }
+      delete_water_log: { Args: { p_log_id: string }; Returns: undefined }
+      delete_weight_log: { Args: { p_logged_on: string }; Returns: undefined }
+      get_nutrition_day: { Args: { p_day: string }; Returns: Json }
+      get_nutrition_week: {
+        Args: { p_end_date: string }
+        Returns: {
+          carbs_g: number
+          day: string
+          entry_count: number
+          fat_g: number
+          kcal: number
+          protein_g: number
+          water_ml: number
+          weight_kg: number | null
+        }[]
       }
       get_task_dashboard_analytics: {
         Args: { p_today: string }
@@ -1207,6 +1529,46 @@ export type Database = {
         }
         Returns: string
       }
+      update_meal_entry: {
+        Args: {
+          p_carbs_g: number | null
+          p_eaten_on: string
+          p_entry_id: string
+          p_fat_g: number | null
+          p_grams: number | null
+          p_kcal: number
+          p_meal: string
+          p_name: string
+          p_protein_g: number | null
+          p_quantity: number | null
+          p_unit: string | null
+        }
+        Returns: {
+          carbs_g: number
+          created_at: string
+          eaten_on: string
+          fat_g: number
+          food_id: string | null
+          grams: number | null
+          id: string
+          kcal: number
+          meal: string
+          name: string
+          protein_g: number
+          quantity: number | null
+          raw_input: string | null
+          source: string
+          unit: string | null
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "meal_entries"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       update_task_with_label: {
         Args: {
           p_category: string
@@ -1232,6 +1594,97 @@ export type Database = {
           p_support_style: string
         }
         Returns: Json
+      }
+      upsert_food: {
+        Args: {
+          p_aliases: string[] | null
+          p_barcode: string | null
+          p_carbs_g: number | null
+          p_fat_g: number | null
+          p_food_id: string | null
+          p_kcal: number
+          p_name: string
+          p_protein_g: number | null
+          p_serving_description: string | null
+          p_serving_grams: number | null
+          p_source: string
+        }
+        Returns: {
+          aliases: string[]
+          barcode: string | null
+          carbs_g: number
+          created_at: string
+          fat_g: number
+          id: string
+          kcal: number
+          name: string
+          protein_g: number
+          serving_description: string | null
+          serving_grams: number | null
+          source: string
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "foods"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      upsert_nutrition_profile: {
+        Args: {
+          p_activity_level: string
+          p_birth_date: string
+          p_carbs_g_target: number
+          p_fat_g_target: number
+          p_goal: string
+          p_height_cm: number
+          p_kcal_target: number
+          p_protein_g_target: number
+          p_sex: string
+          p_targets_overridden: boolean
+          p_water_ml_target: number
+        }
+        Returns: {
+          activity_level: string
+          birth_date: string
+          carbs_g_target: number
+          created_at: string
+          fat_g_target: number
+          goal: string
+          height_cm: number
+          kcal_target: number
+          protein_g_target: number
+          sex: string
+          targets_overridden: boolean
+          updated_at: string
+          user_id: string
+          water_ml_target: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "nutrition_profiles"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      upsert_weight_log: {
+        Args: { p_logged_on: string; p_weight_kg: number }
+        Returns: {
+          created_at: string
+          id: string
+          logged_on: string
+          updated_at: string
+          user_id: string
+          weight_kg: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "weight_logs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
     }
     Enums: {
