@@ -24,12 +24,14 @@ export async function runSessionTransition<T>({
   guard,
   session,
   bootstrap,
+  isBootstrapped,
   onBootstrapping,
   onCommit,
 }: {
   guard: SessionEpochGuard;
   session: T | null;
   bootstrap: (session: T) => Promise<void>;
+  isBootstrapped?: (session: T) => boolean;
   onBootstrapping: () => void;
   onCommit: (transition: SessionTransition<T>) => void;
 }) {
@@ -37,6 +39,12 @@ export async function runSessionTransition<T>({
 
   if (!session) {
     if (guard.isCurrent(epoch)) onCommit({ phase: "signed_out", session: null });
+    return;
+  }
+
+  // Token refresh gibi aynı kullanıcı event'leri signed-in ekranı bootstrapping'e düşürmez.
+  if (isBootstrapped?.(session)) {
+    if (guard.isCurrent(epoch)) onCommit({ phase: "signed_in", session });
     return;
   }
 

@@ -85,6 +85,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         guard: guard.current,
         session: nextSession,
         bootstrap: bootstrapSessionOnce,
+        isBootstrapped: (session) => bootstrappedUserId.current === session.user.id,
         onBootstrapping: () => setState({ phase: "bootstrapping", session: null, error: null }),
         onCommit: (transition) => {
           if (transition.phase === "signed_in") {

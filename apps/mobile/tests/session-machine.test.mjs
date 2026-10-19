@@ -59,6 +59,21 @@ test("daha yeni sign-in, eski bootstrap tamamlanmasını geçersiz kılar", asyn
   assert.deepEqual(committedUsers, ["user-b"]);
 });
 
+test("bootstrap edilmiş kullanıcının token refresh event'i bootstrapping'e düşmez", async () => {
+  const guard = new SessionEpochGuard();
+  const events = [];
+  await runSessionTransition({
+    guard,
+    session: { userId: "user-a" },
+    bootstrap: async () => events.push("bootstrap"),
+    isBootstrapped: (session) => session.userId === "user-a",
+    onBootstrapping: () => events.push("bootstrapping"),
+    onCommit: (transition) => events.push(transition.phase),
+  });
+
+  assert.deepEqual(events, ["signed_in"]);
+});
+
 test("invalidate sonrası geç gelen bootstrap hatası UI state'ine yazılmaz", async () => {
   const guard = new SessionEpochGuard();
   const pending = deferred();
