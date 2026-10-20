@@ -22,7 +22,11 @@ import type { NutritionProfileValues } from "@/lib/features/nutrition/services/c
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { nutritionInputClassName, nutritionLabelClassName } from "@/components/nutrition/form-styles";
+import {
+  nutritionInputClassName,
+  nutritionLabelClassName,
+  nutritionTouchTargetClassName,
+} from "@/components/nutrition/form-styles";
 
 type NutritionProfile = NonNullable<NutritionDaySummary["profile"]>;
 
@@ -82,7 +86,8 @@ function ChoiceGroup<T extends string>({
           <label
             key={option}
             className={cn(
-              "flex min-h-11 cursor-pointer items-center rounded-[14px] border px-4 text-sm font-semibold transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--focus-ring)]",
+              // Radio sr-only olduğu için global odak outline'ı görünür label'a taşınır (2px primary, 3px offset).
+              "flex min-h-11 cursor-pointer items-center rounded-[14px] border px-4 text-sm font-semibold transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-[3px] has-[:focus-visible]:outline-primary",
               value === option ? "border-primary/50 bg-lilac text-primary" : "border-border text-muted hover:border-primary/30",
             )}
           >
@@ -234,14 +239,17 @@ export function NutritionProfileForm({ profile, latestWeightKg, todayKey, onSubm
               id={`${formId}-activity`}
               value={activityLevel}
               onChange={(event) => setActivityLevel(event.target.value as NutritionActivityLevel)}
+              aria-describedby={`${formId}-activity-description`}
               className={nutritionInputClassName}
             >
               {NUTRITION_ACTIVITY_LEVELS.map((level) => (
-                <option key={level} value={level}>
-                  {ACTIVITY_LABELS[level].label} – {ACTIVITY_LABELS[level].description}
-                </option>
+                <option key={level} value={level}>{ACTIVITY_LABELS[level].label}</option>
               ))}
             </select>
+            {/* Açıklama seçenek metninde değil burada: kapalı select dar ekranda kesilmez. */}
+            <p id={`${formId}-activity-description`} className="mt-1 text-xs text-muted">
+              {ACTIVITY_LABELS[activityLevel].description}
+            </p>
           </div>
           <div>
             <label htmlFor={`${formId}-water`} className={nutritionLabelClassName}>Günlük su hedefi (ml)</label>
@@ -306,9 +314,11 @@ export function NutritionProfileForm({ profile, latestWeightKg, todayKey, onSubm
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           {onCancel ? (
-            <Button variant="secondary" size="lg" onClick={onCancel} disabled={saving}>Vazgeç</Button>
+            <Button variant="secondary" size="lg" className={nutritionTouchTargetClassName} onClick={onCancel} disabled={saving}>
+              Vazgeç
+            </Button>
           ) : null}
-          <Button type="submit" size="lg" disabled={saving}>
+          <Button type="submit" size="lg" className={nutritionTouchTargetClassName} disabled={saving}>
             {saving ? "Kaydediliyor..." : profile ? "Kaydet" : "Profili oluştur"}
           </Button>
         </div>

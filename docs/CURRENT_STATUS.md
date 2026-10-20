@@ -34,6 +34,7 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - Sentry runtime exception monitoring.
 - Web PWA manifest'i ve ikonları: Android Chrome ve iOS Safari'den ana ekrana kurulabilir; service worker yok, telefonda kurulum henüz doğrulanmadı.
 - Playwright E2E smoke altyapısı.
+- Responsive sözleşmesi (320–1920px; web dashboard, auth/onboarding ve mobile Auth/Today ekranları) ve opt-in Playwright responsive matrisi (`RESPONSIVE_E2E=1`, 15 route × 11 viewport). Karanlık tema grafik/Gün Akışı kontrastı, odak halkası ve metin seçimi düzeltildi. Gerçek iOS/Android cihazda (PWA standalone dahil) doğrulama henüz yapılmadı.
 - Public beta AI günlük kullanım limiti:
   - `user`: 5/gün
   - `tester`: 20/gün

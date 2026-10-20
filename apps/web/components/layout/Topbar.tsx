@@ -35,8 +35,8 @@ export function Topbar() {
   }).format(new Date());
 
   return (
-    <header className="mb-3 flex min-w-0 flex-col gap-2 sm:mb-4 lg:absolute lg:right-0 lg:top-0 lg:z-30 lg:mb-0 lg:flex-row lg:items-center lg:justify-end">
-      <div className="relative block w-full lg:w-[250px] xl:w-[320px]">
+    <header className="mb-3 flex min-w-0 flex-col gap-2 sm:mb-4 sm:flex-row sm:items-center lg:justify-end xl:absolute xl:right-0 xl:top-0 xl:z-30 xl:mb-0">
+      <div className="relative block w-full sm:min-w-0 sm:flex-1 lg:w-[250px] lg:flex-none xl:w-[320px]">
         <Search size={19} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
         <input
           value={query}
@@ -49,9 +49,11 @@ export function Topbar() {
             type="button"
             onClick={() => setQuery("")}
             aria-label="Aramayı temizle"
-            className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-muted transition hover:bg-lilac hover:text-primary sm:right-2 sm:h-8 sm:w-8"
+            className="group absolute right-0 top-1/2 grid size-11 -translate-y-1/2 place-items-center"
           >
-            <X size={17} />
+            <span className="grid h-7 w-7 place-items-center rounded-full text-muted transition group-hover:bg-lilac group-hover:text-primary sm:h-8 sm:w-8">
+              <X size={17} />
+            </span>
           </button>
         ) : null}
 
@@ -96,7 +98,7 @@ export function Topbar() {
           </div>
         ) : null}
       </div>
-      <div className="inline-flex h-10 w-full min-w-0 items-center justify-center gap-1.5 rounded-[13px] border border-border bg-lilac/60 px-2.5 text-[11px] font-semibold text-primary shadow-soft sm:h-12 sm:w-auto sm:justify-start sm:gap-2 sm:rounded-[15px] sm:px-4 sm:text-sm">
+      <div className="inline-flex h-[40px] w-full min-w-0 items-center justify-center gap-1.5 rounded-[13px] border border-border bg-lilac/60 px-2.5 text-[11px] font-semibold text-primary shadow-soft sm:h-12 sm:w-auto sm:shrink-0 sm:justify-start sm:gap-2 sm:rounded-[15px] sm:px-4 sm:text-sm">
         <CalendarDays size={16} className="shrink-0 sm:h-[19px] sm:w-[19px]" />
         <span className="truncate">{dateLabel}</span>
       </div>

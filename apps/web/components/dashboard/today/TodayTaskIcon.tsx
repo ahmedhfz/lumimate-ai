@@ -5,7 +5,7 @@ import type { AppTask } from "@/lib/features/tasks/types";
 export function TodayTaskIcon({ task }: { task: AppTask }) {
   return (
     <span
-      className={`grid h-10 w-10 shrink-0 place-items-center rounded-2xl ${
+      className={`hidden h-10 w-10 shrink-0 place-items-center rounded-2xl sm:grid ${
         taskColorAccent[task.color] ?? "bg-lilac text-primary"
       }`}
     >

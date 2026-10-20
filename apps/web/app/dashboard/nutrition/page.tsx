@@ -75,7 +75,8 @@ export default function NutritionPage() {
         <>
           <NutritionSummaryCard totals={day.totals} profile={profile} />
 
-          <section className="grid gap-4 md:grid-cols-2" aria-label="Öğünler">
+          {/* grid-cols-1 = minmax(0,1fr): uzun besin adı tek kolonu viewport'tan geniş açamaz. */}
+          <section className="grid grid-cols-1 gap-4 md:grid-cols-2" aria-label="Öğünler">
             {NUTRITION_MEALS.map((meal) => (
               <MealSectionCard
                 key={meal}
@@ -90,8 +91,8 @@ export default function NutritionPage() {
             ))}
           </section>
 
-          {/* Mobilde floating menünün üstünde, masaüstünde sayfanın altında sabit kalır. */}
-          <div className="sticky bottom-[96px] z-20 lg:bottom-4">
+          {/* Mobilde floating menünün üstünde, masaüstünde sayfanın altında sabit kalır; kısa yatayda akışta durur. */}
+          <div className="sticky bottom-[96px] z-20 lg:bottom-4 [@media(max-height:500px)]:static">
             <Card className="p-3 shadow-card" padding="none">
               <MealLogComposer
                 onConfirm={(items, rawText) =>
@@ -101,7 +102,7 @@ export default function NutritionPage() {
             </Card>
           </div>
 
-          <section className="grid gap-4 md:grid-cols-2" aria-label="Su ve kilo">
+          <section className="grid grid-cols-1 gap-4 md:grid-cols-2" aria-label="Su ve kilo">
             <WaterCard
               waterMl={day.water_ml}
               targetMl={profile.water_ml_target}

@@ -145,7 +145,7 @@ export function VerifyEmailClient({ initialEmail }: { initialEmail: string }) {
   }
 
   return (
-    <main className="relative grid min-h-screen overflow-hidden bg-[#f5efff] px-5 py-8 text-[#4D3D8E]">
+    <main className="relative grid min-h-screen overflow-hidden bg-[#f5efff] px-4 py-8 text-[#4D3D8E] sm:px-5 [@media(max-height:820px)]:py-4">
       <img
         src="/assets/login-background.webp"
         alt=""
@@ -153,13 +153,13 @@ export function VerifyEmailClient({ initialEmail }: { initialEmail: string }) {
       />
       <div className="pointer-events-none absolute inset-0 bg-white/10" />
 
-      <section className="relative z-10 m-auto w-full max-w-[458px] rounded-[36px] border border-white/70 bg-white/45 px-8 py-10 shadow-[0_30px_90px_rgba(108,74,190,0.20)] backdrop-blur-[18px] sm:px-9 sm:py-11">
+      <section className="relative z-10 m-auto w-full min-w-0 max-w-[458px] rounded-[36px] border border-white/70 bg-white/45 px-5 py-8 shadow-[0_30px_90px_rgba(108,74,190,0.20)] backdrop-blur-[18px] sm:px-9 sm:py-11 [@media(max-height:820px)]:py-7">
         <div className="text-center">
-          <div className="mb-5 flex items-center justify-center">
+          <div className="mb-5 flex items-center justify-center [@media(max-height:820px)]:mb-3">
             <img
               src={assets.logoFull}
               alt="LumiMate AI"
-              className="h-20 w-auto max-w-[300px] object-contain"
+              className="h-20 w-auto max-w-full object-contain [@media(max-height:820px)]:h-14"
             />
           </div>
           <div className="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-full bg-white/70 text-[#7C4DFF] shadow-[0_16px_38px_rgba(126,77,255,0.18)]">
@@ -168,30 +168,30 @@ export function VerifyEmailClient({ initialEmail }: { initialEmail: string }) {
           <h2 className="text-[25px] font-bold leading-tight text-[#40337E] sm:text-[27px]">
             E-postanı doğrula
           </h2>
-          <p className="mt-3 text-[16px] font-medium leading-relaxed text-[#8C7BC8]">
+          <p className="mt-3 text-[16px] font-medium leading-relaxed text-[#8C7BC8] max-sm:text-balance">
             6 haneli doğrulama kodunu e-posta adresine gönderdik.
           </p>
         </div>
 
-        <form className="mt-7 space-y-4" onSubmit={handleVerify}>
+        <form className="mt-7 space-y-4 [@media(max-height:820px)]:mt-5" onSubmit={handleVerify}>
           <label className="relative block">
             <Mail
               size={24}
-              className="absolute left-6 top-1/2 -translate-y-1/2 text-[#9D78F8]"
+              className="absolute left-5 top-1/2 -translate-y-1/2 text-[#9D78F8] sm:left-6"
             />
             <input
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder="E-Posta"
-              className="h-[60px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-5 text-[17px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
+              className="h-[60px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-14 pr-5 text-[17px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82 sm:pl-[70px]"
             />
           </label>
 
           <label className="relative block">
             <MailCheck
               size={24}
-              className="absolute left-6 top-1/2 -translate-y-1/2 text-[#9D78F8]"
+              className="absolute left-5 top-1/2 -translate-y-1/2 text-[#9D78F8] sm:left-6"
             />
             <input
               value={code}
@@ -205,7 +205,7 @@ export function VerifyEmailClient({ initialEmail }: { initialEmail: string }) {
               autoComplete="one-time-code"
               maxLength={6}
               placeholder="6 haneli kod"
-              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-5 text-center text-[24px] font-extrabold tracking-[0.28em] text-[#43367D] outline-none transition placeholder:text-left placeholder:text-[17px] placeholder:font-semibold placeholder:tracking-normal placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
+              className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-14 pr-5 text-center text-[24px] font-extrabold tracking-[0.28em] text-[#43367D] outline-none transition placeholder:text-left placeholder:text-[17px] placeholder:font-semibold placeholder:tracking-normal placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82 sm:pl-[70px]"
             />
           </label>
 
@@ -232,9 +232,9 @@ export function VerifyEmailClient({ initialEmail }: { initialEmail: string }) {
               : "Yeni kod gönder"}
         </button>
 
-        <p className="mt-7 text-center text-[16px] font-medium text-[#8C7BC8]">
+        <p className="mt-7 text-center text-[16px] font-medium text-[#8C7BC8] [@media(max-height:820px)]:mt-5">
           Hesabın doğrulandı mı?{" "}
-          <Link href="/login" className="font-extrabold text-[#8B5CFF]">
+          <Link href="/login" className="whitespace-nowrap py-3 font-extrabold text-[#8B5CFF]">
             Giriş yap
           </Link>
         </p>

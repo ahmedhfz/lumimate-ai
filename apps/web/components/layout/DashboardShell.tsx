@@ -6,7 +6,7 @@ import { OnboardingDraftSubmitter } from "@/components/onboarding/OnboardingDraf
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="dashboard-density min-h-screen overflow-x-hidden bg-canvas lg:flex lg:items-stretch">
+    <div className="dashboard-density min-h-screen overflow-x-clip bg-canvas lg:flex lg:items-stretch">
       <SettingsApplier />
       <DashboardDataProvider>
         <OnboardingDraftSubmitter />

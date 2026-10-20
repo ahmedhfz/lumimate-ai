@@ -49,7 +49,6 @@ html[data-appearance="Aydınlık"] {
   --shadow-card: 0 18px 48px rgba(65, 40, 130, 0.08);
   --shadow-soft: 0 12px 32px rgba(65, 40, 130, 0.06);
   --shadow-button: 0 14px 24px rgba(109, 74, 255, 0.22);
-  --focus-ring: rgba(109, 74, 255, 0.25);
   --progress-ring-track: #e5ddf8;
   --scrollbar-track: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(243, 237, 255, 0.92));
   --scrollbar-border: rgba(233, 227, 245, 0.92);
@@ -91,7 +90,6 @@ html[data-appearance="Karanlık"] {
   --shadow-card: 0 22px 58px rgba(0, 0, 0, 0.34);
   --shadow-soft: 0 14px 38px rgba(0, 0, 0, 0.26);
   --shadow-button: 0 16px 30px rgba(79, 115, 255, 0.28);
-  --focus-ring: rgba(134, 112, 255, 0.38);
   --progress-ring-track: rgba(92, 96, 128, 0.58);
   --scrollbar-track: linear-gradient(180deg, rgba(21, 26, 46, 0.88), rgba(32, 37, 63, 0.92));
   --scrollbar-border: rgba(82, 91, 128, 0.45);
@@ -122,7 +120,6 @@ body {
   color: rgb(var(--color-ink));
   font-family: var(--font-sans);
   letter-spacing: 0;
-  user-select: none;
 }
 
 html[data-density="Rahat"] .dashboard-density .page-shell {
@@ -133,9 +130,11 @@ html[data-density="Kompakt"] .dashboard-density .page-shell {
   max-width: 1240px;
 }
 
-html[data-density="Kompakt"] .dashboard-density .soft-card,
-html[data-density="Kompakt"] .dashboard-density .soft-panel {
-  border-radius: 20px;
+@media (min-width: 640px) {
+  html[data-density="Kompakt"] .dashboard-density .soft-card,
+  html[data-density="Kompakt"] .dashboard-density .soft-panel {
+    border-radius: 20px;
+  }
 }
 
 button,
@@ -143,7 +142,6 @@ input,
 textarea,
 select {
   font: inherit;
-  user-select: text;
 }
 
 button {
@@ -162,8 +160,10 @@ svg {
 
 button:focus-visible,
 a:focus-visible,
-input:focus-visible {
-  outline: 3px solid var(--focus-ring);
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgb(var(--color-primary));
   outline-offset: 3px;
 }
 
@@ -415,6 +415,19 @@ html[data-appearance="Karanlık"] .recharts-default-tooltip {
   box-shadow: var(--shadow-soft);
 }
 
+/* Grafik bileşenleri açık tema renklerini SVG attribute'u olarak verir; CSS fill/stroke bunları ezer. */
+html[data-appearance="Karanlık"] .recharts-cartesian-axis-tick-value {
+  fill: rgb(var(--color-muted));
+}
+
+html[data-appearance="Karanlık"] .recharts-cartesian-grid line {
+  stroke: rgb(var(--color-border));
+}
+
+html[data-appearance="Karanlık"] .recharts-area-dot {
+  stroke: var(--surface-flat);
+}
+
 @media (max-width: 639px) {
   /* Telefonlarda dashboard ölçeğini sakinleştirir; daha az boşluk, daha küçük tipografi. */
   .dashboard-density .page-shell {
@@ -522,51 +535,51 @@ html[data-appearance="Karanlık"] .recharts-default-tooltip {
     line-height: 1rem !important;
   }
 
-  .dashboard-density .h-12 {
+  .dashboard-density .h-12:not(button, a, input, select, textarea) {
     height: 2.375rem !important;
   }
 
-  .dashboard-density .h-11 {
+  .dashboard-density .h-11:not(button, a, input, select, textarea) {
     height: 2.25rem !important;
   }
 
-  .dashboard-density .h-10 {
+  .dashboard-density .h-10:not(button, a, input, select, textarea) {
     height: 2.125rem !important;
   }
 
-  .dashboard-density .h-9 {
+  .dashboard-density .h-9:not(button, a, input, select, textarea) {
     height: 2rem !important;
   }
 
-  .dashboard-density .w-12 {
+  .dashboard-density .w-12:not(button, a, input, select, textarea) {
     width: 2.375rem !important;
   }
 
-  .dashboard-density .w-11 {
+  .dashboard-density .w-11:not(button, a, input, select, textarea) {
     width: 2.25rem !important;
   }
 
-  .dashboard-density .w-10 {
+  .dashboard-density .w-10:not(button, a, input, select, textarea) {
     width: 2.125rem !important;
   }
 
-  .dashboard-density .w-9 {
+  .dashboard-density .w-9:not(button, a, input, select, textarea) {
     width: 2rem !important;
   }
 
-  .dashboard-density .h-14 {
+  .dashboard-density .h-14:not(button, a, input, select, textarea) {
     height: 2.5rem !important;
   }
 
-  .dashboard-density .w-14 {
+  .dashboard-density .w-14:not(button, a, input, select, textarea) {
     width: 2.5rem !important;
   }
 
-  .dashboard-density .h-16 {
+  .dashboard-density .h-16:not(button, a, input, select, textarea) {
     height: 2.75rem !important;
   }
 
-  .dashboard-density .w-16 {
+  .dashboard-density .w-16:not(button, a, input, select, textarea) {
     width: 2.75rem !important;
   }
 
@@ -810,5 +823,13 @@ html[data-appearance="Karanlık"] .recharts-default-tooltip {
 
   .dashboard-density .min-h-\[220px\] {
     min-height: 206px !important;
+  }
+}
+
+@media (max-width: 1023px), (pointer: coarse) {
+  /* Dokunmatikte iOS odak zoom'unu önlemek için form alanları 16px kalır; yoğunluk ölçeğini bilerek ezer. */
+  :root :is(.dashboard-density, [role="dialog"]) :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+    font-size: 16px !important;
+    line-height: 1.5 !important;
   }
 }

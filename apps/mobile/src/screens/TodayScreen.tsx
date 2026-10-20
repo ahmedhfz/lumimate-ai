@@ -1,5 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  AppState,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { useAuth } from "../auth/AuthProvider";
 import { getIstanbulDateKey } from "../lib/date";
 import {
@@ -27,6 +39,7 @@ export function TodayScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
 
   const loadTasks = useCallback(async () => {
     setError(null);
@@ -92,6 +105,8 @@ export function TodayScreen() {
       startTime: task.startTime,
       endTime: task.endTime,
     });
+    // Form listenin üstünde; düzenleme modu görünür olsun.
+    scrollRef.current?.scrollTo({ animated: true, y: 0 });
   }
 
   async function handleSave() {
@@ -159,118 +174,129 @@ export function TodayScreen() {
     }
   }
 
+  // Klavye alanını iOS'ta ScrollView inset'i, Android'de (edge-to-edge) KAV padding'i açar; KAV iOS'ta kapalı, ikisi birlikte çalışmaz.
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.eyebrow}>Bugun</Text>
-          <Text style={styles.title}>{todayKey}</Text>
-          <Text style={styles.subtitle}>{user?.email ?? "Oturum acik"}</Text>
-        </View>
-        <Pressable accessibilityRole="button" onPress={() => void signOut()} style={styles.secondaryButton}>
-          <Text style={styles.secondaryButtonText}>Cikis</Text>
-        </Pressable>
-      </View>
-
-      {bootstrapError ? <Text style={styles.error}>{bootstrapError}</Text> : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      <View style={styles.form}>
-        <Text style={styles.sectionTitle}>{editingTaskId ? "Gorevi duzenle" : "Yeni gorev"}</Text>
-        <TextInput
-          editable={!saving}
-          onChangeText={(title) => updateForm({ title })}
-          placeholder="Baslik"
-          style={styles.input}
-          value={form.title}
-        />
-        <TextInput
-          editable={!saving}
-          multiline
-          onChangeText={(description) => updateForm({ description })}
-          placeholder="Aciklama"
-          style={[styles.input, styles.multilineInput]}
-          value={form.description}
-        />
-        <View style={styles.row}>
-          <TextInput
-            editable={!saving}
-            onChangeText={(category) => updateForm({ category })}
-            placeholder="Kategori"
-            style={[styles.input, styles.rowInput]}
-            value={form.category}
-          />
-          <TextInput
-            editable={!saving}
-            onChangeText={(startTime) => updateForm({ startTime })}
-            placeholder="09:00"
-            style={[styles.input, styles.timeInput]}
-            value={form.startTime}
-          />
-          <TextInput
-            editable={!saving}
-            onChangeText={(endTime) => updateForm({ endTime })}
-            placeholder="10:00"
-            style={[styles.input, styles.timeInput]}
-            value={form.endTime}
-          />
-        </View>
-
-        <OptionRow
-          disabled={saving}
-          label="Oncelik"
-          options={priorities}
-          selected={form.priority}
-          onSelect={(priority) => updateForm({ priority })}
-        />
-        <OptionRow
-          disabled={saving}
-          label="Renk"
-          options={colors}
-          selected={form.color}
-          onSelect={(color) => updateForm({ color })}
-        />
-
-        <View style={styles.actions}>
-          {editingTaskId ? (
-            <Pressable accessibilityRole="button" disabled={saving} onPress={resetForm} style={styles.secondaryButton}>
-              <Text style={styles.secondaryButtonText}>Vazgec</Text>
-            </Pressable>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            disabled={saving}
-            onPress={handleSave}
-            style={[styles.primaryButton, saving && styles.disabledButton]}
-          >
-            {saving ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.primaryButtonText}>{editingTaskId ? "Guncelle" : "Ekle"}</Text>
-            )}
+    <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === "android"} style={styles.screen}>
+      <ScrollView
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={styles.container}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        ref={scrollRef}
+      >
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <Text style={styles.eyebrow}>Bugun</Text>
+            <Text style={styles.title}>{todayKey}</Text>
+            <Text ellipsizeMode="middle" numberOfLines={1} style={styles.subtitle}>
+              {user?.email ?? "Oturum acik"}
+            </Text>
+          </View>
+          <Pressable accessibilityRole="button" onPress={() => void signOut()} style={styles.secondaryButton}>
+            <Text style={styles.secondaryButtonText}>Cikis</Text>
           </Pressable>
         </View>
-      </View>
 
-      <View style={styles.listHeader}>
-        <Text style={styles.sectionTitle}>Gorevler</Text>
-        <Pressable accessibilityRole="button" onPress={() => void loadTasks()} style={styles.secondaryButton}>
-          <Text style={styles.secondaryButtonText}>Yenile</Text>
-        </Pressable>
-      </View>
+        {bootstrapError ? <Text style={styles.error}>{bootstrapError}</Text> : null}
+        {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      {loading ? <ActivityIndicator color="#111827" /> : null}
-      {!loading && tasks.length === 0 ? <Text style={styles.empty}>Bugun icin gorev yok.</Text> : null}
-      {tasks.map((task) => (
-        <TaskItem
-          key={task.id}
-          task={task}
-          onDelete={() => confirmDelete(task)}
-          onEdit={() => startEdit(task)}
-          onToggle={() => void handleToggle(task)}
-        />
-      ))}
-    </ScrollView>
+        <View style={styles.form}>
+          <Text style={styles.sectionTitle}>{editingTaskId ? "Gorevi duzenle" : "Yeni gorev"}</Text>
+          <TextInput
+            editable={!saving}
+            onChangeText={(title) => updateForm({ title })}
+            placeholder="Baslik"
+            style={styles.input}
+            value={form.title}
+          />
+          <TextInput
+            editable={!saving}
+            multiline
+            onChangeText={(description) => updateForm({ description })}
+            placeholder="Aciklama"
+            style={[styles.input, styles.multilineInput]}
+            value={form.description}
+          />
+          <View style={styles.row}>
+            <TextInput
+              editable={!saving}
+              onChangeText={(category) => updateForm({ category })}
+              placeholder="Kategori"
+              style={[styles.input, styles.rowInput]}
+              value={form.category}
+            />
+            <TextInput
+              editable={!saving}
+              onChangeText={(startTime) => updateForm({ startTime })}
+              placeholder="09:00"
+              style={[styles.input, styles.timeInput]}
+              value={form.startTime}
+            />
+            <TextInput
+              editable={!saving}
+              onChangeText={(endTime) => updateForm({ endTime })}
+              placeholder="10:00"
+              style={[styles.input, styles.timeInput]}
+              value={form.endTime}
+            />
+          </View>
+
+          <OptionRow
+            disabled={saving}
+            label="Oncelik"
+            options={priorities}
+            selected={form.priority}
+            onSelect={(priority) => updateForm({ priority })}
+          />
+          <OptionRow
+            disabled={saving}
+            label="Renk"
+            options={colors}
+            selected={form.color}
+            onSelect={(color) => updateForm({ color })}
+          />
+
+          <View style={styles.actions}>
+            {editingTaskId ? (
+              <Pressable accessibilityRole="button" disabled={saving} onPress={resetForm} style={styles.secondaryButton}>
+                <Text style={styles.secondaryButtonText}>Vazgec</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              disabled={saving}
+              onPress={handleSave}
+              style={[styles.primaryButton, saving && styles.disabledButton]}
+            >
+              {saving ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.primaryButtonText}>{editingTaskId ? "Guncelle" : "Ekle"}</Text>
+              )}
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.listHeader}>
+          <Text style={styles.sectionTitle}>Gorevler</Text>
+          <Pressable accessibilityRole="button" onPress={() => void loadTasks()} style={styles.secondaryButton}>
+            <Text style={styles.secondaryButtonText}>Yenile</Text>
+          </Pressable>
+        </View>
+
+        {loading ? <ActivityIndicator color="#111827" /> : null}
+        {!loading && tasks.length === 0 ? <Text style={styles.empty}>Bugun icin gorev yok.</Text> : null}
+        {tasks.map((task) => (
+          <TaskItem
+            key={task.id}
+            task={task}
+            onDelete={() => confirmDelete(task)}
+            onEdit={() => startEdit(task)}
+            onToggle={() => void handleToggle(task)}
+          />
+        ))}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -317,8 +343,15 @@ function TaskItem({ task, onDelete, onEdit, onToggle }: TaskItemProps) {
   return (
     <View style={styles.taskItem}>
       <View style={styles.taskTopRow}>
-        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: done }} onPress={onToggle} style={styles.checkbox}>
-          <Text style={styles.checkboxText}>{done ? "x" : ""}</Text>
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: done }}
+          onPress={onToggle}
+          style={styles.checkboxHit}
+        >
+          <View style={styles.checkbox}>
+            <Text style={styles.checkboxText}>{done ? "x" : ""}</Text>
+          </View>
         </Pressable>
         <View style={styles.taskContent}>
           <Text style={[styles.taskTitle, done && styles.doneTaskTitle]}>{task.title}</Text>
@@ -363,19 +396,34 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 26,
   },
+  // 44pt dokunma kutusu; negatif margin 26pt görsel kutunun yerleşimini korur.
+  checkboxHit: {
+    alignItems: "center",
+    height: 44,
+    justifyContent: "center",
+    margin: -9,
+    width: 44,
+  },
   checkboxText: {
     color: "#111827",
     fontSize: 16,
     fontWeight: "800",
   },
   container: {
+    alignSelf: "center",
     gap: 18,
+    maxWidth: 720,
     padding: 20,
+    width: "100%",
   },
   dangerButton: {
+    alignItems: "center",
     borderColor: "#FCA5A5",
     borderRadius: 8,
     borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 44,
+    minWidth: 44,
     paddingHorizontal: 12,
     paddingVertical: 9,
   },
@@ -419,12 +467,16 @@ const styles = StyleSheet.create({
     gap: 12,
     justifyContent: "space-between",
   },
+  headerText: {
+    flex: 1,
+  },
   input: {
     borderColor: "#D1D5DB",
     borderRadius: 8,
     borderWidth: 1,
     color: "#111827",
     fontSize: 15,
+    minHeight: 44,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
@@ -441,9 +493,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   optionButton: {
+    alignItems: "center",
     borderColor: "#D1D5DB",
     borderRadius: 8,
     borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 44,
+    minWidth: 44,
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
@@ -466,7 +522,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "#111827",
     borderRadius: 8,
-    minHeight: 42,
+    minHeight: 48,
     justifyContent: "center",
     minWidth: 104,
     paddingHorizontal: 14,
@@ -478,15 +534,23 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
   },
   rowInput: {
+    flexBasis: "100%",
+  },
+  screen: {
     flex: 1,
   },
   secondaryButton: {
+    alignItems: "center",
     borderColor: "#D1D5DB",
     borderRadius: 8,
     borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 44,
+    minWidth: 44,
     paddingHorizontal: 12,
     paddingVertical: 9,
   },
@@ -539,7 +603,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   timeInput: {
-    width: 74,
+    flex: 1,
   },
   title: {
     color: "#111827",

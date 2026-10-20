@@ -138,7 +138,7 @@ function SegmentedControl<T extends string>({
   return (
     <div>
       <p className="mb-2 text-sm font-semibold text-muted">{label}</p>
-      <div className="grid gap-2 rounded-[20px] bg-lilac/70 p-2 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2 rounded-[20px] bg-lilac/70 p-2">
         {options.map((option) => (
           <button
             key={option}
@@ -228,13 +228,13 @@ function AIPreferencesPanel({ onAction }: { onAction: (message: string) => void 
   return (
     <section className="rounded-[22px] border border-border bg-hero-lilac p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0 flex-1">
           <h3 className="text-lg font-semibold text-ink">AI tercihleri</h3>
           <p className="mt-1 text-sm font-medium text-muted">
             Onboarding cevaplari burada DB preference olarak tutulur; explicit bellek kayitlarindan ayridir.
           </p>
         </div>
-        <Button className="h-10" onClick={savePreferences} disabled={loading || saving}>
+        <Button className="h-10 shrink-0 max-lg:min-h-11" onClick={savePreferences} disabled={loading || saving}>
           {saving ? "Kaydediliyor" : "Kaydet"}
         </Button>
       </div>
@@ -408,11 +408,11 @@ function AIMemorySettingsPanel({ onAction }: { onAction: (message: string) => vo
 
       <section className="rounded-[22px] border border-border bg-[var(--surface-card)] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0 flex-1">
             <h3 className="text-lg font-semibold text-ink">Bellek kayıtları</h3>
             <p className="mt-1 text-sm font-medium text-muted">Aktif kayıtlar sonraki AI cevaplarında kişiselleştirme sinyali olarak kullanılır.</p>
           </div>
-          <Button variant="secondary" className="h-10" onClick={loadMemories} disabled={loading}>
+          <Button variant="secondary" className="h-10 shrink-0 max-lg:min-h-11" onClick={loadMemories} disabled={loading}>
             Yenile
           </Button>
         </div>
@@ -421,7 +421,7 @@ function AIMemorySettingsPanel({ onAction }: { onAction: (message: string) => vo
           <p className="mt-3 rounded-[14px] bg-pink-50 px-3 py-2 text-sm font-semibold text-rose">{error}</p>
         ) : null}
 
-        <div className="mt-4 grid gap-3">
+        <div className="mt-4 grid grid-cols-1 gap-3">
           {loading ? (
             <p className="rounded-[16px] bg-lilac/60 px-4 py-3 text-sm font-semibold text-muted">Bellek kayıtları yükleniyor...</p>
           ) : null}
@@ -439,14 +439,14 @@ function AIMemorySettingsPanel({ onAction }: { onAction: (message: string) => vo
                   </span>
                   <span className="text-xs font-semibold text-muted">Önem {memory.importance}</span>
                 </div>
-                <p className="mt-2 break-words text-sm font-semibold leading-6 text-ink">{memory.content}</p>
+                <p className="mt-2 text-sm font-semibold leading-6 text-ink [overflow-wrap:anywhere]">{memory.content}</p>
               </div>
               <button
                 type="button"
                 onClick={() => deleteMemory(memory.id)}
                 disabled={deletingId === memory.id}
                 aria-label="Bellek kaydını sil"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#7780A0] transition hover:bg-pink-50 hover:text-rose disabled:cursor-not-allowed disabled:opacity-50"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#7780A0] transition max-lg:size-11 hover:bg-pink-50 hover:text-rose disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Trash2 size={18} />
               </button>
@@ -466,10 +466,26 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState<SettingsState>(defaultSettings);
   const didLoadSettings = useRef(false);
   const didSkipInitialPersist = useRef(false);
+  const tabNavRef = useRef<HTMLElement>(null);
+  const activeTabButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setActiveTab(normalizeSettingsTab(new URLSearchParams(window.location.search).get("tab")));
   }, []);
+
+  // Dar ekranda yatay kayan sekme listesinde aktif sekmeyi ortalar; yalnız nav kaydırılır, sayfa kaymaz.
+  useEffect(() => {
+    const nav = tabNavRef.current;
+    const button = activeTabButtonRef.current;
+    if (!nav || !button || nav.scrollWidth <= nav.clientWidth) return;
+
+    const navRect = nav.getBoundingClientRect();
+    const buttonRect = button.getBoundingClientRect();
+    nav.scrollTo({
+      left: nav.scrollLeft + (buttonRect.left - navRect.left) - (nav.clientWidth - buttonRect.width) / 2,
+      behavior: "auto",
+    });
+  }, [activeTab]);
 
   useEffect(() => {
     try {
@@ -530,9 +546,13 @@ export default function SettingsPage() {
         <p className="mt-1.5 text-base font-normal text-muted">LumiMate AI deneyimini kişiselleştir.</p>
       </section>
 
-      <section className="grid gap-5 xl:grid-cols-[270px_1fr]">
-        <Card className="p-3" padding="none">
-          <nav aria-label="Ayar kategorileri" className="theme-scrollbar flex gap-2 overflow-x-auto xl:block xl:space-y-2 xl:overflow-visible">
+      <section className="grid grid-cols-1 gap-5 xl:grid-cols-[270px_minmax(0,1fr)]">
+        <Card className="p-3 xl:self-start" padding="none">
+          <nav
+            ref={tabNavRef}
+            aria-label="Ayar kategorileri"
+            className="theme-scrollbar flex gap-2 overflow-x-auto xl:block xl:space-y-2 xl:overflow-visible"
+          >
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -540,6 +560,7 @@ export default function SettingsPage() {
               return (
                 <button
                   key={tab.id}
+                  ref={active ? activeTabButtonRef : undefined}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
                   className={cn(
@@ -577,7 +598,7 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </div>
-              <Button variant="secondary" className="min-h-14 w-full text-muted sm:h-full sm:min-h-24 sm:flex-col" onClick={handleLogout}>
+              <Button variant="secondary" className="min-h-14 w-full text-muted lg:h-full lg:min-h-24 lg:flex-col" onClick={handleLogout}>
                 <LogOut size={22} />
                 Çıkış yap
               </Button>
@@ -596,11 +617,11 @@ export default function SettingsPage() {
           ) : null}
 
           {activeTab === "privacy" ? (
-            <div className="grid gap-3 md:grid-cols-2">
-              <Button variant="secondary" className="h-11 justify-center" onClick={resetSettings}>
+            <div className="grid gap-3">
+              <Button variant="secondary" className="h-11 justify-center md:w-fit md:px-6" onClick={resetSettings}>
                 Ayarları temizle
               </Button>
-              <div className="rounded-[18px] border border-border bg-hero-lilac p-4 md:col-span-2">
+              <div className="rounded-[18px] border border-border bg-hero-lilac p-4">
                 <div className="flex items-center gap-3 text-sm font-semibold text-muted">
                   <Database size={20} className="text-primary" />
                   Görev, plan, rapor ve rank verileri Supabase üzerinden tutulur. Ayarlar bu fazda bağımsız bırakıldı.

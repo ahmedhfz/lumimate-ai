@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useMemo, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BookMarked,
@@ -225,10 +225,23 @@ export function TodayAssistantCard({
   onFinishMessageAnimation,
   onScrollChatToBottom,
 }: TodayAssistantCardProps) {
-  const [historyOpen, setHistoryOpen] = useState(true);
+  // null: SSR ve hidrasyon öncesi. Varsayılan CSS ile ifade edilir (xl'de açık, altında kapalı) ki ilk boyamada panel kaymasın;
+  // mount sonrası gerçek değer yazılır ve kullanıcı toggle'ı onu yönetir. İlk açılış animasyonsuzdur.
+  const [historyOpen, setHistoryOpen] = useState<boolean | null>(null);
+  const [historyAnimated, setHistoryAnimated] = useState(false);
   const [expandedDates, setExpandedDates] = useState<Record<string, boolean>>({});
   const threadGroups = useMemo(() => groupThreadsByDate(threads), [threads]);
   const controlsDisabled = loading || historyLoading;
+  const historyByCss = historyOpen === null;
+
+  useLayoutEffect(() => {
+    setHistoryOpen(window.matchMedia("(min-width: 1280px)").matches);
+  }, []);
+
+  const toggleHistory = () => {
+    setHistoryAnimated(true);
+    setHistoryOpen((value) => !value);
+  };
 
   useEffect(() => {
     setExpandedDates((dates) => ({
@@ -246,26 +259,35 @@ export function TodayAssistantCard({
   };
 
   return (
-    <Card className="flex min-h-[620px] flex-col overflow-hidden p-0 lg:h-full lg:min-h-0 lg:flex-row" padding="none">
+    <Card className="flex flex-col overflow-hidden p-0 xl:h-full xl:min-h-0 xl:flex-row" padding="none">
       <aside
-        className={`border-b border-border bg-white transition-[width] duration-200 lg:border-b-0 lg:border-r ${
-          historyOpen ? "lg:w-64" : "lg:w-14"
-        }`}
+        className={`border-b border-border bg-white xl:border-b-0 xl:border-r ${
+          historyAnimated ? "transition-[width] duration-200" : ""
+        } ${historyOpen === false ? "xl:w-14" : "xl:w-64"}`}
       >
         <div className="flex h-full min-h-0 flex-col">
           <div className="flex h-14 items-center justify-between gap-2 border-b border-border px-3">
             <button
               type="button"
-              onClick={() => setHistoryOpen((value) => !value)}
-              aria-expanded={historyOpen}
+              onClick={toggleHistory}
+              aria-expanded={historyOpen ?? undefined}
               aria-label={historyOpen ? "Sohbet geçmişini kapat" : "Sohbet geçmişini aç"}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-[12px] text-[#4F4A68] transition hover:bg-hero-lilac hover:text-primary"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-[12px] text-[#4F4A68] transition hover:bg-hero-lilac hover:text-primary max-xl:size-10"
             >
-              {historyOpen ? <X size={18} /> : <Menu size={18} />}
+              {historyByCss ? (
+                <>
+                  <X size={18} className="hidden xl:block" />
+                  <Menu size={18} className="xl:hidden" />
+                </>
+              ) : historyOpen ? (
+                <X size={18} />
+              ) : (
+                <Menu size={18} />
+              )}
             </button>
 
-            {historyOpen ? (
-              <div className="min-w-0 flex-1">
+            {historyOpen !== false ? (
+              <div className={`min-w-0 flex-1 ${historyByCss ? "hidden xl:block" : ""}`}>
                 <p className="truncate text-sm font-semibold text-ink">Sohbet geçmişi</p>
                 <p className="truncate text-[11px] font-semibold text-[#7780A0]">{formatThreadDateShort(selectedDate)}</p>
               </div>
@@ -277,14 +299,32 @@ export function TodayAssistantCard({
               disabled={controlsDisabled}
               aria-label="Yeni sohbet"
               data-chat-new-thread="icon"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-[12px] text-primary transition hover:bg-hero-lilac disabled:cursor-not-allowed disabled:opacity-60"
+              className={`grid h-9 w-9 shrink-0 place-items-center rounded-[12px] text-primary transition hover:bg-hero-lilac disabled:cursor-not-allowed disabled:opacity-60 max-xl:size-10 ${
+                historyOpen === false ? "xl:hidden" : ""
+              }`}
             >
               <Plus size={18} />
             </button>
           </div>
 
-          {historyOpen ? (
-            <div className="max-h-64 flex-1 overflow-y-auto px-3 py-3 lg:max-h-none">
+          {/* Kapalı xl rail'de başlık satırı iki ikona dar; '+' toggle'ın altına iner. */}
+          {historyOpen === false ? (
+            <div className="hidden justify-center pt-2 xl:flex">
+              <button
+                type="button"
+                onClick={onCreateThread}
+                disabled={controlsDisabled}
+                aria-label="Yeni sohbet"
+                data-chat-new-thread="rail"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-[12px] text-primary transition hover:bg-hero-lilac disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Plus size={18} />
+              </button>
+            </div>
+          ) : null}
+
+          {historyOpen !== false ? (
+            <div className={`max-h-64 flex-1 overflow-y-auto px-3 py-3 xl:max-h-none ${historyByCss ? "hidden xl:block" : ""}`}>
               <button
                 type="button"
                 onClick={onCreateThread}
@@ -307,7 +347,7 @@ export function TodayAssistantCard({
                           type="button"
                           onClick={() => toggleDateGroup(group.date)}
                           aria-expanded={expanded}
-                          className="flex h-9 w-full items-center gap-2 rounded-[12px] px-2 text-left text-xs font-bold text-[#4F4A68] transition hover:bg-hero-lilac hover:text-ink"
+                          className="flex h-9 w-full items-center gap-2 rounded-[12px] px-2 text-left text-xs font-bold text-[#4F4A68] transition hover:bg-hero-lilac hover:text-ink max-xl:h-10"
                         >
                           <ChevronRight size={15} className={`shrink-0 transition ${expanded ? "rotate-90" : ""}`} />
                           <CalendarDays size={15} className="shrink-0 text-primary" />
@@ -329,7 +369,7 @@ export function TodayAssistantCard({
                                   data-chat-thread-id={thread.id}
                                   data-chat-thread-title={label}
                                   title={`${label} · ${formatThreadTime(thread.createdAt)}`}
-                                  className={`flex h-9 w-full min-w-0 items-center rounded-[12px] px-3 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                                  className={`flex h-9 w-full min-w-0 items-center rounded-[12px] px-3 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 max-xl:h-10 ${
                                     active
                                       ? "bg-primary-soft text-white shadow-button"
                                       : "text-[#4F4A68] hover:bg-hero-lilac hover:text-primary"
@@ -356,18 +396,18 @@ export function TodayAssistantCard({
       </aside>
 
       <section className="flex min-w-0 flex-1 flex-col p-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
           <div>
             <h2 className="flex items-center gap-2.5 text-lg font-semibold text-ink">
               <Bot size={22} className="text-primary" /> Gün Arkadaşım
             </h2>
-            <p className="mt-1 text-sm font-normal text-[#4F4A68]">
+            <p className="mt-1 hidden text-sm font-normal text-[#4F4A68] sm:block">
               Bugünkü görevlerini, XP/rank/streak durumunu ve son sohbet geçmişini kullanarak karar vermeni hızlandırır.
             </p>
           </div>
         </div>
 
-        <div className="mt-4 grid gap-2.5 xl:grid-cols-3">
+        <div className="mt-4 flex flex-wrap gap-2.5">
           {quickPrompts.map((item) => {
             const Icon = item.icon;
 
@@ -377,7 +417,7 @@ export function TodayAssistantCard({
                 type="button"
                 onClick={() => onSendMessage(item.text)}
                 disabled={controlsDisabled}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-[14px] border border-border bg-white text-sm font-semibold text-ink transition hover:border-primary/30 hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex h-10 grow basis-[8.5rem] items-center justify-center gap-2 whitespace-nowrap rounded-[14px] border border-border bg-white px-3 text-sm font-semibold text-ink transition hover:border-primary/30 hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Icon size={18} className="text-primary" />
                 {item.label}
@@ -388,7 +428,7 @@ export function TodayAssistantCard({
 
         <div
           ref={chatScrollRef}
-          className="mt-4 min-h-[360px] max-h-[60vh] flex-1 overflow-y-auto overscroll-contain rounded-[20px] border border-primary/10 bg-hero-lilac p-4 pr-2 lg:max-h-none lg:min-h-0"
+          className="mt-4 min-h-[200px] max-h-[50svh] flex-1 overflow-y-auto rounded-[20px] border border-primary/10 bg-hero-lilac p-4 pr-2 xl:max-h-none xl:min-h-0 xl:overscroll-contain"
         >
           <div className="flex flex-col gap-3">
             {messages.map((message) => (
@@ -440,7 +480,7 @@ export function TodayAssistantCard({
           </p>
         ) : null}
 
-        <div className="mt-3 flex h-12 items-center gap-2 rounded-[16px] border border-border bg-white px-3 shadow-soft">
+        <div className="mt-3 flex h-12 items-center gap-2 rounded-[16px] border border-border bg-white px-3 shadow-soft max-xl:min-h-12">
           <MessageCircle size={18} className="shrink-0 text-[#7780A0]" />
           <input
             value={draft}
@@ -450,14 +490,14 @@ export function TodayAssistantCard({
             }}
             placeholder="Bugün ne yapayım?"
             disabled={controlsDisabled}
-            className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none placeholder:text-[#98A0B9]"
+            className="min-w-0 flex-1 self-stretch bg-transparent text-sm font-medium outline-none placeholder:text-[#98A0B9]"
           />
           <button
             type="button"
             onClick={() => onSendMessage()}
             aria-label="Mesaj gönder"
             disabled={controlsDisabled || !draft.trim()}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-soft text-white shadow-button transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-soft text-white shadow-button transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 max-xl:size-10"
           >
             <Send size={16} fill="currentColor" />
           </button>

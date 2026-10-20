@@ -39,7 +39,7 @@ export default function DayFlowPage() {
   };
 
   return (
-    <main className="space-y-5">
+    <main className="space-y-5 xl:pt-16">
       <DayFlowBoard
         dateKey={todayKey}
         tasks={todayTasks}

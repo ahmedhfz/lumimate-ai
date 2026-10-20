@@ -15,11 +15,12 @@ import {
   floatingNavItemVariants,
   floatingNavPanelVariants,
   liftHover,
+  modalBackdropVariants,
   motionTransitions,
   tapScale,
 } from "@/lib/motion-presets";
 
-// 7 sayfadan aktif olmayan 6'sı iki iç içe yay halinde dizilir; 390px telefonda öğeler (86x~96px) üst üste binmez.
+// 7 sayfadan aktif olmayan 6'sı iki iç içe yay halinde dizilir; etiketler nowrap olduğundan konumlar 320–844px'te çakışmayacak şekilde ölçülür.
 const floatingNavSlots = [
   { position: "left-[6%] top-[28px] w-[86px]" },
   { position: "left-[calc(50%-43px)] top-0 w-[86px]" },
@@ -55,10 +56,21 @@ function MobileFloatingNav() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const activeItem =
-    floatingNavItems.find((item) => item.href === pathname) ?? floatingNavItems[2];
+  const matchedItem = floatingNavItems.find((item) => item.href === pathname);
+  const activeItem = matchedItem ?? floatingNavItems[2];
   const inactiveItems = floatingNavItems.filter((item) => item.key !== activeItem.key);
   const ActiveIcon = activeItem.icon;
+  const triggerClassName =
+    "floating-nav-active flex h-14 w-[164px] select-none items-center justify-center gap-2.5 rounded-full text-[17px] font-semibold leading-6 transition-colors duration-300";
+  const triggerContent = (
+    <>
+      <span className="grid h-6 w-6 place-items-center">
+        <ActiveIcon size={24} strokeWidth={1.75} />
+      </span>
+      <span>{activeItem.label}</span>
+      <span className="ml-1 h-[9px] w-[9px] rounded-full bg-[#9b87f5]" />
+    </>
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -90,12 +102,47 @@ function MobileFloatingNav() {
 
   return (
     <MotionConfig reducedMotion="user">
+      {/* Scrim transformlu kapsayıcının dışında kalır; aksi halde fixed konumu kapsayıcıya göre hesaplanır. */}
+      <AnimatePresence>
+        {open && matchedItem ? (
+          <motion.div
+            key="floating-nav-scrim"
+            aria-hidden="true"
+            className="fixed inset-0 z-[45] bg-[#17133A]/20 lg:hidden"
+            variants={modalBackdropVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+          />
+        ) : null}
+      </AnimatePresence>
+
       <div
         ref={containerRef}
-        className="fixed bottom-7 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center lg:hidden"
+        className="fixed bottom-7 left-1/2 z-50 flex -translate-x-1/2 flex-col-reverse items-center lg:hidden"
       >
+        {matchedItem ? (
+          <motion.button
+            type="button"
+            onClick={() => setOpen((current) => !current)}
+            aria-expanded={open}
+            aria-label={`${activeItem.label} menüsünü ${open ? "kapat" : "aç"}`}
+            className={triggerClassName}
+            whileHover={liftHover}
+            whileTap={{ scale: 0.96 }}
+            transition={motionTransitions.hover}
+          >
+            {triggerContent}
+          </motion.button>
+        ) : (
+          // Listede olmayan route'ta (Ayarlar) tetikleyici menü açmaz, doğrudan Bugün'e gider.
+          <Link href="/dashboard/today" aria-label="Bugün sayfasına git" className={triggerClassName}>
+            {triggerContent}
+          </Link>
+        )}
+
         <AnimatePresence>
-          {open ? (
+          {open && matchedItem ? (
             <motion.div
               key="floating-nav-menu"
               className="pointer-events-none relative mb-4 h-[250px] w-[calc(100vw-16px)] max-w-[380px] origin-bottom"
@@ -111,6 +158,8 @@ function MobileFloatingNav() {
                 return (
                   <motion.div
                     key={item.href}
+                    // whileTap aksi halde sarmalayıcıyı tab sırasına ekler; odak doğrudan linke gitsin.
+                    tabIndex={-1}
                     custom={index}
                     className={cn(
                       "floating-nav-item pointer-events-auto absolute flex origin-bottom flex-col items-center gap-1.5",
@@ -127,12 +176,13 @@ function MobileFloatingNav() {
                     <Link
                       href={item.href}
                       onClick={() => setOpen(false)}
-                      className="flex flex-col items-center gap-1.5"
+                      className="flex select-none flex-col items-center gap-1.5"
                     >
                       <span className="floating-nav-icon grid h-16 w-16 place-items-center rounded-full transition">
                         <Icon size={25} strokeWidth={1.75} />
                       </span>
-                      <span className="floating-nav-label rounded-full px-2.5 py-0.5 text-center text-[17px] font-semibold leading-6">
+                      {/* text-[15px] mobil yoğunluk kuralında 12px'e iner; aynı ölçü rem ile verilir. */}
+                      <span className="floating-nav-label whitespace-nowrap rounded-full px-2 py-0.5 text-center text-[0.9375rem] font-semibold leading-6 sm:px-2.5 sm:text-[17px]">
                         {item.label}
                       </span>
                     </Link>
@@ -142,27 +192,6 @@ function MobileFloatingNav() {
             </motion.div>
           ) : null}
         </AnimatePresence>
-
-        <motion.button
-          type="button"
-          onClick={() => setOpen((current) => !current)}
-          aria-expanded={open}
-          aria-label={`${activeItem.label} menüsünü ${open ? "kapat" : "aç"}`}
-          className="floating-nav-active flex h-14 w-[164px] items-center justify-center gap-2.5 rounded-full text-[17px] font-semibold leading-6 transition-colors duration-300"
-          whileHover={liftHover}
-          whileTap={{ scale: 0.96 }}
-          transition={motionTransitions.hover}
-        >
-          <motion.span
-            className="grid h-6 w-6 place-items-center"
-            animate={{ rotate: open ? 45 : 0 }}
-            transition={motionTransitions.hover}
-          >
-            <ActiveIcon size={24} strokeWidth={1.75} />
-          </motion.span>
-          <span>{activeItem.label}</span>
-          <span className="ml-1 h-[9px] w-[9px] rounded-full bg-[#9b87f5]" />
-        </motion.button>
       </div>
     </MotionConfig>
   );
@@ -232,13 +261,16 @@ export function Sidebar() {
       {/* Desktop sidebar: ana navigasyon, rank özeti ve kullanıcı alanı. */}
       <aside className="theme-scrollbar fixed inset-y-0 left-0 z-30 hidden w-[252px] shrink-0 flex-col overflow-y-auto border-r border-border/80 bg-[var(--surface-card)] px-4 py-5 backdrop-blur-xl lg:flex 2xl:w-[286px]">
         <Brand />
-        <div className="mt-6">
-          <NavList />
+        {/* Çıkış'ın sığmadığı (<762px; lg içerik ~756, 2xl ~762px) kısa yükseklikte yalnız bu orta bölüm kayar; Ayarlar/profil/Çıkış görünür kalır. */}
+        <div className="theme-scrollbar -mx-4 px-4 [@media(max-height:761px)]:min-h-0 [@media(max-height:761px)]:overflow-y-auto [@media(max-height:761px)]:pb-3">
+          <div className="mt-6">
+            <NavList />
+          </div>
+          <div className="mt-5">
+            <RankLadder />
+          </div>
         </div>
-        <div className="mt-5">
-          <RankLadder />
-        </div>
-        <div className="mt-auto space-y-3">
+        <div className="mt-auto space-y-3 [@media(max-height:761px)]:border-t [@media(max-height:761px)]:border-border/80 [@media(max-height:761px)]:pt-3">
           <Link
             href="/dashboard/settings"
             className={cn(
@@ -282,21 +314,33 @@ export function Sidebar() {
         </div>
       </aside>
 
-      {/* Mobil header: marka ve hızlı oturum aksiyonları; sayfa geçişi floating nav ile yapılır. */}
-      <div className="sticky top-0 z-40 border-b border-border/80 bg-[var(--surface-card)] p-2 backdrop-blur-xl lg:hidden">
+      {/* Mobil header: marka, Ayarlar/profil girişi ve çıkış; sayfa geçişi floating nav ile yapılır. */}
+      <div className="sticky top-0 z-40 border-b border-border/80 bg-[var(--surface-card)] p-2 backdrop-blur-xl lg:hidden [@media(max-height:500px)]:static">
         <div className="flex items-center justify-between gap-2">
           <Brand compact />
           <div className="flex items-center gap-2">
-            <span className="shrink-0 rounded-full bg-lilac px-2 py-0.5 text-[11px] font-bold text-primary">
-              {rankLabel}
-            </span>
+            <Link
+              href="/dashboard/settings"
+              aria-label={`Ayarlar ve profil, ${rankLabel}`}
+              className={cn(
+                "inline-flex h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-2 rounded-full px-1 transition hover:bg-lilac min-[360px]:pr-3",
+                settingsActive && "bg-lilac",
+              )}
+            >
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-primary-soft text-[13px] font-semibold text-white">
+                {initials}
+              </span>
+              <span className="hidden text-[12px] font-bold text-primary min-[360px]:inline">{rankLabel}</span>
+            </Link>
             <button
               type="button"
               onClick={handleLogout}
               aria-label="Çıkış yap"
-              className="grid h-7 w-7 place-items-center rounded-full border border-border bg-[var(--surface-card)] text-muted shadow-soft transition hover:border-primary/30 hover:bg-lilac hover:text-primary"
+              className="group grid h-[44px] w-[44px] shrink-0 place-items-center"
             >
-              <LogOut size={15} />
+              <span className="grid h-8 w-8 place-items-center rounded-full border border-border bg-[var(--surface-card)] text-muted shadow-soft transition group-hover:border-primary/30 group-hover:bg-lilac group-hover:text-primary">
+                <LogOut size={15} />
+              </span>
             </button>
           </div>
         </div>

@@ -95,13 +95,13 @@ export default function SuggestionsPage() {
                 </div>
               ) : null}
               <div className="mt-5 flex flex-wrap items-center gap-4">
-                <button type="button" onClick={() => setOpenReason((value) => !value)} className="inline-flex items-center justify-center gap-2 text-sm font-semibold text-primary sm:justify-start">
+                <button type="button" onClick={() => setOpenReason((value) => !value)} className="inline-flex min-h-11 items-center justify-center gap-2 text-sm font-semibold text-primary sm:justify-start">
                   {openReason ? "Açıklamayı kapat" : "Neden öneriliyor?"}
                   <ArrowRight size={19} />
                 </button>
               </div>
             </div>
-            <div className="relative hidden min-h-[190px] sm:block">
+            <div className="relative hidden min-h-[190px] lg:block">
               <AssetImage
                 src={assets.calendarCheck}
                 alt="3D takvim ve check illüstrasyonu"
@@ -143,7 +143,7 @@ export default function SuggestionsPage() {
         </Card>
       </section>
 
-      <section className="grid gap-5 xl:grid-cols-3">
+      <section className="grid gap-5 xl:grid-flow-col xl:auto-cols-fr">
         {suggestions.map((suggestion) => {
           const style = accentMap[suggestion.accent];
           const Icon = style.icon;

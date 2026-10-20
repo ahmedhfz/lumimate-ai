@@ -8,6 +8,7 @@ import { formatNumber } from "@/lib/features/nutrition/labels";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Progress } from "@/components/ui/Progress";
+import { nutritionTouchTargetClassName } from "@/components/nutrition/form-styles";
 
 const WATER_STEP_ML = 250;
 
@@ -44,12 +45,13 @@ export function WaterCard({ waterMl, targetMl, logs, onAdd, onUndo }: WaterCardP
       </p>
       <Progress value={getProgressPercent(waterMl, targetMl)} barClassName="bg-helper" className="mt-3 h-2.5" />
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button size="lg" onClick={() => run(() => onAdd(WATER_STEP_ML))} disabled={busy}>
+        <Button size="lg" className={nutritionTouchTargetClassName} onClick={() => run(() => onAdd(WATER_STEP_ML))} disabled={busy}>
           +{WATER_STEP_ML} ml
         </Button>
         <Button
           variant="secondary"
           size="lg"
+          className={nutritionTouchTargetClassName}
           onClick={() => lastLog && run(() => onUndo(lastLog.id))}
           disabled={busy || !lastLog}
         >

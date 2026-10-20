@@ -10,7 +10,8 @@ export function TodayHero({ firstName, onCreateTask }: TodayHeroProps) {
   return (
     <section className="flex max-w-[760px] flex-col gap-3 sm:items-start">
       <div>
-        <h1 className="text-[34px] font-semibold leading-tight tracking-normal text-ink">
+        {/* xl+'da Topbar sağ üstte overlay; uzun isim onun altına girmek yerine alt satıra kırılır. */}
+        <h1 className="text-[34px] font-semibold leading-tight tracking-normal text-ink [overflow-wrap:anywhere] xl:max-w-[25rem]">
           Günaydın {firstName}
         </h1>
         <p className="mt-1.5 text-base font-normal text-[#4F4A68]">

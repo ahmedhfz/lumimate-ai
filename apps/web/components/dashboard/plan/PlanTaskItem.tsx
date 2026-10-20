@@ -14,16 +14,21 @@ export function PlanTaskItem({ task, onEditTask, onToggleTask, onDeleteTask }: P
   return (
     <div className="rounded-[18px] border border-border bg-hero-lilac p-3">
       <div className="flex items-start gap-3">
+        {/* 44px dokunma kutusu; negatif margin 24px görsel kutunun eski hizasını korur. */}
         <button
           type="button"
           onClick={() => onToggleTask(task)}
           aria-label={`${task.title} durumunu değiştir`}
-          className={cn(
-            "mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-md border-2",
-            task.status === "done" ? "border-primary bg-primary text-white" : "border-primary/60 bg-white",
-          )}
+          className="relative -mx-2.5 -mb-2.5 -mt-1.5 grid size-11 shrink-0 place-items-center"
         >
-          {task.status === "done" ? <Check size={15} /> : null}
+          <span
+            className={cn(
+              "grid h-6 w-6 place-items-center rounded-md border-2",
+              task.status === "done" ? "border-primary bg-primary text-white" : "border-primary/60 bg-white",
+            )}
+          >
+            {task.status === "done" ? <Check size={15} /> : null}
+          </span>
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -39,11 +44,11 @@ export function PlanTaskItem({ task, onEditTask, onToggleTask, onDeleteTask }: P
             <span className="rounded-full bg-white/80 px-2 py-1">{scopeLabel[task.scope]}</span>
           </div>
         </div>
-        <div className="flex shrink-0 gap-1">
-          <button type="button" onClick={() => onEditTask(task)} aria-label="Düzenle" className="grid h-9 w-9 place-items-center rounded-[12px] border border-white/80 bg-white text-[#53607C] transition hover:text-primary">
+        <div className="flex shrink-0 gap-2">
+          <button type="button" onClick={() => onEditTask(task)} aria-label="Düzenle" className="grid size-10 place-items-center rounded-[12px] border border-white/80 bg-white text-[#53607C] transition hover:text-primary">
             <Edit3 size={16} />
           </button>
-          <button type="button" onClick={() => onDeleteTask(task.id)} aria-label="Sil" className="grid h-9 w-9 place-items-center rounded-[12px] border border-white/80 bg-white text-[#53607C] transition hover:text-rose">
+          <button type="button" onClick={() => onDeleteTask(task.id)} aria-label="Sil" className="grid size-10 place-items-center rounded-[12px] border border-white/80 bg-white text-[#53607C] transition hover:text-rose">
             <Trash2 size={16} />
           </button>
         </div>

@@ -61,6 +61,9 @@ export function SettingsApplier() {
       window.removeEventListener("storage", handleStorage);
       window.removeEventListener("lumimate:settings-changed", handleSettingsChanged);
       removeMediaListener();
+      // Dashboard dışına client-side geçişte (ör. çıkış) tema auth sayfalarına sızmasın.
+      delete document.documentElement.dataset.appearance;
+      delete document.documentElement.dataset.density;
     };
   }, []);
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Eye, Lock, Mail, MailCheck, RotateCcw, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, Lock, Mail, MailCheck, RotateCcw, ShieldCheck } from "lucide-react";
 import { assets } from "@/lib/assets";
 import { createClient } from "@/lib/supabase/client";
 import { getSafeAuthErrorMessage } from "@/lib/supabase/auth-errors";
@@ -241,7 +241,7 @@ export default function ForgotPasswordPage() {
   }[step];
 
   return (
-    <main className="relative grid min-h-screen overflow-hidden bg-[#f5efff] px-5 py-8 text-[#4D3D8E]">
+    <main className="relative grid min-h-screen overflow-hidden bg-[#f5efff] px-4 py-8 text-[#4D3D8E] sm:px-5 [@media(max-height:820px)]:py-4">
       <img
         src="/assets/login-background.webp"
         alt=""
@@ -249,13 +249,13 @@ export default function ForgotPasswordPage() {
       />
       <div className="pointer-events-none absolute inset-0 bg-white/10" />
 
-      <section className="relative z-10 m-auto w-full max-w-[458px] rounded-[36px] border border-white/70 bg-white/45 px-8 py-10 shadow-[0_30px_90px_rgba(108,74,190,0.20)] backdrop-blur-[18px] sm:px-9 sm:py-11">
+      <section className="relative z-10 m-auto w-full min-w-0 max-w-[458px] rounded-[36px] border border-white/70 bg-white/45 px-5 py-8 shadow-[0_30px_90px_rgba(108,74,190,0.20)] backdrop-blur-[18px] sm:px-9 sm:py-11 [@media(max-height:820px)]:py-7">
         <div className="text-center">
-          <div className="mb-5 flex items-center justify-center">
+          <div className="mb-5 flex items-center justify-center [@media(max-height:820px)]:mb-3">
             <img
               src={assets.logoFull}
               alt="LumiMate AI"
-              className="h-20 w-auto max-w-[300px] object-contain"
+              className="h-20 w-auto max-w-full object-contain [@media(max-height:820px)]:h-14"
             />
           </div>
           <div className="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-full bg-white/70 text-[#7C4DFF] shadow-[0_16px_38px_rgba(126,77,255,0.18)]">
@@ -264,7 +264,7 @@ export default function ForgotPasswordPage() {
           <h2 className="text-[25px] font-bold leading-tight text-[#40337E] sm:text-[27px]">
             {copy.title}
           </h2>
-          <p className="mt-3 text-[16px] font-medium leading-relaxed text-[#8C7BC8]">
+          <p className="mt-3 text-[16px] font-medium leading-relaxed text-[#8C7BC8] max-sm:text-balance">
             {copy.body}
           </p>
         </div>
@@ -288,11 +288,11 @@ export default function ForgotPasswordPage() {
         </div>
 
         {step === "email" ? (
-          <form className="mt-7 space-y-4" onSubmit={handleEmailSubmit}>
+          <form className="mt-7 space-y-4 [@media(max-height:820px)]:mt-5" onSubmit={handleEmailSubmit}>
             <label className="relative block">
               <Mail
                 size={24}
-                className="absolute left-6 top-1/2 -translate-y-1/2 text-[#9D78F8]"
+                className="absolute left-5 top-1/2 -translate-y-1/2 text-[#9D78F8] sm:left-6"
               />
               <input
                 value={email}
@@ -300,14 +300,14 @@ export default function ForgotPasswordPage() {
                 type="email"
                 autoComplete="email"
                 placeholder="E-Posta"
-                className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-5 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
+                className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-14 pr-5 text-base font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82 sm:pl-[70px] sm:text-[18px]"
               />
             </label>
 
             <button
               type="submit"
               disabled={isBusy}
-              className="flex h-[64px] w-full items-center justify-center rounded-[16px] bg-gradient-to-br from-[#B58BFF] to-[#7C4DFF] text-[20px] font-bold text-white shadow-[0_18px_36px_rgba(126,77,255,0.34)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_42px_rgba(126,77,255,0.40)] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0"
+              className="flex h-[64px] w-full items-center justify-center rounded-[16px] bg-gradient-to-br from-[#B58BFF] to-[#7C4DFF] text-[18px] font-bold text-white shadow-[0_18px_36px_rgba(126,77,255,0.34)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_42px_rgba(126,77,255,0.40)] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0 sm:text-[20px]"
             >
               {loadingAction === "send" ? "Gönderiliyor..." : "Doğrulama kodunu gönder"}
             </button>
@@ -315,8 +315,8 @@ export default function ForgotPasswordPage() {
         ) : null}
 
         {step === "code" ? (
-          <div className="mt-7 space-y-4">
-            <div className="rounded-[16px] border border-[#D8C8FF] bg-white/55 px-5 py-3 text-center text-[14px] font-bold text-[#6F5BA8]">
+          <div className="mt-7 space-y-4 [@media(max-height:820px)]:mt-5">
+            <div className="rounded-[16px] border border-[#D8C8FF] bg-white/55 px-5 py-3 text-center text-[14px] font-bold text-[#6F5BA8] [overflow-wrap:anywhere]">
               {cleanEmail}
             </div>
 
@@ -324,7 +324,7 @@ export default function ForgotPasswordPage() {
               <label className="relative block">
                 <MailCheck
                   size={24}
-                  className="absolute left-6 top-1/2 -translate-y-1/2 text-[#9D78F8]"
+                  className="absolute left-5 top-1/2 -translate-y-1/2 text-[#9D78F8] sm:left-6"
                 />
                 <input
                   value={code}
@@ -338,7 +338,7 @@ export default function ForgotPasswordPage() {
                   autoComplete="one-time-code"
                   maxLength={6}
                   placeholder="6 haneli kod"
-                  className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-5 text-center text-[24px] font-extrabold tracking-[0.28em] text-[#43367D] outline-none transition placeholder:text-left placeholder:text-[17px] placeholder:font-semibold placeholder:tracking-normal placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
+                  className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-14 pr-5 text-center text-[24px] font-extrabold tracking-[0.28em] text-[#43367D] outline-none transition placeholder:text-left placeholder:text-[17px] placeholder:font-semibold placeholder:tracking-normal placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82 sm:pl-[70px]"
                 />
               </label>
 
@@ -368,11 +368,11 @@ export default function ForgotPasswordPage() {
         ) : null}
 
         {step === "password" ? (
-          <form className="mt-7 space-y-4" onSubmit={handlePasswordSubmit}>
+          <form className="mt-7 space-y-4 [@media(max-height:820px)]:mt-5" onSubmit={handlePasswordSubmit}>
             <label className="relative block">
               <Lock
                 size={24}
-                className="absolute left-6 top-1/2 -translate-y-1/2 text-[#9D78F8]"
+                className="absolute left-5 top-1/2 -translate-y-1/2 text-[#9D78F8] sm:left-6"
               />
               <input
                 value={password}
@@ -380,23 +380,23 @@ export default function ForgotPasswordPage() {
                 type={showPassword ? "text" : "password"}
                 autoComplete="new-password"
                 placeholder="Yeni Şifre"
-                className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-16 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
+                className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-14 pr-14 text-base font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82 sm:pl-[70px] sm:pr-16 sm:text-[18px]"
               />
               <button
                 type="button"
                 aria-label={showPassword ? "Şifreyi gizle" : "Şifreyi göster"}
                 aria-pressed={showPassword}
                 onClick={() => setShowPassword((current) => !current)}
-                className="absolute right-5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[#9B8CC8] transition hover:bg-white/60 hover:text-[#7C4DFF]"
+                className="absolute right-1.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-[#9B8CC8] transition hover:bg-white/60 hover:text-[#7C4DFF] sm:right-3"
               >
-                <Eye size={25} />
+                {showPassword ? <EyeOff size={25} /> : <Eye size={25} />}
               </button>
             </label>
 
             <label className="relative block">
               <Lock
                 size={24}
-                className="absolute left-6 top-1/2 -translate-y-1/2 text-[#9D78F8]"
+                className="absolute left-5 top-1/2 -translate-y-1/2 text-[#9D78F8] sm:left-6"
               />
               <input
                 value={confirmPassword}
@@ -404,32 +404,32 @@ export default function ForgotPasswordPage() {
                 type={showConfirmPassword ? "text" : "password"}
                 autoComplete="new-password"
                 placeholder="Yeni Şifre Tekrar"
-                className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-[70px] pr-16 text-[18px] font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82"
+                className="h-[64px] w-full rounded-[16px] border border-[#D8C8FF] bg-white/70 pl-14 pr-14 text-base font-semibold text-[#43367D] outline-none transition placeholder:text-[#9B8CC8] focus:border-[#9B73FF] focus:bg-white/82 sm:pl-[70px] sm:pr-16 sm:text-[18px]"
               />
               <button
                 type="button"
                 aria-label={showConfirmPassword ? "Şifre tekrarını gizle" : "Şifre tekrarını göster"}
                 aria-pressed={showConfirmPassword}
                 onClick={() => setShowConfirmPassword((current) => !current)}
-                className="absolute right-5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[#9B8CC8] transition hover:bg-white/60 hover:text-[#7C4DFF]"
+                className="absolute right-1.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-[#9B8CC8] transition hover:bg-white/60 hover:text-[#7C4DFF] sm:right-3"
               >
-                <Eye size={25} />
+                {showConfirmPassword ? <EyeOff size={25} /> : <Eye size={25} />}
               </button>
             </label>
 
             <button
               type="submit"
               disabled={isBusy}
-              className="flex h-[64px] w-full items-center justify-center rounded-[16px] bg-gradient-to-br from-[#B58BFF] to-[#7C4DFF] text-[20px] font-bold text-white shadow-[0_18px_36px_rgba(126,77,255,0.34)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_42px_rgba(126,77,255,0.40)] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0"
+              className="flex h-[64px] w-full items-center justify-center rounded-[16px] bg-gradient-to-br from-[#B58BFF] to-[#7C4DFF] text-[18px] font-bold text-white shadow-[0_18px_36px_rgba(126,77,255,0.34)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_42px_rgba(126,77,255,0.40)] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0 sm:text-[20px]"
             >
               {loadingAction === "update" ? "Güncelleniyor..." : "Şifreyi güncelle"}
             </button>
           </form>
         ) : null}
 
-        <p className="mt-7 text-center text-[16px] font-medium text-[#8C7BC8]">
+        <p className="mt-7 text-center text-[16px] font-medium text-[#8C7BC8] [@media(max-height:820px)]:mt-5">
           Şifreni hatırladın mı?{" "}
-          <Link href="/login" className="font-extrabold text-[#8B5CFF]">
+          <Link href="/login" className="whitespace-nowrap py-3 font-extrabold text-[#8B5CFF]">
             Giriş yap
           </Link>
         </p>
