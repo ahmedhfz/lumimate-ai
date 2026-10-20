@@ -1,5 +1,15 @@
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { useAuth } from "../auth/AuthProvider";
 
 type Mode = "login" | "signup";
@@ -42,68 +52,76 @@ export function AuthScreen() {
     }
   }
 
+  // Klavye alanını iOS'ta ScrollView inset'i, Android'de (edge-to-edge) KAV padding'i açar; KAV iOS'ta kapalı, ikisi birlikte çalışmaz.
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.eyebrow}>LumiMate AI Mobile</Text>
-        <Text style={styles.title}>{mode === "login" ? "Giris yap" : "Hesap olustur"}</Text>
-        <Text style={styles.subtitle}>Mobile M8, Supabase email/sifre oturumunu kullanir.</Text>
-      </View>
-
-      <View style={styles.switcher}>
-        <ModeButton active={mode === "login"} label="Giris" onPress={() => setMode("login")} />
-        <ModeButton active={mode === "signup"} label="Kayit" onPress={() => setMode("signup")} />
-      </View>
-
-      {mode === "signup" ? (
-        <TextInput
-          autoCapitalize="words"
-          editable={!submitting && !configError}
-          onChangeText={setDisplayName}
-          placeholder="Ad soyad"
-          style={styles.input}
-          value={displayName}
-        />
-      ) : null}
-
-      <TextInput
-        autoCapitalize="none"
-        autoComplete="email"
-        editable={!submitting && !configError}
-        keyboardType="email-address"
-        onChangeText={setEmail}
-        placeholder="E-posta"
-        style={styles.input}
-        value={email}
-      />
-
-      <TextInput
-        autoCapitalize="none"
-        editable={!submitting && !configError}
-        onChangeText={setPassword}
-        placeholder="Sifre"
-        secureTextEntry
-        style={styles.input}
-        value={password}
-      />
-
-      {configError ? <Text style={styles.error}>{configError}</Text> : null}
-      {bootstrapError ? <Text style={styles.error}>{bootstrapError}</Text> : null}
-      {message ? <Text style={styles.message}>{message}</Text> : null}
-
-      <Pressable
-        accessibilityRole="button"
-        disabled={submitting || Boolean(configError)}
-        onPress={handleSubmit}
-        style={[styles.primaryButton, (submitting || configError) && styles.disabledButton]}
+    <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === "android"} style={styles.screen}>
+      <ScrollView
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={styles.container}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
       >
-        {submitting ? (
-          <ActivityIndicator color="#FFFFFF" />
-        ) : (
-          <Text style={styles.primaryButtonText}>{mode === "login" ? "Giris yap" : "Kayit ol"}</Text>
-        )}
-      </Pressable>
-    </View>
+        <View style={styles.header}>
+          <Text style={styles.eyebrow}>LumiMate AI Mobile</Text>
+          <Text style={styles.title}>{mode === "login" ? "Giris yap" : "Hesap olustur"}</Text>
+          <Text style={styles.subtitle}>Mobile M8, Supabase email/sifre oturumunu kullanir.</Text>
+        </View>
+
+        <View style={styles.switcher}>
+          <ModeButton active={mode === "login"} label="Giris" onPress={() => setMode("login")} />
+          <ModeButton active={mode === "signup"} label="Kayit" onPress={() => setMode("signup")} />
+        </View>
+
+        {mode === "signup" ? (
+          <TextInput
+            autoCapitalize="words"
+            editable={!submitting && !configError}
+            onChangeText={setDisplayName}
+            placeholder="Ad soyad"
+            style={styles.input}
+            value={displayName}
+          />
+        ) : null}
+
+        <TextInput
+          autoCapitalize="none"
+          autoComplete="email"
+          editable={!submitting && !configError}
+          keyboardType="email-address"
+          onChangeText={setEmail}
+          placeholder="E-posta"
+          style={styles.input}
+          value={email}
+        />
+
+        <TextInput
+          autoCapitalize="none"
+          editable={!submitting && !configError}
+          onChangeText={setPassword}
+          placeholder="Sifre"
+          secureTextEntry
+          style={styles.input}
+          value={password}
+        />
+
+        {configError ? <Text style={styles.error}>{configError}</Text> : null}
+        {bootstrapError ? <Text style={styles.error}>{bootstrapError}</Text> : null}
+        {message ? <Text style={styles.message}>{message}</Text> : null}
+
+        <Pressable
+          accessibilityRole="button"
+          disabled={submitting || Boolean(configError)}
+          onPress={handleSubmit}
+          style={[styles.primaryButton, (submitting || configError) && styles.disabledButton]}
+        >
+          {submitting ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.primaryButtonText}>{mode === "login" ? "Giris yap" : "Kayit ol"}</Text>
+          )}
+        </Pressable>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -134,8 +152,13 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
   container: {
+    alignSelf: "center",
+    flexGrow: 1,
     gap: 14,
+    justifyContent: "center",
+    maxWidth: 480,
     padding: 24,
+    width: "100%",
   },
   disabledButton: {
     opacity: 0.55,
@@ -173,6 +196,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderRadius: 8,
     flex: 1,
+    justifyContent: "center",
+    minHeight: 44,
+    minWidth: 44,
     paddingVertical: 10,
   },
   modeButtonText: {
@@ -191,6 +217,9 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 16,
     fontWeight: "700",
+  },
+  screen: {
+    flex: 1,
   },
   subtitle: {
     color: "#4B5563",
