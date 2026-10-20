@@ -21,6 +21,8 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 
 - Light-first, sakin, premium ve soft lilac/purple yön korunur.
 - Desktop sidebar ve mobil floating navigation mevcut karardır.
+- Responsive davranış `DESIGN_SYSTEM.md` "Responsive sözleşmesi"ne uyar: `lg` yalnız sidebar/shell'i, `xl` sayfa yan kolonlarını açar; `<640` yoğunluk override sistemi korunur ama etkileşimli öğeleri küçültmez; Today'de `<1280` görev kartları sohbetin önünde durur.
+- Tema (`data-appearance`/`data-density`) yalnız dashboard shell'inde uygulanır; public/auth sayfaları light kalır.
 - Business logic, AI veya backend işlerinde ilgisiz UI polish yapılmaz.
 - Büyük redesign açıkça istenmedikçe başlatılmaz.
 - Rank SVG asset seti eksik olsa da mevcut fallback launch blocker değildir.
