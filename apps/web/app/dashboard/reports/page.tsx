@@ -58,13 +58,13 @@ export default function ReportsPage() {
         <p className="mt-1.5 text-base font-normal text-[#4F4A68]">Ritmini gerçek görev verilerinle gör.</p>
       </section>
 
-      <section className="grid gap-5 xl:grid-cols-3">
+      <section className="grid gap-5 md:grid-cols-3">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
 
           return (
             <Card key={kpi.label} className="p-5" padding="none">
-              <div className="flex items-center gap-3 sm:gap-5">
+              <div className="flex items-center gap-3 sm:gap-5 md:flex-col md:items-start md:gap-3 xl:flex-row xl:items-center xl:gap-5">
                 <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-[18px] sm:h-16 sm:w-16 sm:rounded-[20px] ${kpi.color}`}>
                   <Icon size={26} className="sm:h-8 sm:w-8" />
                 </span>
@@ -81,7 +81,7 @@ export default function ReportsPage() {
 
       <section className="grid gap-5 xl:grid-cols-[1.12fr_0.78fr]">
         <Card className="p-5" padding="none">
-          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mb-4 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
               <BarChart3 size={21} className="text-primary" /> Günlere Göre Tamamlanan Görevler
             </h2>
@@ -111,7 +111,7 @@ export default function ReportsPage() {
               </div>
             )}
           </div>
-          <Link href="/dashboard/plan" className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-primary">
+          <Link href="/dashboard/plan" className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary">
             Planı görüntüle <ArrowRight size={19} />
           </Link>
         </Card>
@@ -119,7 +119,7 @@ export default function ReportsPage() {
 
       <section className="grid gap-5 xl:grid-cols-[1.12fr_0.78fr]">
         <Card className="p-5" padding="none">
-          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mb-4 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
               <TrendingUp size={21} className="text-primary" /> XP Kazanımı
             </h2>
