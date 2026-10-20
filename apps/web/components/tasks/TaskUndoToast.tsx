@@ -23,7 +23,7 @@ export function TaskUndoToast({ task, onUndo, onDismiss }: TaskUndoToastProps) {
         {task ? (
           <motion.div
             key={task.id}
-            className="fixed bottom-5 right-5 z-[70] w-[min(360px,calc(100vw-32px))] rounded-[18px] border border-primary/15 bg-white p-3 shadow-[0_18px_54px_rgba(65,40,130,0.18)]"
+            className="fixed inset-x-0 bottom-28 z-[70] mx-auto w-[min(360px,calc(100vw-32px))] rounded-[18px] border border-primary/15 bg-white p-3 shadow-[0_18px_54px_rgba(65,40,130,0.18)] lg:inset-x-auto lg:bottom-5 lg:right-5 lg:mx-0"
             variants={popupToastVariants}
             initial="hidden"
             animate="visible"

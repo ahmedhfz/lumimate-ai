@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { CalendarDays, Clock3, FileText, Flag, Layers3, Tag, X } from "lucide-react";
 import {
@@ -68,6 +69,70 @@ export function TaskFormModal({
   const [values, setValues] = useState<TaskFormValues>(() => emptyForm(defaultDate));
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const titleId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // Portal yalnız client'ta hazır; modal sayfanın space-y margin'inden ve yoğunluk kurallarından ayrılır.
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!open || !mounted) return;
+
+    // Modal açıkken arka sayfa kaymaz; kilit body'de durur ki viewport'a yayılsın ve sticky header yerinde kalsın.
+    const { body } = document;
+    const previousOverflow = body.style.overflow;
+    const previousPaddingRight = body.style.paddingRight;
+    // Klasik (yer kaplayan) scrollbar kalkınca sayfa yana kaymasın diye genişliği padding ile korunur.
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    body.style.overflow = "hidden";
+    if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`;
+
+    // Odak dialog'a taşınır; kapanınca açan öğeye döner.
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    formRef.current?.focus({ preventScroll: true });
+
+    return () => {
+      body.style.overflow = previousOverflow;
+      body.style.paddingRight = previousPaddingRight;
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    };
+  }, [mounted, open]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+
+      // aria-modal: Tab dialog içinde döner.
+      const form = formRef.current;
+      if (event.key !== "Tab" || !form) return;
+      const focusable = form.querySelectorAll<HTMLElement>("button:not(:disabled), input, select, textarea");
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (!form.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && (active === first || active === form)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [onClose, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -121,11 +186,16 @@ export function TaskFormModal({
     }
   };
 
-  return (
+  if (!mounted) return null;
+
+  return createPortal(
     <MotionConfig reducedMotion="user">
       <AnimatePresence>
         {open ? (
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
             className="fixed inset-0 z-50 grid items-end bg-[#17133A]/28 px-0 py-0 backdrop-blur-sm sm:place-items-center sm:px-4 sm:py-6"
             variants={modalBackdropVariants}
             initial="hidden"
@@ -133,13 +203,15 @@ export function TaskFormModal({
             exit="exit"
           >
             <motion.form
+              ref={formRef}
+              tabIndex={-1}
               onSubmit={handleSubmit}
-              className="theme-scrollbar max-h-[92vh] w-full max-w-[620px] origin-bottom overflow-y-auto rounded-t-[20px] border border-border bg-white p-3 shadow-[0_28px_90px_rgba(65,40,130,0.22)] sm:max-h-full sm:rounded-[24px] sm:p-5"
+              className="theme-scrollbar max-h-[92dvh] w-full max-w-[620px] origin-bottom overflow-y-auto overscroll-contain rounded-t-[20px] outline-none border border-border bg-white p-3 shadow-[0_28px_90px_rgba(65,40,130,0.22)] sm:max-h-full sm:rounded-[24px] sm:p-5"
               variants={modalSurfaceVariants}
             >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-semibold text-ink">
+            <h2 id={titleId} className="text-2xl font-semibold text-ink">
               {mode === "edit" ? "Görevi düzenle" : "Görev ekle"}
             </h2>
             <p className="mt-1 text-sm font-normal text-[#53607C]">
@@ -309,6 +381,7 @@ export function TaskFormModal({
           </motion.div>
         ) : null}
       </AnimatePresence>
-    </MotionConfig>
+    </MotionConfig>,
+    document.body,
   );
 }

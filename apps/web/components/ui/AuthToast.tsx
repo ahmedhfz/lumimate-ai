@@ -91,11 +91,14 @@ export function AuthToast({
                 type="button"
                 aria-label="Mesaji kapat"
                 onClick={closeWithMotion}
-                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9B8CC8] transition hover:bg-white/70 hover:text-[#6D4AFF]"
+                className="group -mx-1.5 -mb-1.5 -mt-1 grid size-11 shrink-0 place-items-center"
                 whileTap={tapScale}
                 transition={motionTransitions.hover}
               >
-                <X size={17} />
+                {/* 44px dokunma kutusu; görünen 32px daire eski yerinde kalır. */}
+                <span className="flex h-8 w-8 items-center justify-center rounded-full text-[#9B8CC8] transition group-hover:bg-white/70 group-hover:text-[#6D4AFF]">
+                  <X size={17} />
+                </span>
               </motion.button>
             ) : null}
 
