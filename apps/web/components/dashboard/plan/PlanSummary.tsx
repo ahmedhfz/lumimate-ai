@@ -7,7 +7,7 @@ export function PlanSummary({ tasks }: { tasks: AppTask[] }) {
   const { completedCount, completionRate, totalCount } = calculateTaskCompletionSummary(tasks);
 
   return (
-    <section className="grid gap-3 sm:grid-cols-3">
+    <section className="grid grid-cols-3 gap-3">
       {[
         ["Toplam görev", String(totalCount)],
         ["Tamamlanan", String(completedCount)],
@@ -15,7 +15,7 @@ export function PlanSummary({ tasks }: { tasks: AppTask[] }) {
       ].map((item) => (
         <Card key={item[0]} className="p-4" padding="none">
           <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-lilac text-primary">
+            <span className="hidden h-10 w-10 place-items-center rounded-2xl bg-lilac text-primary sm:grid">
               <BarChart3 size={20} />
             </span>
             <div>

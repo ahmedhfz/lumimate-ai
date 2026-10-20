@@ -30,7 +30,7 @@ export function SelectedDayAgenda({
           <h2 className="mt-1 text-xl font-semibold capitalize text-ink">{formatDateLabel(dateKey)}</h2>
           <p className="mt-1 text-sm font-medium text-[#6B6684]">{tasks.length} görev planlandı.</p>
         </div>
-        <Button variant="secondary" className="w-full sm:w-auto" onClick={() => onAddTask(dateKey)}>
+        <Button variant="secondary" className="min-h-11 w-full sm:w-auto lg:min-h-0" onClick={() => onAddTask(dateKey)}>
           <Plus size={18} /> Görev ekle
         </Button>
       </div>

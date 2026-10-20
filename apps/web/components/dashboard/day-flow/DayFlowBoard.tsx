@@ -41,34 +41,34 @@ const nodePathProgress = [0.17, 0.36, 0.55, 0.74, 0.9] as const;
 const stateStyles = {
   completed: {
     node: "border-[#070f69] text-white shadow-[0_0_0_rgba(124,58,237,0.1),0_2px_6px_rgba(124,58,237,0.24)]",
-    card: "border-[#f1f5f9] shadow-[0_2px_12px_rgba(15,23,42,0.06)]",
+    card: "border-border/60 shadow-[0_2px_12px_rgba(15,23,42,0.06)]",
     iconBox: "bg-[#ede9fe] text-[#7c3aed]",
-    label: "text-[#94a3b8]",
-    time: "text-[#64748b]",
-    connector: "border-[#e2e8f0]",
+    label: "text-muted",
+    time: "text-muted",
+    connector: "border-border",
   },
   current: {
     node: "border-[#06b6d4] text-white shadow-[0_0_0_rgba(6,182,212,0.14),0_2px_8px_rgba(6,182,212,0.26)]",
     card: "border-[#67e8f9] shadow-[0_4px_20px_rgba(6,182,212,0.11),0_1px_4px_rgba(0,0,0,0.05)]",
     iconBox: "bg-[#ecfeff] text-[#0891b2]",
-    label: "text-[#94a3b8]",
+    label: "text-muted",
     time: "text-[#0891b2]",
-    connector: "border-[#e2e8f0]",
+    connector: "border-border",
   },
   upcoming: {
     node: "border-[#cbd5e1] text-[#64748b] shadow-[0_2px_8px_rgba(15,23,42,0.12)]",
-    card: "border-[#f1f5f9] shadow-[0_2px_12px_rgba(15,23,42,0.06)]",
+    card: "border-border/60 shadow-[0_2px_12px_rgba(15,23,42,0.06)]",
     iconBox: "bg-[#f8fafc] text-[#64748b]",
-    label: "text-[#94a3b8]",
-    time: "text-[#64748b]",
-    connector: "border-[#e2e8f0]",
+    label: "text-muted",
+    time: "text-muted",
+    connector: "border-border",
   },
   target: {
     node: "border-[#f59e0b] text-white shadow-[0_0_0_rgba(245,158,11,0.1),0_2px_7px_rgba(245,158,11,0.24)]",
     card: "border-[#fde68a] shadow-[0_4px_16px_rgba(245,158,11,0.09),0_1px_4px_rgba(0,0,0,0.05)]",
     iconBox: "bg-[#fef3c7] text-[#f59e0b]",
     label: "text-[#f59e0b]",
-    time: "text-[#64748b]",
+    time: "text-muted",
     connector: "border-[#fde68a]",
   },
 } satisfies Record<FlowState, Record<string, string>>;
@@ -99,24 +99,24 @@ export function DayFlowBoard({
   const currentPathLength = getLastPointPathProgress(points, (point) => point.state === "current");
 
   return (
-    <section className="overflow-hidden rounded-[20px] bg-[#f8f9fc] shadow-soft">
+    <section className="overflow-hidden rounded-[20px] bg-canvas shadow-soft">
       <div className="flex flex-col gap-4 px-4 pb-5 pt-5 sm:px-6 lg:px-8 lg:pt-8">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h1 className="text-xl font-normal leading-[30px] tracking-[-0.02em] text-[#1e1b4b]">
+            <h1 className="text-[34px] font-semibold leading-tight text-ink">
               Gün Akışı
             </h1>
-            <p className="mt-1 text-sm font-normal leading-[21px] text-[#64748b]">
+            <p className="mt-1 text-sm font-normal leading-[21px] text-muted">
               {loading ? "Bugünün ritmi yükleniyor." : `${formatDateLabel(dateKey)} ritmini takip et.`}
             </p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button variant="secondary" size="sm" className="rounded-[10px] bg-white px-4 text-[#1e1b4b]" onClick={onCreateTask}>
+            <Button variant="secondary" size="sm" className="min-h-11 rounded-[10px] px-4 lg:min-h-0" onClick={onCreateTask}>
               <Plus size={15} /> Görev
             </Button>
             <Link
               href="/dashboard/plan"
-              className="inline-flex h-9 items-center justify-center gap-2 rounded-[10px] bg-[#7c3aed] px-4 text-sm font-medium text-white shadow-[0_2px_8px_rgba(124,58,237,0.28)] transition hover:bg-[#6d28d9]"
+              className="inline-flex h-9 min-h-11 items-center justify-center gap-2 rounded-[10px] bg-[#7c3aed] px-4 text-sm font-medium text-white shadow-[0_2px_8px_rgba(124,58,237,0.28)] transition hover:bg-[#6d28d9] lg:min-h-0"
             >
               <Pencil size={15} /> Planı düzenle
             </Link>
@@ -124,17 +124,17 @@ export function DayFlowBoard({
         </div>
 
         {points.length > 0 ? (
-          <div className="theme-scrollbar -mx-4 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+          <div className="theme-scrollbar -mx-4 snap-x overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
             <MotionConfig reducedMotion="user">
-              <div className="relative h-[560px] min-w-[1036px]">
+              <div className="relative mx-auto h-[560px] w-[1036px]">
                 <svg
                   aria-hidden="true"
                   className="absolute left-0 top-0 h-[560px] w-[1036px] overflow-visible"
                   viewBox="0 0 1036 560"
                   fill="none"
                 >
-                  <path d={flowPath} stroke="#ffffff" strokeWidth="16" strokeLinecap="round" />
-                  <path d={flowPath} stroke="#dff9fd" strokeWidth="10" strokeLinecap="round" />
+                  <path d={flowPath} style={{ stroke: "var(--surface-flat)" }} strokeWidth="16" strokeLinecap="round" />
+                  <path d={flowPath} stroke="#06b6d4" strokeOpacity={0.14} strokeWidth="10" strokeLinecap="round" />
                   <motion.path
                     d={flowPath}
                     stroke="#06b6d4"
@@ -175,28 +175,28 @@ export function DayFlowBoard({
             </MotionConfig>
           </div>
         ) : (
-          <div className="rounded-[18px] border border-dashed border-[#cbd5e1] bg-white px-5 py-12 text-center">
-            <p className="text-base font-semibold text-[#1e1b4b]">Bugünün akışı boş.</p>
-            <p className="mt-2 text-sm font-medium text-[#64748b]">
+          <div className="rounded-[18px] border border-dashed border-border bg-white px-5 py-12 text-center">
+            <p className="text-base font-semibold text-ink">Bugünün akışı boş.</p>
+            <p className="mt-2 text-sm font-medium text-muted">
               İlk görevi ekleyince gün akışı burada saat sırasıyla görünür.
             </p>
-            <Button className="mt-5" onClick={onCreateTask}>
+            <Button className="mt-5 min-h-11 lg:min-h-0" onClick={onCreateTask}>
               <Plus size={17} /> Görev ekle
             </Button>
           </div>
         )}
       </div>
 
-      <div className="flex flex-col gap-4 border-t border-[#f1f5f9] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+      <div className="flex flex-col gap-4 border-t border-border/60 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <Legend color="#070f69" label="Tamamlandı" />
           <Legend color="#06b6d4" label="Şu an" />
           <Legend color="#cbd5e1" label="Sıradaki" />
           <Legend color="#f59e0b" label="Hedef" />
         </div>
-        <div className="inline-flex w-fit items-center gap-3 rounded-[20px] border border-[#e2e8f0] bg-white px-4 py-2 shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
-          <span className="text-[13px] font-normal text-[#64748b]">İlerleme</span>
-          <span className="h-1.5 w-20 overflow-hidden rounded-full bg-[#f1f5f9]">
+        <div className="inline-flex w-fit items-center gap-3 rounded-[20px] border border-border bg-white px-4 py-2 shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
+          <span className="text-[13px] font-normal text-muted">İlerleme</span>
+          <span className="h-1.5 w-20 overflow-hidden rounded-full bg-lilac">
             <motion.span
               className="block h-full rounded-full bg-gradient-to-r from-[#7c3aed] to-[#06b6d4]"
               initial={false}
@@ -204,7 +204,7 @@ export function DayFlowBoard({
               transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
             />
           </span>
-          <span className="text-[13px] font-semibold text-[#7c3aed]">{progressRate}%</span>
+          <span className="text-[13px] font-semibold text-primary">{progressRate}%</span>
         </div>
       </div>
     </section>
@@ -230,7 +230,7 @@ function FlowTaskCard({
   return (
     <motion.article
       className={cn(
-        "absolute w-[168px] rounded-[14px] border bg-white px-[12.8px] py-[10.8px]",
+        "absolute w-[168px] snap-center rounded-[14px] border bg-white px-[12.8px] py-[10.8px]",
         styles.card,
       )}
       style={{ left: point.position.cardLeft, top: point.position.cardTop }}
@@ -242,22 +242,25 @@ function FlowTaskCard({
         <span className={cn("grid size-[30px] place-items-center rounded-[8px]", styles.iconBox)}>
           {point.state === "target" ? <Star size={14} fill="currentColor" /> : <Clock3 size={14} />}
         </span>
+        {/* 44px dokunma kutusu; negatif margin kart üst satırını 30px'te tutar. */}
         <button
           type="button"
           onClick={() => onEditTask(point.task)}
           aria-label={`${point.task.title} görevini düzenle`}
-          className="grid size-[18px] place-items-center rounded text-[#cbd5e1] transition hover:bg-[#f8fafc] hover:text-[#64748b]"
+          className="group relative -my-[7px] -mr-3 grid size-11 place-items-center rounded-[8px] text-muted transition hover:text-ink"
         >
-          {point.state === "target" ? <span className="sr-only">Düzenle</span> : <MoreHorizontal size={14} />}
+          <span className="grid size-8 place-items-center rounded-[8px] transition group-hover:bg-lilac/60">
+            <MoreHorizontal size={14} />
+          </span>
         </button>
       </div>
-      <p className={cn("mt-[7px] truncate text-[10px] font-semibold uppercase leading-[15px] tracking-[0.07em]", styles.label)}>
+      <p className={cn("mt-[7px] truncate text-[11px] font-semibold uppercase leading-[15px] tracking-[0.07em]", styles.label)}>
         {title}
       </p>
-      <h2 className="mt-[3px] line-clamp-2 min-h-[35px] text-[13px] font-normal leading-[17.55px] text-[#1e1b4b]">
+      <h2 className="mt-[3px] line-clamp-2 min-h-[35px] text-[13px] font-normal leading-[17.55px] text-ink">
         {point.state === "target" ? getTargetTitle(point.task) : point.task.title}
       </h2>
-      <p className={cn("mt-[6px] truncate text-[11px] font-normal leading-[16.5px]", styles.time)}>
+      <p className={cn("mt-[6px] truncate text-[12px] font-normal leading-[16.5px]", styles.time)}>
         {timeLabel}
       </p>
 
@@ -321,7 +324,7 @@ function FlowNode({
 
 function Legend({ color, label }: { color: string; label: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-[13px] font-normal leading-[19.5px] text-[#64748b]">
+    <span className="inline-flex items-center gap-1.5 text-[13px] font-normal leading-[19.5px] text-muted">
       <span className="size-2 rounded-[4px]" style={{ backgroundColor: color }} />
       {label}
     </span>
