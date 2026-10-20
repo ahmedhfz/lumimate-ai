@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   buildOnboardingPreview,
   onboardingLabels,
@@ -21,6 +21,10 @@ export function OnboardingClient() {
   const [stepIndex, setStepIndex] = useState(0);
   const [answers, setAnswers] = useState<Partial<OnboardingAnswers>>(emptyAnswers);
   const [restoreMessage, setRestoreMessage] = useState("");
+  const stepHeaderRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const shownStepRef = useRef(stepIndex);
+  const revealPreviewRef = useRef(false);
 
   useEffect(() => {
     const draft = readOnboardingDraft();
@@ -42,8 +46,29 @@ export function OnboardingClient() {
     }
   }, [validation]);
 
+  // Adım değişince yeni soru ekranın üstünde kaldıysa adım kartını görünür alana getirir.
+  useEffect(() => {
+    if (shownStepRef.current === stepIndex) return;
+    shownStepRef.current = stepIndex;
+
+    const header = stepHeaderRef.current;
+    if (!header || header.getBoundingClientRect().top >= 0) return;
+    header.scrollIntoView({ block: "start" });
+  }, [stepIndex]);
+
+  // Mobilde son seçimden sonra fold altındaki preview ve hesap CTA'sı görünür alana gelir.
+  useEffect(() => {
+    if (!revealPreviewRef.current) return;
+    revealPreviewRef.current = false;
+
+    const previewElement = previewRef.current;
+    if (!previewElement || !window.matchMedia("(max-width: 1023px)").matches) return;
+    previewElement.scrollIntoView({ block: "nearest" });
+  }, [validation]);
+
   const selectAnswer = (key: AnswerKey, value: string) => {
     setRestoreMessage("");
+    revealPreviewRef.current = isLastStep;
     setAnswers((current) => ({ ...current, [key]: value }));
   };
 
@@ -60,7 +85,7 @@ export function OnboardingClient() {
     <main className="min-h-screen bg-bg px-4 py-5 text-ink sm:px-6">
       <section className="mx-auto grid min-h-[calc(100vh-40px)] w-full max-w-5xl content-center gap-5">
         <div>
-          <Link href="/" className="text-sm font-bold text-primary">
+          <Link href="/" className="-my-3 inline-block py-3 text-sm font-bold text-primary">
             LumiMate AI
           </Link>
           <h1 className="mt-3 text-[34px] font-semibold leading-tight sm:text-[46px]">AI tercihlerini ayarla</h1>
@@ -72,7 +97,7 @@ export function OnboardingClient() {
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
           <Card className="p-4 sm:p-5" padding="none">
-            <div className="mb-4 flex items-center justify-between gap-3">
+            <div ref={stepHeaderRef} className="mb-4 flex scroll-mt-4 items-center justify-between gap-3 sm:scroll-mt-5">
               <p className="text-sm font-bold text-primary">
                 Adim {stepIndex + 1}/{onboardingSteps.length}
               </p>
@@ -110,7 +135,11 @@ export function OnboardingClient() {
               <Button variant="secondary" onClick={goBack} disabled={stepIndex === 0}>
                 Geri
               </Button>
-              <Button onClick={goNext} disabled={!activeAnswer || isLastStep}>
+              <Button
+                onClick={goNext}
+                disabled={!activeAnswer || isLastStep}
+                className="disabled:cursor-not-allowed disabled:opacity-50"
+              >
                 Devam
               </Button>
             </div>
@@ -119,7 +148,7 @@ export function OnboardingClient() {
           <Card className="p-4 sm:p-5" padding="none">
             <h2 className="text-xl font-semibold text-ink">Preview</h2>
             {preview ? (
-              <div className="mt-4 space-y-4" data-testid="onboarding-preview">
+              <div ref={previewRef} className="mt-4 space-y-4" data-testid="onboarding-preview">
                 <div>
                   <p className="text-sm font-bold text-primary">{preview.title}</p>
                   <ul className="mt-3 space-y-2 text-sm font-medium leading-6 text-muted">
