@@ -10,6 +10,8 @@ type MealItemFieldsProps = {
   draft: MealDraft;
   idPrefix: string;
   onChange: (draft: MealDraft) => void;
+  // Öğün kartı md–xl arasında sayfanın yarısı genişliğindedir; Yiyecek/Öğün satırı orada alt alta kalır.
+  inCard?: boolean;
 };
 
 const numberFields = [
@@ -20,12 +22,12 @@ const numberFields = [
 ] as const;
 
 // Tek öğün kaleminin düzenlenebilir alanları; onay kartında ve kayıtlı kalem düzenlemede ortak.
-export function MealItemFields({ draft, idPrefix, onChange }: MealItemFieldsProps) {
+export function MealItemFields({ draft, idPrefix, onChange, inCard = false }: MealItemFieldsProps) {
   const update = <K extends keyof MealDraft>(key: K, value: MealDraft[K]) => onChange({ ...draft, [key]: value });
 
   return (
     <div className="grid gap-3">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_150px]">
+      <div className={inCard ? "grid gap-3 xl:grid-cols-[minmax(0,1fr)_150px]" : "grid gap-3 sm:grid-cols-[minmax(0,1fr)_150px]"}>
         <div>
           <label htmlFor={`${idPrefix}-name`} className={nutritionLabelClassName}>Yiyecek</label>
           <input

@@ -51,6 +51,7 @@ const DASHBOARD_ROUTES = [
   "/dashboard/streak",
   "/dashboard/suggestions",
   "/dashboard/settings",
+  "/dashboard/nutrition",
 ];
 
 // Opsiyonel: ekran görüntüsü + ölçüm JSON'u yazılacak klasör ve route/viewport filtreleri.
@@ -64,7 +65,7 @@ const viewports = VIEWPORTS.filter((viewport) => !viewportFilter || viewportFilt
 let cachedAuthState: StorageState | undefined;
 
 test.describe("responsive layout", () => {
-  // 14 route × 11 viewport (~154 test, birkaç dakika); hosted release smoke'u uzatmamak için açıkça istenince koşar.
+  // 15 route × 11 viewport (~165 test, birkaç dakika); hosted release smoke'u uzatmamak için açıkça istenince koşar.
   test.skip(process.env.RESPONSIVE_E2E !== "1", "Responsive matris yalnız RESPONSIVE_E2E=1 ile koşar.");
 
   test.describe("public routes", () => {

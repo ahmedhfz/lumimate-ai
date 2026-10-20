@@ -8,7 +8,7 @@ import type { ConfirmedMealItem } from "@/lib/features/nutrition/services/client
 import { requestMealParse } from "@/lib/features/nutrition/services/parse";
 import { cn } from "@/lib/utils";
 import { MealConfirmDialog, type MealConfirmRequest } from "@/components/nutrition/MealConfirmDialog";
-import { nutritionInputClassName } from "@/components/nutrition/form-styles";
+import { nutritionInputClassName, nutritionTouchTargetClassName } from "@/components/nutrition/form-styles";
 
 type MealLogComposerProps = {
   onConfirm: (items: ConfirmedMealItem[], rawText: string) => Promise<MutationResult<{ libraryFailures: number }>>;
@@ -88,24 +88,29 @@ export function MealLogComposer({ onConfirm, className }: MealLogComposerProps) 
           maxLength={MAX_MEAL_TEXT_LENGTH}
           enterKeyHint="send"
           autoComplete="off"
-          placeholder="Ne yedin? Örn. öğlen 2 lahmacun 1 ayran"
+          // "Ne yedin?" label'dadır; kısa örnek 320px'te de kelime ortasından kesilmez.
+          placeholder="Örn. 2 lahmacun, 1 ayran"
           aria-describedby={statusId}
           // disabled yerine readOnly: ayrıştırma sırasında odak alanda kalır.
           readOnly={parsing}
           aria-busy={parsing}
-          className={cn(nutritionInputClassName, "h-12 rounded-[16px] text-[15px]")}
+          className={cn(nutritionInputClassName, "h-12 rounded-[16px] text-[15px]", nutritionTouchTargetClassName)}
         />
         <button
           type="submit"
           disabled={parsing || !text.trim()}
           aria-label={parsing ? "Ayrıştırılıyor" : "Gönder"}
-          className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-primary-soft text-white shadow-button transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
+          className={cn(
+            "grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-primary-soft text-white shadow-button transition disabled:opacity-50 [@media(pointer:coarse)]:min-w-12",
+            nutritionTouchTargetClassName,
+          )}
         >
           {parsing ? <Loader2 size={20} className="animate-spin" /> : <Send size={20} />}
         </button>
       </form>
       <div id={statusId} aria-live="polite">
-        {parsing ? <p className="mt-2 text-sm text-muted">Öğün ayrıştırılıyor…</p> : null}
+        {/* Buton spinner'ı ve aria-busy durumu zaten gösterir; metin yalnız duyurulur, kart büyüyüp akışı kaydırmaz. */}
+        {parsing ? <p className="sr-only">Öğün ayrıştırılıyor…</p> : null}
         {error ? <p className="mt-2 text-sm font-semibold text-rose">{error}</p> : null}
         {status ? <p className="mt-2 text-sm font-semibold text-success">{status}</p> : null}
       </div>

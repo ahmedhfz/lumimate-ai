@@ -60,7 +60,7 @@ Kaçınılacaklar:
 - Viewport yüksekliğinden türeyen ölçülerde `dvh`/`svh` kullanılır; kısa yatay ekranlar `[@media(max-height:500px)]` ile ayarlanır.
 - Mobil header: marka, Ayarlar/profil avatarı ve çıkış; kısa yatay ekranda sticky değil static'tir. Floating nav listesinde olmayan route'ta (Ayarlar) tetikleyici Bugün'e giden bir linktir.
 - Desktop sidebar: içeriğin sığmadığı kısa yükseklikte (`<762px`) yalnız navigasyon + rank bölümü kayar; Ayarlar, profil ve Çıkış her zaman görünür kalır. Sığdığı yükseklikte düzen değişmez.
-- Doğrulama: `tests/e2e/responsive.spec.ts` 14 route × 11 viewport (320–1920) için sayfa yatay taşmasını ve viewport dışında kırpılan metin/kontrolleri assert eder. Varsayılan `test:e2e` koşusunda skip edilir; `RESPONSIVE_E2E=1` ile açılır (dashboard route'ları `E2E_USER_*` ister). İsteğe bağlı: `RESPONSIVE_ROUTES` / `RESPONSIVE_VIEWPORTS` filtreleri, `RESPONSIVE_OUTPUT_DIR` (ekran görüntüsü + ölçüm JSON'u), `RESPONSIVE_AUTH_STATE` (oturum dosyasını yeniden kullanır; repo dışında tutulur).
+- Doğrulama: `tests/e2e/responsive.spec.ts` 15 route × 11 viewport (320–1920) için sayfa yatay taşmasını ve viewport dışında kırpılan metin/kontrolleri assert eder. Varsayılan `test:e2e` koşusunda skip edilir; `RESPONSIVE_E2E=1` ile açılır (dashboard route'ları `E2E_USER_*` ister). İsteğe bağlı: `RESPONSIVE_ROUTES` / `RESPONSIVE_VIEWPORTS` filtreleri, `RESPONSIVE_OUTPUT_DIR` (ekran görüntüsü + ölçüm JSON'u), `RESPONSIVE_AUTH_STATE` (oturum dosyasını yeniden kullanır; repo dışında tutulur).
 
 ## Componentler
 

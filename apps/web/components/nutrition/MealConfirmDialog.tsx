@@ -73,6 +73,22 @@ export function MealConfirmDialog({ request, onClose, onConfirm, onSaved }: Meal
 
   useEffect(() => {
     if (!open) return;
+    // Dialog açıkken arka sayfa kaymaz; kilit body'de durur (html kilidi sticky header'ı kaydırır).
+    const { body } = document;
+    const previousOverflow = body.style.overflow;
+    const previousPaddingRight = body.style.paddingRight;
+    // Klasik (yer kaplayan) scrollbar kalkınca sayfa yana kaymasın diye genişliği padding ile korunur.
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    body.style.overflow = "hidden";
+    if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`;
+    return () => {
+      body.style.overflow = previousOverflow;
+      body.style.paddingRight = previousPaddingRight;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !saving) {
         onClose();
@@ -161,7 +177,7 @@ export function MealConfirmDialog({ request, onClose, onConfirm, onSaved }: Meal
               aria-modal="true"
               aria-labelledby={titleId}
               onSubmit={handleSubmit}
-              className="theme-scrollbar max-h-[92vh] w-full max-w-[640px] origin-bottom overflow-y-auto rounded-t-[20px] border border-border bg-[var(--surface-flat)] p-4 shadow-card sm:max-h-full sm:rounded-[24px] sm:p-5"
+              className="theme-scrollbar max-h-[92dvh] w-full max-w-[640px] origin-bottom overflow-y-auto overscroll-contain rounded-t-[20px] border border-border bg-[var(--surface-flat)] p-4 shadow-card sm:max-h-full sm:rounded-[24px] sm:p-5"
               variants={modalSurfaceVariants}
             >
               <div className="flex items-start justify-between gap-3">
@@ -230,7 +246,8 @@ export function MealConfirmDialog({ request, onClose, onConfirm, onSaved }: Meal
                 </ul>
               )}
 
-              <div className="sticky bottom-0 -mx-4 -mb-4 mt-4 border-t border-border bg-[var(--surface-flat)] px-4 py-3 sm:-mx-5 sm:-mb-5 sm:px-5">
+              {/* Sticky sınırı formun padding'i kadar içeriden hesaplanır; negatif bottom çubuğu alt kenara yaslar. */}
+              <div className="sticky -bottom-4 -mx-4 -mb-4 mt-4 border-t border-border bg-[var(--surface-flat)] px-4 py-3 sm:-bottom-5 sm:-mx-5 sm:-mb-5 sm:px-5">
                 <p className="text-sm text-muted">
                   Toplam <span className="font-semibold text-ink">{formatNumber(totals.kcal)} kcal</span> · P {formatNumber(totals.protein_g)} g · K {formatNumber(totals.carbs_g)} g · Y {formatNumber(totals.fat_g)} g
                 </p>

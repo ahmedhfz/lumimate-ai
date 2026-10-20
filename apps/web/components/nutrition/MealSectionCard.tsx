@@ -101,7 +101,7 @@ export function MealSectionCard({ meal, entries, totalKcal, onUpdate, onDelete }
             if (activeEditingId === entry.id && draft) {
               return (
                 <li key={entry.id} className="py-3">
-                  <MealItemFields draft={draft} idPrefix={`edit-${entry.id}`} onChange={setDraft} />
+                  <MealItemFields draft={draft} idPrefix={`edit-${entry.id}`} onChange={setDraft} inCard />
                   {error ? <p className="mt-2 text-sm font-semibold text-rose" role="alert">{error}</p> : null}
                   <div className="mt-3 flex gap-2">
                     <Button variant="secondary" className="flex-1" onClick={cancelEdit} disabled={busy}>Vazgeç</Button>
@@ -116,13 +116,14 @@ export function MealSectionCard({ meal, entries, totalKcal, onUpdate, onDelete }
             return (
               <li key={entry.id} className="flex items-center gap-2 py-2">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-ink">{entry.name}</p>
+                  {/* Ad en fazla iki satır; nowrap kartın min-content genişliğini şişirmez. */}
+                  <p className="line-clamp-2 text-sm font-semibold text-ink [overflow-wrap:anywhere]">{entry.name}</p>
                   <p className="truncate text-xs text-muted">
                     {formatNumber(entry.kcal)} kcal{amount ? ` · ${amount}` : ""}
                   </p>
                 </div>
                 {confirmDeleteId === entry.id ? (
-                  <div className="flex shrink-0 gap-1.5">
+                  <div className="flex shrink-0 gap-2">
                     <Button
                       ref={cancelDeleteRef}
                       size="sm"
@@ -136,7 +137,7 @@ export function MealSectionCard({ meal, entries, totalKcal, onUpdate, onDelete }
                     </Button>
                     <Button
                       size="sm"
-                      className="h-11 bg-none bg-rose"
+                      className="h-11 min-w-11 bg-none bg-rose"
                       onClick={() => confirmDelete(entry)}
                       disabled={busy}
                       aria-label={`${entry.name} kalemini sil`}
