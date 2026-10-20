@@ -388,7 +388,7 @@ export default function TodayPage() {
 
       <TodayNutritionCard />
 
-      <section className="grid gap-5 lg:h-[calc(100vh-190px)] lg:min-h-[620px] lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_390px] 2xl:grid-cols-[minmax(0,1fr)_430px]">
+      <section className="grid grid-cols-1 gap-5 xl:h-[calc(100dvh-190px)] xl:min-h-[760px] xl:grid-cols-[minmax(0,1fr)_390px] 2xl:grid-cols-[minmax(0,1fr)_430px]">
         <TodayAssistantCard
           messages={chatMessages}
           threads={chatThreads}
@@ -408,7 +408,7 @@ export default function TodayPage() {
           onScrollChatToBottom={scrollChatToBottom}
         />
 
-        <div className="grid min-h-0 gap-5 lg:grid-rows-[auto_minmax(0,1fr)]">
+        <div className="order-first grid min-h-0 grid-cols-1 gap-5 xl:order-none xl:grid-rows-[auto_minmax(0,1fr)]">
           <TodaySummaryCard
             completionRate={displayedCompletionRate}
             completedCount={displayedCompletedCount}
@@ -435,7 +435,7 @@ export default function TodayPage() {
           {taskFeedback ? (
             <motion.div
               key={taskFeedback.id}
-              className="fixed bottom-5 left-1/2 z-[70] w-[min(380px,calc(100vw-32px))] -translate-x-1/2 rounded-[18px] border border-success/20 bg-white px-4 py-3 text-sm font-semibold text-success shadow-[0_18px_54px_rgba(65,40,130,0.16)]"
+              className="fixed bottom-28 left-1/2 z-[70] w-[min(380px,calc(100vw-32px))] -translate-x-1/2 rounded-[18px] border border-success/20 bg-white px-4 py-3 text-sm font-semibold text-success shadow-[0_18px_54px_rgba(65,40,130,0.16)] lg:bottom-5"
               variants={centeredPopupToastVariants}
               initial="hidden"
               animate="visible"

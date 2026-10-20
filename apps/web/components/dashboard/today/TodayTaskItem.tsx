@@ -15,15 +15,20 @@ export function TodayTaskItem({ task, onToggle, onEdit, onDelete }: TodayTaskIte
 
   return (
     <div className="group flex items-start gap-3 py-3">
+      {/* 44px dokunma kutusu; görünen 28px kutu negatif margin ile eski yerinde kalır. */}
       <button
         type="button"
         onClick={() => onToggle(task)}
         aria-label={`${task.title} durumunu değiştir`}
-        className={`mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 ${
-          completed ? "border-primary bg-primary text-white" : "border-primary/60 bg-white"
-        }`}
+        className="-mx-2 -mb-2 -mt-1 grid size-11 shrink-0 place-items-center"
       >
-        {completed ? <Check size={15} /> : null}
+        <span
+          className={`grid h-7 w-7 place-items-center rounded-lg border-2 ${
+            completed ? "border-primary bg-primary text-white" : "border-primary/60 bg-white"
+          }`}
+        >
+          {completed ? <Check size={15} /> : null}
+        </span>
       </button>
       <TodayTaskIcon task={task} />
       <button
@@ -31,7 +36,7 @@ export function TodayTaskItem({ task, onToggle, onEdit, onDelete }: TodayTaskIte
         onClick={() => onEdit(task)}
         className="min-w-0 flex-1 text-left transition hover:text-primary"
       >
-        <span className={`block font-semibold ${completed ? "text-muted line-through" : "text-ink"}`}>
+        <span className={`block font-semibold [overflow-wrap:anywhere] max-sm:text-[13px] max-sm:leading-5 ${completed ? "text-muted line-through" : "text-ink"}`}>
           {task.title}
         </span>
         <span className="mt-1 flex flex-wrap gap-1.5 text-xs font-medium text-[#77718E]">
@@ -41,7 +46,7 @@ export function TodayTaskItem({ task, onToggle, onEdit, onDelete }: TodayTaskIte
           <span>• {priorityLabel[task.priority]}</span>
         </span>
       </button>
-      <div className="flex shrink-0 flex-col gap-1 2xl:flex-row 2xl:gap-0">
+      <div className="flex shrink-0 flex-col gap-2 2xl:flex-row 2xl:gap-0">
         <button
           type="button"
           onClick={() => onEdit(task)}

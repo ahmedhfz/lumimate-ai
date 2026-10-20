@@ -26,7 +26,7 @@ export function TodayTasksCard({
   onDeleteTask,
 }: TodayTasksCardProps) {
   return (
-    <Card className="flex min-h-[360px] flex-col p-5" padding="none">
+    <Card className="flex flex-col p-5 xl:min-h-0" padding="none">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2.5 text-base font-semibold text-ink">
@@ -36,11 +36,11 @@ export function TodayTasksCard({
             {remainingCount} açık, {completedCount} tamamlanan görev var.
           </p>
         </div>
-        <Button size="sm" variant="secondary" onClick={onCreateTask}>
+        <Button size="sm" variant="secondary" className="max-xl:h-10" onClick={onCreateTask}>
           <Plus size={17} /> Ekle
         </Button>
       </div>
-      <div className="theme-scrollbar mt-4 min-h-0 flex-1 divide-y divide-border overflow-y-auto pr-1">
+      <div className="theme-scrollbar -ml-2 mt-4 min-h-0 flex-1 divide-y divide-border overflow-y-auto pl-2 pr-1">
         {loading ? (
           <div className="rounded-[18px] border border-border bg-white p-4 text-sm font-medium text-[#53607C]">
             Görevler yükleniyor.
