@@ -1,107 +1,186 @@
 # Tasarım Sistemi
 
-Bu dosya mevcut UI guardrail'ini özetler. Büyük redesign brief'i değildir.
+Bu dosya web uygulamasının (`apps/web`) tasarım sistemini ve UI guardrail'ini özetler. Kaynak koddur: token'lar ve malzeme sınıfları `apps/web/app/globals.css`, primitive'ler `apps/web/components/ui/glass`, kabuk `apps/web/components/layout`, bilgi mimarisi `apps/web/lib/navigation.ts`.
 
 ## Redesign Policy
 
-- Büyük redesign veya visual overhaul açıkça istenmedikçe yapılmaz.
+- 2026-10'da kullanıcı açıkça tam yeniden tasarım istedi ve uygulandı: Claude Design "Premium Liquid Glass" prototipi (telefon ve web; repo dışında) bütün web ekranlarına taşındı. Tasarım dili, bilgi mimarisi, kabuk, auth ve onboarding değişti; Supabase şeması, RPC'ler ve API route'ları değişmedi. Karar kaydı `DECISIONS.md` > UX/UI.
+- Bundan sonra büyük redesign veya visual overhaul yine açıkça istenmedikçe yapılmaz; yeni ekranlar bu sistemle kurulur.
 - Business logic, AI veya backend işlerinde ilgisiz UI polish yapılmaz.
-- Mevcut primitive componentler öncelikli kullanılır.
-- İleride designer-led redesign yapılabilir; bu dosya onu başlatmaz.
+- Önce `components/ui/glass` primitive'leri ve token'lar kullanılır; tek ekrana özgü parça o ekranın klasöründe kalır.
+- Demo veri üretilmez, işlevsiz kontrol konmaz: backend'i olmayan özellik arayüzde gösterilmez.
+- Redesign yalnız web'i kapsar; `apps/mobile` (Expo) arayüzü değişmedi.
 
 ## Marka Hissi
 
 Yön:
 
-- Light-first.
-- Soft lilac/purple.
+- Light-first: varsayılan Aydınlık; Karanlık ve Sistem Ayarlar'dan seçilir.
+- Soft lilac/purple (`--pri`).
 - Sakin, premium, kişisel.
-- Rounded card/panel yüzeyleri.
-- Desktop sidebar.
-- Mobile floating navigation.
+- Liquid glass: yavaş sürüklenen aurora zemin üstünde buzlu cam yüzeyler.
+- Web'de cam kenar çubuğu, mobilde gooey alt navigasyon.
 
 Kaçınılacaklar:
 
 - Generic AI gradient.
-- Rastgele glassmorphism.
+- Tanımlı malzeme sınıfları dışında glassmorphism; cam içinde cam.
 - Kalabalık widget düzeni.
-- Çocukça gamification.
+- Çocukça gamification, robot maskot, emoji.
 - Dark-only hacker görünümü.
 - Enterprise admin yoğunluğu.
 
-## Renk ve Tipografi
+## Token'lar, Tipografi ve İkonlar
 
-- Renkler `apps/web/app/globals.css` CSS variable'ları ve Tailwind alias'ları üzerinden yönetilir.
-- Yeni one-off color yerine mevcut theme token'ları tercih edilir.
-- Tema (`html[data-appearance]`, `[data-density]`) yalnız dashboard shell'inde `SettingsApplier` ile uygulanır ve shell'den çıkınca kaldırılır; public/auth sayfaları light kalır.
-- `button`, `a`, `input`, `select`, `textarea` global `:focus-visible` halkası 2px `--color-primary` outline'dır (iki temada ≥3:1); yerel stil bu halkayı kaldırmaz.
-- Metin seçilebilir kalır; `select-none` yalnız gerekli kontrollerde (ör. floating nav) kullanılır.
-- Global font stack Inter/system stack'tir.
-- Sora veya yeni font açık gerekçe olmadan eklenmez.
+- Renk ve malzeme token'ları `globals.css` içinde: açık tema `:root`, koyu tema `html[data-appearance="Karanlık"]`. Gruplar: zemin `--bg1/--bg2/--bg3`; metin `--ink/--ink2`; vurgu `--pri`, `--pri-text`, `--on-pri`, `--pri-mid`; durum `--ok`, `--warn`, `--help`, `--rose` (her biri `-text` ve `-soft` ile); cam `--glass-control`, `--glass-card`, `--glass-border`, `--glass-hi`, `--glass-shadow`; yüzey `--tint`, `--track`, `--light`, `--scrim`; aurora `--blob`; onboarding figürleri `--fig-*`; hareket `--ease-premium`, `--ease-spring`; yoğunluk `--dS`. Değerler prototipten aynen alınmıştır.
+- Tailwind (`tailwind.config.ts`): `lm-*` renkleri (`text-lm-ink`, `bg-lm-pri/12`; opaklık `color-mix` ile), yoğunlukla ölçeklenen boşluklar (`p-d-16` = `calc(16px * var(--dS))`), `shadow-glass`, `shadow-lm-pri`, `ease-premium`, `ease-spring`, `animate-lm-rise|lm-fade|lm-spin`. Eski renk adları (`ink`, `muted`, `primary`, `canvas` vb.) ve `.page-shell`, `.soft-card`, `.dashboard-density` gibi eski sınıflar kaldırıldı.
+- Yeni sabit renk yerine token kullanılır. Bilinçli istisna: prototipte iki temada da sabit olan parlama gölgeleri ve birkaç alfa değeri.
+- Font Inter; `next/font/google` ile derlemede indirilip kendi barındırılır (CSP `font-src 'self'`), değişken (`opsz`). Arayüz 400–700 ağırlığını kullanır; `tnum` ve `cv11` açıktır, form alanlarında `tnum` kapalıdır. Açık gerekçe olmadan yeni font eklenmez.
+- Tipografi sınıfları `.lm-h1` (32/38, ≥1024 34/40), `.lm-h2`, `.lm-sub`, `.lm-cap`; React karşılıkları `PageTitle`, `SectionCaption`.
+- İkonlar Solar (Iconify): `components/icons/solar.tsx` (`SolarIcon`). `solar-data.ts` üretilmiş dosyadır, elle düzenlenmez: ikon ya da stil `generate-solar-icons.mjs` listesine eklenir ve script `@iconify-json/solar` paketinin `icons.json` dosyasıyla yeniden çalıştırılır. Stil: Linear varsayılan, Bold Duotone aktif/vurgu, Bold dolu renkli yüzey. İkonlar dekoratiftir (`aria-hidden`); anlamı `aria-label` ya da yanındaki metin taşır.
+- Grafikler kütüphanesiz SVG/CSS ile çizilir. `lucide-react`, `recharts` ve `motion` bağımlılıkları kaldırıldı.
 
-## Layout
+## Cam Malzemeleri
 
-- `.page-shell` max width global CSS ile kontrol edilir.
-- Dashboard desktop sidebar kullanır.
-- Mobilde sticky top header ve floating bottom navigation vardır.
-- Kart/panel yüzeylerinde shared radius/shadow/token yapısı korunur.
-- Bottom nav içerik, toast ve modal action'larını kapatmamalıdır.
-- Mobile horizontal overflow kontrol edilmelidir.
+- `.glass-control` (`blur(18px) saturate(185%)`): nav hapı, ikon butonlar, segmented, chip, Lumi hapı.
+- `.glass-card` (`blur(22px) saturate(170%)`): içerik kartları, kenar çubuğu, paneller.
+- `.glass-tint`: cam içindeki iç yüzey; `backdrop-filter` yoktur.
+- Cam içinde cam yok: `glass-card` içindeki yüzeyler `tint` varyantını kullanır (`GlassCard material`, `Button`/`IconButton variant`, `Chip`/`SegmentedControl surface`). Camın atasına boştayken `filter` ya da `opacity < 1` verilmez; ikisi de `backdrop-filter`'ı bozar.
+- Kırılma: `app/layout.tsx` içindeki ilk boyama betiği tarayıcıyı Chromium olarak pozitif tespit ederse `html.lm-refract` ekler; yalnız o zaman `.glass-control` `url(#lmRefract)` SVG filtresini alır (filtre aynı layout'ta gizli SVG'dir).
+- Safari kuralı: WebKit'te `backdrop-filter` içindeki `url()` blur'u da düşürür. Bu yüzden taban kurallarda `url()` yoktur ve tespit iOS'taki Chrome/Edge/Firefox'u (WebKit) dışarıda bırakır.
+- Zemin `AppBackground`: `--bg1 → --bg2 → --bg3` dikey gradyan ve aurora lekeleri (<768 beş, ≥768 yedi). `fixed`, `z-index: -1`; üstündeki sarmalayıcıların zemini saydam kalır ki cam aurorayı göstersin.
+- "Şeffaflığı azalt" açıkken cam düz `--bg2` olur, perde bulanıklığı kalkar. Dolu renkli aktif durumlarda (`--pri` zemin) `glass-control` sınıfı verilmez; aksi halde düz zemin metni okunmaz yapar.
 
-### Responsive sözleşmesi
+## Primitive'ler
 
-- Breakpoint'ler: `lg` (1024) yalnız desktop sidebar'ı ve shell'i açar; sayfa yan kolonları `xl` (1280) ile açılır.
-- Topbar `<1280` akışta ayrı bir satırdır (`sm+` arama ve tarih tek satır); `≥1280` `.page-shell`'in sağ üstünde overlay'dir. `xl+` sayfalar sağ üst ~64px'e kontrol koymaz, gerekiyorsa üstte `xl:pt-16` padding bırakır (margin collapse eder).
-- Shell `overflow-x-clip` kullanır; taşma kaynağında düzeltilir: sayfa grid'lerinde `grid-cols-1`/`minmax(0,1fr)`, kaydırılabilir veya kullanıcı içerikli öğelerde `min-w-0`, kullanıcı metninde `[overflow-wrap:anywhere]`.
-- `<640` yoğunluk kuralı (`globals.css`) button, a ve form alanlarının yüksekliğini küçültmez; diğer öğelerde sabit ölçü gerekiyorsa yoğunluğun hedeflemediği `size-*`, `min-h-*` veya arbitrary değer (`h-[44px]`) kullanılır.
-- Touch'ta (`<1024` veya `pointer: coarse`) dashboard ve dialog form alanları global kuralla 16px'tir; sayfalar yerel `text-[16px]` eklemez.
-- Dokunma hedefi: birincil aksiyon ≥44px, ikincil ≥40px ve aralık ≥8px. Görsel küçük kalacaksa 44px gerçek kutu içinde küçük görsel öğe ve negatif margin kullanılır.
-- Sabit katmanlar: mobil toast'lar `bottom-28` ile floating nav'ın üstünde ortalanır, `lg+` sağ altta durur. Modal'lar body'ye portal edilir, `role="dialog"` + `aria-modal` taşır; açılınca odağı alır ve Tab'ı içinde tutar, kapanınca odağı açan öğeye döndürür, Escape ile kapanır ve sayfa scroll'unu `body` üzerinden kilitler (`html` kilidi sticky header'ı kaydırır). z sırası: mobil header 40 < nav scrim 45 < nav ve modal 50 < toast 70.
-- Viewport yüksekliğinden türeyen ölçülerde `dvh`/`svh` kullanılır; kısa yatay ekranlar `[@media(max-height:500px)]` ile ayarlanır.
-- Mobil header: marka, Ayarlar/profil avatarı ve çıkış; kısa yatay ekranda sticky değil static'tir. Floating nav listesinde olmayan route'ta (Ayarlar) tetikleyici Bugün'e giden bir linktir.
-- Desktop sidebar: içeriğin sığmadığı kısa yükseklikte (`<762px`) yalnız navigasyon + rank bölümü kayar; Ayarlar, profil ve Çıkış her zaman görünür kalır. Sığdığı yükseklikte düzen değişmez.
-- Doğrulama: `tests/e2e/responsive.spec.ts` 15 route × 11 viewport (320–1920) için sayfa yatay taşmasını ve viewport dışında kırpılan metin/kontrolleri assert eder. Varsayılan `test:e2e` koşusunda skip edilir; `RESPONSIVE_E2E=1` ile açılır (dashboard route'ları `E2E_USER_*` ister). İsteğe bağlı: `RESPONSIVE_ROUTES` / `RESPONSIVE_VIEWPORTS` filtreleri, `RESPONSIVE_OUTPUT_DIR` (ekran görüntüsü + ölçüm JSON'u), `RESPONSIVE_AUTH_STATE` (oturum dosyasını yeniden kullanır; repo dışında tutulur).
+`@/components/ui/glass` uygulamanın tek UI primitive katmanıdır:
 
-## Componentler
+- `Button` / `buttonClassName`: birincil 52px (`lm-btn`), ikincil cam hap 44px (`lm-btn2`), metin ve yıkıcı varyant.
+- `IconButton` (44px), `Chip` (mobilde 36px, dokunma alanı 44px; ≥1024 44px), `SegmentedControl` (seçim `aria-pressed`), `Switch` (52×32, dokunma alanı 44px; erişilebilir ad zorunlu), `TextField` (56px, 16px yazı, şifre göster/gizle).
+- `GlassCard`, `Avatar` / `formatInitials`, `PageTitle`, `SectionCaption`, `AppBackground`.
+- `Sheet` (panel), `ToastProvider` / `useToast` (tek genel toast), `lockPageScroll` / `unlockPageScroll`, `useLmReducedMotion`.
 
-Öncelikli primitive'ler:
+Görev panelleri `components/tasks` altındadır: `TaskDetailSheet`, `TaskFormModal`, `TaskForm`, `TaskUndoToast`. Ekran bileşenleri kendi klasörlerindedir: `components/dashboard/{today,day-flow,plan}`, `components/assistant`, `components/nutrition`, `components/progress`, `components/settings`, `components/auth`, `components/onboarding`, `components/layout`.
 
-- `apps/web/components/ui/Button.tsx`
-- `apps/web/components/ui/Card.tsx`
-- `apps/web/components/ui/Progress.tsx`
-- `apps/web/components/ui/AuthToast.tsx`
-- `apps/web/components/ui/AssetImage.tsx`
+Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`, `RankLadder`, `ReportsCharts`, `lib/assets.ts` ve `lib/motion-presets.ts` kaldırıldı.
 
-Feature componentleri mümkün olduğunca mevcut klasörlerinde kalmalı:
+## Hareket
 
-- `apps/web/components/dashboard/*`
-- `apps/web/components/tasks/*`
-- `apps/web/components/layout/*`
-- `apps/web/components/rank/*`
-- `apps/web/components/reports/*`
+- Eğriler: ana `--ease-premium` (`cubic-bezier(0.16, 1, 0.3, 1)`), yay `--ease-spring` (`cubic-bezier(0.34, 1.56, 0.64, 1)`).
+- Animasyonlar `globals.css` içindeki CSS keyframe'leridir (prototip adlarıyla: `lmRise`, `lmFade`, `lmNavIn` vb.); animasyon kütüphanesi yoktur.
+- JS tarafı (sayaçlar, rAF, gooey motoru, zamanlayıcılar) "Hareketi azalt"ı `useLmReducedMotion()` ile okur.
+- `html[data-reduce-motion]` ve `prefers-reduced-motion` bütün CSS animasyonlarını 0.01ms'ye, geçişleri 0s'ye indirir. Geçiş 0.01ms olsaydı kalıtılan `visibility` bir kare gecikir ve açılan katmandaki `focus()` başarısız olurdu. Bu modda `transitionend` gelmez; buna bağlı kod yazılmaz.
 
-Yeni primitive oluşturmadan önce mevcut yapı tekrar kullanılmalıdır.
+## Kabuk ve Bilgi Mimarisi
 
-## Dashboard Kuralları
+- 5 hedef (`lib/navigation.ts`): Bugün `/dashboard/today`, Plan `/dashboard/plan`, Asistan `/dashboard/companion`, Beslenme `/dashboard/nutrition`, İlerleme `/dashboard/progress`.
+- Ayarlar (`/dashboard/settings`) mobilde üst bardaki avatardan, web'de kenar çubuğundaki profil satırından açılır; nav'da aktif hedef olmaz.
+- Gün Akışı (`/dashboard/day-flow`) Bugün'ün alt görünümüdür. "Tümünü gör" ile açılır ve nav'da Bugün aktif görünür. Geri kontrolü "‹ Bugün" mobilde üst barda, web'de başlığın üstündedir.
+- Mobil kabuk (<1024):
+  - Üst bar: solda avatar (Gün Akışı'nda "‹ Bugün"), ortada Lumi adası (Asistan ve Ayarlar'da yok), sağda "+". "+" sayfanın ekleme eylemidir: Bugün, Gün Akışı ve Plan'da görev ekler; sayfa `useShellAddAction` ile kendi eylemini kaydedebilir (Beslenme "Öğün ekle", Plan seçili gün).
+  - Alt nav: React Bits GooeyNav uyarlaması. Aktif sekmede ikon ve ad sıvı hap içinde görünür; en fazla 480 px genişlikte ortalanır; çok dar ekranda yalnız ikon kalır.
+  - İçerik bar ve nav altından kayar; üstte ve altta solma bandı vardır.
+- Web kabuğu (≥1024):
+  - Sol cam kenar çubuğu: logo, gooey gezinme, "Lumi önerisi" kartı, profil satırı ve ayarlar dişlisi. Yapışkandır; pencere 680 px'ten kısaysa normal akışa döner.
+  - Sağ üstte "Ara ⌘K" (Apple dışında "Ctrl K"). İçerik en fazla 1200 px.
+  - Prototipteki 880 px altı yatay sekme çubuğu yoktur; 1024 altında mobil kabuk kullanılır.
+- Lumi adası ve "Lumi önerisi" kartı kural tabanlı önerileri (`buildSuggestions`) bugünün görevlerinden (`todayRangeTasks`) gösterir. Ada Esc ya da dışarı dokunmayla kapanır. Dar ekranda selam kademeli kısalır, kırpılmış metin gösterilmez.
+- Komut paleti ⌘K / Ctrl+K ile her genişlikte açılır; panel ya da onboarding açıkken kısayol çalışmaz.
+  - Sayfaları ve görevleri arar; combobox + listbox desenidir. ↑/↓, Enter ve Esc document seviyesinde işlenir.
+  - Görev seçimi Plan'da görevi açar (`/dashboard/plan?task=&date=`).
+- Onboarding katmanı açıkken mobil bar ve nav gizlenir, kenar çubuğu etkisiz olur, toast 24 px'e iner, ⌘K kapanır.
+- Sayfa sözleşmesi: her sayfa tek `<main>` render eder, dış boşluk ve genişlik vermez; bunları kabuk verir (`--lm-gutter`, `--lm-top-chrome`, `--lm-bottom-chrome`). İçerik `isolation: isolate` katmanındadır; kabuğun üstünde görünmesi gereken katmanlar body'ye portal edilir.
 
-- Today ana flow'dur ve kalabalıklaştırılmamalıdır.
-- AI günü desteklemeli, dashboard'un yerini almamalıdır.
-- Suggestions read-only insight verir; veri mutate etmez.
-- Reports/Streak copy'si task-derived veriyle uyumlu kalmalıdır.
-- Rank UI motive etmeli ama çocukça olmamalıdır.
-- Eksik rank SVG asset seti launch blocker değildir; fallback kabul edilmiştir.
+## Responsive Sözleşmesi
+
+- Breakpoint'ler:
+  - 1024 (`lg`) kabuğu değiştirir: altında telefon düzeni (prototip P2), üstünde web düzeni (P3).
+  - 768 (`md`) sayfa içi tablet ve iki kolon düzenlerini açar.
+  - `xl` / `2xl` kullanılmaz. 320–389 px dar ekran ince ayarları ekranların CSS modüllerindedir.
+- Kabuk payları:
+  - Yan boşluk 16 px (<640), 24 px (≥640).
+  - Mobilde üst 76 px ve alt 132 px, ikisine de `env(safe-area-inset-*)` eklenir.
+  - ≥1024 çerçeve en fazla 1520 px ve 20 px dolgulu, içerik en fazla 1200 px.
+- Safe area: `viewport-fit=cover`. Bar, nav, solma bantları, panel, toast, auth ve onboarding üst/alt güvenli alan payını kendisi alır. Yatay ekranda sol/sağ pay henüz alınmıyor (bilinen risk, `CURRENT_STATUS.md`).
+- <1024'te `html` scroll-padding'i kabuk paylarıyla aynıdır; klavye odağı sabit bar ve nav altında kalmaz.
+- Taşma: kabuk `overflow-x: clip` kullanır; taşma kaynağında düzeltilir (`minmax(0,1fr)`, `min-w-0`, kullanıcı metninde `[overflow-wrap:anywhere]`).
+- Dokunma hedefi ≥44 px. Görsel küçük kalacaksa vuruş alanı pseudo-element ya da negatif margin ile büyütülür (chip, switch, segmented, panel tutamacı).
+- Form alanları 16px'tir (`TextField`); <1024 ya da `pointer: coarse` iken panel (`role="dialog"`) içindeki bütün alanlar da 16px'e zorlanır (iOS odak zoom'u).
+- Viewport yüksekliğinden türeyen ölçülerde `dvh`/`svh`, kısa ekranlarda `max-height` sorguları kullanılır.
+- z sırası:
+  - aurora −1 < alt solma bandı 15 < üst solma bandı 34 < üst bar 35 < Lumi adası 40 < alt nav 50
+  - < panel perdesi 60 < panel 61 < palet perdesi 62 < palet 63 < onboarding katmanı 66 < toast 80
+  - Sayfaların kendi z-index'leri içerik katmanında izoledir.
+- Panel (`Sheet`):
+  - <1024 alttan cam paneldir: en fazla 560 px, perdeli. Tutamacın vuruş alanı 44 px; aşağı sürükleyince kapanır.
+  - ≥1024 ortalı diyalogdur: 520 px, `size="lg"` ile 640 px.
+  - body'ye portal edilir; `role="dialog"` ve `aria-modal` taşır, odağı içinde tutar. Esc yalnız en üstteki paneli kapatır.
+  - Kapanış geçişinde `inert` olur. Odak açan öğeye döner; o öğe DOM'dan kalktıysa `returnFocusFallbackRef`'e, o da yoksa `<main>`'e gider.
+- Kaydırma kilidi `lockPageScroll`: yığına duyarlıdır; kilit `body`'ye verilir, kaydırma çubuğu genişliği telafi edilir. `html`'e kilit verilmez, verilirse yapışkan kenar çubuğu ekrandan çıkar.
+- Toast (tek, `useToast`):
+  - <1024 alt nav'ın üstünde ortalı durur (98 px + safe-area; nav olmayan auth/onboarding'de 24 px); panel açıkken ekranın tepesine çıkar.
+  - ≥1024 sağ altta, kapat butonuyla durur.
+  - 5 sn görünür, isteğe bağlı "Geri al" taşır; üzerine gelince ya da odaktayken süre durur.
+- Doğrulama: `tests/e2e/responsive.spec.ts`, 12 route (5 auth + 7 dashboard) × 11 viewport (320–1920) için yatay taşmayı ve viewport dışında kırpılan metin/kontrolleri assert eder.
+  - `/`, `/onboarding` ve İlerleme'ye yönlenen eski route'lar yalnız yönlendirdiği için matriste yoktur.
+  - Varsayılan `test:e2e`'de skip edilir; `RESPONSIVE_E2E=1` ile açılır (dashboard route'ları `E2E_USER_*` ister).
+  - Filtreler `RESPONSIVE_ROUTES` / `RESPONSIVE_VIEWPORTS`. `RESPONSIVE_OUTPUT_DIR` ekran görüntüsü ve ölçüm JSON'u yazar; `RESPONSIVE_AUTH_STATE` oturum dosyasını yeniden kullanır (repo dışında tutulur).
+
+## Tema, Yoğunluk ve Erişilebilirlik Ayarları
+
+- Ayarlar > Genel > Deneyim:
+  - Görünüm: Aydınlık / Karanlık / Sistem. Varsayılan Aydınlık, sistem temasından bağımsızdır.
+  - Yoğunluk: Rahat 1.22 / Dengeli 1 / Kompakt 0.72. Değer `--dS` ile boşlukları ölçekler.
+  - Şeffaflığı azalt ve Hareketi azalt anahtarları.
+- Ayarlar tarayıcıda `localStorage` `lumimate:settings` anahtarında tutulur; DB'ye taşınmadı.
+  - `writeAppSettings` diğer anahtarları koruyarak yazar ve `lumimate:settings-changed` olayını yayar.
+  - "Ayarları temizle" görünüm ayarlarını varsayılana döndürür.
+- `SettingsApplier` ayarları `html` özniteliklerine yazar: `data-appearance`, `data-density`, `data-reduce-transparency`, `data-reduce-motion`. "Sistem" seçiliyse `prefers-color-scheme`'i izler.
+  - Sistem tercihleri `prefers-reduced-transparency` ve `prefers-reduced-motion` uygulama ayarından bağımsız olarak da uygulanır.
+- İlk kare: `app/layout.tsx` ilk boyama betiği aynı ayarları temalı route'larda boyamadan önce yazar. `theme-color`'u da uygulamanın geçerli temasına göre ekler ve günceller. Betik ve `SettingsApplier` birlikte güncellenir.
+- Tema kapsamı: `SettingsApplier`'ı bağlayan iki kabuk, `DashboardShell` (`/dashboard/*`) ve `AuthShell` (`/login`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`).
+  - Liste `layout.tsx` içindeki `themedPathPrefixes`'tir; yeni bir kabuk `SettingsApplier` bağlarsa öneki buraya eklenir.
+  - `/` ve `/onboarding` yalnız yönlendirir. Temalı kabuktan çıkınca öznitelikler kaldırılır.
+- Odak halkası: `button`, `a`, `input`, `select`, `textarea` için global `:focus-visible` 2px `--pri` outline'dır (offset 3px); yerel stil kaldırmaz. `overflow: hidden` halkayı kırpıyorsa halka köke taşınır (ör. Lumi adası).
+- Metin seçilebilir kalır; `select-none` yalnız basılı tutma ve sürükleme kontrollerinde kullanılır.
+- Kontrast: metin 4.5:1, 24px ve üstü 3:1; iki temada da sağlanır.
+
+## Ekran Kuralları
+
+- Bugün ana günlük akıştır ve kalabalıklaştırılmaz. İçeriği:
+  - Tarih ve tempo hapları, ilerleme küresi.
+  - Üç istatistik: seri ve XP/rank İlerleme'ye, kalan kcal Beslenme'ye gider.
+  - "Sıradaki" odak kartı: basılı tutarak tamamlanır; klavyede Enter/Boşluk doğrudan tamamlar.
+  - "Sonra" destesi ve "Tümünü gör".
+  - Beslenme özeti.
+  - Doğum günü kartı (yalnız o gün, Europe/Istanbul) ve ilk görev önerisi.
+- AI günü destekler, dashboard'un yerini almaz: sohbet Asistan sekmesindedir, Bugün'de sohbet kartı yoktur.
+- Öneriler read-only'dir (Lumi adası, kenar çubuğu kartı, İlerleme içgörüleri); veri mutate etmez.
+- İlerleme seri, rank/XP, son 7 gün ve içgörü verisini task-derived aggregate'ten okur. XP ödülü önceliğe göre 10/20/30'dur; sabit "+10 XP" yazılmaz.
+- Rank görsel asset kullanmaz (CSS rozet, "Rank N").
+- Backend'i olmayan kontrol gösterilmez: bellek aç/kapa anahtarı, hesabı sil, verilerimi indir, barkod ve tabak fotoğrafı yok. "Sesle söyle" tarayıcı desteklemiyorsa ya da mikrofon kapalıysa gizlenir.
+- Boş, yükleniyor ve hata durumları gerçek veriye göre tasarlanır.
+
+## Onboarding Arayüzü
+
+- Tanışma ve sayfa tanıtımları kart/modal değil, tam ekran katmandır (`components/onboarding`).
+  - Üstte geri, ilerleme segmentleri ve "Atla"; ortada büyük başlık ve görsel seçici; altta tam genişlik "Devam".
+  - Web'de 560 px kolondur. Akış ve veri: `ONBOARDING_IMPLEMENTATION_PLAN.md`.
+- Avatar gözleri boşta bakınır ve kırpar; seçilen avatar sevinir, diğeri ona bakar. Fareli cihazda imleci izler. Hareketi azalt açıkken sabittir.
+- Çark (doğum günü) ve cetvel (boy, kilo) sürükleme, dokunma ve ok tuşlarıyla çalışır.
+- Tanışma metni kutlamadan bahsetmez; doğum günü kartı sürprizdir.
 
 ## Formlar ve Auth UI
 
-- Auth formları LumiMate AI markasıyla tutarlı kalmalı.
-- Login/signup password visibility toggle destekler.
-- Verify/forgot/reset flow'ları mevcut Supabase Auth akışını bozmayacak şekilde korunur.
-- Validation mesajları sade olmalı.
-- Raw provider error gösterilmemelidir.
+- Auth ekranları `components/auth/AuthShell` kabuğunu kullanır: <1024 telefon düzeni; ≥1024 iki kolon (solda küre, başlık ve üç madde; sağda cam form kartı).
+- Login ve signup şifre göster/gizle destekler. Kayıtta 3 çizgili şifre gücü ve eşleşme kontrolü vardır.
+- E-posta doğrulama 6 kutulu OTP ve 30 sn sonra "Kodu tekrar gönder" kullanır. Şifremi unuttum 3 adımdır (E-posta / Kod / Şifre).
+- Verify, forgot ve reset akışları mevcut Supabase Auth akışını korur. Validation mesajları sadedir; raw provider error gösterilmez.
+- E2E sözleşmesi: placeholder "E-Posta" ve "Şifre", buton "Giriş Yap".
 
 ## Native Mobile Yönü
 
-Şu an web/Tailwind uygulanır. Expo/React Native UI bu fazda başlatılmaz.
+Web arayüzü Tailwind ve CSS değişkenleriyle yazılır; `apps/mobile` ayrı Expo/React Native uygulamasıdır ve bu tasarım ona taşınmadı.
 
 Uzun vadeli native ihtimali için:
 

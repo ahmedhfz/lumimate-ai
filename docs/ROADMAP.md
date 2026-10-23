@@ -54,7 +54,7 @@ Uygun küçük işler:
 Kural:
 
 - Backend/AI/security işlerinde ilgisiz UI polish yapılmaz.
-- Büyük redesign açıkça istenmedikçe başlamaz.
+- Büyük redesign açıkça istenmedikçe başlamaz. 2026-10'da kullanıcı isteğiyle liquid glass web redesign'ı yapıldı (`DESIGN_SYSTEM.md`, `CURRENT_STATUS.md`); bu fazdaki polish işleri yeni tasarım sistemiyle yürür.
 
 ## Phase 3: AI Assistant Improvements
 
@@ -96,5 +96,5 @@ Olası alanlar:
 - Finance/health integration (beslenme takibi hariç; bkz. `DECISIONS.md`, `NUTRITION_PLAN.md`).
 - Marketplace/reward sistemi.
 - Complex automation.
-- Büyük visual redesign.
+- Yeni büyük visual redesign (2026-10 liquid glass redesign'ı yapıldı).
 - Kullanıcı onayı olmadan data mutate eden AI action.
