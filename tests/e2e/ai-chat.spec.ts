@@ -6,6 +6,7 @@ import {
   expectNoRawContextLeak,
   expectNotOverlyContextForcedForGeneralChat,
   expectReadOnlyGuidance,
+  openAssistant,
   sendChatMessage,
 } from "./helpers/ai-chat";
 import {
@@ -73,6 +74,7 @@ test.describe("authenticated AI chat QA", () => {
 
   test.beforeEach(async ({ page }) => {
     await loginWithE2EUser(page);
+    await openAssistant(page);
   });
 
   test("authenticated chat smoke does not leak raw context", async ({ page }) => {
@@ -131,19 +133,29 @@ test.describe("authenticated AI chat QA", () => {
 
     await todayGroup.locator("button").first().click();
     await todayGroup.locator(`[data-chat-thread-id="${firstThread.id}"]`).click();
-    await expect(todayGroup.locator(`[data-chat-thread-id="${firstThread.id}"]`)).toHaveClass(/bg-primary-soft/);
+    await expect(todayGroup.locator(`[data-chat-thread-id="${firstThread.id}"]`)).toHaveAttribute("aria-current", "true");
   });
 
-  test("chat history sidebar toggles on mobile", async ({ page }) => {
+  test("chat history panel opens and closes on mobile", async ({ page }) => {
+    // <1024'te geçmiş kenar listesi yerine alttan açılan paneldir (role="dialog").
     await page.setViewportSize({ width: 390, height: 844 });
-    const historyPanelTitle = page.locator("aside").getByText("Sohbet geçmişi", { exact: true });
+    const openButton = page.getByRole("button", { name: "Sohbet geçmişini aç" });
+    const historyPanel = page.getByRole("dialog", { name: "Sohbet geçmişi" });
 
-    await expect(historyPanelTitle).toBeVisible();
-    await page.getByRole("button", { name: "Sohbet geçmişini kapat" }).click();
-    await expect(historyPanelTitle).toBeHidden();
+    await expect(openButton).toBeVisible();
+    await expect(historyPanel).toBeHidden();
+    await openButton.click();
+    await expect(historyPanel).toBeVisible();
+    await expect(historyPanel.getByRole("button", { name: "Yeni sohbet" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Sohbet geçmişini aç" }).click();
-    await expect(historyPanelTitle).toBeVisible();
+    await historyPanel.getByRole("button", { name: "Paneli kapat" }).click();
+    await expect(historyPanel).toBeHidden();
+    await expect(openButton).toBeFocused();
+
+    await openButton.click();
+    await expect(historyPanel).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(historyPanel).toBeHidden();
   });
 
   test("action request stays read-only and makes no DB action claim", async ({ page }) => {

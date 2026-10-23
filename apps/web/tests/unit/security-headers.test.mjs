@@ -21,7 +21,12 @@ test("zorunlu güvenlik header'ları ve gerçek bağlantı origin'leri korunur",
   assert.equal(byName.get("X-Content-Type-Options"), "nosniff");
   assert.equal(byName.get("Referrer-Policy"), "strict-origin-when-cross-origin");
   assert.equal(byName.get("X-Frame-Options"), "DENY");
-  assert.match(byName.get("Permissions-Policy"), /camera=\(\)/);
+  const permissions = byName.get("Permissions-Policy");
+  // Mikrofon yalnız kendi origin'imizde ("Sesle söyle"); kamera, konum, ödeme ve USB kapalı kalır.
+  assert.match(permissions, /(^|, )microphone=\(self\)(,|$)/);
+  for (const feature of ["camera", "geolocation", "payment", "usb"]) {
+    assert.match(permissions, new RegExp(`(^|, )${feature}=\\(\\)(,|$)`));
+  }
   assert.match(csp, /frame-ancestors 'none'/);
   assert.match(csp, /https:\/\/\*\.supabase\.co/);
   assert.match(csp, /wss:\/\/\*\.supabase\.co/);

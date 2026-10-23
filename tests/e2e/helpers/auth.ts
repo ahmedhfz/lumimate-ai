@@ -14,5 +14,6 @@ export async function loginWithE2EUser(page: Page) {
   await page.getByRole("button", { name: /^Giriş Yap$/ }).click();
 
   await page.waitForURL("**/dashboard/today", { timeout: 30_000 });
-  await expect(page.getByRole("heading", { name: /Gün Arkadaşım/i })).toBeVisible({ timeout: 30_000 });
+  // Sohbet Asistan sekmesine taşındı; giriş sonrası Bugün sayfasının içeriği (tek <main>) beklenir.
+  await expect(page.locator("main").first()).toBeVisible({ timeout: 30_000 });
 }

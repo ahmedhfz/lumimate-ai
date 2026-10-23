@@ -33,25 +33,24 @@ const VIEWPORTS: ResponsiveViewport[] = [
   { name: "d1920", width: 1920, height: 1080 },
 ];
 
+// "/" ve "/onboarding" yalnız yönlendirir (auth-session ve onboarding spec'leri doğrular); ölçülecek sayfaları yok.
 const PUBLIC_ROUTES = [
-  "/",
   "/login",
   "/signup",
   "/forgot-password",
   "/reset-password",
   "/verify-email",
-  "/onboarding",
 ];
 
+// /dashboard/streak, /reports ve /suggestions İlerleme'ye yönlendiği için matriste yok (yönlendirme testte hata sayılır).
 const DASHBOARD_ROUTES = [
   "/dashboard/today",
-  "/dashboard/plan",
   "/dashboard/day-flow",
-  "/dashboard/reports",
-  "/dashboard/streak",
-  "/dashboard/suggestions",
-  "/dashboard/settings",
+  "/dashboard/plan",
+  "/dashboard/companion",
   "/dashboard/nutrition",
+  "/dashboard/progress",
+  "/dashboard/settings",
 ];
 
 // Opsiyonel: ekran görüntüsü + ölçüm JSON'u yazılacak klasör ve route/viewport filtreleri.
@@ -65,7 +64,7 @@ const viewports = VIEWPORTS.filter((viewport) => !viewportFilter || viewportFilt
 let cachedAuthState: StorageState | undefined;
 
 test.describe("responsive layout", () => {
-  // 15 route × 11 viewport (~165 test, birkaç dakika); hosted release smoke'u uzatmamak için açıkça istenince koşar.
+  // 12 route × 11 viewport (~132 test, birkaç dakika); hosted release smoke'u uzatmamak için açıkça istenince koşar.
   test.skip(process.env.RESPONSIVE_E2E !== "1", "Responsive matris yalnız RESPONSIVE_E2E=1 ile koşar.");
 
   test.describe("public routes", () => {
