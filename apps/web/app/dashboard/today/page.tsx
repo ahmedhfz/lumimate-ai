@@ -1,466 +1,351 @@
 "use client";
 
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { AppTask, TaskFormValues, getTodayDateKey } from "@/lib/task-data";
-import { calculateTaskCompletionSummary, calculateTaskTempo } from "@/lib/features/tasks/calculations";
-import { selectTaskById, selectTasksForDate } from "@/lib/features/tasks/selectors";
-import { useDashboardDefaultTaskRange, useDashboardProfile, useDashboardTasks } from "@/lib/use-dashboard-data";
-import { useAnimatedNumber } from "@/lib/use-animated-number";
-import { Card } from "@/components/ui/Card";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { SolarIcon } from "@/components/icons/solar";
+import { LumiIsland, firstNameOf, useDayGreeting } from "@/components/layout/LumiIsland";
+import { TaskDetailSheet } from "@/components/tasks/TaskDetailSheet";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
-import { TodayAssistantCard } from "@/components/dashboard/today/TodayAssistantCard";
-import { TodayHero } from "@/components/dashboard/today/TodayHero";
-import { TodayNutritionCard } from "@/components/dashboard/today/TodayNutritionCard";
-import { TodaySummaryCard } from "@/components/dashboard/today/TodaySummaryCard";
-import { TodayTasksCard } from "@/components/dashboard/today/TodayTasksCard";
-import type { TodayChatMessage, TodayChatThread } from "@/components/dashboard/today/types";
+import { ErrorNotice, useRetry } from "@/components/ui/glass";
+import { BirthdayCard } from "@/components/dashboard/today/BirthdayCard";
+import { FirstTaskCard } from "@/components/dashboard/today/FirstTaskCard";
+import { FocusCard } from "@/components/dashboard/today/FocusCard";
+import { ProgressOrb } from "@/components/dashboard/today/ProgressOrb";
+import { TodayLumiCard } from "@/components/dashboard/today/TodayLumiCard";
+import { NutritionCard, NutritionRow } from "@/components/dashboard/today/TodayNutrition";
+import { StatPills, StatRows, type TodayStatsData } from "@/components/dashboard/today/TodayStats";
+import { UpNext } from "@/components/dashboard/today/UpNext";
+import {
+  useFocusCompletion,
+  useIstanbulNowMinutes,
+  useLevelReady,
+  useToggleTaskWithToast,
+  useUndoDeleteWithToast,
+} from "@/components/dashboard/today/today-hooks";
+import { datePillLabel, isOpenTask } from "@/components/dashboard/today/today-model";
+import { useIntroSaved } from "@/components/onboarding/OnboardingContext";
+import { PROFILE_CHANGED_EVENT } from "@/lib/events";
+import { getRemainingKcal } from "@/lib/features/nutrition/calculations";
+import { fallbackProfile } from "@/lib/features/profile/mappers";
+import { nextRankLabel } from "@/lib/features/profile/rank-label";
+import { useNutritionDay } from "@/lib/features/nutrition/use-nutrition-day";
+import { calculateTaskTempo } from "@/lib/features/tasks/calculations";
+import { selectTasksForDate } from "@/lib/features/tasks/selectors";
 import { clearFirstTaskSuggestion, readFirstTaskSuggestion } from "@/lib/onboarding/draft";
-import { centeredPopupToastVariants } from "@/lib/motion-presets";
+import { getTodayDateKey, type AppTask, type TaskFormValues } from "@/lib/task-data";
+import {
+  useDashboardAnalytics,
+  useDashboardDefaultTaskRange,
+  useDashboardProfile,
+  useDashboardTasks,
+} from "@/lib/use-dashboard-data";
 
-const initialAssistantText = "Bugün için tek hedef: sıradaki küçük adımı seç ve ilerlet.";
-const SUMMARY_PROGRESS_ANIMATION_MS = 2200;
+// Bugün (P2 mobil / P3 web). <768: P2 tek kolon (tarih ve tempo hapları, küre, üç istatistik hapı, Sıradaki,
+// Sonra destesi, beslenme satırı). ≥768: P3 kartları (Günün ilerlemesi | Sıradaki + Sonra listesi | Lumi + Beslenme);
+// ≥1024 başlıkta selam, "Görev ekle" ve Lumi hapı (mobilde bunlar kabuğun üst barında).
 
-type TaskFeedback = {
-  id: string;
-  message: string;
-} | null;
-
-type ChatHistoryResponse = {
-  threadId?: string | null;
-  selectedDate?: string;
-  threads?: TodayChatThread[];
-  messages?: {
-    id: string;
-    role: "user" | "assistant";
-    content: string;
-    createdAt: string;
-    memoryAction?: ChatMemoryActionResponse;
-  }[];
-  error?: string;
-};
-
-type ChatMemoryActionResponse = {
-  routeType?: string;
-  status?: string;
-  content?: string | null;
-};
-
-type ChatPostResponse = {
-  reply?: string;
-  threadId?: string;
-  thread?: TodayChatThread;
-  error?: string;
-  memoryAction?: ChatMemoryActionResponse;
-};
-
-type ChatThreadCreateResponse = {
-  thread?: TodayChatThread;
-  error?: string;
-};
+const pillClass = "glass-card rounded-full px-[12px] py-[7px] text-[13px] font-semibold leading-4";
 
 export default function TodayPage() {
   const todayKey = getTodayDateKey();
+  const titleId = useId();
   const profile = useDashboardProfile();
-  const { tasks, loading, error, saveTask, toggleTask, deleteTask, deletedTask, undoDeleteTask, dismissDeletedTask } = useDashboardTasks();
+  const { analytics, loading: analyticsLoading } = useDashboardAnalytics();
+  const {
+    tasks,
+    todayRangeTasks,
+    todayRangeStatus,
+    error,
+    reload,
+    saveTask,
+    toggleTask,
+    deleteTask,
+    deletedTask,
+    undoDeleteTask,
+    dismissDeletedTask,
+  } = useDashboardTasks();
   useDashboardDefaultTaskRange();
-  const [assistantDraft, setAssistantDraft] = useState("");
-  const [chatMessages, setChatMessages] = useState<TodayChatMessage[]>([
-    { id: "initial-assistant-message", role: "assistant", content: initialAssistantText },
-  ]);
-  const [chatThreads, setChatThreads] = useState<TodayChatThread[]>([]);
-  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
-  const [selectedChatDate, setSelectedChatDate] = useState<string>(todayKey);
-  const [chatHistoryLoading, setChatHistoryLoading] = useState(false);
-  const [assistantLoading, setAssistantLoading] = useState(false);
-  const [assistantError, setAssistantError] = useState("");
-  const chatScrollRef = useRef<HTMLDivElement>(null);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const nutrition = useNutritionDay();
+  const nowMinutes = useIstanbulNowMinutes();
+  const levelReady = useLevelReady();
+  const greeting = useDayGreeting();
+  const toggleWithToast = useToggleTaskWithToast(toggleTask);
+  const undoDelete = useUndoDeleteWithToast(undoDeleteTask);
+
+  const [createOpen, setCreateOpen] = useState(false);
   const [initialTaskTitle, setInitialTaskTitle] = useState("");
+  const [detailTaskId, setDetailTaskId] = useState<string | null>(null);
   const [firstTaskSuggestion, setFirstTaskSuggestion] = useState<string | null>(null);
-  const [taskFeedback, setTaskFeedback] = useState<TaskFeedback>(null);
+  const shownSuggestionRef = useRef<string | null>(null);
+  const focusColumnRef = useRef<HTMLDivElement>(null);
 
-  const todayTasks = selectTasksForDate(tasks, todayKey);
-  const { completedCount, completionRate, remainingCount, totalCount } = calculateTaskCompletionSummary(todayTasks);
-  const animatedCompletionRate = useAnimatedNumber(completionRate, {
-    duration: SUMMARY_PROGRESS_ANIMATION_MS,
-    easing: "easeInOut",
-  });
-  const animatedCompletedCount = useAnimatedNumber(completedCount, {
-    duration: SUMMARY_PROGRESS_ANIMATION_MS,
-    easing: "easeInOut",
-  });
-  const animatedRemainingCount = useAnimatedNumber(remainingCount, {
-    duration: SUMMARY_PROGRESS_ANIMATION_MS,
-    easing: "easeInOut",
-  });
-  const animatedTotalTasks = useAnimatedNumber(totalCount, {
-    duration: SUMMARY_PROGRESS_ANIMATION_MS,
-    easing: "easeInOut",
-  });
-  const tempo = calculateTaskTempo({ completedCount, remainingCount });
-  const editingTask = selectTaskById(tasks, editingTaskId);
-  const displayName = profile?.displayName ?? "Kullanıcı";
-  const firstName = displayName.split(" ")[0] || displayName;
-  const displayedCompletionRate = Math.round(animatedCompletionRate);
-  const displayedCompletedCount = Math.round(animatedCompletedCount);
-  const displayedRemainingCount = Math.round(animatedRemainingCount);
-  const displayedTotalTasks = Math.round(animatedTotalTasks);
-  const summaryProgressStyle = {
-    "--summary-progress-angle": `${animatedCompletionRate * 3.6}deg`,
-  } as CSSProperties;
+  // Bugünün görevleri: aktif aralık bugünü kapsamasa da (ör. Plan'dan gelince) bugünü içeren liste.
+  const tasksReady = todayRangeStatus === "ready";
+  const showError = !tasksReady && Boolean(error);
+  const tasksLoading = !tasksReady && !showError;
+  const tasksStatus = tasksReady ? "ready" : showError ? "error" : "loading";
+  // "Tekrar dene" sürerken not yerinde kalır (veri katmanı hatayı temizlese de); düğme odakta, spinner'lı.
+  const { retrying: retryingTasks, retry: retryTasks } = useRetry(() => reload({ showLoading: true }));
+  const todayTasks = useMemo(() => selectTasksForDate(todayRangeTasks, todayKey), [todayRangeTasks, todayKey]);
+  const taskCount = todayTasks.length;
+  const doneCount = todayTasks.filter((task) => !isOpenTask(task)).length;
+  const remainingCount = taskCount - doneCount;
+  const ratio = taskCount ? doneCount / taskCount : 0;
+  const percent = Math.round(ratio * 100);
+  const tempo = calculateTaskTempo({ completedCount: doneCount, remainingCount });
 
-  useEffect(() => {
-    if (!taskFeedback) return;
-
-    const timeout = window.setTimeout(() => setTaskFeedback(null), 3200);
-    return () => window.clearTimeout(timeout);
-  }, [taskFeedback]);
-
-  useEffect(() => {
-    const suggestion = readFirstTaskSuggestion();
-    if (!suggestion) return;
-
-    setFirstTaskSuggestion(suggestion);
-    void trackProductEvent("first_task_cta_shown", { source: "today" });
-  }, []);
-
-  const scrollChatToBottom = useCallback(() => {
-    const chatScroll = chatScrollRef.current;
-    if (!chatScroll) return;
-
-    window.requestAnimationFrame(() => {
-      chatScroll.scrollTop = chatScroll.scrollHeight;
-    });
-  }, []);
-
-  useEffect(() => {
-    scrollChatToBottom();
-  }, [assistantLoading, chatMessages, scrollChatToBottom]);
-
-  const finishMessageAnimation = useCallback((messageId: string) => {
-    setChatMessages((messages) =>
-      messages.map((message) => message.id === messageId ? { ...message, animate: false } : message),
-    );
-  }, []);
-
-  const loadChatHistory = useCallback(
-    async ({ date, threadId, signal }: { date: string; threadId?: string | null; signal?: AbortSignal }) => {
-      setChatHistoryLoading(true);
-      setAssistantError("");
-
-      try {
-        const params = new URLSearchParams({ date });
-
-        if (threadId) {
-          params.set("threadId", threadId);
-        }
-
-        const response = await fetch(`/api/ai/chat?${params.toString()}`, { signal });
-        const data = (await response.json().catch(() => ({}))) as ChatHistoryResponse;
-
-        if (!response.ok) {
-          throw new Error(data.error || "Sohbet geçmişi yüklenemedi.");
-        }
-
-        const messages = (data.messages ?? []).filter(
-          (message): message is NonNullable<ChatHistoryResponse["messages"]>[number] =>
-            message.role === "user" || message.role === "assistant",
-        );
-
-        setChatThreads(data.threads ?? []);
-        setSelectedChatDate(data.selectedDate ?? date);
-        setActiveThreadId(data.threadId ?? null);
-        setChatMessages(
-          messages.length
-            ? messages.map((message) => ({
-                id: message.id,
-                role: message.role,
-                content: message.content,
-                memoryAction: getMemoryAction(message.memoryAction),
-              }))
-            : [{ id: "initial-assistant-message", role: "assistant", content: initialAssistantText }],
-        );
-      } catch (historyError) {
-        if (historyError instanceof DOMException && historyError.name === "AbortError") return;
-
-        console.error("[today/chat] history load failed", historyError);
-        setAssistantError("Sohbet geçmişi yüklenemedi.");
-      } finally {
-        if (!signal?.aborted) {
-          setChatHistoryLoading(false);
-        }
-      }
-    },
-    [],
+  const { focus, phase, burst, complete } = useFocusCompletion(todayTasks, toggleWithToast);
+  const upcoming = useMemo(
+    () => todayTasks.filter((task) => isOpenTask(task) && task.id !== focus?.id),
+    [todayTasks, focus?.id],
   );
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadChatHistory({ date: todayKey, signal: controller.signal });
+  const ready = levelReady && tasksReady;
 
-    return () => controller.abort();
-  }, [loadChatHistory, todayKey]);
-
-  const openCreateModal = () => {
-    setEditingTaskId(null);
-    setInitialTaskTitle("");
-    setModalOpen(true);
+  // İstatistikler: yüklenirken ve okunamadığında "—" (yanıltıcı 0 XP / "Rank 1" yok). profiles ya da ranks okunamadıysa
+  // profil `incomplete` gelir (fallbackProfile da öyle): XP/rank gösterilmez. Ad yalnız gerçek profilden alınır
+  // (fallbackProfile'daki "Kullanıcı" selamda kullanılmaz).
+  const profileReady = profile && !profile.incomplete ? profile : null;
+  const displayName = profile && profile !== fallbackProfile ? profile.displayName : null;
+  const nutritionProfile = nutrition.day?.profile ?? null;
+  const remainingKcal = nutritionProfile ? getRemainingKcal(nutritionProfile.kcal_target, nutrition.day?.totals.kcal ?? 0) : null;
+  const stats: TodayStatsData = {
+    streak: analytics
+      ? { status: "ready", current: analytics.streak.currentStreak, best: analytics.streak.bestStreak }
+      : { status: analyticsLoading ? "loading" : "error" },
+    xp: profileReady
+      ? {
+          status: "ready",
+          total: profileReady.totalXp,
+          rankName: profileReady.rankName,
+          // İlerleme'deki RankCard ile aynı yardımcı (buildRankView ile aynı sonraki rank adı yedeği): iki ekran aynı metni yazar.
+          toNextLabel: nextRankLabel(
+            profileReady.nextRankMinXp === null
+              ? null
+              : (profileReady.nextRankName ?? `Rank ${profileReady.currentRank + 1}`),
+            profileReady.nextRankMinXp === null ? null : profileReady.nextRankMinXp - profileReady.totalXp,
+          ),
+        }
+      : { status: profile === null ? "loading" : "error" },
+    kcal: nutrition.day
+      ? nutritionProfile && remainingKcal
+        ? {
+            status: "ready",
+            hasProfile: true,
+            amount: remainingKcal.amount,
+            over: remainingKcal.over,
+            consumed: nutrition.day.totals.kcal,
+            target: nutritionProfile.kcal_target,
+          }
+        : { status: "ready", hasProfile: false }
+      : { status: nutrition.error && !nutrition.loading ? "error" : "loading" },
   };
 
-  const openOnboardingTaskModal = () => {
-    if (!firstTaskSuggestion) return;
+  const firstName = firstNameOf(displayName);
+  const heading = greeting ? (firstName ? `${greeting}, ${firstName}` : greeting) : null;
+  const subtitle = tasksReady
+    ? taskCount === 0
+      ? "Bugün için planlanmış görev yok."
+      : remainingCount === 0
+        ? `Bugünkü ${taskCount} görevin hepsi tamam.`
+        : `${doneCount} / ${taskCount} görev tamam · ${remainingCount} görev kaldı`
+    : showError
+      ? "Görevler yüklenemedi."
+      : "Görevler yükleniyor…";
 
-    setEditingTaskId(null);
-    setInitialTaskTitle(firstTaskSuggestion);
-    setModalOpen(true);
+  // İlk görev önerisi localStorage'da (istemcide okunur): mount'ta ve öneri yazıldığında yeniden okunur. Bugün tanıtımı
+  // bu sayfanın üstünde biter ve öneriyi yazar (intro-saved "today"); eski misafir taslağı yolu PROFILE_CHANGED yayınlar.
+  // first_task_cta_shown her öneri için bir kez gönderilir.
+  const refreshFirstTaskSuggestion = useCallback(() => {
+    const suggestion = readFirstTaskSuggestion();
+    setFirstTaskSuggestion(suggestion);
+    if (shownSuggestionRef.current === suggestion) return;
+    shownSuggestionRef.current = suggestion;
+    if (suggestion) void trackProductEvent("first_task_cta_shown", { source: "today" });
+  }, []);
+
+  useEffect(() => {
+    refreshFirstTaskSuggestion();
+    window.addEventListener(PROFILE_CHANGED_EVENT, refreshFirstTaskSuggestion);
+    return () => window.removeEventListener(PROFILE_CHANGED_EVENT, refreshFirstTaskSuggestion);
+  }, [refreshFirstTaskSuggestion]);
+
+  useIntroSaved((flow) => {
+    if (flow === "today") refreshFirstTaskSuggestion();
+  });
+
+  const openCreate = useCallback((title = "") => {
+    setInitialTaskTitle(title);
+    setCreateOpen(true);
+  }, []);
+
+  const closeCreate = useCallback(() => {
+    setCreateOpen(false);
+    setInitialTaskTitle("");
+  }, []);
+
+  const handleCreate = async (values: TaskFormValues) => {
+    const result = await saveTask(values);
+    if (!result.ok) throw new Error(result.error);
+    if (firstTaskSuggestion && values.title.trim() === firstTaskSuggestion) {
+      clearFirstTaskSuggestion();
+      refreshFirstTaskSuggestion();
+    }
+    closeCreate();
+  };
+
+  const addFirstTask = () => {
+    if (!firstTaskSuggestion) return;
+    openCreate(firstTaskSuggestion);
     void trackProductEvent("first_task_cta_clicked", { source: "today" });
   };
 
-  const dismissFirstTaskSuggestion = () => {
+  const dismissFirstTask = () => {
     clearFirstTaskSuggestion();
-    setFirstTaskSuggestion(null);
-    setInitialTaskTitle("");
+    refreshFirstTaskSuggestion();
     void trackProductEvent("first_task_cta_dismissed", { source: "today" });
   };
 
-  const openEditModal = (task: AppTask) => {
-    setEditingTaskId(task.id);
-    setInitialTaskTitle("");
-    setModalOpen(true);
-  };
-
-  const closeModal = () => {
-    setModalOpen(false);
-    setEditingTaskId(null);
-    setInitialTaskTitle("");
-  };
-
-  const handleSaveTask = async (values: TaskFormValues) => {
-    const result = await saveTask(values, editingTask?.id);
-    if (!result.ok) throw new Error(result.error);
-    if (!editingTask && firstTaskSuggestion && values.title.trim() === firstTaskSuggestion) {
-      clearFirstTaskSuggestion();
-      setFirstTaskSuggestion(null);
-    }
-    closeModal();
-  };
-
-  const handleToggleTask = async (task: AppTask) => {
-    const completing = task.status !== "done";
-    const result = await toggleTask(task);
-
-    if (completing && result.ok) {
-      setTaskFeedback({
-        id: `${task.id}-${Date.now()}`,
-        message: `+${task.xpReward} XP kaydedildi. Streak ve progress güncellendi.`,
-      });
-    }
-  };
-
-  const upsertChatThread = useCallback((thread: TodayChatThread) => {
-    setChatThreads((threads) => [thread, ...threads.filter((item) => item.id !== thread.id)]);
-  }, []);
-
-  const handleSelectChatThread = useCallback(
-    (thread: TodayChatThread) => {
-      void loadChatHistory({ date: thread.threadDate, threadId: thread.id });
-    },
-    [loadChatHistory],
-  );
-
-  const handleCreateChatThread = useCallback(async () => {
-    if (assistantLoading || chatHistoryLoading) return;
-
-    setAssistantError("");
-    setChatHistoryLoading(true);
-
-    try {
-      const response = await fetch("/api/ai/chat/threads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date: todayKey }),
-      });
-      const data = (await response.json().catch(() => ({}))) as ChatThreadCreateResponse;
-
-      if (!response.ok || !data.thread) {
-        throw new Error(data.error || "Yeni sohbet açılamadı.");
-      }
-
-      upsertChatThread(data.thread);
-      setActiveThreadId(data.thread.id);
-      setSelectedChatDate(data.thread.threadDate);
-      setChatMessages([{ id: "initial-assistant-message", role: "assistant", content: initialAssistantText }]);
-    } catch (createError) {
-      setAssistantError(createError instanceof Error ? createError.message : "Yeni sohbet açılamadı.");
-    } finally {
-      setChatHistoryLoading(false);
-    }
-  }, [assistantLoading, chatHistoryLoading, todayKey, upsertChatThread]);
-
-  const sendAssistantMessage = async (text = assistantDraft) => {
-    const cleanText = text.trim();
-    if (!cleanText || assistantLoading) return;
-
-    setAssistantError("");
-    setAssistantDraft("");
-    setAssistantLoading(true);
-    setChatMessages((messages) => [
-      ...messages,
-      { id: `user-${Date.now()}`, role: "user", content: cleanText },
-    ]);
-
-    try {
-      const response = await fetch("/api/ai/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: cleanText, threadId: activeThreadId, date: selectedChatDate }),
-      });
-      const data = (await response.json().catch(() => ({}))) as ChatPostResponse;
-
-      if (!response.ok || !data.reply) {
-        throw new Error(data.error || "AI cevabı alınamadı.");
-      }
-
-      if (data.thread) {
-        upsertChatThread(data.thread);
-        setActiveThreadId(data.thread.id);
-        setSelectedChatDate(data.thread.threadDate);
-      } else if (data.threadId) {
-        setActiveThreadId(data.threadId);
-      }
-
-      setChatMessages((messages) => [
-        ...messages,
-        {
-          id: `assistant-${Date.now()}`,
-          role: "assistant",
-          content: data.reply ?? "",
-          animate: true,
-          memoryAction: getMemoryAction(data.memoryAction),
-        },
-      ]);
-    } catch (sendError) {
-      setAssistantError(sendError instanceof Error ? sendError.message : "AI cevabı alınamadı.");
-    } finally {
-      setAssistantLoading(false);
-    }
-  };
+  const openTask = useCallback((task: AppTask) => setDetailTaskId(task.id), []);
+  const detailTask =
+    (detailTaskId && (tasks.find((task) => task.id === detailTaskId) ?? todayRangeTasks.find((task) => task.id === detailTaskId))) ||
+    null;
 
   return (
-    <main className="space-y-5">
-      <TodayHero firstName={firstName} onCreateTask={openCreateModal} />
-
-      {error ? (
-        <Card className="border-rose/20 bg-pink-50 p-4 text-sm font-semibold text-rose" padding="none">
-          {error}
-        </Card>
-      ) : null}
+    <main aria-labelledby={titleId} className="md:flex md:flex-col md:gap-d-20">
+      <header className="lm-rise relative z-[6] flex flex-wrap items-end justify-between gap-x-[20px] gap-y-[16px]">
+        <div className="w-full min-w-0 lg:w-auto">
+          <div className="flex items-center justify-between gap-[8px] lg:flex-wrap lg:justify-start">
+            <span className={pillClass}>{datePillLabel(todayKey)}</span>
+            {/* Tempo görev sayılarından hesaplanır; liste okunmadan gösterilmez. */}
+            {tasksReady ? <span className={pillClass}>{tempo} tempo</span> : null}
+          </div>
+          <h1 id={titleId} className="lm-h1 sr-only lg:not-sr-only lg:mt-[14px]">
+            {heading ?? "Bugün"}
+          </h1>
+          <p className="lm-sub hidden lg:block">{subtitle}</p>
+        </div>
+        <div className="hidden flex-wrap items-center gap-[10px] lg:flex">
+          <button
+            type="button"
+            className="lm-btn lm-hv h-[44px] gap-[6px] rounded-full pl-[14px] pr-[18px] text-[14px]"
+            onClick={() => openCreate()}
+          >
+            <SolarIcon name="add-circle" variant="bold" size={18} />
+            Görev ekle
+          </button>
+          <LumiIsland variant="header" resetKey="today" />
+        </div>
+      </header>
 
       {firstTaskSuggestion ? (
-        <Card className="border-primary/15 bg-lilac/60 p-4" padding="none" data-testid="first-task-cta">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-bold text-primary">Onboarding sonrasi ilk kucuk adim</p>
-              <p className="mt-1 text-sm font-semibold text-ink">{firstTaskSuggestion}</p>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <button
-                type="button"
-                onClick={dismissFirstTaskSuggestion}
-                className="h-10 rounded-button border border-border bg-[var(--surface-card)] px-4 text-sm font-semibold text-muted transition hover:text-primary"
-              >
-                Simdilik gec
-              </button>
-              <button
-                type="button"
-                onClick={openOnboardingTaskModal}
-                className="h-10 rounded-button bg-primary-soft px-4 text-sm font-semibold text-white shadow-button transition"
-              >
-                Gorev olarak ekle
-              </button>
-            </div>
-          </div>
-        </Card>
+        <FirstTaskCard title={firstTaskSuggestion} onAdd={addFirstTask} onDismiss={dismissFirstTask} />
       ) : null}
 
-      <section className="grid grid-cols-1 gap-5 xl:h-[calc(100dvh-190px)] xl:min-h-[760px] xl:grid-cols-[minmax(0,1fr)_390px] 2xl:grid-cols-[minmax(0,1fr)_430px]">
-        {/* Beslenme kartı sohbet kolonunun üstünde: xl'de yüksekliği sohbetten düşer, görev kolonu kısalmaz.
-            DOM/Tab sırası (kart → sohbet → Özet ve Görevler) xl'deki sol → sağ düzeni izler. <1280'de yan kolon
-            order-first ile görsel olarak öne alınır; orada Tab sırası görsel sırayla örtüşmez (bilinçli ödünleşim). */}
-        <div className="grid min-h-0 min-w-0 grid-cols-1 gap-5 xl:grid-rows-[auto_minmax(0,1fr)]">
-          <TodayNutritionCard />
-          <TodayAssistantCard
-            messages={chatMessages}
-            threads={chatThreads}
-            activeThreadId={activeThreadId}
-            selectedDate={selectedChatDate}
-            todayKey={todayKey}
-            draft={assistantDraft}
-            loading={assistantLoading}
-            historyLoading={chatHistoryLoading}
-            error={assistantError}
-            chatScrollRef={chatScrollRef}
-            onThreadSelect={handleSelectChatThread}
-            onCreateThread={handleCreateChatThread}
-            onDraftChange={setAssistantDraft}
-            onSendMessage={sendAssistantMessage}
-            onFinishMessageAnimation={finishMessageAnimation}
-            onScrollChatToBottom={scrollChatToBottom}
-          />
+      {showError || (retryingTasks && !tasksReady) ? (
+        // Veri katmanının ham hatası ("TypeError: Failed to fetch", RPC mesajı) kullanıcıya gösterilmez.
+        <ErrorNotice
+          title="Görevler yüklenemedi."
+          onRetry={retryTasks}
+          retrying={retryingTasks}
+          className="mt-[12px] md:mt-0"
+        />
+      ) : null}
+
+      <BirthdayCard firstName={firstName} todayKey={todayKey} />
+
+      <div className="md:grid md:grid-cols-[272px_minmax(0,1fr)] md:items-stretch md:gap-d-20 min-[1360px]:grid-cols-[288px_minmax(0,1fr)_320px]">
+        {/* Mobil (P2): kart dışında küre ve üç hap */}
+        <div className="md:hidden">
+          <div className="lm-rise mx-auto mt-[4px] w-[224px]" style={{ animationDelay: "60ms" }}>
+            <ProgressOrb
+              ratio={ratio}
+              percent={percent}
+              doneCount={doneCount}
+              taskCount={taskCount}
+              ready={ready}
+              status={tasksStatus}
+              pulse={phase === "success"}
+              glassy
+            />
+          </div>
+          <StatPills stats={stats} countReady={levelReady} />
         </div>
 
-        <div className="order-first grid min-h-0 grid-cols-1 gap-5 xl:order-none xl:grid-rows-[auto_minmax(0,1fr)]">
-          <TodaySummaryCard
-            completionRate={displayedCompletionRate}
-            completedCount={displayedCompletedCount}
-            remainingCount={displayedRemainingCount}
-            totalTasks={displayedTotalTasks}
-            tempo={tempo}
-            progressStyle={summaryProgressStyle}
-          />
-          <TodayTasksCard
-            loading={loading}
-            tasks={todayTasks}
-            remainingCount={displayedRemainingCount}
-            completedCount={displayedCompletedCount}
-            onCreateTask={openCreateModal}
-            onToggleTask={handleToggleTask}
-            onEditTask={openEditModal}
-            onDeleteTask={deleteTask}
-          />
-        </div>
-      </section>
+        {/* ≥768 (P3): Günün ilerlemesi kartı */}
+        <section
+          aria-label="Günün ilerlemesi"
+          className="glass-card lm-rise hidden flex-col rounded-[32px] px-[calc(18px*var(--dS))] pb-[calc(18px*var(--dS))] pt-[calc(20px*var(--dS))] md:flex"
+          style={{ animationDelay: "60ms" }}
+        >
+          <div className="flex items-center justify-between gap-[8px]">
+            <h2 className="lm-h2">Günün ilerlemesi</h2>
+            {tasksReady ? <span className="lm-mut text-[13px] font-semibold">{tempo}</span> : null}
+          </div>
+          <div className="grid min-h-[248px] flex-1 place-items-center py-[8px]">
+            <ProgressOrb
+              ratio={ratio}
+              percent={percent}
+              doneCount={doneCount}
+              taskCount={taskCount}
+              ready={ready}
+              status={tasksStatus}
+              pulse={phase === "success"}
+            />
+          </div>
+          <StatRows stats={stats} countReady={levelReady} />
+        </section>
 
-      <MotionConfig reducedMotion="user">
-        <AnimatePresence>
-          {taskFeedback ? (
-            <motion.div
-              key={taskFeedback.id}
-              className="fixed bottom-28 left-1/2 z-[70] w-[min(380px,calc(100vw-32px))] -translate-x-1/2 rounded-[18px] border border-success/20 bg-white px-4 py-3 text-sm font-semibold text-success shadow-[0_18px_54px_rgba(65,40,130,0.16)] lg:bottom-5"
-              variants={centeredPopupToastVariants}
-              initial="hidden"
-              animate="visible"
-              exit="exit"
-            >
-              {taskFeedback.message}
-            </motion.div>
+        <div ref={focusColumnRef} tabIndex={-1} className="mt-d-14 flex min-w-0 flex-col outline-none md:mt-0 md:gap-d-20">
+          <FocusCard
+            task={focus}
+            phase={phase}
+            burst={burst}
+            loading={tasksLoading}
+            error={showError}
+            doneCount={doneCount}
+            taskCount={taskCount}
+            nowMinutes={nowMinutes}
+            onComplete={complete}
+            onAddTask={() => openCreate()}
+          />
+          {/* Hiç görev yoksa "Sonra" gösterilmez: Sıradaki kartı ilk görevi ekletir. */}
+          {tasksLoading || taskCount > 0 ? (
+            <UpNext tasks={upcoming} nowMinutes={nowMinutes} loading={tasksLoading} onOpenTask={openTask} />
           ) : null}
-        </AnimatePresence>
-      </MotionConfig>
+        </div>
+
+        <div className="md:col-span-2 md:grid md:grid-cols-2 md:items-start md:gap-d-20 min-[1360px]:col-span-1 min-[1360px]:flex min-[1360px]:flex-col min-[1360px]:items-stretch">
+          <TodayLumiCard todayKey={todayKey} className="hidden md:flex" />
+          <NutritionRow day={nutrition.day} loading={nutrition.loading} error={nutrition.error} ready={levelReady} />
+          <NutritionCard
+            day={nutrition.day}
+            loading={nutrition.loading}
+            error={nutrition.error}
+            ready={levelReady}
+            className="hidden md:flex"
+          />
+        </div>
+      </div>
 
       <TaskFormModal
-        open={modalOpen}
-        mode={editingTask ? "edit" : "create"}
-        task={editingTask}
+        open={createOpen}
+        mode="create"
         defaultDate={todayKey}
         initialTitle={initialTaskTitle}
-        onClose={closeModal}
-        onSubmit={handleSaveTask}
+        onClose={closeCreate}
+        onSubmit={handleCreate}
       />
-      <TaskUndoToast task={deletedTask} onUndo={undoDeleteTask} onDismiss={dismissDeletedTask} />
+      <TaskDetailSheet
+        open={detailTask !== null}
+        task={detailTask}
+        onClose={() => setDetailTaskId(null)}
+        onToggle={toggleTask}
+        onSave={saveTask}
+        onDelete={deleteTask}
+        returnFocusFallbackRef={focusColumnRef}
+      />
+      <TaskUndoToast task={deletedTask} onUndo={undoDelete} onDismiss={dismissDeletedTask} />
     </main>
   );
 }
@@ -471,30 +356,4 @@ async function trackProductEvent(eventType: string, metadata: Record<string, str
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ eventType, metadata }),
   }).catch(() => undefined);
-}
-
-function getMemoryAction(memoryAction: ChatMemoryActionResponse | undefined) {
-  const content = memoryAction?.content?.trim();
-
-  if (memoryAction?.status !== "completed" || !content) {
-    return undefined;
-  }
-
-  if (memoryAction.routeType === "memory_remember") {
-    return {
-      label: "Bellek güncellendi",
-      content,
-      kind: "remember" as const,
-    };
-  }
-
-  if (memoryAction.routeType === "memory_forget") {
-    return {
-      label: "Bellek güncellendi",
-      content,
-      kind: "forget" as const,
-    };
-  }
-
-  return undefined;
 }

@@ -8,6 +8,9 @@ import { createClient } from "@/lib/supabase/client";
 
 const DAY_CHECK_INTERVAL_MS = 60_000;
 
+/** Gün okunduğu halde 7 günlük özet okunamadığında `error` bu metindir (ekran haftalık kartta ayrıca gösterir). */
+export const NUTRITION_WEEK_ERROR = "Haftalık özet alınamadı.";
+
 type NutritionDayState = {
   todayKey: TaskDateKey;
   day: NutritionDaySummary | null;
@@ -64,7 +67,7 @@ export function useNutritionDay({ includeWeek = false }: { includeWeek?: boolean
       day: dayResult.data,
       week: weekResult?.status === "ready" ? weekResult.data : current.todayKey === todayKey ? current.week : null,
       loading: false,
-      error: weekResult && weekResult.status !== "ready" ? "Haftalık özet alınamadı." : "",
+      error: weekResult && weekResult.status !== "ready" ? NUTRITION_WEEK_ERROR : "",
     }));
   }, [includeWeek]);
 

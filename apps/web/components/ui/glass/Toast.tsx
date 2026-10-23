@@ -1,0 +1,189 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { SolarIcon } from "@/components/icons/solar";
+
+export type ToastKind = "done" | "delete" | "info" | "calendar";
+
+export type ToastOptions = {
+  text: string;
+  /** done = tamamlandı/kaydedildi, delete = silindi, calendar = ertelendi/tarih, info = bilgi. */
+  kind?: ToastKind;
+  /** Verilirse "Geri al" butonu çıkar; tıklanınca çağrılır ve toast kapanır. */
+  onUndo?: () => void;
+  undoLabel?: string;
+  /** Toast kapanınca bir kez çağrılır: süre doldu, kapatıldı, "Geri al"a basıldı ya da yeni toast yerini aldı. */
+  onClose?: () => void;
+};
+
+type ToastContextValue = {
+  /** Tek toast: yenisi öncekinin yerini alır, 5 sn sonra kapanır. */
+  showToast: (options: ToastOptions) => void;
+  dismissToast: () => void;
+};
+
+type ActiveToast = Required<Pick<ToastOptions, "text" | "kind">> & {
+  id: number;
+  onUndo?: () => void;
+  undoLabel: string;
+};
+
+const ToastContext = createContext<ToastContextValue | null>(null);
+
+const toastDurationMs = 5000;
+
+export function useToast(): ToastContextValue {
+  const context = useContext(ToastContext);
+  if (!context) throw new Error("useToast, ToastProvider içinde kullanılmalı.");
+  return context;
+}
+
+function MobileIcon({ kind }: { kind: ToastKind }) {
+  if (kind === "done") return <SolarIcon name="check" variant="bold" size={16} />;
+  if (kind === "delete") return <SolarIcon name="trash-bin-minimalistic" size={16} />;
+  return <SolarIcon name="info-circle" size={17} />;
+}
+
+function DesktopIcon({ kind }: { kind: ToastKind }) {
+  if (kind === "done") return <SolarIcon name="check-circle" size={18} />;
+  if (kind === "delete") return <SolarIcon name="trash-bin-trash" size={18} />;
+  if (kind === "calendar") return <SolarIcon name="calendar" size={18} />;
+  return <SolarIcon name="info-circle" size={18} />;
+}
+
+type ToastProviderProps = {
+  children: ReactNode;
+  /**
+   * Mobilde (<1024) toast'ın alttan uzaklığı (px). Alt nav görünürken 98 (nav'ın üstü), nav yoksa 24.
+   * ≥1024'te toast her zaman sağ alttadır.
+   */
+  mobileBottomOffset?: number;
+};
+
+// Genel toast (tek bileşen): mobilde alt nav'ın üstünde ortalı (panel açıkken ekranın tepesinde),
+// ≥1024 sağ altta; 5 sn; isteğe bağlı "Geri al". Üzerine gelince/odaklanınca süre durur.
+export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProviderProps) {
+  const [toast, setToast] = useState<ActiveToast | null>(null);
+  const [visible, setVisible] = useState(false);
+  const [portalReady, setPortalReady] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const sequenceRef = useRef(0);
+  const onCloseRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => setPortalReady(true), []);
+
+  // Görünen toast'ı kapatır ve kapanış geri çağrısını bir kez çalıştırır.
+  const closeToast = useCallback(() => {
+    setVisible(false);
+    const onClose = onCloseRef.current;
+    onCloseRef.current = null;
+    onClose?.();
+  }, []);
+
+  const showToast = useCallback((options: ToastOptions) => {
+    // Yerini alan toast'ın kapanışı da bildirilir.
+    const previousOnClose = onCloseRef.current;
+    onCloseRef.current = options.onClose ?? null;
+    previousOnClose?.();
+    sequenceRef.current += 1;
+    setToast({
+      id: sequenceRef.current,
+      text: options.text,
+      kind: options.kind ?? "info",
+      onUndo: options.onUndo,
+      undoLabel: options.undoLabel ?? "Geri al",
+    });
+    setVisible(true);
+    // Yeni toast süresini baştan sayar (önceki toast'tan kalan hover/odak duraklatması taşınmaz).
+    setPaused(false);
+  }, []);
+
+  // Otomatik kapanma: her yeni toast süreyi baştan başlatır; fare üstündeyken ya da odaktayken bekler.
+  useEffect(() => {
+    if (!visible || paused || !toast) return;
+    const timer = window.setTimeout(closeToast, toastDurationMs);
+    return () => window.clearTimeout(timer);
+  }, [visible, paused, toast, closeToast]);
+
+  const value = useMemo(() => ({ showToast, dismissToast: closeToast }), [showToast, closeToast]);
+  const state = visible ? "open" : "closed";
+
+  return (
+    <ToastContext.Provider value={value}>
+      {children}
+      {portalReady
+        ? createPortal(
+            <div
+              className="lm-root lm-toast-wrap"
+              style={{ ["--lm-toast-bottom" as string]: `${mobileBottomOffset}px` }}
+            >
+              {/* Duyuru: her zaman DOM'da duran görünmez canlı bölge (görsel toast gizliyken de güvenilir okunur). */}
+              <p className="sr-only" role="status" aria-live="polite">
+                {visible && toast ? toast.text : ""}
+              </p>
+              <div
+                className="lm-toast glass-control"
+                data-state={state}
+                onPointerEnter={() => setPaused(true)}
+                onPointerLeave={() => setPaused(false)}
+                onFocus={() => setPaused(true)}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
+                }}
+              >
+                {toast ? (
+                  <>
+                    <span aria-hidden="true" className="lm-toast-icon" data-kind={toast.kind}>
+                      <span className="grid place-items-center lg:hidden">
+                        <MobileIcon kind={toast.kind} />
+                      </span>
+                      <span className="hidden place-items-center lg:grid">
+                        <DesktopIcon kind={toast.kind} />
+                      </span>
+                    </span>
+                    <span key={toast.id} className="lm-toast-text">
+                      {toast.text}
+                    </span>
+                    {toast.onUndo ? (
+                      <button
+                        type="button"
+                        className="lm-toast-undo lm-hv"
+                        tabIndex={visible ? 0 : -1}
+                        onClick={() => {
+                          // Önce kapat: geri alma yeni bir toast gösterirse o görünür kalsın.
+                          closeToast();
+                          toast.onUndo?.();
+                        }}
+                      >
+                        {toast.undoLabel}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="lm-ib lm-toast-close border-0 bg-transparent text-[var(--ink2)]"
+                      aria-label="Bildirimi kapat"
+                      tabIndex={visible ? 0 : -1}
+                      onClick={closeToast}
+                    >
+                      <SolarIcon name="close" size={14} />
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </ToastContext.Provider>
+  );
+}

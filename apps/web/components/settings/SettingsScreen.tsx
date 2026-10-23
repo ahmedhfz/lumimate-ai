@@ -1,0 +1,158 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useOnboarding, type PersonalField } from "@/components/onboarding/OnboardingContext";
+import { readAppSettings, resetAppSettings, writeAppSettings } from "@/components/layout/SettingsApplier";
+import { SegmentedControl, useLmReducedMotion, useToast } from "@/components/ui/glass";
+import { AiSettings } from "./AiSettings";
+import { GeneralSettings } from "./GeneralSettings";
+import { LogoutSheet } from "./LogoutSheet";
+import { MemorySheet } from "./MemorySheet";
+import { PreferenceSheet } from "./PreferenceSheet";
+import { ProfileSheet } from "./ProfileSheet";
+import { aiTabQueryValue, normalizeSettingsTab, type PreferenceKey, type SettingsTab } from "./settings-data";
+import { useMemories, usePreferences } from "./use-settings-data";
+
+// Ayarlar ekranı: Genel | AI sekmeleri (URL ?tab=), paneller (profil, kayıtlı bilgiler, AI tercihi, çıkış).
+// Düzen: sayfa <768 P2 (mobil), ≥768 P3 (web, iki kolon); paneller Sheet'in kırılımında (<1024 alttan, ≥1024 diyalog).
+
+type OpenSheet = "profile" | "memory" | "preference" | "logout" | null;
+
+const tabOptions = [
+  { value: "general", label: "Genel" },
+  { value: "ai", label: "AI" },
+] as const satisfies readonly { value: SettingsTab; label: string }[];
+
+const subtitles: Record<SettingsTab, string> = {
+  general: "Profil, görünüm ve hesap tercihlerin",
+  ai: "Lumi’nin tonu, belleği ve tercihlerin",
+};
+
+export function SettingsScreen() {
+  const searchParams = useSearchParams();
+  const tab = normalizeSettingsTab(searchParams.get("tab"));
+  const { showToast } = useToast();
+  const { resetIntros, openPersonalEdit, active: introActive } = useOnboarding();
+  const reduceMotion = useLmReducedMotion();
+  const [sheet, setSheet] = useState<OpenSheet>(null);
+  // Panel kapanırken (≈600 ms) içerik aynı tercihle kalsın diye anahtar kapanışta sıfırlanmaz.
+  const [prefKey, setPrefKey] = useState<PreferenceKey>("aiTone");
+  const [replayPending, setReplayPending] = useState(false);
+  const [memoryFocusAdd, setMemoryFocusAdd] = useState(false);
+  const personalTimer = useRef<number | undefined>(undefined);
+  const profileCardRef = useRef<HTMLButtonElement>(null);
+  // Kişisel bilgi düzenleme katmanı: "pending" (açılması bekleniyor) → "open" → kapanınca odak profil kartına döner
+  // (panel kapandığı için katmanın kendi dönüş hedefi kalmıyor; odak body'ye düşmesin).
+  const personalPhase = useRef<"pending" | "open" | null>(null);
+
+  useEffect(() => {
+    if (introActive && personalPhase.current === "pending") {
+      personalPhase.current = "open";
+    } else if (!introActive && personalPhase.current === "open") {
+      personalPhase.current = null;
+      profileCardRef.current?.focus();
+    }
+  }, [introActive]);
+
+  // AI verisi yalnız AI sekmesi ilk açıldığında yüklenir.
+  const memories = useMemories(tab === "ai");
+  const preferences = usePreferences(tab === "ai");
+
+  useEffect(() => () => window.clearTimeout(personalTimer.current), []);
+
+  // Sekme URL'de tutulur (yenileme ve geri tuşu aynı sekmeyi açar). Next, history.replaceState'i useSearchParams ile eşler;
+  // sunucuya istek gitmez. AI değeri sohbetteki "Yönet" bağlantısıyla aynı.
+  const changeTab = useCallback((next: SettingsTab) => {
+    const url = new URL(window.location.href);
+    if (next === "ai") url.searchParams.set("tab", aiTabQueryValue);
+    else url.searchParams.delete("tab");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, []);
+
+  const closeSheet = useCallback(() => setSheet(null), []);
+
+  const handleResetSettings = () => {
+    const previous = readAppSettings();
+    resetAppSettings();
+    showToast({
+      text: "Görünüm ayarları varsayılana döndü",
+      kind: "info",
+      onUndo: () => writeAppSettings(previous),
+    });
+  };
+
+  const handleReplayIntros = async () => {
+    if (replayPending) return;
+    setReplayPending(true);
+    try {
+      await resetIntros();
+      showToast({ text: "Tanıtımlar her sayfada yeniden gösterilecek", kind: "info" });
+    } catch {
+      showToast({ text: "Tanıtımlar sıfırlanamadı. Tekrar dene.", kind: "info" });
+    } finally {
+      setReplayPending(false);
+    }
+  };
+
+  // Profil panelinden Cinsiyet / Doğum günü: panel kapanır, tek soruluk tam ekran adım açılır (prototip openBodyEdit).
+  const handleEditPersonal = (field: PersonalField) => {
+    setSheet(null);
+    window.clearTimeout(personalTimer.current);
+    personalPhase.current = "pending";
+    personalTimer.current = window.setTimeout(() => openPersonalEdit(field), reduceMotion ? 0 : 240);
+  };
+
+  return (
+    <main aria-labelledby="settings-title" className="flex min-w-0 flex-col">
+      <header className="lm-rise flex flex-wrap items-end justify-between gap-x-[20px] gap-y-[12px]">
+        <div className="min-w-0">
+          <h1 id="settings-title" className="lm-h1">
+            Ayarlar
+          </h1>
+          <p className="lm-sub hidden md:block">{subtitles[tab]}</p>
+        </div>
+        <SegmentedControl<SettingsTab>
+          label="Ayar bölümü"
+          surface="glass"
+          options={tabOptions}
+          value={tab}
+          onChange={changeTab}
+          className="w-[156px] flex-none md:w-[176px]"
+        />
+      </header>
+
+      {/* Sekme değişince içerik yeniden bağlanır; giriş animasyonu prototipteki gibi yeniden oynar. */}
+      <div key={tab} className="min-w-0">
+        {tab === "general" ? (
+          <GeneralSettings
+            onOpenProfile={() => setSheet("profile")}
+            profileCardRef={profileCardRef}
+            onOpenLogout={() => setSheet("logout")}
+            onResetSettings={handleResetSettings}
+            onReplayIntros={() => void handleReplayIntros()}
+            replayPending={replayPending}
+          />
+        ) : (
+          <AiSettings
+            memories={memories}
+            preferences={preferences}
+            onOpenMemory={(focusAdd = false) => {
+              setMemoryFocusAdd(focusAdd);
+              setSheet("memory");
+            }}
+            onOpenPreference={(key) => {
+              setPrefKey(key);
+              setSheet("preference");
+            }}
+          />
+        )}
+      </div>
+
+      <ProfileSheet open={sheet === "profile"} onClose={closeSheet} onEditPersonal={handleEditPersonal} />
+      <MemorySheet open={sheet === "memory"} onClose={closeSheet} data={memories} focusAdd={memoryFocusAdd} />
+      <PreferenceSheet open={sheet === "preference"} prefKey={prefKey} data={preferences} onClose={closeSheet} />
+      <LogoutSheet open={sheet === "logout"} onClose={closeSheet} />
+    </main>
+  );
+}

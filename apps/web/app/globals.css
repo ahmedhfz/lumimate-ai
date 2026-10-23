@@ -3,104 +3,127 @@
 @tailwind utilities;
 
 :root {
-  /* Global font, hareket ve tema token'ları. */
-  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+  /* Global font. --font-inter: next/font (app/layout.tsx), kendi barındırılır. */
+  --font-sans: var(--font-inter, Inter), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     "Segoe UI", sans-serif;
-  --motion-premium: cubic-bezier(0.16, 1, 0.3, 1);
-  --motion-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  --motion-fast: 180ms;
-  --motion-base: 260ms;
-  --motion-slow: 920ms;
-  --motion-summary-progress: 2200ms;
 }
 
+/* Tarayıcı form kontrolleri ve sayfa zemini (kabuk dışı sayfalar ve iOS esneme alanı; kabukta .lm-aurora üstte kalır). */
 html,
 html[data-appearance="Aydınlık"] {
   color-scheme: light;
-  --color-ink: 23 19 58;
-  --color-muted: 111 106 139;
-  --color-lilac: 243 237 255;
-  --color-canvas: 251 250 255;
-  --color-border: 233 227 245;
-  --color-primary: 109 74 255;
-  --color-success: 55 201 120;
-  --color-warning: 246 162 58;
-  --color-helper: 78 141 247;
-  --color-rose: 240 106 166;
   --body-background:
     radial-gradient(circle at 8% 10%, rgba(229, 218, 255, 0.8), transparent 26%),
     radial-gradient(circle at 90% 4%, rgba(240, 232, 255, 0.9), transparent 28%),
     linear-gradient(115deg, #ffffff 0%, #fbfaff 42%, #f8f5ff 100%);
-  --surface-card: rgba(255, 255, 255, 0.94);
-  --surface-flat: #ffffff;
-  --surface-panel: linear-gradient(135deg, rgba(255, 255, 255, 0.96), rgba(246, 241, 255, 0.92));
-  --surface-soft: rgba(243, 237, 255, 0.7);
-  --surface-control: rgba(255, 255, 255, 0.88);
-  --surface-control-strong: rgba(255, 255, 255, 0.96);
-  --surface-accent-success: #dcfce7;
-  --surface-accent-helper: #dbeafe;
-  --surface-accent-warning: #ffedd5;
-  --surface-accent-rose: #fce7f3;
-  --surface-accent-muted: #eef0f6;
-  --brand-lockup-bg: rgba(255, 255, 255, 0.34);
-  --brand-lockup-border: rgba(203, 185, 255, 0.48);
-  --primary-soft: linear-gradient(135deg, #7c55ff 0%, #5a31e6 100%);
-  --primary-hover-soft: #ebe1ff;
-  --shadow-card: 0 18px 48px rgba(65, 40, 130, 0.08);
-  --shadow-soft: 0 12px 32px rgba(65, 40, 130, 0.06);
-  --shadow-button: 0 14px 24px rgba(109, 74, 255, 0.22);
-  --progress-ring-track: #e5ddf8;
-  --scrollbar-track: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(243, 237, 255, 0.92));
-  --scrollbar-border: rgba(233, 227, 245, 0.92);
-  --scrollbar-thumb: linear-gradient(180deg, rgba(181, 139, 255, 0.95), rgba(109, 74, 255, 0.82));
-  --scrollbar-thumb-hover: linear-gradient(180deg, rgba(166, 118, 255, 1), rgba(90, 49, 230, 0.92));
 }
 
 html[data-appearance="Karanlık"] {
   color-scheme: dark;
-  --color-ink: 236 240 255;
-  --color-muted: 178 186 214;
-  --color-lilac: 35 38 66;
-  --color-canvas: 11 14 28;
-  --color-border: 72 80 113;
-  --color-primary: 134 112 255;
-  --color-success: 70 214 139;
-  --color-warning: 250 181 82;
-  --color-helper: 109 163 255;
-  --color-rose: 245 117 171;
   --body-background:
     radial-gradient(circle at 12% 8%, rgba(83, 64, 172, 0.38), transparent 30%),
     radial-gradient(circle at 86% 8%, rgba(42, 93, 169, 0.3), transparent 32%),
     linear-gradient(135deg, #080b18 0%, #11162a 46%, #17122b 100%);
-  --surface-card: rgba(19, 24, 43, 0.9);
-  --surface-flat: #14192d;
-  --surface-panel: linear-gradient(135deg, rgba(22, 28, 51, 0.96), rgba(34, 29, 62, 0.9));
-  --surface-soft: rgba(45, 47, 78, 0.68);
-  --surface-control: rgba(24, 31, 55, 0.86);
-  --surface-control-strong: rgba(29, 37, 65, 0.96);
-  --surface-accent-success: rgba(70, 214, 139, 0.16);
-  --surface-accent-helper: rgba(109, 163, 255, 0.16);
-  --surface-accent-warning: rgba(250, 181, 82, 0.18);
-  --surface-accent-rose: rgba(245, 117, 171, 0.16);
-  --surface-accent-muted: rgba(165, 176, 210, 0.16);
-  --brand-lockup-bg: linear-gradient(135deg, rgba(245, 247, 255, 0.94), rgba(228, 232, 255, 0.84));
-  --brand-lockup-border: rgba(145, 129, 255, 0.56);
-  --primary-soft: linear-gradient(135deg, #8b75ff 0%, #4e8df7 100%);
-  --primary-hover-soft: rgba(134, 112, 255, 0.2);
-  --shadow-card: 0 22px 58px rgba(0, 0, 0, 0.34);
-  --shadow-soft: 0 14px 38px rgba(0, 0, 0, 0.26);
-  --shadow-button: 0 16px 30px rgba(79, 115, 255, 0.28);
-  --progress-ring-track: rgba(92, 96, 128, 0.58);
-  --scrollbar-track: linear-gradient(180deg, rgba(21, 26, 46, 0.88), rgba(32, 37, 63, 0.92));
-  --scrollbar-border: rgba(82, 91, 128, 0.45);
-  --scrollbar-thumb: linear-gradient(180deg, rgba(139, 117, 255, 0.95), rgba(78, 141, 247, 0.82));
-  --scrollbar-thumb-hover: linear-gradient(180deg, rgba(153, 132, 255, 1), rgba(92, 158, 255, 0.94));
 }
 
-@property --summary-progress-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
+/* ==========================================================================
+   Liquid Glass tasarım token'ları. Kaynak: prototip `.lm` / `.lm.lm-dark`
+   (design-ref P2-mobil.dc.html satır 15-16), değerler aynen; tek sapma --pri-text (aşağıda).
+   Açık tema varsayılan; karanlık tema html[data-appearance="Karanlık"] (SettingsApplier).
+   ========================================================================== */
+:root {
+  --bg1: #f7f3ff;
+  --bg2: #f3edff;
+  --bg3: #eee7ff;
+  --ink: #17133a;
+  --ink2: rgba(23, 19, 58, 0.74);
+  --pri: #6d4aff;
+  /* Mor metin (bağlantı, bölüm etiketi). Prototipteki #5a31e6 en doygun aurora lekesi üstünde 4.5:1'in altına iniyordu
+     (ölçülen en kötü 3.58); aynı ton, daha koyu: en kötü arka planda ~5:1, beyazda 9.7:1. */
+  --pri-text: #4318c4;
+  --on-pri: #ffffff;
+  --ok: #37c978;
+  --ok-text: #1e8a4f;
+  --warn: #f6a23a;
+  --warn-text: #9a5a0c;
+  --help: #4e8df7;
+  --help-text: #2f6bd6;
+  --rose: #f06aa6;
+  --rose-text: #b8336f;
+  /* Yumuşak vurgu zeminleri (ikon kutuları, rozetler); prototipte iki temada da aynı. */
+  --pri-soft: rgba(109, 74, 255, 0.12);
+  --ok-soft: rgba(55, 201, 120, 0.16);
+  --warn-soft: rgba(246, 162, 58, 0.16);
+  --help-soft: rgba(78, 141, 247, 0.16);
+  --rose-soft: rgba(240, 106, 166, 0.16);
+  /* Birincil ara ton: gooey nav/kenar çubuğu damla rengi (prototip tints[1]; açıkta #8670FF, karanlıkta prototip --priT #A595FF). */
+  --pri-mid: #8670ff;
+  /* Cam malzemeleri: control = .lgC, card = .lgF; border/hi/shadow ortak. */
+  --glass-control: linear-gradient(160deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.42));
+  --glass-card: linear-gradient(160deg, rgba(255, 255, 255, 0.76), rgba(255, 255, 255, 0.56));
+  --glass-border: rgba(255, 255, 255, 0.82);
+  --glass-hi: rgba(255, 255, 255, 0.95);
+  --glass-shadow: 0 22px 50px -22px rgba(65, 40, 130, 0.45);
+  --tint: rgba(255, 255, 255, 0.64);
+  --track: rgba(23, 19, 58, 0.08);
+  --light: rgba(255, 255, 255, 0.7);
+  --scrim: rgba(23, 19, 58, 0.16);
+  /* Aurora lekelerinin opaklık çarpanı (karanlıkta sönük). */
+  --blob: 1;
+  /* Onboarding figürleri (manken, avatar gölgesi). */
+  --fig-a: #ffffff;
+  --fig-b: #d3c7ff;
+  --fig-s: rgba(109, 74, 255, 0.3);
+  /* Birincil buton gölgesi. */
+  --pri-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -3px 8px rgba(23, 19, 58, 0.18),
+    0 14px 28px -12px rgba(109, 74, 255, 0.7);
+  /* Hareket eğrileri: ana eğri ve yay (prototip). */
+  --ease-premium: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* Yoğunluk ölçeği: boşluklar calc(Npx * var(--dS)) ile ölçeklenir. */
+  --dS: 1;
+}
+
+html[data-appearance="Karanlık"] {
+  --bg1: #0b0e1c;
+  --bg2: #0e1226;
+  --bg3: #141832;
+  --ink: #ecf0ff;
+  --ink2: rgba(236, 240, 255, 0.76);
+  --pri: #8670ff;
+  /* Prototip #a595ff açık kart zemininde (Sıradaki kartı) 4.0:1'di; aynı ton, daha açık: en kötü zeminde ~5.2:1. */
+  --pri-text: #bcb1ff;
+  --on-pri: #0b0e1c;
+  --ok: #46d68b;
+  --ok-text: #46d68b;
+  --warn: #fab552;
+  --warn-text: #fab552;
+  --help: #6da3ff;
+  --help-text: #6da3ff;
+  --rose: #f575ab;
+  --rose-text: #f575ab;
+  --pri-mid: #a595ff;
+  --glass-control: linear-gradient(160deg, rgba(48, 52, 92, 0.58), rgba(20, 25, 45, 0.38));
+  --glass-card: linear-gradient(160deg, rgba(40, 44, 80, 0.74), rgba(20, 25, 45, 0.6));
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-hi: rgba(255, 255, 255, 0.2);
+  --glass-shadow: 0 22px 50px -22px rgba(0, 0, 0, 0.75);
+  --tint: rgba(255, 255, 255, 0.07);
+  --track: rgba(255, 255, 255, 0.1);
+  --light: rgba(255, 255, 255, 0.12);
+  --scrim: rgba(0, 0, 0, 0.4);
+  --blob: 0.62;
+  --fig-a: #e4e0ff;
+  --fig-b: #8a80cf;
+  --fig-s: rgba(11, 14, 28, 0.35);
+}
+
+html[data-density="Rahat"] {
+  --dS: 1.22;
+}
+
+html[data-density="Kompakt"] {
+  --dS: 0.72;
 }
 
 * {
@@ -117,24 +140,10 @@ body {
   margin: 0;
   overflow-x: hidden;
   background: var(--body-background);
-  color: rgb(var(--color-ink));
+  color: var(--ink);
   font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1, "cv11" 1;
   letter-spacing: 0;
-}
-
-html[data-density="Rahat"] .dashboard-density .page-shell {
-  max-width: 1500px;
-}
-
-html[data-density="Kompakt"] .dashboard-density .page-shell {
-  max-width: 1240px;
-}
-
-@media (min-width: 640px) {
-  html[data-density="Kompakt"] .dashboard-density .soft-card,
-  html[data-density="Kompakt"] .dashboard-density .soft-panel {
-    border-radius: 20px;
-  }
 }
 
 button,
@@ -163,673 +172,1432 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid rgb(var(--color-primary));
+  outline: 2px solid var(--pri);
   outline-offset: 3px;
 }
 
-@layer components {
-  /* Ortak sayfa genişliği ve tekrar kullanılan kart/panel stilleri. */
-  .page-shell {
-    @apply mx-auto w-full max-w-[1440px];
-  }
-
-  .soft-card {
-    @apply rounded-card border border-border/90 shadow-card;
-    background-color: var(--surface-card);
-  }
-
-  .soft-panel {
-    @apply rounded-card border border-border/90 shadow-soft;
-    background: var(--surface-panel);
-  }
-
-  .brand-lockup {
-    background: var(--brand-lockup-bg);
-  }
-
-  .floating-nav-icon {
-    border: 1px solid rgba(203, 185, 255, 0.72);
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(244, 238, 255, 0.96));
-    color: rgb(var(--color-primary));
-    box-shadow:
-      0 16px 32px rgba(65, 40, 130, 0.16),
-      0 5px 12px rgba(109, 74, 255, 0.12),
-      inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  }
-
-  .floating-nav-label {
-    border: 1px solid rgba(203, 185, 255, 0.56);
-    background: rgba(255, 255, 255, 0.96);
-    color: rgb(var(--color-ink));
-    box-shadow: 0 8px 18px rgba(65, 40, 130, 0.14);
-  }
-
-  .floating-nav-active {
-    border: 1px solid rgba(203, 185, 255, 0.72);
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(243, 237, 255, 0.96));
-    color: rgb(var(--color-ink));
-    box-shadow:
-      0 16px 34px rgba(65, 40, 130, 0.18),
-      0 7px 18px rgba(109, 74, 255, 0.13);
-  }
-
-  .floating-nav-item:hover .floating-nav-icon,
-  .floating-nav-active:hover {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 1), rgba(235, 225, 255, 0.98));
-    border-color: rgba(109, 74, 255, 0.38);
-  }
-
-  .lift-hover {
-    @apply transition duration-200 ease-out hover:-translate-y-0.5 hover:shadow-card;
-  }
-
-  .premium-progress-bar {
-    transform-origin: left center;
-    transition:
-      transform 1400ms var(--motion-soft),
-      filter 420ms ease;
-    will-change: transform;
-  }
-
-  .premium-progress-shine {
-    animation: premium-progress-shine 1600ms var(--motion-soft) infinite;
-  }
-
-  .text-balance {
-    text-wrap: balance;
-  }
-
-  .summary-progress-ring {
-    background: conic-gradient(
-      rgb(var(--color-primary)) 0deg var(--summary-progress-angle),
-      var(--progress-ring-track) var(--summary-progress-angle) 360deg
-    );
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, rgb(var(--color-primary)) 10%, transparent);
-    transition:
-      --summary-progress-angle var(--motion-summary-progress) cubic-bezier(0.45, 0, 0.2, 1),
-      filter 420ms ease,
-      transform 420ms ease;
-  }
-
-  .summary-progress-ring-live {
-    transition:
-      filter 420ms ease,
-      transform 420ms ease;
-  }
-
-  .theme-scrollbar {
-    scrollbar-color: rgb(var(--color-primary) / 0.58) rgb(var(--color-lilac) / 0.82);
-    scrollbar-width: thin;
-  }
-
-  .theme-scrollbar::-webkit-scrollbar {
-    height: 10px;
-    width: 10px;
-  }
-
-  .theme-scrollbar::-webkit-scrollbar-track {
-    border-radius: 999px;
-    background: var(--scrollbar-track);
-    border: 1px solid var(--scrollbar-border);
-  }
-
-  .theme-scrollbar::-webkit-scrollbar-thumb {
-    border: 2px solid var(--scrollbar-border);
-    border-radius: 999px;
-    background: var(--scrollbar-thumb);
-    box-shadow: 0 4px 12px rgb(var(--color-primary) / 0.22);
-  }
-
-  .theme-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: var(--scrollbar-thumb-hover);
-  }
-}
-
-html[data-appearance="Aydınlık"] .soft-card,
-html[data-appearance="Karanlık"] .soft-card {
-  background-color: var(--surface-card);
-}
-
-html[data-appearance="Karanlık"] .soft-card {
-  background-color: rgba(19, 24, 43, 0.9);
-}
-
-html[data-appearance="Aydınlık"] .soft-panel,
-html[data-appearance="Karanlık"] .soft-panel {
-  background: var(--surface-panel);
-}
-
-html[data-appearance="Karanlık"] .floating-nav-icon {
-  border-color: rgba(255, 255, 255, 0.2);
-  background: #111111;
-  color: #ffffff;
-  box-shadow:
-    0 16px 26px rgba(0, 0, 0, 0.42),
-    0 6px 10px rgba(0, 0, 0, 0.32);
-}
-
-html[data-appearance="Karanlık"] .floating-nav-label {
-  border-color: rgba(255, 255, 255, 0.08);
-  background: #000000;
-  color: #ffffff;
-  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.35);
-}
-
-html[data-appearance="Karanlık"] .floating-nav-active {
-  border-color: rgba(255, 255, 255, 0.2);
-  background: #111111;
-  color: #ffffff;
-  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.48);
-}
-
-html[data-appearance="Karanlık"] .floating-nav-item:hover .floating-nav-icon,
-html[data-appearance="Karanlık"] .floating-nav-active:hover {
-  background: #202020;
-  border-color: rgba(255, 255, 255, 0.28);
-}
-
-html[data-appearance="Karanlık"] .bg-white,
-html[data-appearance="Karanlık"] .bg-white\/42,
-html[data-appearance="Karanlık"] .bg-white\/45,
-html[data-appearance="Karanlık"] .bg-white\/55,
-html[data-appearance="Karanlık"] .bg-white\/60,
-html[data-appearance="Karanlık"] .bg-white\/70,
-html[data-appearance="Karanlık"] .bg-white\/75,
-html[data-appearance="Karanlık"] .bg-white\/78,
-html[data-appearance="Karanlık"] .bg-white\/80,
-html[data-appearance="Karanlık"] .bg-white\/82,
-html[data-appearance="Karanlık"] .bg-white\/86 {
-  background-color: var(--surface-control) !important;
-}
-
-html[data-appearance="Karanlık"] .focus\:bg-white:focus,
-html[data-appearance="Karanlık"] .hover\:bg-white\/60:hover,
-html[data-appearance="Karanlık"] .hover\:bg-white\/62:hover,
-html[data-appearance="Karanlık"] .hover\:bg-white\/70:hover,
-html[data-appearance="Karanlık"] .hover\:bg-white\/75:hover {
-  background-color: var(--surface-control-strong) !important;
-}
-
-html[data-appearance="Karanlık"] .bg-green-50,
-html[data-appearance="Karanlık"] .bg-green-100,
-html[data-appearance="Karanlık"] .bg-\[\#E9FBEF\] {
-  background-color: var(--surface-accent-success) !important;
-}
-
-html[data-appearance="Karanlık"] .bg-blue-100 {
-  background-color: var(--surface-accent-helper) !important;
-}
-
-html[data-appearance="Karanlık"] .bg-orange-100 {
-  background-color: var(--surface-accent-warning) !important;
-}
-
-html[data-appearance="Karanlık"] .bg-pink-50,
-html[data-appearance="Karanlık"] .bg-pink-100,
-html[data-appearance="Karanlık"] .bg-\[\#FFF0F4\] {
-  background-color: var(--surface-accent-rose) !important;
-}
-
-html[data-appearance="Karanlık"] .bg-purple-100,
-html[data-appearance="Karanlık"] .bg-\[\#C9C7D5\],
-html[data-appearance="Karanlık"] .bg-\[\#EEF0F6\],
-html[data-appearance="Karanlık"] .bg-\[\#E7E2EF\],
-html[data-appearance="Karanlık"] .bg-\[\#E5DDF8\] {
-  background-color: var(--surface-accent-muted) !important;
-}
-
-html[data-appearance="Karanlık"] .border-white\/70,
-html[data-appearance="Karanlık"] .border-white\/80 {
-  border-color: rgb(var(--color-border) / 0.82) !important;
-}
-
-html[data-appearance="Karanlık"] .text-\[\#3F3A57\],
-html[data-appearance="Karanlık"] .text-\[\#4F4A68\],
-html[data-appearance="Karanlık"] .text-\[\#53607C\],
-html[data-appearance="Karanlık"] .text-\[\#64708F\],
-html[data-appearance="Karanlık"] .text-\[\#6B6684\],
-html[data-appearance="Karanlık"] .text-\[\#6E648E\],
-html[data-appearance="Karanlık"] .text-\[\#756F8C\],
-html[data-appearance="Karanlık"] .text-\[\#77718E\],
-html[data-appearance="Karanlık"] .text-\[\#7780A0\],
-html[data-appearance="Karanlık"] .text-\[\#817A99\],
-html[data-appearance="Karanlık"] .text-\[\#8B85A3\],
-html[data-appearance="Karanlık"] .text-\[\#98A0B9\] {
-  color: rgb(var(--color-muted)) !important;
-}
-
-html[data-appearance="Karanlık"] .placeholder\:text-\[\#98A0B9\]::placeholder {
-  color: rgb(var(--color-muted) / 0.78) !important;
-}
-
-html[data-appearance="Karanlık"] input,
-html[data-appearance="Karanlık"] textarea,
-html[data-appearance="Karanlık"] select {
-  color-scheme: dark;
-}
-
-html[data-appearance="Karanlık"] .recharts-default-tooltip {
-  border-color: rgb(var(--color-border) / 0.9) !important;
-  background-color: var(--surface-control-strong) !important;
-  color: rgb(var(--color-ink)) !important;
-  box-shadow: var(--shadow-soft);
-}
-
-/* Grafik bileşenleri açık tema renklerini SVG attribute'u olarak verir; CSS fill/stroke bunları ezer. */
-html[data-appearance="Karanlık"] .recharts-cartesian-axis-tick-value {
-  fill: rgb(var(--color-muted));
-}
-
-html[data-appearance="Karanlık"] .recharts-cartesian-grid line {
-  stroke: rgb(var(--color-border));
-}
-
-html[data-appearance="Karanlık"] .recharts-area-dot {
-  stroke: var(--surface-flat);
-}
-
-@media (max-width: 639px) {
-  /* Telefonlarda dashboard ölçeğini sakinleştirir; daha az boşluk, daha küçük tipografi. */
-  .dashboard-density .page-shell {
-    max-width: 100%;
-  }
-
-  .dashboard-density .space-y-5 > :not([hidden]) ~ :not([hidden]) {
-    margin-top: 0.625rem !important;
-  }
-
-  .dashboard-density .gap-5 {
-    gap: 0.625rem !important;
-  }
-
-  .dashboard-density .gap-6 {
-    gap: 0.75rem !important;
-  }
-
-  .dashboard-density .gap-4 {
-    gap: 0.625rem !important;
-  }
-
-  .dashboard-density .gap-3 {
-    gap: 0.5rem !important;
-  }
-
-  .dashboard-density .p-5,
-  .dashboard-density .p-6,
-  .dashboard-density .xl\:p-6,
-  .dashboard-density .xl\:p-7,
-  .dashboard-density .xl\:p-8 {
-    padding: 0.625rem !important;
-  }
-
-  .dashboard-density .p-4 {
-    padding: 0.625rem !important;
-  }
-
-  .dashboard-density .p-3 {
-    padding: 0.5rem !important;
-  }
-
-  .dashboard-density .px-5,
-  .dashboard-density .px-6,
-  .dashboard-density .xl\:px-7 {
-    padding-left: 0.625rem !important;
-    padding-right: 0.625rem !important;
-  }
-
-  .dashboard-density .px-4 {
-    padding-left: 0.625rem !important;
-    padding-right: 0.625rem !important;
-  }
-
-  .dashboard-density .py-4 {
-    padding-top: 0.625rem !important;
-    padding-bottom: 0.625rem !important;
-  }
-
-  .dashboard-density .soft-card,
-  .dashboard-density .soft-panel {
-    border-radius: 16px;
-  }
-
-  .dashboard-density .text-\[34px\] {
-    font-size: 22px !important;
-    line-height: 1.65rem !important;
-  }
-
-  .dashboard-density .text-5xl,
-  .dashboard-density .xl\:text-\[56px\] {
-    font-size: 2rem !important;
-    line-height: 2.25rem !important;
-  }
-
-  .dashboard-density .text-3xl {
-    font-size: 1.35rem !important;
-    line-height: 1.75rem !important;
-  }
-
-  .dashboard-density .text-2xl {
-    font-size: 1.0625rem !important;
-    line-height: 1.45rem !important;
-  }
-
-  .dashboard-density .text-xl {
-    font-size: 0.975rem !important;
-    line-height: 1.4rem !important;
-  }
-
-  .dashboard-density .text-lg,
-  .dashboard-density .text-base {
-    font-size: 0.8125rem !important;
-    line-height: 1.25rem !important;
-  }
-
-  .dashboard-density .text-\[15px\],
-  .dashboard-density .text-sm {
-    font-size: 0.75rem !important;
-    line-height: 1.1rem !important;
-  }
-
-  .dashboard-density .text-xs {
-    font-size: 0.6875rem !important;
-    line-height: 1rem !important;
-  }
-
-  .dashboard-density .h-12:not(button, a, input, select, textarea) {
-    height: 2.375rem !important;
-  }
-
-  .dashboard-density .h-11:not(button, a, input, select, textarea) {
-    height: 2.25rem !important;
-  }
-
-  .dashboard-density .h-10:not(button, a, input, select, textarea) {
-    height: 2.125rem !important;
-  }
-
-  .dashboard-density .h-9:not(button, a, input, select, textarea) {
-    height: 2rem !important;
-  }
-
-  .dashboard-density .w-12:not(button, a, input, select, textarea) {
-    width: 2.375rem !important;
-  }
-
-  .dashboard-density .w-11:not(button, a, input, select, textarea) {
-    width: 2.25rem !important;
-  }
-
-  .dashboard-density .w-10:not(button, a, input, select, textarea) {
-    width: 2.125rem !important;
-  }
-
-  .dashboard-density .w-9:not(button, a, input, select, textarea) {
-    width: 2rem !important;
-  }
-
-  .dashboard-density .h-14:not(button, a, input, select, textarea) {
-    height: 2.5rem !important;
-  }
-
-  .dashboard-density .w-14:not(button, a, input, select, textarea) {
-    width: 2.5rem !important;
-  }
-
-  .dashboard-density .h-16:not(button, a, input, select, textarea) {
-    height: 2.75rem !important;
-  }
-
-  .dashboard-density .w-16:not(button, a, input, select, textarea) {
-    width: 2.75rem !important;
-  }
-
-  .dashboard-density .rounded-\[24px\],
-  .dashboard-density .rounded-\[22px\],
-  .dashboard-density .rounded-\[20px\],
-  .dashboard-density .rounded-\[18px\] {
-    border-radius: 14px !important;
-  }
-
-  .dashboard-density .rounded-2xl,
-  .dashboard-density .rounded-\[16px\],
-  .dashboard-density .rounded-\[15px\],
-  .dashboard-density .rounded-\[14px\] {
-    border-radius: 12px !important;
-  }
-
-  .dashboard-density .rounded-button {
-    border-radius: 12px !important;
-  }
-
-  .dashboard-density .shadow-card {
-    box-shadow: 0 12px 34px rgba(65, 40, 130, 0.06) !important;
-  }
-
-  .dashboard-density .shadow-soft,
-  .dashboard-density .shadow-button {
-    box-shadow: 0 8px 22px rgba(65, 40, 130, 0.06) !important;
-  }
-
-  .dashboard-density .min-h-\[250px\] {
-    min-height: auto !important;
-  }
-
-  .dashboard-density .lift-hover:hover,
-  .dashboard-density button:hover {
-    transform: none !important;
-  }
-}
-
-@keyframes premium-progress-shine {
-  0% {
-    opacity: 0;
-    transform: translateX(-120%);
-  }
-
-  28% {
-    opacity: 0.5;
-  }
-
-  62% {
-    opacity: 0.18;
-  }
-
-  100% {
-    opacity: 0;
-    transform: translateX(160%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-
-  .premium-progress-shine {
-    animation-duration: 120ms !important;
-    animation-iteration-count: 1 !important;
-  }
-
-  .premium-progress-bar,
-  .summary-progress-ring {
-    transition-duration: 180ms !important;
-  }
-}
-
-@media (min-width: 1024px) and (max-width: 1535px) {
-  /* Laptop ekranlarda dashboard yoğunluğunu sıkılaştırır. */
-  .dashboard-density .page-shell {
-    max-width: 1240px;
-  }
-
-  .dashboard-density .space-y-5 > :not([hidden]) ~ :not([hidden]) {
-    margin-top: 1rem !important;
-  }
-
-  .dashboard-density .gap-5 {
-    gap: 1rem !important;
-  }
-
-  .dashboard-density .gap-6 {
-    gap: 1.125rem !important;
-  }
-
-  .dashboard-density .p-5 {
-    padding: 1rem !important;
-  }
-
-  .dashboard-density .p-6 {
-    padding: 1.125rem !important;
-  }
-
-  .dashboard-density .xl\:p-6 {
-    padding: 1.125rem !important;
-  }
-
-  .dashboard-density .xl\:p-7 {
-    padding: 1.25rem !important;
-  }
-
-  .dashboard-density .xl\:p-8 {
-    padding: 1.25rem !important;
-  }
-
-  .dashboard-density .px-6 {
-    padding-left: 1.125rem !important;
-    padding-right: 1.125rem !important;
-  }
-
-  .dashboard-density .xl\:px-7 {
-    padding-left: 1.25rem !important;
-    padding-right: 1.25rem !important;
-  }
-
-  .dashboard-density .py-4 {
-    padding-top: 0.875rem !important;
-    padding-bottom: 0.875rem !important;
-  }
-
-  .dashboard-density .text-\[34px\] {
-    font-size: 30px !important;
-  }
-
-  .dashboard-density .text-2xl {
-    font-size: 1.375rem !important;
-    line-height: 1.75rem !important;
-  }
-
-  .dashboard-density .text-xl {
-    font-size: 1.125rem !important;
-    line-height: 1.625rem !important;
-  }
-
-  .dashboard-density .text-lg,
-  .dashboard-density .text-base {
-    font-size: 0.9375rem !important;
-    line-height: 1.45rem !important;
-  }
-
-  .dashboard-density .text-sm {
-    font-size: 0.8125rem !important;
-    line-height: 1.25rem !important;
-  }
-
-  .dashboard-density .h-12 {
-    height: 2.625rem !important;
-  }
-
-  .dashboard-density .w-12 {
-    width: 2.625rem !important;
-  }
-
-  .dashboard-density .h-14 {
-    height: 3rem !important;
-  }
-
-  .dashboard-density .w-14 {
-    width: 3rem !important;
-  }
-
-  .dashboard-density .h-16 {
-    height: 3.5rem !important;
-  }
-
-  .dashboard-density .w-16 {
-    width: 3.5rem !important;
-  }
-
-  .dashboard-density .min-h-\[250px\] {
-    min-height: 218px !important;
-  }
-
-  .dashboard-density .min-h-\[220px\] {
-    min-height: 194px !important;
-  }
-
-  .dashboard-density .h-\[220px\] {
-    height: 194px !important;
-  }
-
-  .dashboard-density .h-40 {
-    height: 8.75rem !important;
-  }
-
-  .dashboard-density .w-40 {
-    width: 8.75rem !important;
-  }
-
-  .dashboard-density .h-44,
-  .dashboard-density .xl\:h-44,
-  .dashboard-density .xl\:h-48 {
-    height: 9.5rem !important;
-  }
-
-  .dashboard-density .w-44,
-  .dashboard-density .xl\:w-48,
-  .dashboard-density .xl\:w-52 {
-    width: 10rem !important;
-  }
-
-  .dashboard-density .w-64 {
-    width: 13rem !important;
-  }
-}
-
-@media (min-width: 1536px) and (max-width: 1727px) {
-  /* Orta-geniş ekranlarda ölçüleri dengede tutar. */
-  .dashboard-density .page-shell {
-    max-width: 1340px;
-  }
-
-  .dashboard-density .space-y-5 > :not([hidden]) ~ :not([hidden]) {
-    margin-top: 1.125rem !important;
-  }
-
-  .dashboard-density .gap-5 {
-    gap: 1.125rem !important;
-  }
-
-  .dashboard-density .p-5 {
-    padding: 1.125rem !important;
-  }
-
-  .dashboard-density .text-\[34px\] {
-    font-size: 32px !important;
-  }
-
-  .dashboard-density .min-h-\[250px\] {
-    min-height: 236px !important;
-  }
-
-  .dashboard-density .min-h-\[220px\] {
-    min-height: 206px !important;
-  }
+/* Panel kapanınca dönüş hedefi kalktıysa odak programla <main>'e taşınır (Sheet); sayfa çapında halka çizilmez. */
+main[tabindex="-1"]:focus {
+  outline: none;
 }
 
 @media (max-width: 1023px), (pointer: coarse) {
-  /* Dokunmatikte iOS odak zoom'unu önlemek için form alanları 16px kalır; yoğunluk ölçeğini bilerek ezer. */
-  :root :is(.dashboard-density, [role="dialog"]) :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+  /* Dokunmatikte iOS odak zoom'unu önlemek için paneldeki form alanları 16px kalır. */
+  :root [role="dialog"] :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
     font-size: 16px !important;
     line-height: 1.5 !important;
+  }
+}
+
+/* ==========================================================================
+   Liquid Glass: malzemeler, primitive sınıfları, arka plan, paneller, toast.
+   React karşılıkları components/ui/glass/*.
+   ========================================================================== */
+
+@layer components {
+  /* Yeni arayüz kökü: prototip tipografisi (Inter normal satır yüksekliği, ink rengi).
+     Yeni kabuk, auth ve onboarding kökleri ile body'ye portal edilen paneller bu sınıfı taşır. */
+  .lm-root {
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum" 1, "cv11" 1;
+    line-height: normal;
+  }
+
+  .lm-root button {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* --- Cam malzemeleri ---------------------------------------------------
+     glass-control (.lgC): nav hapı, ikon butonlar, segmented, chip, Lumi hapı.
+     glass-card (.lgF): içerik kartları ve paneller.
+     glass-tint (.lgT): cam içindeki iç yüzey; backdrop-filter YOK (cam içinde cam yapılmaz).
+     Safari kuralı: tabanda backdrop-filter içinde url() yok; kırılma yalnız html.lm-refract ile. */
+  .glass-control {
+    background: var(--glass-control);
+    -webkit-backdrop-filter: blur(18px) saturate(185%);
+    backdrop-filter: blur(18px) saturate(185%);
+    border: 1px solid var(--glass-border);
+    box-shadow:
+      inset 0 1px 0 var(--glass-hi),
+      inset 0 -1px 1px rgba(255, 255, 255, 0.18),
+      var(--glass-shadow);
+  }
+
+  .glass-card {
+    background: var(--glass-card);
+    -webkit-backdrop-filter: blur(22px) saturate(170%);
+    backdrop-filter: blur(22px) saturate(170%);
+    border: 1px solid var(--glass-border);
+    box-shadow:
+      inset 0 1px 0 var(--glass-hi),
+      var(--glass-shadow);
+  }
+
+  .glass-tint {
+    background: var(--tint);
+    border: 1px solid var(--glass-border);
+  }
+
+  /* --- Tipografi ----------------------------------------------------------- */
+  .lm-h1 {
+    margin: 0;
+    font-size: 32px;
+    line-height: 38px;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+  }
+
+  .lm-h2 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+
+  .lm-sub {
+    margin: 4px 0 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink2);
+  }
+
+  .lm-cap {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--pri-text);
+  }
+
+  .lm-mut {
+    color: var(--ink2);
+  }
+
+  /* --- Butonlar ------------------------------------------------------------
+     lm-btn: birincil (52px). lm-btn2: ikincil hap (44px); zemini glass-control ya da glass-tint verir.
+     lm-ib: 44px ikon buton. lm-chip: 36px (≥1024: 44px). lm-press: basınca küçülen yüzey. */
+  .lm-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    height: 52px;
+    padding: 0 20px;
+    border: none;
+    border-radius: 18px;
+    background: var(--pri);
+    color: var(--on-pri);
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 650;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: var(--pri-shadow);
+    transition: transform 220ms var(--ease-premium), box-shadow 260ms ease;
+  }
+
+  .lm-btn2 {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 16px;
+    border-radius: 999px;
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 220ms var(--ease-premium), box-shadow 260ms ease;
+  }
+
+  .lm-ib {
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 999px;
+    color: var(--ink);
+    cursor: pointer;
+    transition: transform 220ms var(--ease-premium), box-shadow 260ms ease;
+  }
+
+  .lm-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 13px;
+    border-radius: 999px;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      transform 220ms var(--ease-premium),
+      background-color 260ms ease,
+      color 260ms ease,
+      border-color 260ms ease;
+  }
+
+  /* 36px chip'in dokunma alanı 44px'e uzar (görünür boyut değişmez). */
+  .lm-chip::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+
+  /* Seçili chip: cam sınıfı olmadan dolu birincil (kenarlık genişliği korunur, boyut zıplamaz). */
+  .lm-chip[aria-pressed="true"],
+  .lm-chip[data-selected="true"] {
+    border: 1px solid transparent;
+    background: var(--pri);
+    color: var(--on-pri);
+  }
+
+  .lm-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 6px;
+    border: none;
+    background: transparent;
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--pri-text);
+    cursor: pointer;
+  }
+
+  .lm-link:disabled {
+    color: var(--ink2);
+    cursor: default;
+  }
+
+  .lm-danger {
+    background: var(--rose-text);
+    color: #ffffff;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.35),
+      0 14px 28px -12px rgba(184, 51, 111, 0.6);
+  }
+
+  .lm-btn:active,
+  .lm-btn2:active,
+  .lm-ib:active,
+  .lm-chip:active,
+  .lm-press:active {
+    transform: scale(0.96);
+  }
+
+  .lm-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+    box-shadow: none;
+  }
+
+  .lm-btn2:disabled,
+  .lm-ib:disabled,
+  .lm-chip:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .lm-btn:disabled:active,
+  .lm-btn2:disabled:active,
+  .lm-ib:disabled:active,
+  .lm-chip:disabled:active {
+    transform: none;
+  }
+
+  .lm-spin {
+    display: inline-block;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    border: 2.5px solid currentColor;
+    border-right-color: transparent;
+    animation: lmSpin 700ms linear infinite;
+  }
+
+  .lm-kbd {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 8px;
+    background: var(--track);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  /* --- Form alanı ------------------------------------------------------------ */
+  .lm-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 56px;
+    padding: 0 6px 0 16px;
+    border-radius: 18px;
+    color: var(--ink2);
+    transition: border-color 240ms ease, box-shadow 240ms ease;
+  }
+
+  .lm-field:focus-within {
+    border-color: var(--pri);
+    box-shadow: 0 0 0 3px rgba(109, 74, 255, 0.18);
+  }
+
+  .lm-field.lm-bad {
+    border-color: var(--rose);
+  }
+
+  .lm-field.lm-bad:focus-within {
+    box-shadow: 0 0 0 3px var(--rose-soft);
+  }
+
+  .lm-in {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: inherit;
+    /* Prototipte form alanı tnum almaz (tablo kısa çizgisi "E-Posta"yı açar). */
+    font-feature-settings: normal;
+    font-size: 16px;
+    color: var(--ink);
+  }
+
+  .lm-in::placeholder {
+    color: var(--ink2);
+    opacity: 1;
+  }
+
+  .lm-field .lm-in:focus-visible {
+    outline: none;
+  }
+
+  .lm-err {
+    margin: 6px 4px 0;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 600;
+    color: var(--rose-text);
+    animation: lmErr 360ms var(--ease-premium) both;
+  }
+
+  .lm-hint {
+    margin: 6px 4px 0;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--ink2);
+  }
+
+  /* --- Switch ve segmented ------------------------------------------------ */
+  .lm-switch {
+    position: relative;
+    flex: none;
+    width: 52px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: var(--track);
+    cursor: pointer;
+    transition: background-color 300ms ease;
+  }
+
+  /* 32px yüksekliğin dokunma alanı 44px'e uzar. */
+  .lm-switch::before {
+    content: "";
+    position: absolute;
+    inset: -6px -4px;
+  }
+
+  .lm-switch[aria-checked="true"] {
+    background: var(--pri);
+  }
+
+  .lm-switch-knob {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    background: #ffffff;
+    box-shadow: 0 3px 8px rgba(23, 19, 58, 0.25);
+    transition: transform 360ms var(--ease-spring);
+  }
+
+  .lm-switch[aria-checked="true"] .lm-switch-knob {
+    transform: translateX(20px);
+  }
+
+  .lm-switch:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .lm-seg {
+    position: relative;
+    height: 44px;
+    border-radius: 999px;
+  }
+
+  .lm-seg-thumb {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: calc(4px + (100% - 8px) * var(--seg-i) / var(--seg-n));
+    width: calc((100% - 8px) / var(--seg-n));
+    border-radius: 999px;
+    background: var(--pri);
+    transition: left 520ms var(--ease-spring);
+  }
+
+  .glass-control.lm-seg .lm-seg-thumb {
+    box-shadow: 0 8px 18px -8px rgba(109, 74, 255, 0.8);
+  }
+
+  /* Düğmeler cam kenarlığının (1 px) üstüne taşar: kapsayıcı 44 px, dokunma hedefi de 44 px (görünüm değişmez). */
+  .lm-seg-items {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--seg-n), minmax(0, 1fr));
+    height: calc(100% + 2px);
+    margin: -1px 0;
+  }
+
+  .lm-seg-items > button {
+    min-width: 0;
+    padding: 0 8px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 650;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: color 300ms ease;
+  }
+
+  .lm-seg-items > button[aria-pressed="true"] {
+    color: var(--on-pri);
+  }
+
+  /* --- Giriş animasyonu ve kaydırma yardımcıları ------------------------- */
+  .lm-rise {
+    animation: lmRise 820ms var(--ease-premium) both;
+  }
+
+  .lm-hscroll {
+    scrollbar-width: none;
+  }
+
+  .lm-hscroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* --- Arka plan: dikey gradyan + aurora lekeleri ------------------------
+     Mobil (<768): prototip P2 satır 118-122 (5 leke; konumlar 390x844 kadrajının yüzdesi).
+     Geniş (≥768): web prototipi P3 (7 leke, akışkan). Koyu temada --blob ile sönük. */
+  .lm-aurora {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    background: linear-gradient(180deg, var(--bg1) 0%, var(--bg2) 55%, var(--bg3) 100%);
+    transition: background 600ms ease;
+  }
+
+  .lm-aurora > span {
+    position: absolute;
+    aspect-ratio: 1 / 1;
+    border-radius: 999px;
+    will-change: transform;
+  }
+
+  .lm-aurora > .lm-blob-1 {
+    left: -23.08%;
+    top: -5.92%;
+    width: 300px;
+    background: #6d4aff;
+    opacity: calc(0.5 * var(--blob));
+    filter: blur(52px);
+    animation: lmDriftA 18s ease-in-out infinite alternate;
+  }
+
+  .lm-aurora > .lm-blob-2 {
+    left: 46.15%;
+    top: 13.03%;
+    width: 280px;
+    background: #4e8df7;
+    opacity: calc(0.42 * var(--blob));
+    filter: blur(56px);
+    animation: lmDriftB 22s ease-in-out infinite alternate;
+  }
+
+  .lm-aurora > .lm-blob-3 {
+    left: 15.38%;
+    top: 35.55%;
+    width: 200px;
+    background: #f6a23a;
+    opacity: calc(0.22 * var(--blob));
+    filter: blur(50px);
+    animation: lmDriftC 26s ease-in-out infinite alternate;
+  }
+
+  .lm-aurora > .lm-blob-4 {
+    left: -17.95%;
+    top: 52.13%;
+    width: 300px;
+    background: #f06aa6;
+    opacity: calc(0.34 * var(--blob));
+    filter: blur(56px);
+    animation: lmDriftB 20s ease-in-out infinite alternate-reverse;
+  }
+
+  .lm-aurora > .lm-blob-5 {
+    left: 48.72%;
+    top: 68.72%;
+    width: 260px;
+    background: #6d4aff;
+    opacity: calc(0.38 * var(--blob));
+    filter: blur(54px);
+    animation: lmDriftA 24s ease-in-out infinite alternate-reverse;
+  }
+
+  .lm-aurora > .lm-blob-6,
+  .lm-aurora > .lm-blob-7 {
+    display: none;
+  }
+
+  /* --- Panel (sheet): <1024 alttan cam panel, ≥1024 ortalı diyalog ------- */
+  .lm-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: var(--scrim);
+    opacity: 0;
+    cursor: default;
+    transition: opacity 360ms ease;
+  }
+
+  .lm-scrim[data-state="open"] {
+    opacity: 1;
+  }
+
+  .lm-sheet {
+    position: fixed;
+    z-index: 61;
+    left: 8px;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    max-width: 560px;
+    max-height: calc(100% - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    margin: 0 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 10px 18px 20px;
+    border-radius: 34px;
+    outline: none;
+    transform: translateY(115%);
+    transition: transform 560ms var(--ease-premium);
+    scrollbar-width: none;
+  }
+
+  .lm-sheet::-webkit-scrollbar {
+    display: none;
+  }
+
+  .lm-sheet[data-state="open"] {
+    transform: none;
+  }
+
+  .lm-sheet[data-dragging="true"] {
+    transition: none;
+  }
+
+  /* Tutamaç (<1024 tek görünür kapatma kontrolü): dokunma hedefi 44 px. Görünür düzen prototipteki gibi 29 px kalır
+     (10 üst + 5 çizgi + 14 boşluk); alttaki 15 px negatif kenar boşluğuyla başlık satırının üst şeridine biner
+     ve oradan da sürüklenip kapatılabilir. Odak halkası yalnız çizginin çevresinde (katman dışı kural, aşağıda). */
+  .lm-sheet-handle {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    width: 100%;
+    height: 44px;
+    margin-top: -10px;
+    margin-bottom: -15px;
+    padding: 10px 0 0;
+    border: none;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .lm-sheet-handle > span {
+    width: 40px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--track);
+  }
+
+  .lm-sheet-title {
+    margin: 0;
+    flex: 1;
+    min-width: 0;
+    font-size: 20px;
+    line-height: 26px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .lm-sheet-close {
+    display: none;
+  }
+
+  /* --- Toast (tek, genel): <1024 nav'ın üstünde ortalı, ≥1024 sağ altta -- */
+  .lm-toast-wrap {
+    position: fixed;
+    z-index: 80;
+    left: 16px;
+    right: 16px;
+    bottom: calc(var(--lm-toast-bottom, 98px) + env(safe-area-inset-bottom, 0px));
+    max-width: 480px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .lm-toast {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 56px;
+    padding: 6px 6px 6px 12px;
+    border-radius: 22px;
+    color: var(--ink);
+    pointer-events: auto;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(26px) scale(0.92);
+    transition:
+      transform 380ms cubic-bezier(0.6, -0.28, 0.735, 0.045),
+      opacity 260ms ease 100ms,
+      visibility 0s linear 480ms;
+  }
+
+  .lm-toast[data-state="open"] {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition:
+      transform 620ms var(--ease-spring),
+      opacity 260ms ease,
+      visibility 0s;
+  }
+
+  .lm-toast-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+  }
+
+  .lm-toast-icon[data-kind="done"] {
+    background: var(--pri);
+    color: var(--on-pri);
+  }
+
+  .lm-toast-icon[data-kind="delete"] {
+    background: rgba(240, 106, 166, 0.18);
+    color: var(--rose-text);
+  }
+
+  .lm-toast-icon[data-kind="info"],
+  .lm-toast-icon[data-kind="calendar"] {
+    background: rgba(78, 141, 247, 0.18);
+    color: var(--help-text);
+  }
+
+  .lm-toast-text {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 0;
+    font-size: 14px;
+    line-height: 19px;
+    font-weight: 600;
+  }
+
+  .lm-toast-undo {
+    flex: none;
+    height: 44px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 16px;
+    background: var(--pri);
+    color: var(--on-pri);
+    font-size: 14px;
+    font-weight: 650;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 220ms var(--ease-premium);
+  }
+
+  .lm-toast-undo:active {
+    transform: scale(0.96);
+  }
+
+  .lm-toast-close {
+    display: none;
+  }
+
+  /* Panel açıkken (mobil) toast panelin üstüne, ekranın tepesine çıkar. */
+  html[data-sheet-open] .lm-toast-wrap {
+    top: calc(16px + env(safe-area-inset-top, 0px));
+    bottom: auto;
+  }
+
+  html[data-sheet-open] .lm-toast:not([data-state="open"]) {
+    transform: translateY(-26px) scale(0.92);
+  }
+
+  html[data-appearance="Karanlık"] .lm-danger {
+    color: #0b0e1c;
+  }
+
+  @media (min-width: 768px) {
+    .lm-aurora > .lm-blob-1 {
+      left: -6%;
+      top: -14%;
+      width: clamp(280px, 34%, 560px);
+      opacity: calc(0.46 * var(--blob));
+      filter: blur(72px);
+      animation: lmDriftA 18s ease-in-out infinite alternate;
+    }
+
+    .lm-aurora > .lm-blob-2 {
+      left: 36%;
+      top: -2%;
+      width: clamp(240px, 30%, 480px);
+      opacity: calc(0.36 * var(--blob));
+      filter: blur(76px);
+      animation: lmDriftB 22s ease-in-out infinite alternate;
+    }
+
+    .lm-aurora > .lm-blob-3 {
+      left: 74%;
+      top: -10%;
+      width: clamp(240px, 30%, 500px);
+      background: #f06aa6;
+      opacity: calc(0.26 * var(--blob));
+      filter: blur(76px);
+      animation: lmDriftC 26s ease-in-out infinite alternate;
+    }
+
+    .lm-aurora > .lm-blob-4 {
+      left: 14%;
+      top: 44%;
+      width: clamp(220px, 26%, 420px);
+      background: #f6a23a;
+      opacity: calc(0.2 * var(--blob));
+      filter: blur(72px);
+      animation: lmDriftC 24s ease-in-out infinite alternate;
+    }
+
+    .lm-aurora > .lm-blob-5 {
+      left: 54%;
+      top: 46%;
+      width: clamp(260px, 34%, 560px);
+      opacity: calc(0.32 * var(--blob));
+      filter: blur(80px);
+      animation: lmDriftA 24s ease-in-out infinite alternate-reverse;
+    }
+
+    .lm-aurora > .lm-blob-6 {
+      display: block;
+      left: -8%;
+      top: 70%;
+      width: clamp(240px, 30%, 480px);
+      background: #f06aa6;
+      opacity: calc(0.26 * var(--blob));
+      filter: blur(76px);
+      animation: lmDriftB 20s ease-in-out infinite alternate-reverse;
+    }
+
+    .lm-aurora > .lm-blob-7 {
+      display: block;
+      left: 80%;
+      top: 62%;
+      width: clamp(220px, 26%, 420px);
+      background: #4e8df7;
+      opacity: calc(0.3 * var(--blob));
+      filter: blur(72px);
+      animation: lmDriftB 28s ease-in-out infinite alternate;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .lm-h1 {
+      font-size: 34px;
+      line-height: 40px;
+    }
+
+    .lm-chip {
+      height: 44px;
+      padding: 0 16px;
+    }
+
+    .lm-chip::after {
+      content: none;
+    }
+
+    .lm-scrim[data-state="open"] {
+      -webkit-backdrop-filter: blur(4px);
+      backdrop-filter: blur(4px);
+    }
+
+    .lm-sheet {
+      left: 50%;
+      right: auto;
+      top: 50%;
+      bottom: auto;
+      width: 520px;
+      max-width: calc(100% - 32px);
+      max-height: calc(100% - 48px);
+      margin: 0;
+      padding: 20px 24px 24px;
+      border-radius: 32px;
+      opacity: 0;
+      transform: translate(-50%, -47%) scale(0.96);
+      transition:
+        opacity 280ms ease,
+        transform 520ms var(--ease-premium);
+      scrollbar-width: thin;
+    }
+
+    .lm-sheet[data-size="lg"] {
+      width: 640px;
+    }
+
+    .lm-sheet[data-state="open"] {
+      opacity: 1;
+      transform: translate(-50%, -50%);
+      transition:
+        opacity 260ms ease,
+        transform 560ms var(--ease-premium);
+    }
+
+    .lm-sheet-handle {
+      display: none;
+    }
+
+    .lm-sheet-title {
+      font-size: 21px;
+      line-height: 28px;
+    }
+
+    .lm-sheet-close {
+      display: grid;
+    }
+
+    .lm-toast-wrap,
+    html[data-sheet-open] .lm-toast-wrap {
+      left: auto;
+      right: 24px;
+      top: auto;
+      bottom: 24px;
+      max-width: calc(100% - 48px);
+      margin: 0;
+      justify-content: flex-end;
+    }
+
+    .lm-toast,
+    html[data-sheet-open] .lm-toast:not([data-state="open"]) {
+      width: auto;
+      min-height: 58px;
+      padding: 6px 6px 6px 10px;
+      transform: translateY(calc(100% + 32px)) scale(0.92);
+      transition:
+        transform 420ms cubic-bezier(0.36, 0, 0.66, -0.56),
+        opacity 260ms ease 140ms,
+        visibility 0s linear 420ms;
+    }
+
+    .lm-toast[data-state="open"] {
+      transform: none;
+      transition:
+        transform 660ms var(--ease-spring),
+        opacity 200ms ease,
+        visibility 0s;
+    }
+
+    .lm-toast-icon {
+      width: 34px;
+      height: 34px;
+    }
+
+    .lm-toast-icon[data-kind="done"] {
+      background: rgba(55, 201, 120, 0.18);
+      color: var(--ok-text);
+    }
+
+    .lm-toast-icon[data-kind="delete"] {
+      background: var(--rose-soft);
+      color: var(--rose-text);
+    }
+
+    .lm-toast-icon[data-kind="calendar"] {
+      background: var(--help-soft);
+      color: var(--help-text);
+    }
+
+    .lm-toast-icon[data-kind="info"] {
+      background: rgba(109, 74, 255, 0.14);
+      color: var(--pri-text);
+    }
+
+    .lm-toast-text {
+      flex: 0 1 auto;
+      max-width: 360px;
+      padding: 0;
+      line-height: 20px;
+    }
+
+    .lm-toast-undo {
+      padding: 0 14px;
+      border-radius: 14px;
+      background: rgba(109, 74, 255, 0.14);
+      color: var(--pri-text);
+      font-weight: 700;
+    }
+
+    .lm-toast-close {
+      display: grid;
+    }
+  }
+
+  /* Masaüstü hover (prototip P3 .lm-hv): yalnız ince işaretçili cihazlarda. */
+  @media (hover: hover) and (pointer: fine) {
+    .lm-hv {
+      transition:
+        transform 260ms var(--ease-premium),
+        box-shadow 260ms ease,
+        background-color 200ms ease;
+    }
+
+    .lm-hv:hover:not(:disabled) {
+      transform: translateY(-2px);
+    }
+
+    .lm-hv:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .glass-control.lm-hv:hover:not(:disabled) {
+      box-shadow:
+        inset 0 1px 0 var(--glass-hi),
+        inset 0 -1px 1px rgba(255, 255, 255, 0.18),
+        inset 0 0 0 999px rgba(255, 255, 255, 0.12),
+        var(--glass-shadow);
+    }
+
+    .glass-card.lm-hv:hover {
+      box-shadow:
+        inset 0 1px 0 var(--glass-hi),
+        inset 0 0 0 999px rgba(255, 255, 255, 0.1),
+        0 30px 60px -24px rgba(65, 40, 130, 0.55);
+    }
+
+    .glass-tint.lm-hv:hover:not(:disabled) {
+      box-shadow:
+        inset 0 1px 0 var(--glass-hi),
+        inset 0 0 0 999px rgba(255, 255, 255, 0.14),
+        0 10px 22px -14px rgba(65, 40, 130, 0.45);
+    }
+
+    .lm-btn.lm-hv:hover:not(:disabled) {
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.4),
+        inset 0 -3px 8px rgba(23, 19, 58, 0.18),
+        inset 0 0 0 999px rgba(255, 255, 255, 0.1),
+        0 20px 34px -12px rgba(109, 74, 255, 0.8);
+    }
+
+    .lm-link:hover:not(:disabled) {
+      text-decoration: underline;
+    }
+  }
+  /* @layer components sonu: buraya kadarki kurallar Tailwind utility'leriyle ezilebilir. */
+}
+
+/* Panel tutamacının odak halkası: 44 px'lik vuruş alanı başlığın üstüne bindiği için halka yalnız çizginin çevresinde.
+   Katman dışında: global button:focus-visible kuralı da katman dışı ve @layer içindeki her kuralı ezer. */
+.lm-sheet-handle:focus-visible {
+  outline: none;
+}
+
+.lm-sheet-handle:focus-visible > span {
+  outline: 2px solid var(--pri);
+  outline-offset: 4px;
+}
+
+/* Kırılma: yalnız Chromium pozitif tespit edilince (app/layout.tsx html.lm-refract ekler).
+   Filtre tanımı layout'taki gizli SVG'de (#lmRefract). */
+html.lm-refract .glass-control {
+  -webkit-backdrop-filter: url(#lmRefract) blur(14px) saturate(185%);
+  backdrop-filter: url(#lmRefract) blur(14px) saturate(185%);
+}
+
+/* Şeffaflığı azalt: uygulama ayarı ve sistem tercihi. Cam düz --bg2 olur. */
+html[data-reduce-transparency] .glass-control,
+html[data-reduce-transparency] .glass-card {
+  background: var(--bg2) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-reduce-transparency] .lm-scrim {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-control,
+  .glass-card {
+    background: var(--bg2) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .lm-scrim {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* Hareketi azalt: uygulama ayarı ve sistem tercihi bütün CSS animasyon ve geçişlerini kısar
+   (aurora lekeleri durur, giriş animasyonları son karede başlar).
+   Geçiş süresi 0s (0.01ms değil): kısa da olsa gerçek bir geçiş, kalıtılan "visibility" değişimini her alt öğede
+   bir kare geciktirir; açılan katmanın (komut paleti, toast) içindeki alan o karede visibility:hidden kalır ve
+   focus() sessizce başarısız olur. Kodda transitionend dinleyen yer yok; 0s ile geçiş hiç başlamaz. */
+html[data-reduce-motion],
+html[data-reduce-motion] *,
+html[data-reduce-motion] *::before,
+html[data-reduce-motion] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Prototip keyframe'leri (P2/P3 helmet), adlar aynen; yalnız uygulamada kullanılanlar. Ekranlar bunları doğrudan kullanır. */
+@keyframes lmRise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lmFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lmNavIn {
+  from {
+    opacity: 0;
+    transform: translateY(46px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lmErr {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lmTick {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes lmDigit {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lmBoing {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(0.965);
+  }
+  70% {
+    transform: scale(1.018);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes lmWave {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-176px);
+  }
+}
+
+@keyframes lmWaveS {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-64px);
+  }
+}
+
+@keyframes lmBreath {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.025);
+  }
+}
+
+@keyframes lmSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes lmPulse {
+  0% {
+    transform: scale(0.94);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+@keyframes lmRipple {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+@keyframes lmFloat {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.9);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-34px) scale(1);
+  }
+}
+
+@keyframes lmFlow {
+  to {
+    stroke-dashoffset: -0.12;
+  }
+}
+
+@keyframes lmDot {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  40% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+@keyframes lmShimmer {
+  from {
+    background-position: -200px 0;
+  }
+  to {
+    background-position: 200px 0;
+  }
+}
+
+@keyframes lmBar {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes lmBlink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes lmDriftA {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(46px, 34px) scale(1.12);
+  }
+  100% {
+    transform: translate(-24px, 64px) scale(0.94);
+  }
+}
+
+@keyframes lmDriftB {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(-52px, 40px) scale(0.9);
+  }
+  100% {
+    transform: translate(30px, -36px) scale(1.1);
+  }
+}
+
+@keyframes lmDriftC {
+  0% {
+    transform: translate(0, 0) scale(1.05);
+  }
+  50% {
+    transform: translate(36px, -48px) scale(0.92);
+  }
+  100% {
+    transform: translate(-40px, 20px) scale(1.08);
+  }
+}
+
+@keyframes lmBurst {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4) rotate(0deg);
+  }
+  14% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx), var(--ty)) scale(1) rotate(var(--rot));
+  }
+}
+
+@keyframes lmConfetti {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) rotate(0deg);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tx), 92px, 0) rotate(var(--rot));
+  }
+}
+
+/* Onboarding avatar gözleri (P2/P3 lmLookA/B, lmBlinkA/B, lmHappy). */
+@keyframes lmLookA {
+  0%,
+  16% {
+    transform: translate(0, 0);
+  }
+  17.5%,
+  33% {
+    transform: translate(-3.5px, 1px);
+  }
+  34.5%,
+  52% {
+    transform: translate(0, 0);
+  }
+  53.5%,
+  68% {
+    transform: translate(3.5px, -2px);
+  }
+  69.5%,
+  84% {
+    transform: translate(1.5px, 1.5px);
+  }
+  85.5%,
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes lmLookB {
+  0%,
+  9% {
+    transform: translate(0, 0);
+  }
+  10.5%,
+  27% {
+    transform: translate(3.5px, 0);
+  }
+  28.5%,
+  47% {
+    transform: translate(0, 0);
+  }
+  48.5%,
+  62% {
+    transform: translate(-3.5px, -2px);
+  }
+  63.5%,
+  80% {
+    transform: translate(-1.5px, 1.5px);
+  }
+  81.5%,
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes lmBlinkA {
+  0%,
+  94%,
+  98%,
+  100% {
+    transform: scaleY(0);
+  }
+  96% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes lmBlinkB {
+  0%,
+  86%,
+  89.2%,
+  92.4%,
+  100% {
+    transform: scaleY(0);
+  }
+  87.6%,
+  90.8% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes lmHappy {
+  0% {
+    transform: scaleY(0);
+  }
+  28%,
+  72% {
+    transform: scaleY(0.52);
+  }
+  100% {
+    transform: scaleY(0);
   }
 }

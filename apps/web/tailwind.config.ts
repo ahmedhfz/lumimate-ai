@@ -1,6 +1,15 @@
 import type { Config } from "tailwindcss";
 
-// Tailwind tema ayarları: uygulamanın lila-beyaz renk ve gölge sistemi.
+// Liquid Glass token'ı → Tailwind rengi. color-mix sayesinde opaklık niteleyicisi de çalışır (ör. bg-lm-pri/12).
+const lmColor = (token: string) =>
+  `color-mix(in srgb, var(--${token}) calc(<alpha-value> * 100%), transparent)`;
+
+// Yoğunluğa göre ölçeklenen boşluklar: p-d-16 = calc(16px * var(--dS)).
+const densitySpacing = Object.fromEntries(
+  [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32].map((px) => [`d-${px}`, `calc(${px}px * var(--dS))`]),
+);
+
+// Tailwind tema ayarları: Liquid Glass token'ları (lm-*), yoğunluk boşlukları ve hareket eğrileri.
 const config: Config = {
   content: [
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
@@ -9,30 +18,66 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: [
+          "var(--font-inter, Inter)",
+          "ui-sans-serif",
+          "system-ui",
+          "-apple-system",
+          "BlinkMacSystemFont",
+          '"Segoe UI"',
+          "sans-serif",
+        ],
+      },
       colors: {
-        ink: "rgb(var(--color-ink) / <alpha-value>)",
-        muted: "rgb(var(--color-muted) / <alpha-value>)",
-        lilac: "rgb(var(--color-lilac) / <alpha-value>)",
-        canvas: "rgb(var(--color-canvas) / <alpha-value>)",
-        border: "rgb(var(--color-border) / <alpha-value>)",
-        primary: "rgb(var(--color-primary) / <alpha-value>)",
-        success: "rgb(var(--color-success) / <alpha-value>)",
-        warning: "rgb(var(--color-warning) / <alpha-value>)",
-        helper: "rgb(var(--color-helper) / <alpha-value>)",
-        rose: "rgb(var(--color-rose) / <alpha-value>)",
+        // Liquid Glass: text-lm-ink, bg-lm-pri, text-lm-pri-text, border-lm-glass-border ...
+        lm: {
+          bg1: lmColor("bg1"),
+          bg2: lmColor("bg2"),
+          bg3: lmColor("bg3"),
+          ink: lmColor("ink"),
+          ink2: lmColor("ink2"),
+          pri: lmColor("pri"),
+          "pri-text": lmColor("pri-text"),
+          "on-pri": lmColor("on-pri"),
+          "pri-soft": lmColor("pri-soft"),
+          ok: lmColor("ok"),
+          "ok-text": lmColor("ok-text"),
+          "ok-soft": lmColor("ok-soft"),
+          warn: lmColor("warn"),
+          "warn-text": lmColor("warn-text"),
+          "warn-soft": lmColor("warn-soft"),
+          help: lmColor("help"),
+          "help-text": lmColor("help-text"),
+          "help-soft": lmColor("help-soft"),
+          rose: lmColor("rose"),
+          "rose-text": lmColor("rose-text"),
+          "rose-soft": lmColor("rose-soft"),
+          tint: lmColor("tint"),
+          track: lmColor("track"),
+          light: lmColor("light"),
+          scrim: lmColor("scrim"),
+          "glass-border": lmColor("glass-border"),
+          "glass-hi": lmColor("glass-hi"),
+        },
       },
       boxShadow: {
-        card: "var(--shadow-card)",
-        soft: "var(--shadow-soft)",
-        button: "var(--shadow-button)",
-      },
-      borderRadius: {
-        card: "24px",
-        button: "16px",
+        glass: "var(--glass-shadow)",
+        "lm-pri": "var(--pri-shadow)",
       },
       backgroundImage: {
-        "hero-lilac": "var(--surface-panel)",
-        "primary-soft": "var(--primary-soft)",
+        "lm-page": "linear-gradient(180deg, var(--bg1) 0%, var(--bg2) 55%, var(--bg3) 100%)",
+      },
+      spacing: densitySpacing,
+      transitionTimingFunction: {
+        premium: "var(--ease-premium)",
+        spring: "var(--ease-spring)",
+      },
+      animation: {
+        // Keyframe'ler app/globals.css içinde (prototip adlarıyla).
+        "lm-rise": "lmRise 820ms var(--ease-premium) both",
+        "lm-fade": "lmFade 520ms ease both",
+        "lm-spin": "lmSpin 700ms linear infinite",
       },
     },
   },

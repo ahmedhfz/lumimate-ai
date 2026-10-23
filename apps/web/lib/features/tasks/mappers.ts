@@ -83,6 +83,7 @@ function mapTaskRow(task: TaskRow, categoryValue?: string | null, colorValue?: s
     dueDate: task.due_date,
     startTime: formatDbTime(task.start_time, "09:00"),
     endTime: formatDbTime(task.end_time, "10:00"),
+    hasEndTime: Boolean(task.end_time),
     status: cleanStatus(task.status),
     createdAt: task.created_at,
     completedAt: task.completed_at ?? undefined,

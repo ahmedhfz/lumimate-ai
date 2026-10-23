@@ -1,179 +1,358 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { isTaskDateKey } from "@lumimate/shared";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CalendarDays, Grid2X2 } from "lucide-react";
-import { AppTask, TaskFormValues, getMonthDays, getTodayDateKey, getWeekDays } from "@/lib/task-data";
-import { selectTaskById, selectTasksForDate, selectTasksForDateKeys } from "@/lib/features/tasks/selectors";
-import { useDashboardTaskRange, useDashboardTasks } from "@/lib/use-dashboard-data";
-import { cn } from "@/lib/utils";
-import { Card } from "@/components/ui/Card";
-import { RobotMascot } from "@/components/mascot/RobotMascot";
+import { PlanAgenda } from "@/components/dashboard/plan/PlanAgenda";
+import { PlanMonthGrid } from "@/components/dashboard/plan/PlanMonthGrid";
+import { PlanPeriodNav } from "@/components/dashboard/plan/PlanPeriodNav";
+import { PlanWeekBoard } from "@/components/dashboard/plan/PlanWeekBoard";
+import { PlanWeekLoad } from "@/components/dashboard/plan/PlanWeekLoad";
+import { PlanWeekStrip } from "@/components/dashboard/plan/PlanWeekStrip";
+import {
+  addDays,
+  isDateKey,
+  monthCellsOf,
+  monthYearLabel,
+  sameMonth,
+  shiftMonth,
+  weekKeysOf,
+  weekRangeLabel,
+  type PlanDay,
+  type PlanViewMode,
+} from "@/components/dashboard/plan/plan-dates";
+import styles from "@/components/dashboard/plan/plan.module.css";
+import type { DaySelectSource } from "@/components/dashboard/plan/use-day-roving";
+import { SolarIcon } from "@/components/icons/solar";
+import { useShellAddAction } from "@/components/layout/shell-actions";
+import { TaskDetailSheet } from "@/components/tasks/TaskDetailSheet";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
-import { MonthlyCalendar } from "@/components/dashboard/plan/MonthlyCalendar";
-import { PlanSummary } from "@/components/dashboard/plan/PlanSummary";
-import { SelectedDayAgenda } from "@/components/dashboard/plan/SelectedDayAgenda";
-import { WeeklyCalendar } from "@/components/dashboard/plan/WeeklyCalendar";
+import { ErrorNotice, SegmentedControl, useRetry, useToast } from "@/components/ui/glass";
+import { getMonthGridRange } from "@/lib/features/date/range";
+import { selectTaskById, sortTasksByTime } from "@/lib/features/tasks/selectors";
+import { getTodayDateKey, type AppTask, type TaskFormValues } from "@/lib/task-data";
+import { useDashboardTaskRange, useDashboardTasks } from "@/lib/use-dashboard-data";
+import { cn } from "@/lib/utils";
 
-type PlanViewMode = "weekly" | "monthly";
+const viewOptions = [
+  { value: "week", label: "Hafta" },
+  { value: "month", label: "Ay" },
+] as const;
+
+const noTasks: AppTask[] = [];
 
 export default function PlanPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const todayKey = getTodayDateKey();
-  const { tasks, loading, error, saveTask, toggleTask, deleteTask, deletedTask, undoDeleteTask, dismissDeletedTask } = useDashboardTasks();
-  const [selectedDate, setSelectedDate] = useState<string>(todayKey);
-  const [viewMode, setViewMode] = useState<PlanViewMode>("weekly");
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
-  const agendaRef = useRef<HTMLDivElement>(null);
   const taskFromQuery = searchParams.get("task");
   const dateFromQuery = searchParams.get("date");
+  const todayKey = getTodayDateKey();
+  const {
+    tasks,
+    loading,
+    dataStatus,
+    loadedRange,
+    error,
+    reload,
+    saveTask,
+    toggleTask,
+    deleteTask,
+    deletedTask,
+    undoDeleteTask,
+    dismissDeletedTask,
+  } = useDashboardTasks();
 
-  const weekDays = getWeekDays(selectedDate);
-  const monthDays = getMonthDays(selectedDate);
-  const weekDateKeys = new Set(weekDays.map((day) => day.key));
-  const monthDateKeys = new Set(monthDays.filter((day) => day.currentMonth).map((day) => day.key));
-  const visibleTasks = selectTasksForDateKeys(tasks, viewMode === "weekly" ? weekDateKeys : monthDateKeys);
-  const editingTask = selectTaskById(tasks, editingTaskId);
-  const selectedDayTasks = selectTasksForDate(tasks, selectedDate);
+  const [selectedDate, setSelectedDate] = useState<string>(() => (isDateKey(dateFromQuery) ? dateFromQuery : todayKey));
+  const [viewMode, setViewMode] = useState<PlanViewMode>("week");
+  const [detailTaskId, setDetailTaskId] = useState<string | null>(null);
+  const [createState, setCreateState] = useState<{ open: boolean; date: string }>({ open: false, date: todayKey });
+  const { showToast } = useToast();
+  const mainRef = useRef<HTMLElement>(null);
+  const calendarRef = useRef<HTMLDivElement>(null);
+  const agendaRef = useRef<HTMLElement>(null);
+  const handledTaskParam = useRef<string | null>(null);
+  const focusTodayPending = useRef(false);
 
-  // Query tarihi yalnız değiştiğinde uygulanır; kullanıcının sonraki tarih seçimini geri almaz.
+  // Hafta ve ay görünümü aynı aralığı kullanır: seçili ayın 42 günlük ızgarası (seçili haftayı her zaman kapsar;
+  // hafta ⇄ ay geçişi ve aynı ay içindeki hafta değişimi yeniden yükleme yapmaz). Bugünün ayında sağlayıcının
+  // varsayılan aralığıyla aynı yardımcıdan gelir, Bugün'den Plan'a geçişte istek atılmaz.
+  const range = useMemo(() => getMonthGridRange(selectedDate), [selectedDate]);
+  useDashboardTaskRange(range);
+
+  const tasksByDate = useMemo(() => {
+    const map = new Map<string, AppTask[]>();
+    for (const task of sortTasksByTime(tasks)) {
+      const list = map.get(task.dueDate);
+      if (list) list.push(task);
+      else map.set(task.dueDate, [task]);
+    }
+    return map;
+  }, [tasks]);
+
+  const loadFailed = !loading && dataStatus !== "ready";
+  // "Tekrar dene" sürerken not yerinde kalır (düğme odakta, spinner'lı); sonuç gelince kalkar ya da kalır.
+  const { retrying, retry } = useRetry(() => reload({ showLoading: true }));
+
+  // Kullanıcıya sabit Türkçe metin gösterilir; veri katmanının ham (çoğu zaman İngilizce, teknik) hatası yalnız loglanır.
   useEffect(() => {
-    if (dateFromQuery && isTaskDateKey(dateFromQuery)) setSelectedDate(dateFromQuery);
+    if (loadFailed && error) console.error("[plan] task_range_failed", error);
+  }, [loadFailed, error]);
+  // Gün yalnız yüklü aralıktaysa bilinir; aralık değişirken eski aralığın dışındaki günler "yükleniyor" kalır
+  // (yanlışlıkla "boş" görünmesin).
+  const dayOf = useCallback(
+    (key: string): PlanDay => {
+      const known =
+        dataStatus === "ready" && loadedRange !== null && loadedRange.from <= key && key <= loadedRange.to;
+      return { key, tasks: known ? (tasksByDate.get(key) ?? noTasks) : null };
+    },
+    [dataStatus, loadedRange, tasksByDate],
+  );
+
+  const weekKeys = useMemo(() => weekKeysOf(selectedDate), [selectedDate]);
+  const weekDays = useMemo(() => weekKeys.map(dayOf), [weekKeys, dayOf]);
+  const monthCells = useMemo(
+    () => monthCellsOf(selectedDate).map((key) => (key ? dayOf(key) : null)),
+    [selectedDate, dayOf],
+  );
+  const selectedDay = dayOf(selectedDate);
+
+  const isCurrentWeek = weekKeys.includes(todayKey);
+  const weekKnown = weekDays.every((day) => day.tasks !== null);
+  const weekTotal = weekDays.reduce((sum, day) => sum + (day.tasks?.length ?? 0), 0);
+  const monthDays = monthCells.filter((day): day is PlanDay => day !== null);
+  const monthKnown = monthDays.every((day) => day.tasks !== null);
+  const plannedDays = monthDays.filter((day) => (day.tasks?.length ?? 0) > 0).length;
+
+  const monthYear = monthYearLabel(selectedDate);
+  const weekLabel = weekRangeLabel(weekKeys);
+  const periodHasToday = viewMode === "week" ? isCurrentWeek : sameMonth(selectedDate, todayKey);
+  const weekScope = isCurrentWeek ? "bu hafta" : "seçili hafta";
+  const webSubtitle = weekKnown
+    ? `${monthYear} · ${weekTotal ? `${weekScope} ${weekTotal} görev planlı` : `${weekScope} planlı görev yok`}`
+    : loadFailed
+      ? monthYear
+      : `${monthYear} · plan yükleniyor`;
+  const monthSummary = monthKnown ? (plannedDays ? `${plannedDays} gün planlı` : "Planlı gün yok") : null;
+  const mobileSubtitle =
+    viewMode === "week" ? monthYear : (monthSummary ?? (loadFailed ? monthYear : "Plan yükleniyor"));
+
+  // Derin bağlantı (?task=&date=, ör. komut paletinden): tarih seçilir, görev yüklenince detayı bir kez açılır.
+  useEffect(() => {
+    if (isDateKey(dateFromQuery)) setSelectedDate(dateFromQuery);
   }, [dateFromQuery]);
 
-  const rangeFrom = viewMode === "weekly" ? weekDays[0].key : monthDays[0].key;
-  const rangeTo = (viewMode === "weekly" ? weekDays.at(-1)?.key : monthDays.at(-1)?.key) ?? rangeFrom;
-
-  useDashboardTaskRange({ from: rangeFrom, to: rangeTo });
-
   useEffect(() => {
-    if (!taskFromQuery) return;
-
+    if (!taskFromQuery) {
+      handledTaskParam.current = null;
+      return;
+    }
+    if (handledTaskParam.current === taskFromQuery) return;
     const task = selectTaskById(tasks, taskFromQuery);
     if (!task) return;
-
-    setSelectedDate(dateFromQuery || task.dueDate);
-    setEditingTaskId(task.id);
-    setModalOpen(true);
+    handledTaskParam.current = taskFromQuery;
+    setSelectedDate(isDateKey(dateFromQuery) ? dateFromQuery : task.dueDate);
+    setDetailTaskId(task.id);
   }, [dateFromQuery, taskFromQuery, tasks]);
 
-  // xl altında ajanda takvimin altında kalır; kullanıcı gün seçince ajandaya kaydırılır.
-  const selectDayFromCalendar = (dateKey: string) => {
-    setSelectedDate(dateKey);
-    const agenda = agendaRef.current;
-    if (!agenda || window.matchMedia("(min-width: 1280px)").matches) return;
+  const detailTask = selectTaskById(tasks, detailTaskId);
 
-    // Ajanda başlığı sticky header'ın altında değil ve zaten görünürse kaydırılmaz;
-    // davranış (smooth/reduced-motion) global scroll-behavior'dan gelir.
-    const { top } = agenda.getBoundingClientRect();
-    const headerOffset = parseFloat(getComputedStyle(agenda).scrollMarginTop) || 0;
-    if (top >= headerOffset && top < window.innerHeight * 0.6) return;
-    agenda.scrollIntoView({ block: "start" });
+  // Açık görev listeden kalktıysa (başka sekmede silindi, aralık dışına taşındı) panel kendiliğinden kapanır;
+  // kimlik de bırakılır ki görev geri gelince (ör. geri al) panel beklenmedik yeniden açılmasın.
+  useEffect(() => {
+    if (detailTaskId && !detailTask && !loading && dataStatus === "ready") setDetailTaskId(null);
+  }, [detailTaskId, detailTask, loading, dataStatus]);
+
+  const closeDetail = () => {
+    setDetailTaskId(null);
+    if (taskFromQuery) router.replace("/dashboard/plan", { scroll: false });
   };
 
-  const openCreateModal = (dateKey = selectedDate) => {
-    setSelectedDate(dateKey);
-    setEditingTaskId(null);
-    setModalOpen(true);
-  };
+  const openCreate = (dateKey: string) => setCreateState({ open: true, date: dateKey });
 
-  const openEditModal = (task: AppTask) => {
-    setEditingTaskId(task.id);
-    setSelectedDate(task.dueDate);
-    setModalOpen(true);
-  };
+  // Mobil üst bardaki "+" seçili güne görev ekler (prototip: Plan'da openAdd(planDay)).
+  useShellAddAction({ label: "Görev ekle", onAdd: () => openCreate(selectedDate) });
 
-  const closeModal = () => {
-    setModalOpen(false);
-    setEditingTaskId(null);
-
-    if (taskFromQuery) {
-      router.replace("/dashboard/plan", { scroll: false });
-    }
-  };
-
-  const handleSaveTask = async (values: TaskFormValues) => {
-    const result = await saveTask(values, editingTask?.id);
+  const handleCreate = async (values: TaskFormValues) => {
+    const result = await saveTask(values);
     if (!result.ok) throw new Error(result.error);
-    closeModal();
+    setCreateState((current) => ({ ...current, open: false }));
+    // Prototip: eklenen görevin günü seçili olur.
+    if (isDateKey(values.dueDate)) setSelectedDate(values.dueDate);
   };
+
+  const selectDay = useCallback((dateKey: string, source: DaySelectSource) => {
+    setSelectedDate(dateKey);
+    if (source !== "pointer") return;
+    const agenda = agendaRef.current;
+    const calendar = calendarRef.current;
+    if (!agenda || !calendar) return;
+    const agendaTop = agenda.getBoundingClientRect().top;
+    // Ajanda takvimin yanındaysa (geniş web düzeni) kaydırma gerekmez; altındaysa ve başlığı ekranın altında
+    // (mobilde nav'ın arkasında) kaldıysa görünür alana kaydırılır. Alt pay kabuğun html'e verdiği
+    // scroll-padding'den okunur (mobilde nav + solma bandı + safe-area; webde ve onboarding açıkken 0).
+    if (agendaTop < calendar.getBoundingClientRect().bottom) return;
+    const bottomChrome = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0;
+    if (agendaTop < window.innerHeight - bottomChrome - 96) return;
+    agenda.scrollIntoView({ block: "start" });
+  }, []);
+
+  const shiftPeriod = (direction: 1 | -1) =>
+    setSelectedDate((current) => (viewMode === "week" ? addDays(current, 7 * direction) : shiftMonth(current, direction)));
+
+  const goToToday = () => {
+    focusTodayPending.current = true;
+    setSelectedDate(todayKey);
+  };
+
+  // "Bugün" hapı bu seçimle DOM'dan kalkar; odak onunla birlikte body'ye düştüyse bugünün (artık seçili) gün
+  // düğmesine taşınır. Hafta görünümünde şerit ve pano birlikte render edilir; görünür olan seçilir.
+  useEffect(() => {
+    if (!focusTodayPending.current || selectedDate !== todayKey) return;
+    focusTodayPending.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const candidates = mainRef.current?.querySelectorAll<HTMLElement>(`[role="radio"][data-day="${todayKey}"]`);
+    Array.from(candidates ?? [])
+      .find((element) => element.getClientRects().length > 0)
+      ?.focus();
+  }, [selectedDate, todayKey]);
+
+  // Geri al sunucuda başarısız olursa görev geri gelmez; kullanıcıya söylenir (toast sessizce kapanmasın).
+  const undoDelete = async () => {
+    const result = await undoDeleteTask();
+    if (!result.ok) showToast({ text: "Görev geri alınamadı.", kind: "info" });
+  };
+
+  const periodNav = (surface: "glass" | "tint") => (
+    <PlanPeriodNav
+      mode={viewMode}
+      surface={surface}
+      onPrev={() => shiftPeriod(-1)}
+      onNext={() => shiftPeriod(1)}
+      onToday={periodHasToday ? undefined : goToToday}
+    />
+  );
 
   return (
-    <main className="space-y-5">
-      <section className="flex max-w-[920px] flex-col gap-4">
-        <div>
-          <h1 className="text-[34px] font-semibold leading-tight text-ink">Plan</h1>
-          <p className="mt-1.5 text-base font-normal text-[#4F4A68]">{loading ? "Plan verileri yükleniyor." : "Haftayı takvimden seç, günün görevlerini ajandada yönet."}</p>
+    <main ref={mainRef} className={styles.page} aria-busy={loading || undefined}>
+      <header className={cn("lm-rise", styles.header)}>
+        <div className="min-w-0">
+          <h1 className="lm-h1">Plan</h1>
+          <p className="lm-sub">
+            <span className="md:hidden">{mobileSubtitle}</span>
+            <span className="hidden md:inline">{webSubtitle}</span>
+          </p>
         </div>
-        <div className="grid gap-3 sm:flex sm:flex-wrap">
-          <div className="grid min-h-12 w-full grid-cols-2 rounded-[16px] border border-border bg-white p-1 shadow-soft sm:w-auto sm:min-w-[254px]">
-            <button
-              type="button"
-              onClick={() => setViewMode("weekly")}
-              className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-[13px] px-4 text-sm font-medium transition lg:min-h-10", viewMode === "weekly" ? "bg-primary-soft text-white shadow-button" : "text-[#4F4A68] hover:bg-lilac hover:text-primary")}
-            >
-              <Grid2X2 size={18} /> Haftalık
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("monthly")}
-              className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-[13px] px-4 text-sm font-medium transition lg:min-h-10", viewMode === "monthly" ? "bg-primary-soft text-white shadow-button" : "text-[#4F4A68] hover:bg-lilac hover:text-primary")}
-            >
-              <CalendarDays size={18} /> Aylık
-            </button>
-          </div>
-          <label className="flex min-h-12 w-full items-center gap-2 rounded-[16px] border border-border bg-white px-3 text-sm font-semibold text-[#4F4A68] shadow-soft sm:w-auto">
-            <CalendarDays size={18} className="text-primary" />
-            <input type="date" value={selectedDate} onChange={(event) => {
-              if (isTaskDateKey(event.target.value)) setSelectedDate(event.target.value);
-            }} className="min-w-0 flex-1 self-stretch bg-transparent outline-none" />
-          </label>
+        <div className={styles.headerActions}>
+          <SegmentedControl
+            label="Plan görünümü"
+            options={viewOptions}
+            value={viewMode}
+            onChange={setViewMode}
+            surface="glass"
+            className={styles.segment}
+          />
+          <button
+            type="button"
+            className={cn("lm-btn lm-hv", styles.addButton)}
+            onClick={() => openCreate(selectedDate)}
+            aria-haspopup="dialog"
+          >
+            <SolarIcon name="add-circle" variant="bold" size={18} />
+            Görev ekle
+          </button>
         </div>
-      </section>
+      </header>
 
-      {error ? (
-        <Card className="border-rose/20 bg-pink-50 p-4 text-sm font-semibold text-rose" padding="none">
-          {error}
-        </Card>
+      {loadFailed || (retrying && dataStatus !== "ready") ? (
+        <ErrorNotice title="Plan verileri yüklenemedi." onRetry={retry} retrying={retrying} />
       ) : null}
 
-      <PlanSummary tasks={visibleTasks} />
+      <div className={styles.grid}>
+        <div ref={calendarRef} className={styles.calendarBlock}>
+          {/* P2 dönem satırı (<768): web'de aynı gezinme kart başlığında. */}
+          <div className={cn("lm-rise", styles.periodRow)} style={{ animationDelay: "60ms" }}>
+            <h2 className={styles.periodLabel} aria-live="polite">
+              {viewMode === "week" ? weekLabel : monthYear}
+            </h2>
+            {periodNav("glass")}
+          </div>
 
-      <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_410px] xl:items-start">
-        {viewMode === "weekly" ? (
-          <WeeklyCalendar tasks={visibleTasks} weekDays={weekDays} selectedDate={selectedDate} onSelectDate={selectDayFromCalendar} />
-        ) : (
-          <MonthlyCalendar tasks={visibleTasks} monthDays={monthDays} selectedDate={selectedDate} onSelectDate={selectDayFromCalendar} />
-        )}
+          {viewMode === "week" ? (
+            <>
+              <PlanWeekStrip
+                days={weekDays}
+                selectedKey={selectedDate}
+                todayKey={todayKey}
+                label={`${weekLabel} haftası`}
+                onSelect={selectDay}
+                className="lm-rise"
+                style={{ animationDelay: "60ms" }}
+              />
+              <PlanWeekBoard
+                days={weekDays}
+                selectedKey={selectedDate}
+                todayKey={todayKey}
+                title={weekLabel}
+                nav={periodNav("tint")}
+                onSelect={selectDay}
+                className="lm-rise"
+                style={{ animationDelay: "60ms" }}
+              />
+            </>
+          ) : (
+            <PlanMonthGrid
+              cells={monthCells}
+              selectedKey={selectedDate}
+              todayKey={todayKey}
+              title={monthYear}
+              summary={monthSummary}
+              nav={periodNav("tint")}
+              onSelect={selectDay}
+              style={{ animationDelay: "60ms" }}
+            />
+          )}
+        </div>
 
-        <div ref={agendaRef} className="scroll-mt-20 lg:scroll-mt-4">
-          <SelectedDayAgenda
+        <div className={styles.side}>
+          <PlanAgenda
+            ref={agendaRef}
             dateKey={selectedDate}
-            tasks={selectedDayTasks}
-            onAddTask={openCreateModal}
-            onEditTask={openEditModal}
-            onToggleTask={toggleTask}
-            onDeleteTask={deleteTask}
+            todayKey={todayKey}
+            tasks={selectedDay.tasks}
+            unavailable={loadFailed}
+            onOpenTask={(task) => setDetailTaskId(task.id)}
+            onAddTask={() => openCreate(selectedDate)}
+            style={{ animationDelay: "120ms" }}
+          />
+          <PlanWeekLoad
+            days={weekDays}
+            selectedKey={selectedDate}
+            todayKey={todayKey}
+            title={isCurrentWeek ? "Bu hafta" : "Seçili hafta"}
+            unavailable={loadFailed}
+            style={{ animationDelay: "180ms" }}
           />
         </div>
-      </section>
+      </div>
 
-      <Card variant="panel" className="overflow-hidden px-4 py-4 sm:px-6" padding="none">
-        <div className="relative z-10 flex items-start gap-3 sm:items-center sm:gap-4">
-          <RobotMascot small className="hidden sm:grid" />
-          <div>
-            <h2 className="text-xl font-semibold text-ink">Planını hafif tutmak da ilerlemedir.</h2>
-            <p className="mt-1 text-sm font-normal text-[#4F4A68]">Günlük detaylar Bugün sayfasında, büyük resim burada.</p>
-          </div>
-        </div>
-      </Card>
-
-      <TaskFormModal open={modalOpen} mode={editingTask ? "edit" : "create"} task={editingTask} defaultDate={selectedDate} onClose={closeModal} onSubmit={handleSaveTask} />
-      <TaskUndoToast task={deletedTask} onUndo={undoDeleteTask} onDismiss={dismissDeletedTask} />
+      <TaskDetailSheet
+        open={detailTaskId !== null}
+        task={detailTask}
+        onClose={closeDetail}
+        onToggle={toggleTask}
+        onSave={saveTask}
+        onDelete={deleteTask}
+        returnFocusFallbackRef={agendaRef}
+      />
+      <TaskFormModal
+        open={createState.open}
+        mode="create"
+        defaultDate={createState.date}
+        onClose={() => setCreateState((current) => ({ ...current, open: false }))}
+        onSubmit={handleCreate}
+      />
+      <TaskUndoToast task={deletedTask} onUndo={undoDelete} onDismiss={dismissDeletedTask} />
     </main>
   );
 }

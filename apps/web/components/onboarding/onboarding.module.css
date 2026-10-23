@@ -1,0 +1,1278 @@
+/* Tam ekran onboarding katmanı (prototip P2 "ONBOARDING: tam ekran" ve P3 .lm-ob / .lm-obcol / .lm-ob350 / .lm-obw).
+   Animasyon adları (lmFade, lmBreath, lmLookA …) global keyframe'lerdir; bu yüzden animasyonlar satır içi stilde verilir. */
+
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: 66;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--bg1) 0%, var(--bg2) 58%, var(--bg3) 100%);
+  transition:
+    opacity 380ms ease,
+    transform 460ms var(--ease-premium);
+}
+
+.layer[data-state="closing"] {
+  opacity: 0;
+  transform: scale(1.02);
+  pointer-events: none;
+}
+
+/* Kaydırılan alan katmanın içinde ayrı bir kaptır; aurora (.blobs) bunun dışında kalır ve kısa ekranda içerik kayarken
+   ekrana sabit durur (kaydırılan alanın içinde olsaydı yalnız ilk ekran yüksekliğini kaplar, altta düz zemin ve keskin
+   bir kenar bırakırdı). */
+.scroller {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: none;
+  /* Kısa ekranda içerik kayar; klavyeyle odaklanan öğe yapışkan alt butonun altında kalmaz. */
+  scroll-padding-top: 16px;
+  scroll-padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+}
+
+.scroller::-webkit-scrollbar {
+  display: none;
+}
+
+/* Aurora lekeleri: telefonda P2 (390 kadrajında px), geniş ekranda P3 (yüzde). Kendi kırpma kabındadır: lekeler yatay
+   kaydırma alanı oluşturmaz. */
+.blobs {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.blob {
+  position: absolute;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.blob1 {
+  left: -110px;
+  top: -90px;
+  width: 320px;
+  height: 320px;
+  background: #6d4aff;
+  opacity: calc(0.34 * var(--blob));
+  filter: blur(60px);
+}
+
+.blob2 {
+  left: 200px;
+  top: 250px;
+  width: 280px;
+  height: 280px;
+  background: #4e8df7;
+  opacity: calc(0.3 * var(--blob));
+  filter: blur(62px);
+}
+
+.blob3 {
+  left: -60px;
+  top: 560px;
+  width: 300px;
+  height: 300px;
+  background: #f06aa6;
+  opacity: calc(0.26 * var(--blob));
+  filter: blur(60px);
+}
+
+@media (min-width: 768px) {
+  .blob1 {
+    left: -6%;
+    top: -14%;
+    width: 480px;
+    height: 480px;
+  }
+
+  .blob2 {
+    left: 60%;
+    top: 30%;
+    width: 440px;
+    height: 440px;
+  }
+
+  .blob3 {
+    left: 8%;
+    top: 64%;
+    width: 440px;
+    height: 440px;
+  }
+}
+
+.col {
+  position: relative;
+  z-index: 1;
+  /* Katmanın flex sütununda küçülmez: içerik sığmazsa kolon uzar ve katman kayar. */
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 560px;
+  min-height: min(100%, 880px);
+  margin: auto;
+  /* Alt boşluk yapışkan alt bölümün (.foot) içindedir. */
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 20px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Telefonda kolon tam genişlik: adım geçişindeki ±32 px kayma ekran kenarında kırpılır, yatay kaydırma oluşmaz. */
+@media (max-width: 639px) {
+  .col {
+    overflow-x: clip;
+  }
+}
+
+@media (min-width: 1024px) {
+  .col {
+    padding-top: calc(20px + env(safe-area-inset-top, 0px));
+  }
+}
+
+/* --- Üst satır: geri / ilerleme / Atla ------------------------------------ */
+.top {
+  position: relative;
+  flex: none;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.slot {
+  width: 72px;
+  flex: none;
+  display: flex;
+}
+
+.slotEnd {
+  justify-content: flex-end;
+}
+
+.segs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.seg {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  transition:
+    width 520ms var(--ease-spring),
+    background-color 320ms ease;
+}
+
+/* --- Başlık bloğu ----------------------------------------------------------- */
+.head {
+  position: relative;
+  flex: none;
+  text-align: center;
+}
+
+.cap {
+  margin-top: 18px;
+}
+
+.title {
+  margin: 10px auto 0;
+  max-width: 330px;
+  font-size: 32px;
+  line-height: 38px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+
+.title[data-long="true"] {
+  font-size: 28px;
+  line-height: 34px;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.sub {
+  margin: 10px auto 0;
+  max-width: 316px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+@media (min-width: 640px) {
+  .title {
+    max-width: 460px;
+  }
+
+  .sub {
+    max-width: 420px;
+  }
+}
+
+/* --- Görsel alan ------------------------------------------------------------ */
+/* Boş alanı doldurur ama içeriğinden küçülmez: kısa ekranda (ör. 320×568, 1024×768) görsel başlığın ya da alt butonun
+   üstüne taşmaz, katman kayar. */
+.visual {
+  position: relative;
+  flex: 1 0 auto;
+  padding: 16px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  color: var(--pri-text);
+}
+
+/* Kayıtlı bilgiler okunamadı (beslenme kurulumu / profil düzenleme). */
+.seedIcon {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 999px;
+  color: var(--warn-text);
+}
+
+/* --- Alt butonlar ------------------------------------------------------------ */
+/* Alt butonlar her zaman erişilebilir: içerik ekrana sığmayınca bölüm katmanın altına yapışır ve altından kayan içerik
+   zemin rengine solarak gizlenir (zemin yalnız taşma varken; aksi halde arka plandaki aurora görünür kalır). */
+.foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex: none;
+  margin: 0 -20px;
+  padding: 16px 20px calc(30px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Solma bandı ekran genişliğindedir: geniş ekranda yalnız kolon genişliğinde kalsaydı aurora üstünde dikdörtgen gibi görünürdü. */
+.foot::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(50% - 50vw);
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(180deg, transparent 0, var(--bg3) 24px);
+}
+
+.col[data-overflow="true"] .foot::before {
+  opacity: 1;
+}
+
+@media (min-width: 1024px) {
+  .foot {
+    padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Katman açılırken ekranda bir toast varsa (ör. Ayarlar'daki "Tanıtımlar her sayfada yeniden gösterilecek" ya da silme
+   "Geri al"ı) toast katmanın üstünde, alttan 24 px'tedir: alt butonlar toast'ın üstüne çıkar, toast kapanınca yerine iner.
+   Toast kapatılmaz (geri alma hakkı kaybolmasın). */
+.foot {
+  transition: padding-bottom 420ms var(--ease-premium);
+}
+
+:global(html:has(.lm-toast[data-state="open"])) .foot {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Kaydırma ipucu: içerik ekrana sığmayıp aşağıda kaldıkça alt bölümün üstünde (yalnız görsel; pointer-events yok). */
+.more {
+  position: absolute;
+  left: 50%;
+  top: -22px;
+  width: 32px;
+  height: 32px;
+  margin-left: -16px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  color: var(--ink2);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 240ms ease,
+    visibility 0s linear 240ms;
+}
+
+.more[data-show="true"] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 240ms ease,
+    visibility 0s;
+  animation: moreNudge 1.6s ease-in-out infinite;
+}
+
+@keyframes moreNudge {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+.primary {
+  width: 100%;
+  height: 56px;
+  border-radius: 999px;
+  font-size: 16px;
+}
+
+.dual {
+  display: flex;
+  gap: 10px;
+}
+
+.second {
+  flex: 1;
+  height: 56px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.first {
+  flex: 1.3;
+  height: 56px;
+  border-radius: 999px;
+}
+
+.error {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--rose-text);
+}
+
+/* --- Küre (karşılama, tanışma sonu) ve özet işareti ------------------------- */
+.orb {
+  position: relative;
+  width: 184px;
+  height: 184px;
+  flex: none;
+}
+
+.orbGlow {
+  position: absolute;
+  inset: -30px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(109, 74, 255, 0.42) 0%, rgba(78, 141, 247, 0.18) 45%, rgba(78, 141, 247, 0) 70%);
+}
+
+.orbBall {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #6d4aff;
+  box-shadow:
+    0 34px 60px -22px rgba(109, 74, 255, 0.75),
+    inset 0 2px 0 rgba(255, 255, 255, 0.6);
+}
+
+.orbBall > span {
+  position: absolute;
+}
+
+.orbSpin {
+  inset: -46px;
+  background: conic-gradient(from 0deg, #6d4aff, #4e8df7, #f06aa6, #f6a23a, #8670ff, #6d4aff);
+  filter: blur(22px);
+}
+
+.orbDrift {
+  left: 18%;
+  top: 14%;
+  width: 64%;
+  height: 64%;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(78, 141, 247, 0.7) 0%, rgba(78, 141, 247, 0) 70%);
+  filter: blur(10px);
+}
+
+.orbShine {
+  inset: 0;
+  border-radius: 999px;
+  background:
+    radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.16) 40%, rgba(255, 255, 255, 0) 66%),
+    radial-gradient(circle at 70% 84%, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 40%);
+}
+
+.orbRim {
+  inset: 0;
+  border-radius: 999px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55),
+    inset 0 -18px 36px rgba(23, 19, 58, 0.18);
+}
+
+.confetti {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+}
+
+.confetti > span {
+  position: absolute;
+  left: -4px;
+  top: -7px;
+  border-radius: 3px;
+}
+
+.summary {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.summaryRipple {
+  position: absolute;
+  inset: 24px;
+  border-radius: 999px;
+  border: 2px solid var(--pri);
+}
+
+.summaryTick {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--pri);
+  color: var(--on-pri);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.45),
+    0 28px 50px -20px rgba(109, 74, 255, 0.9);
+}
+
+/* --- Cinsiyet: avatarlar ------------------------------------------------------ */
+.sexWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (min-width: 640px) {
+  .sexWrap {
+    flex-direction: row;
+    justify-content: center;
+    gap: 28px;
+  }
+}
+
+.sexBtn {
+  border: none;
+  background: transparent;
+  padding: 4px 28px 8px;
+  border-radius: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.face {
+  position: relative;
+  display: block;
+  width: 140px;
+  height: 140px;
+  transition:
+    transform 640ms var(--ease-spring),
+    filter 420ms ease,
+    opacity 420ms ease;
+}
+
+.faceGlow {
+  position: absolute;
+  inset: -8px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(109, 74, 255, 0.32) 0%, rgba(109, 74, 255, 0) 68%);
+  transition: opacity 420ms ease;
+}
+
+.sexLabel {
+  font-size: 19px;
+  line-height: 24px;
+  transition: color 300ms ease;
+}
+
+/* Kısa telefon ekranı (ör. 320×568): iki seçenek de ilk bakışta görünsün diye yüzler küçülüp yan yana dizilir.
+   Yön, SexPicker'daki aynı medya sorgusuyla eşlenir (seçilmeyen yüz yana bakar). Temel kurallardan sonra gelmeli. */
+@media (max-width: 639px) and (max-height: 640px) {
+  .sexWrap {
+    flex-direction: row;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .sexBtn {
+    padding: 4px 8px 8px;
+  }
+
+  .face,
+  .face svg {
+    width: 112px;
+    height: 112px;
+  }
+}
+
+/* --- Ortak: 350 px'lik kutu (P3 .lm-ob350), seçim listesi 460 px (P3 .lm-obw) ------------------ */
+.box350 {
+  position: relative;
+  flex: none;
+  width: 100%;
+  max-width: 350px;
+}
+
+.box460 {
+  position: relative;
+  flex: none;
+  width: 100%;
+  max-width: 460px;
+}
+
+/* Sürüklenen yüzey: dokunmada sayfa kaymaz, odak halkası gizli range input'tan gelir. */
+.drag {
+  touch-action: none;
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.drag:active {
+  cursor: grabbing;
+}
+
+.noAnim,
+.noAnim * {
+  transition: none !important;
+}
+
+/* --- Doğum günü çarkı ------------------------------------------------------------ */
+/* Çark yüksekliği değişkendir (kısa ekranda kısalır); orta satır, mercek ve odak halkası dikey ortaya hizalanır.
+   Dokunuş hesabı (WheelColumn onTap) da sütunun ortasını kullanır. */
+.wheel {
+  --wheel-h: 236px;
+  height: var(--wheel-h);
+}
+
+.wheelLens {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--wheel-h) / 2 - 24px);
+  height: 48px;
+  border-radius: 16px;
+}
+
+.wheelGrid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) 96px;
+  gap: 4px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 70%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 70%, transparent 100%);
+}
+
+.wheelRings {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) 96px;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.wheelRing {
+  position: relative;
+}
+
+.wheelRing::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--wheel-h) / 2 - 24px);
+  height: 48px;
+  border-radius: 16px;
+  outline: 2px solid var(--pri);
+  outline-offset: 2px;
+  opacity: 0;
+}
+
+.wheelRings > .wheelRing[data-focus="true"]::after {
+  opacity: 1;
+}
+
+.wheelCol {
+  position: relative;
+  height: var(--wheel-h);
+  border-radius: 16px;
+  overflow: hidden;
+  perspective: 520px;
+  color: var(--ink);
+}
+
+.wheelList {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--wheel-h) / 2 - 22px);
+  display: block;
+  transform-style: preserve-3d;
+  transition: transform 460ms var(--ease-premium);
+}
+
+.wheelItem {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  white-space: nowrap;
+  transition:
+    opacity 360ms ease,
+    transform 460ms var(--ease-premium);
+}
+
+.age {
+  margin: 26px 0 0;
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* --- Boy: manken + dikey cetvel ------------------------------------------------- */
+.bigValue {
+  margin: 0;
+  font-weight: 700;
+}
+
+.bigHeight {
+  font-size: 52px;
+  line-height: 58px;
+  letter-spacing: -0.045em;
+}
+
+.bigWeight {
+  font-size: 64px;
+  line-height: 70px;
+  letter-spacing: -0.05em;
+}
+
+.unit {
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.note {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.hint {
+  margin: 14px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+/* Yükseklik bileşende verilir (340 px; kısa ekranda 280 / 224, bkz. HeightRuler). */
+.heightBox {
+  margin-top: 12px;
+  height: 340px;
+}
+
+/* Kısa ekran (ör. 360×780, 1024×768, 1366×768): en uzun adım (boy) kaydırmadan sığsın diye görsel alan sıkışır. */
+@media (max-height: 800px) {
+  .visual {
+    padding: 8px 0;
+  }
+
+  .heightBox {
+    margin-top: 4px;
+  }
+
+  .hint {
+    margin-top: 8px;
+  }
+}
+
+.figShadow {
+  position: absolute;
+  left: 40px;
+  bottom: 0;
+  width: 144px;
+  height: 18px;
+  border-radius: 999px;
+  background: radial-gradient(ellipse, rgba(65, 40, 130, 0.24) 0%, rgba(65, 40, 130, 0) 70%);
+}
+
+.figure {
+  position: absolute;
+  left: 52px;
+  bottom: 8px;
+  width: 120px;
+  height: 300px;
+  filter: drop-shadow(0 16px 20px rgba(65, 40, 130, 0.2));
+  transform-origin: 50% 100%;
+  transition: transform 560ms var(--ease-spring);
+}
+
+.readLine {
+  position: absolute;
+  left: 112px;
+  right: 92px;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(109, 74, 255, 0) 0%, var(--pri) 100%);
+  transition: top 560ms var(--ease-spring);
+}
+
+.hRuler {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 92px;
+  border-radius: 26px;
+  overflow: hidden;
+}
+
+.hRulerMask {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
+}
+
+.hTicks {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  transition: transform 560ms var(--ease-premium);
+}
+
+.hTick {
+  position: absolute;
+  left: 0;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 0 2px 2px 0;
+  background: var(--ink2);
+}
+
+.hLabel {
+  position: absolute;
+  left: 38px;
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.hPointer {
+  position: absolute;
+  left: 0;
+  width: 30px;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 0 3px 3px 0;
+  background: var(--pri);
+  box-shadow: 0 0 10px rgba(109, 74, 255, 0.7);
+  transition: top 560ms var(--ease-spring);
+}
+
+.hDrag {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 92px;
+  border-radius: 26px;
+}
+
+/* Odak halkası: gizli range input'un klavye odağı cetvelin çevresinde görünür. */
+.focusRing:has(input:focus-visible) {
+  outline: 2px solid var(--pri);
+  outline-offset: 2px;
+}
+
+/* --- Kilo: yatay cetvel ----------------------------------------------------------- */
+.bmi {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 650;
+  color: var(--ink2);
+}
+
+.weightBox {
+  margin-top: 44px;
+  height: 112px;
+}
+
+.weightHint {
+  margin-top: 16px;
+}
+
+.wRuler {
+  position: absolute;
+  inset: 0;
+  border-radius: 28px;
+  overflow: hidden;
+}
+
+.wRulerMask {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+}
+
+.wTicks {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  transition: transform 520ms var(--ease-premium);
+}
+
+.wTick {
+  position: absolute;
+  top: 16px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--ink2);
+}
+
+.wLabel {
+  position: absolute;
+  top: 72px;
+  width: 40px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.wNeedle {
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  width: 4px;
+  height: 68px;
+  margin-left: -2px;
+  border-radius: 999px;
+  background: var(--pri);
+  box-shadow: 0 0 14px rgba(109, 74, 255, 0.7);
+}
+
+.wNeedleDot {
+  position: absolute;
+  left: 50%;
+  top: -13px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 999px;
+  background: var(--pri);
+  box-shadow: 0 0 0 4px rgba(109, 74, 255, 0.2);
+}
+
+.wDrag {
+  position: absolute;
+  inset: 0;
+  border-radius: 28px;
+}
+
+/* --- Seçim: büyük satırlar + kayan cam mercek ------------------------------------- */
+.lens {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  border-radius: 22px;
+  transition:
+    transform 600ms var(--ease-spring),
+    opacity 320ms ease;
+}
+
+.rows {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.row {
+  position: relative;
+  padding: 0 48px;
+  border: none;
+  border-radius: 22px;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  /* Kısa ekranda seçilen satır büyür, öncekisi küçülür (ChoiceList). */
+  transition:
+    color 300ms ease,
+    height 380ms var(--ease-premium);
+}
+
+.rowLabel {
+  display: block;
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.rowDesc {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+  transition:
+    max-height 380ms var(--ease-premium),
+    opacity 320ms ease;
+}
+
+.rowTick {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin-top: -13px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--pri);
+  color: var(--on-pri);
+}
+
+/* Ton örneğinin canlı bölgesi: ton adımı boyunca durur, boşken yer kaplamaz. */
+.sampleSlot {
+  width: 100%;
+  max-width: 460px;
+}
+
+.sample {
+  margin-top: 16px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border-radius: 20px 20px 20px 6px;
+  text-align: left;
+}
+
+.sampleText {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+/* --- Beslenme sonucu ------------------------------------------------------------- */
+.kcalLabel {
+  margin: 0;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 650;
+}
+
+.kcal {
+  margin: 4px 0 0;
+  font-size: 64px;
+  line-height: 70px;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+}
+
+.macros {
+  margin-top: 30px;
+  width: 100%;
+  max-width: 460px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  text-align: left;
+}
+
+.macroName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.macroName > span:last-child {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.macroValue {
+  display: block;
+  margin-top: 4px;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.macroTrack {
+  display: block;
+  margin-top: 8px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.macroFill {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  transition: width 1200ms var(--ease-premium);
+}
+
+.macroShare {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+@media (max-width: 359px) {
+  .macros {
+    gap: 10px;
+  }
+
+  .macroName > span:last-child {
+    font-size: 11px;
+  }
+}
+
+/* Alt boşluk: kısa ekranda satır yapışkan alt butonların hemen üstüne yapışmaz. */
+.water {
+  margin: 26px 0 8px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.goalRows {
+  width: 100%;
+  max-width: 460px;
+  text-align: left;
+}
+
+.goalRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 64px;
+  border-bottom: 1px solid var(--track);
+}
+
+.goalName {
+  flex: 1;
+  min-width: 0;
+  display: block;
+}
+
+.goalName > span:first-child {
+  display: block;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 650;
+}
+
+.goalName > span:last-child {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.goalValue {
+  flex: none;
+  min-width: 84px;
+  text-align: center;
+  font-size: 19px;
+  line-height: 24px;
+  font-weight: 700;
+}
+
+.stepBtn {
+  flex: none;
+  border: none;
+  background: transparent;
+  color: var(--pri-text);
+}
+
+/* --- Kısa ekran (intro-hooks.ts SHORT_SCREEN_QUERY / VERY_SHORT_SCREEN_QUERY ile aynı kırılımlar) ------------------
+   Ör. 375×667, 360×640, 320×568 ve yatay pencereler: başlık bloğu, alt butonlar ve görseller sıkışır; seçim satırları
+   (ChoiceList), boy kutusu (HeightRuler) ve çark bileşende kısalır. Amaç: en uzun adımlar da (5 seçenekli etkinlik,
+   boy, doğum günü + yaş, ton + örnek cevap) ilk bakışta sığsın; sığmayan ekranda kaydırma ipucu (.more) görünür. */
+@media (max-height: 700px) {
+  .col {
+    padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  }
+
+  .cap {
+    margin-top: 8px;
+  }
+
+  .title {
+    margin-top: 6px;
+    font-size: 28px;
+    line-height: 32px;
+  }
+
+  .title[data-long="true"] {
+    font-size: 26px;
+    line-height: 30px;
+  }
+
+  .sub {
+    margin-top: 6px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .foot {
+    padding: 12px 20px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .primary,
+  .second,
+  .first {
+    height: 52px;
+  }
+
+  .wheel {
+    --wheel-h: 192px;
+  }
+
+  .age {
+    margin-top: 10px;
+    font-size: 20px;
+    line-height: 26px;
+  }
+
+  .bigHeight {
+    font-size: 44px;
+    line-height: 50px;
+  }
+
+  .bigWeight {
+    font-size: 52px;
+    line-height: 58px;
+  }
+
+  .weightBox {
+    margin-top: 24px;
+  }
+
+  .weightHint {
+    margin-top: 8px;
+  }
+
+  /* Kutu kısalınca okuma çizgisi üstteki solma bandına girmesin: bant oranı küçülür. */
+  .hRulerMask {
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 9%, #000 88%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 9%, #000 88%, transparent 100%);
+  }
+
+  .sample {
+    margin-top: 8px;
+    padding: 10px 14px;
+  }
+
+  .sampleText {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .kcal {
+    font-size: 56px;
+    line-height: 62px;
+  }
+
+  .macros {
+    margin-top: 20px;
+  }
+
+  .water {
+    margin-top: 16px;
+  }
+}
+
+@media (max-height: 640px) {
+  .title {
+    font-size: 26px;
+    line-height: 30px;
+  }
+
+  .title[data-long="true"] {
+    font-size: 24px;
+    line-height: 28px;
+  }
+
+  /* "1,78 m" büyük değerin tekrarı; çok kısa ekranda yer boy kutusuna kalır (değer sürgünün aria-valuetext'inde). */
+  .note {
+    display: none;
+  }
+}

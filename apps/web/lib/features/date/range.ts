@@ -46,6 +46,16 @@ export function getWeekDays(dateKey: string = getIstanbulDateKey()) {
   });
 }
 
+/**
+ * Ayın 42 günlük (6 hafta, Pazartesi başlangıçlı) takvim ızgarasının aralığı; `getMonthDays` ile aynı günleri
+ * kapsar. Varsayılan görev aralığı ve Plan aynı hesabı buradan kullanır (aynı ayda ikisi aynı istek olur).
+ */
+export function getMonthGridRange(dateKey: string = getIstanbulDateKey()): { from: TaskDateKey; to: TaskDateKey } {
+  const key = asDateKey(dateKey);
+  const from = getWeekStartDateKey(`${key.slice(0, 7)}-01`);
+  return { from, to: addDaysToDateKey(from, 41) };
+}
+
 export function getMonthDays(dateKey: string = getIstanbulDateKey()) {
   const todayKey = getIstanbulDateKey();
   const selectedKey = asDateKey(dateKey);

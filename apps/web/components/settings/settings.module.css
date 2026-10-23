@@ -1,0 +1,300 @@
+/* Ayarlar ekranına özgü stiller. Sayfa düzeni <768 P2 (mobil), ≥768 P3 (web; iki kolon); paneller <1024 P2, ≥1024 P3.
+   Cam malzemeleri ve primitive'ler globals.css'tedir (glass-*, lm-*); burada yalnız ekranın satır/seçenek kalıpları var. */
+
+/* --- Liste satırı ---------------------------------------------------------
+   P2: kart içinde yatay boşluksuz, satırlar arası 1 px çizgi. P3 (.lm-srow): 56 px, 10 px iç boşluk, 16 px köşe,
+   çizgi satır kenarından 10 px içeride, fareyle üstüne gelince tint. */
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 200ms ease;
+}
+
+.row[data-size="sm"] {
+  min-height: 48px;
+}
+
+.row[data-size="lg"] {
+  min-height: 56px;
+}
+
+.row + .row,
+.row[data-divider="true"] {
+  border-top: 1px solid var(--track);
+}
+
+.row:disabled {
+  cursor: default;
+}
+
+.rowLabel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rowSub {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+/* Değer sığmazsa (ör. 320 px) kırpılmaz, sağa yaslı ikinci satıra iner; geniş ekranda tek satırdır. */
+.rowValue {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 160px;
+  text-align: right;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.chevron {
+  flex: none;
+  opacity: 0.6;
+}
+
+/* P3 ikon kutusu (.lm-sric) */
+.tile {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: var(--pri-soft);
+  color: var(--pri-text);
+}
+
+@media (min-width: 768px) {
+  .row,
+  .row[data-size="sm"],
+  .row[data-size="lg"] {
+    min-height: 56px;
+    padding: 8px 10px;
+    border-radius: 16px;
+  }
+
+  .row + .row {
+    border-top: none;
+    margin-top: 1px;
+  }
+
+  .row + .row::before {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    top: -1px;
+    height: 1px;
+    background: var(--track);
+    pointer-events: none;
+  }
+
+  .rowValue {
+    max-width: 55%;
+    font-weight: 550;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+  .row:hover:not(:disabled) {
+    background-color: var(--tint);
+  }
+}
+
+/* Kayıtlı bilgi chip'i (P3 .lgT hap): uzun metin tek satırda kısalır. */
+.memChip {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 7px 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Bellek türü etiketi */
+.tag {
+  display: inline-block;
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  .tag {
+    padding: 4px 9px;
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0;
+  }
+}
+
+/* --- Tercih seçeneği (P2 optCard <1024, P3 .lm-opt ≥1024) ------------------ */
+.opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  background: var(--tint);
+  color: var(--ink);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    transform 460ms var(--ease-spring),
+    background-color 260ms ease,
+    border-color 260ms ease,
+    box-shadow 260ms ease;
+}
+
+.opt[aria-pressed="true"] {
+  border-color: var(--pri);
+  background: color-mix(in srgb, var(--pri) 13%, transparent);
+  box-shadow: 0 12px 26px -16px rgba(109, 74, 255, 0.85);
+  transform: scale(1.015);
+}
+
+.optLabel {
+  display: block;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 650;
+}
+
+.optDesc {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.tick {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  box-sizing: border-box;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--ink2);
+  color: var(--on-pri);
+  transition:
+    background-color 260ms ease,
+    border-color 260ms ease;
+}
+
+.opt[aria-pressed="true"] .tick {
+  border-color: var(--pri);
+  background: var(--pri);
+}
+
+.tick > svg {
+  opacity: 0;
+  transform: scale(0.3);
+  transition:
+    transform 460ms var(--ease-spring),
+    opacity 200ms ease;
+}
+
+.opt[aria-pressed="true"] .tick > svg {
+  opacity: 1;
+  transform: none;
+}
+
+@media (min-width: 1024px) {
+  .opt {
+    padding: 9px 14px 9px 16px;
+    border-width: 1.5px;
+    border-radius: 20px;
+  }
+
+  .opt[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--pri) 12%, transparent);
+    box-shadow: 0 12px 26px -16px rgba(109, 74, 255, 0.8);
+    transform: none;
+    animation: optBoing 560ms var(--ease-spring);
+  }
+
+  .optDesc {
+    font-size: 12px;
+    line-height: 17px;
+  }
+
+  .tick {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
+  .opt:hover:not([aria-pressed="true"]) {
+    border-color: color-mix(in srgb, var(--pri) 45%, transparent);
+  }
+}
+
+/* Seçim yaylanması (globals lmBoing ile aynı; CSS modülü animasyon adını yerelleştirdiği için burada tanımlı). */
+@keyframes optBoing {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(0.965);
+  }
+  70% {
+    transform: scale(1.018);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* İlk boyamada kayıtlı ayara geçerken segmented thumb ve anahtar kaymasın (sunucu anlık görüntüsü varsayılandır). */
+.settling :global(.lm-seg-thumb),
+.settling :global(.lm-switch),
+.settling :global(.lm-switch-knob) {
+  transition: none !important;
+}

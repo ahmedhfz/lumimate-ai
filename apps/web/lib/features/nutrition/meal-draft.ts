@@ -35,8 +35,9 @@ export type MealDraftValidation = { ok: true; value: MealDraftValues } | { ok: f
 
 type DraftSource = Pick<MealParseItem, "meal" | "name" | "quantity" | "unit" | "grams" | "kcal" | "protein_g" | "carbs_g" | "fat_g">;
 
+/** Form alanındaki sayı Türkçe ondalıkla gösterilir ("12,6"); parseDraftNumber virgül ve noktayı aynı okur. */
 function formatNumber(value: number | null) {
-  return value === null ? "" : String(value);
+  return value === null ? "" : String(value).replace(".", ",");
 }
 
 export function toMealDraft(item: DraftSource, key: string): MealDraft {

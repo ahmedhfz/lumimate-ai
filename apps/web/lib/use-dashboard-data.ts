@@ -12,7 +12,8 @@ import {
   useState,
 } from "react";
 import type { DataResult, MutationResult } from "@lumimate/shared";
-import { getMonthDays, getTodayDateKey } from "@/lib/task-data";
+import { getMonthGridRange } from "@/lib/features/date/range";
+import { getTodayDateKey } from "@/lib/task-data";
 import type { AppTask, TaskFormValues, TaskStatus } from "@/lib/task-data";
 import {
   type DashboardProfile,
@@ -38,9 +39,26 @@ type TaskDataState = {
   dataStatus: DataStatus;
   error: string;
   deletedTask: AppTask | null;
+  /** `tasks` listesinin yüklendiği aralık (ilk yükleme bitene kadar null). */
+  loadedRange: TaskQueryRange | null;
+};
+
+/** Yüklü aralık bugünü içermiyorsa bugünün ayı için ayrı tutulan anlık görüntü (bkz. todayRangeTasks). */
+type TodaySnapshot = {
+  range: TaskQueryRange;
+  tasks: AppTask[];
+  status: DataStatus;
 };
 
 type DashboardTasksApi = TaskDataState & {
+  /**
+   * Bugünü içeren bir aralığın görevleri: yüklü aralık bugünü kapsıyorsa `tasks` (iyimser güncellemeler dahil),
+   * kapsamıyorsa (ör. Plan başka bir haftada/ayda) bugünün ayı için ayrıca yüklenen liste. Kabuk (Lumi önerileri,
+   * komut paletinin "bugün" listesi) bunu kullanır; aktif aralık hangi sayfada olursa olsun bugünü doğru anlatır.
+   */
+  todayRangeTasks: AppTask[];
+  /** todayRangeTasks durumu; yalnız "ready" iken bugüne dair sonuç çıkarılır. */
+  todayRangeStatus: DataStatus;
   reload: (options?: { showLoading?: boolean; range?: TaskQueryRange }) => Promise<void>;
   ensureRange: (range: TaskQueryRange) => void;
   saveTask: (values: TaskFormValues, taskId?: string) => Promise<MutationResult<void>>;
@@ -64,16 +82,23 @@ type ProfileChangedEventDetail = {
 
 const dashboardTasksContext = createContext<DashboardTasksApi | null>(null);
 const dashboardProfileContext = createContext<DashboardProfile | null | undefined>(undefined);
+const dashboardProfileReloadContext = createContext<(() => Promise<void>) | null>(null);
 const dashboardAnalyticsContext = createContext<DashboardAnalyticsApi | null>(null);
 
 function getDefaultTaskRange(todayKey: string = getTodayDateKey()): TaskQueryRange {
-  const days = getMonthDays(todayKey);
-  return { from: days[0].key, to: days.at(-1)?.key ?? days[0].key };
+  // Plan da aynı yardımcıyı kullanır: bugünün ayında Plan'ın aralığı bununla aynıdır (Plan'a geçişte istek atılmaz).
+  return getMonthGridRange(todayKey);
 }
 
 function isSameRange(left: TaskQueryRange, right: TaskQueryRange) {
   return left.from === right.from && left.to === right.to;
 }
+
+function rangeIncludes(range: TaskQueryRange, dateKey: string) {
+  return range.from <= dateKey && dateKey <= range.to;
+}
+
+const noTasks: AppTask[] = [];
 
 function getResultError<T>(result: DataResult<T>) {
   return result.status === "error" ? result.error : result.status === "incomplete" ? result.reason : "";
@@ -90,7 +115,15 @@ function useDashboardTasksController(): DashboardTasksApi {
     dataStatus: "incomplete",
     error: "",
     deletedTask: null,
+    loadedRange: null,
   });
+  const snapshotRef = useRef<TodaySnapshot | null>(null);
+  const [todaySnapshot, setTodaySnapshotState] = useState<TodaySnapshot | null>(null);
+
+  const setTodaySnapshot = useCallback((snapshot: TodaySnapshot | null) => {
+    snapshotRef.current = snapshot;
+    setTodaySnapshotState(snapshot);
+  }, []);
 
   const loadTasks = useCallback(async (options?: { showLoading?: boolean; range?: TaskQueryRange }) => {
     const range = options?.range ?? activeRange.current;
@@ -103,8 +136,33 @@ function useDashboardTasksController(): DashboardTasksApi {
       error: "",
     }));
 
-    const result = await fetchTaskBundle(createClient(), range);
+    // Aralık bugünü kapsamıyorsa bugünün ayı ayrıca yüklenir (todayRangeTasks). Yalnız aralık değişiminde
+    // (ensureRange) hazır ve güncel bir görüntü yeniden kullanılır; yenilemeler (yazma sonrası, olay) onu da tazeler.
+    const todayKey = getTodayDateKey();
+    const todayRange = getDefaultTaskRange(todayKey);
+    const needsSnapshot = !rangeIncludes(range, todayKey);
+    const cached = snapshotRef.current;
+    const reuseSnapshot =
+      needsSnapshot &&
+      options?.range !== undefined &&
+      cached !== null &&
+      cached.status === "ready" &&
+      isSameRange(cached.range, todayRange);
+    const [result, snapshotResult] = await Promise.all([
+      fetchTaskBundle(createClient(), range),
+      needsSnapshot && !reuseSnapshot ? fetchTaskBundle(createClient(), todayRange) : null,
+    ]);
     if (requestId !== latestRequest.current) return;
+
+    if (!needsSnapshot) {
+      if (snapshotRef.current) setTodaySnapshot(null);
+    } else if (snapshotResult) {
+      setTodaySnapshot({
+        range: todayRange,
+        tasks: snapshotResult.status === "ready" ? snapshotResult.data.tasks : [],
+        status: snapshotResult.status,
+      });
+    }
 
     if (result.status === "ready") {
       tasksRef.current = result.data.tasks;
@@ -114,6 +172,7 @@ function useDashboardTasksController(): DashboardTasksApi {
         loading: false,
         dataStatus: "ready",
         error: "",
+        loadedRange: range,
       }));
       return;
     }
@@ -125,8 +184,9 @@ function useDashboardTasksController(): DashboardTasksApi {
       loading: false,
       dataStatus: result.status,
       error: getResultError(result),
+      loadedRange: range,
     }));
-  }, []);
+  }, [setTodaySnapshot]);
 
   const ensureRange = useCallback(
     (range: TaskQueryRange) => {
@@ -268,8 +328,14 @@ function useDashboardTasksController(): DashboardTasksApi {
     return { ok: true, data: undefined };
   }, [loadTasks, notifyProfileDataChanged, state.deletedTask]);
 
+  const todayKey = getTodayDateKey();
+  const coversToday = state.loadedRange !== null && rangeIncludes(state.loadedRange, todayKey);
+  const snapshotCurrent = todaySnapshot !== null && rangeIncludes(todaySnapshot.range, todayKey);
+
   return {
     ...state,
+    todayRangeTasks: coversToday ? state.tasks : snapshotCurrent ? todaySnapshot.tasks : noTasks,
+    todayRangeStatus: coversToday ? state.dataStatus : snapshotCurrent ? todaySnapshot.status : "incomplete",
     reload: loadTasks,
     ensureRange,
     saveTask,
@@ -282,23 +348,26 @@ function useDashboardTasksController(): DashboardTasksApi {
 
 function useDashboardProfileController() {
   const [profile, setProfile] = useState<DashboardProfile | null>(null);
+  const latestRequest = useRef(0);
+
+  // Yalnız en son isteğin sonucu yazılır (olay ve elle yeniden deneme üst üste binebilir).
+  const loadProfile = useCallback(async () => {
+    const requestId = ++latestRequest.current;
+    const data = await fetchDashboardProfile(createClient());
+    if (requestId === latestRequest.current) setProfile(data);
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    async function loadProfile() {
-      const data = await fetchDashboardProfile(createClient());
-      if (active) setProfile(data);
-    }
-
     void loadProfile();
     window.addEventListener(PROFILE_CHANGED_EVENT, loadProfile);
     return () => {
-      active = false;
+      // Söküldükten sonra gelen cevap yazılmaz.
+      latestRequest.current += 1;
       window.removeEventListener(PROFILE_CHANGED_EVENT, loadProfile);
     };
-  }, []);
+  }, [loadProfile]);
 
-  return profile;
+  return { profile, reload: loadProfile };
 }
 
 function useDashboardAnalyticsController(): DashboardAnalyticsApi {
@@ -342,7 +411,7 @@ function useDashboardAnalyticsController(): DashboardAnalyticsApi {
 
 export function DashboardDataProvider({ children }: { children: ReactNode }) {
   const tasks = useDashboardTasksController();
-  const profile = useDashboardProfileController();
+  const { profile, reload: reloadProfile } = useDashboardProfileController();
   const analytics = useDashboardAnalyticsController();
 
   return createElement(
@@ -351,7 +420,11 @@ export function DashboardDataProvider({ children }: { children: ReactNode }) {
     createElement(
       dashboardProfileContext.Provider,
       { value: profile },
-      createElement(dashboardAnalyticsContext.Provider, { value: analytics }, children),
+      createElement(
+        dashboardProfileReloadContext.Provider,
+        { value: reloadProfile },
+        createElement(dashboardAnalyticsContext.Provider, { value: analytics }, children),
+      ),
     ),
   );
 }
@@ -383,6 +456,13 @@ export function useDashboardProfile() {
   const profile = useContext(dashboardProfileContext);
   if (profile === undefined) throw new Error("useDashboardProfile must be used inside DashboardDataProvider.");
   return profile;
+}
+
+/** Profili (XP/rank) yeniden okur; ör. `profile.incomplete` iken "Tekrar dene". Promise okuma bitince çözülür. */
+export function useDashboardProfileReload() {
+  const reload = useContext(dashboardProfileReloadContext);
+  if (!reload) throw new Error("useDashboardProfileReload must be used inside DashboardDataProvider.");
+  return reload;
 }
 
 export function useDashboardAnalytics() {
