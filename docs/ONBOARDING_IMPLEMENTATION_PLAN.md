@@ -1,10 +1,45 @@
 # Onboarding Implementation Plan
 
-Son güncelleme: 2026-06-25
+Son güncelleme: 2026-10-22
 
-Bu doküman LumiMate AI onboarding implementation için güvenli rollout planını ve mevcut branch durumunu tutar. İlk hedef küçük PR'larla production seviyesinde veri kontratı, güvenli handoff ve çalışabilir placeholder flow kurmaktı.
+Bu doküman LumiMate AI onboarding implementation için güvenli rollout planını ve güncel akışı tutar. İlk hedef küçük PR'larla production seviyesinde veri kontratı, güvenli handoff ve çalışabilir placeholder flow kurmaktı.
 
-## Implementation Status
+2026-10-22 liquid glass redesign'ında misafir onboarding'i kaldırıldı; onboarding artık kayıttan sonra dashboard'da çalışır. Güncel akış aşağıdaki "Güncel Akış" bölümündedir. Sonraki bölümler (PR planı, ilk implementation) tarihsel kayıttır. Veri kontratı (`user_preferences`, `onboarding_responses`, `product_events`, RPC'ler) değişmedi.
+
+## Güncel Akış (2026-10-22)
+
+- Route'lar:
+  - `/` auth-first'tür: session yoksa `/login`, varsa `/dashboard/today`.
+  - `/onboarding` yalnız yönlendirir: oturumlu → `/dashboard/today`, oturumsuz → `/signup`.
+  - Kayıt `/signup` → `/verify-email` (6 haneli kod) → `/dashboard/today`; Google OAuth `/auth/callback?next=/dashboard/today`.
+- Tanışma (`components/onboarding`, tam ekran katman):
+  - Ne zaman açılır: yeni hesapta, yani meta veride `intro_state` yok ve `profiles.onboarding_completed` false iken. Mevcut hesaplar tanışmayı görmez.
+  - Adımlar: karşılama → cinsiyet (avatarlar) → doğum günü (gün/ay/yıl çarkı, yaş) → "Tanıştığımıza memnun oldum" → Bugün tanıtımı aynı katmanda. Cinsiyet ve doğum günü atlanabilir; kutlamadan bahsedilmez.
+  - Kayıt Supabase auth `user_metadata`'ya yapılır: `sex`, `birth_date`, `intro_state` (`welcome: true`, sayfalar `false`). Şema değişikliği yoktur.
+  - `product_events`'e `onboarding_completed` yazılır (`flow: "welcome"` ve yalnız atlanan adım bayrakları).
+- Sayfa tanıtımları her sayfaya ilk girişte, `intro_state[page] === false` iken aynı katmanda açılır:
+  - Bugün: ana zorlanma, destek biçimi → özet ve ilk görev önerisi.
+  - Plan: planlama biçimi.
+  - Asistan: AI tonu (sabit örnek cevapla) ve proaktiflik. Bellek sorusu yoktur, backend'de bellek aç/kapa ayarı olmadığı için.
+  - İlerleme: motivasyon.
+  - Beslenme: hedef kurulumu (`NUTRITION_PLAN.md` > Arayüz).
+  - Gün Akışı ve Ayarlar'ın tanıtımı yoktur.
+- Kayıt ve kapanış:
+  - AI tercih cevapları mevcut tercihlerle birleştirilip `PATCH /api/user-preferences` (`update_user_preferences`) ile yazılır.
+  - Tanıtım kapanınca `intro_state[page]` true olur.
+  - Meta veya tercih kaydı başarısızsa "Şimdilik geç" katmanı yalnız bu oturum için kapatır; sonraki girişte tekrar açılır.
+- Ayarlar:
+  - "Tanıtımları yeniden göster" sayfa tanıtımlarını yeniden bekler duruma getirir; tanışmayı açmaz.
+  - Profil paneli Cinsiyet ve Doğum günü'nü tek adımlık tam ekran düzenleme ile değiştirir; meta veri ve varsa beslenme profili birlikte güncellenir.
+- İlk görev otomatik oluşturulmaz. Bugün tanıtımında ana zorlanma cevaplanırsa öneri yerel olarak saklanır ve Bugün'de kullanıcı onaylı CTA ile `TaskFormModal` açılır (`first_task_cta_*` olayları).
+- Eski taslak: `lumimate:onboarding-draft:v1` artık yazılmaz. Dashboard'da geçerli bir taslak bulunursa `OnboardingDraftSubmitter` onu geriye uyum için `POST /api/onboarding/complete` → `complete_onboarding` ile bir kez gönderir.
+- Testler:
+  - `tests/e2e/onboarding.spec.ts`: yönlendirmeler, tanışma + Bugün tanıtımı, kayıt hatasında "Şimdilik geç". DB/RPC smoke testleri değişmedi.
+  - `apps/web/tests/unit/onboarding-intro.test.mjs`.
+
+## Implementation Status (2026-06-16, tarihsel)
+
+Aşağıdaki misafir landing ve 6 adımlı misafir wizard 2026-10-22'de kaldırıldı. DB/RPC, AI context, Settings preference ve product events maddeleri geçerlidir.
 
 2026-06-16 itibarıyla `feature/onboarding-implementation-plan` branch'inde repo implementation genişletildi:
 
@@ -32,15 +67,18 @@ P0/P1 security blocker bu plan seviyesinde görünmüyor. Implementation'a başl
 
 ## Kesin Kararlar
 
-- Root `/` guest kullanıcı için placeholder landing olacak; session varsa `/dashboard/today`.
-- Landing ve onboarding UI şimdilik placeholder/semi-functional olacak. UI polish, animasyon, büyük component tasarımı ve redesign yok.
-- Onboarding signup'dan önce çalışacak: guest landing -> onboarding draft -> preview -> signup/login -> handoff -> dashboard.
-- Onboarding UI 6 step çalışacak, ama görsel kalite tasarımcı/redesign sonrası ele alınacak.
-- Signup öncesi gerçek LLM çalışmayacak; preview deterministic olacak.
+2026-10-22'de değişenler (güncel hali "Güncel Akış" ve `DECISIONS.md`):
+
+- Root `/` guest için placeholder landing olacaktı; artık `/login`'e yönlendirir.
+- Landing ve onboarding UI placeholder olacaktı; redesign'da tam ekran tanışma ve sayfa tanıtımları olarak tasarlandı.
+- Onboarding signup'tan önce çalışacaktı (guest landing → draft → preview → signup/login → handoff); artık kayıttan sonra dashboard'da çalışır.
+- 6 step wizard ve deterministic preview kaldırıldı. Sorular sayfa tanıtımlarına dağıtıldı; onboarding'de LLM çağrısı yine yoktur.
+- Guest draft (`localStorage` + TTL) artık yazılmaz; verify farklı cihazda tamamlanınca draft kaybı limitation'ı da kalktı.
+
+Geçerli kalanlar:
+
 - İlk görev otomatik oluşturulmayacak; Today içinde kullanıcı onaylı CTA ile mevcut task RPC akışı kullanılacak.
 - Canonical write path RPC olacak; web API route sadece adapter olacak.
-- Guest draft `localStorage` + TTL ile tutulacak; başarılı login/signup handoff sonrası temizlenecek.
-- E-posta doğrulama farklı cihaz/browser'da tamamlanırsa draft kaybı accepted limitation.
 - Onboarding cevapları memory değil preference olacak; `user_memories` onboarding için kullanılmayacak.
 - Raw onboarding answers AI prompt'una gitmeyecek.
 
@@ -83,6 +121,8 @@ Risk:
 - Hosted/local migration baseline drift bu rollout öncesi repair edildi; yeni Supabase ortamı bootstrap edilmeden önce migration history yine ayrıca kontrol edilmeli.
 
 ### PR 2: Placeholder Landing / Onboarding / Handoff
+
+Not: Bu PR'ın landing, misafir wizard ve handoff kısmı 2026-10-22'de kaldırıldı ("Güncel Akış").
 
 Amaç:
 

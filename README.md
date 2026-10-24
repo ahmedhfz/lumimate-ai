@@ -14,7 +14,10 @@ Repo gerçekliğine göre mevcut MVP:
 - Shared package iskeletleri: `packages/shared`, `packages/design`, `packages/config`, `packages/api-client`.
 - Supabase Auth ve Supabase Postgres.
 - Auth akışları: login, signup, verify email, forgot/reset password, OAuth callback.
-- Dashboard route'ları: Today, Gün Akışı, Plan, Streak, Reports, Suggestions, Settings, Companion redirect.
+- Liquid glass web arayüzü (2026-10 redesign; `docs/DESIGN_SYSTEM.md`): mobilde gooey alt nav, web'de cam kenar çubuğu ve ⌘K komut paleti.
+- Dashboard hedefleri: Bugün (alt görünümü Gün Akışı), Plan, Asistan, Beslenme, İlerleme; Ayarlar mobilde avatardan, web'de profil satırından açılır.
+- Onboarding: kayıttan sonra dashboard'da tam ekran tanışma ve sayfa tanıtımları.
+- AI destekli beslenme (kalori) takibi.
 - Task CRUD, completion, undo ve progress etkileri.
 - XP/rank/streak ve task-derived reports/suggestions.
 - Server-side Anthropic Claude destekli AI chat (resmi `@anthropic-ai/sdk`, varsayılan model `claude-sonnet-5-5`).
@@ -80,22 +83,23 @@ Güncel audit snapshot'ı, kabul edilen istisnalar ve deferred riskler `docs/DEP
 
 ## Ana Route'lar
 
-- `/`
+- `/` (auth-first yönlendirme: `/login` veya `/dashboard/today`)
 - `/login`
 - `/signup`
 - `/verify-email`
 - `/forgot-password`
 - `/reset-password`
 - `/auth/callback`
+- `/onboarding` (yönlendirme: `/signup` veya `/dashboard/today`)
 - `/dashboard/today`
 - `/dashboard/day-flow`
 - `/dashboard/plan`
-- `/dashboard/streak`
-- `/dashboard/reports`
-- `/dashboard/suggestions`
-- `/dashboard/nutrition`
-- `/dashboard/settings`
 - `/dashboard/companion`
+- `/dashboard/nutrition`
+- `/dashboard/progress`
+- `/dashboard/settings`
+
+`/dashboard/streak`, `/dashboard/reports` ve `/dashboard/suggestions` `/dashboard/progress`'e yönlenir. Ayrıntı `docs/ARCHITECTURE.md` > Route Scope.
 
 Scope dışı eski route'lar:
 
@@ -130,8 +134,7 @@ Açıkça istenmedikçe yapılmaz:
 - Clerk migration.
 - Eski migration rewrite.
 - `npm audit fix`.
-- Büyük dashboard redesign.
-- Bottom navigation değişikliği.
+- Yeni büyük redesign veya navigasyon yapısı değişikliği. 2026-10 liquid glass redesign'ı kullanıcı isteğiyle yapıldı; kararlar `docs/DECISIONS.md` içindedir.
 - Mobile auth/API/deep link/design entegrasyonunu tek PR'da karıştırmak.
 - Payment/subscription.
 - Finance integration ve beslenme takibi dışındaki health integration. Beslenme takibi sahip ve partneri için kapsamdadır (`docs/DECISIONS.md`, `docs/NUTRITION_PLAN.md`).

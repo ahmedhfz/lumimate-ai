@@ -1,0 +1,733 @@
+/* Uygulama kabuğu (Liquid Glass). Mobil (<1024): P2 üst bar + gooey alt nav; web (≥1024): P3 kenar çubuğu + içerik.
+   Sayfalar kabuğun içine tek <main> render eder; yan boşluk, üst/alt pay ve web'de en fazla 1200 px genişlik kabuktan gelir.
+   Sayfaların kullanabileceği değişkenler: --lm-gutter (yan boşluk), --lm-top-chrome / --lm-bottom-chrome (mobil bar payları),
+   --lm-page-chrome-y (≥1024: sayfanın üstünde ve altında kabuğun kapladığı toplam dikey pay). */
+
+/* Yan boşluk güvenli alanı da kapsar (viewport-fit=cover): yatay telefonda çentik/Dynamic Island tarafındaki inset
+   (ör. 47 px) 16/24 px'ten büyüktür. Ortalı parçalar (ada, nav) kaymasın diye iki yanın büyüğü iki yana birden verilir. */
+.root {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
+  --lm-gutter: max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --lm-top-chrome: calc(76px + env(safe-area-inset-top, 0px));
+  --lm-bottom-chrome: calc(132px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 640px) {
+  .root {
+    --lm-gutter: max(24px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  }
+}
+
+/* Kısa pencere (<1024 ve ≤500 px yükseklik; yatay telefon): bar ve nav ekranın yarısını kaplamasın. Bar 8 px'e iner,
+   nav 56 px olur (44 px yuvalar; dokunma hedefi korunur); paylar buna göre kısalır (üst 8+44+8, alt 8+56+12).
+   Aynı değerler aşağıda bar, nav, solma bantları, alt katman yuvası ve html scroll-padding kurallarında da kullanılır. */
+@media (max-width: 1023px) and (max-height: 500px) {
+  .root {
+    --lm-top-chrome: calc(60px + env(safe-area-inset-top, 0px));
+    --lm-bottom-chrome: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Alt katman yuvası doluyken (Asistan yazma alanı) alt pay, dikey düzendeki gibi yuvanın üst kenarının 16 px altında
+     biter (dikey: yuva üstü 148, pay 132); yazma alanının kendi payını sayfa ekler. Yuva burada 70..126. */
+  .root:has(.dock:not(:empty)) {
+    --lm-bottom-chrome: calc(110px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (min-width: 1024px) {
+  .root {
+    --lm-top-chrome: 0px;
+    --lm-bottom-chrome: 0px;
+    /* Pencereye sığan sayfalar (Asistan) için: .frame dolgusu (üst + alt 20), .top (44 arama + 8 alt boşluk) ve .page
+       dolgusu (4 + 28). Bu değerlerden biri değişirse burası da değişir. */
+    --lm-page-chrome-y: calc(20px + 44px + 8px + 4px + 28px + 20px);
+  }
+}
+
+/* Klavye odağı sabit üst bar ve alt nav altında kalmasın (WCAG 2.4.11): tarayıcı odaklanan öğeyi (ve scrollIntoView,
+   #bağlantı hedeflerini) kabuk paylarının içine kaydırır. Değerler .root'taki --lm-top-chrome / --lm-bottom-chrome ile
+   aynıdır (html o değişkenleri okuyamaz). Bar ve nav yalnız onboarding katmanı kapalıyken render edilir (ShellLayout);
+   pay, solma bantlarının varlığına bağlıdır, onboarding açıkken kendiliğinden sıfırlanır. */
+@media (max-width: 1023px) {
+  :global(html):has(.fadeTop) {
+    scroll-padding-top: calc(76px + env(safe-area-inset-top, 0px));
+  }
+
+  :global(html):has(.fadeBottom) {
+    scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Alt katman yuvası doluyken (Asistan yazma alanı) pay yuvanın üstüne çıkar: 92 + 56 + 12. */
+  :global(html):has(.fadeBottom):has(.dock:not(:empty)) {
+    scroll-padding-bottom: calc(160px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 1023px) and (max-height: 500px) {
+  :global(html):has(.fadeTop) {
+    scroll-padding-top: calc(60px + env(safe-area-inset-top, 0px));
+  }
+
+  :global(html):has(.fadeBottom) {
+    scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+
+  :global(html):has(.fadeBottom):has(.dock:not(:empty)) {
+    scroll-padding-bottom: calc(138px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* İçerik: sayfanın kendi z-index'leri sabit kabuk katmanlarının (bar, nav, solma bantları) üstüne çıkmasın. */
+.content {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  padding: var(--lm-top-chrome) var(--lm-gutter) var(--lm-bottom-chrome);
+}
+
+.top {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  /* P3 .lm-shell: kenar çubuğu + içerik (flex-wrap; ≥1024'te sarmaz). */
+  .frame {
+    box-sizing: border-box;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 24px;
+  }
+
+  .content {
+    flex: 999 1 560px;
+    padding: 0;
+  }
+
+  .top {
+    display: flex;
+    justify-content: flex-end;
+    max-width: 1200px;
+    margin: 0 auto 8px;
+  }
+
+  .page {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 4px 0 28px;
+  }
+}
+
+/* ---------- Kenar çubuğu (P3 .lm-side) ---------- */
+.side {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  /* Genişlik içerikten gelmez: profil adı kendi kutusunda kesilir (Sidebar, contain), üst sınır da güvence verir.
+     Aksi halde uzun ad kenar çubuğunu büyütüyor, 1024'te içeriği alta sarıyordu. */
+  .side {
+    display: flex;
+    flex: 1 1 248px;
+    max-width: 280px;
+    flex-direction: column;
+    gap: 18px;
+    box-sizing: border-box;
+    padding: 16px 14px 14px;
+    border-radius: 32px;
+    /* Uzun sayfalarda gezinme elde kalsın; kısa pencerede (kenar çubuğu sığmazken) normal akışa döner. */
+    position: sticky;
+    top: 20px;
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 679px) {
+  .side {
+    position: relative;
+    top: auto;
+  }
+}
+
+.navRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border-radius: 16px;
+  background: transparent;
+  font-size: 15px;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  transition: background-color 200ms ease;
+}
+
+.navRowIcon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.navRowLabel {
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hoverPill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+  opacity: 0;
+}
+
+/* Goo damla renkleri (P2/P3 tints): tema token'larından (açık/koyu değerler globals.css'te). */
+.gooTints {
+  --goo-t0: var(--pri);
+  --goo-t1: var(--pri-mid);
+  --goo-t2: var(--help);
+}
+
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 62px;
+  box-sizing: border-box;
+  padding: 8px 12px 8px 8px;
+  border-radius: 20px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+
+.profile[aria-current="page"] {
+  border-color: var(--glass-border);
+  background: var(--tint);
+  box-shadow:
+    inset 0 1px 0 var(--glass-hi),
+    0 10px 24px -14px rgba(109, 74, 255, 0.6);
+}
+
+/* ---------- Arama butonu (P3 .lm-search) ---------- */
+.search {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: 300px;
+  max-width: 100%;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 8px 0 14px;
+  border-radius: 999px;
+  color: var(--ink2);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Kısayol rozeti sağda; rozet hidrasyondan önce yokken de "Ara" solda kalır. */
+.searchLabel {
+  margin-right: auto;
+}
+
+/* ---------- Mobil kabuk (<1024) ---------- */
+.mobileOnly {
+  display: contents;
+}
+
+@media (min-width: 1024px) {
+  .mobileOnly {
+    display: none;
+  }
+}
+
+/* Kaydırma kenarı solması: içerik cam kontrollerin arkasından geçerken okunurluğu korur (P2, iOS scroll edge). */
+.fadeTop,
+.fadeBottom {
+  position: fixed;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.fadeTop {
+  top: 0;
+  z-index: 34;
+  height: calc(80px + env(safe-area-inset-top, 0px));
+  background: linear-gradient(180deg, var(--bg1) 0%, var(--bg1) 34%, transparent 100%);
+  opacity: 0.94;
+}
+
+.fadeBottom {
+  bottom: 0;
+  z-index: 15;
+  height: calc(120px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(0deg, var(--bg3) 0%, var(--bg3) 22%, transparent 100%);
+  opacity: 0.9;
+}
+
+.barLeft,
+.barRight {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  z-index: 35;
+  animation: lmFade 520ms 120ms ease backwards;
+}
+
+.barLeft {
+  left: var(--lm-gutter);
+}
+
+.barRight {
+  right: var(--lm-gutter);
+}
+
+.avatarLink {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+/* Ayarlar'dayken dolu birincil (P2 avatarBg). Bu durumda glass-control sınıfı verilmez (Topbar): "Şeffaflığı azalt"
+   cam zeminini !important ile --bg2 yapar ve --on-pri metin okunmaz olurdu. Kenar ve gölge camla aynı kalır. */
+.avatarLink[aria-current="page"] {
+  border: 1px solid var(--glass-border);
+  background: var(--pri);
+  color: var(--on-pri);
+  box-shadow:
+    inset 0 1px 0 var(--glass-hi),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.18),
+    var(--glass-shadow);
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 13px 0 7px;
+  color: var(--pri-text);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+/* Gooey alt nav (P2 "NAV: GOOEY"). Tablette telefon genişliğinde ortalı kalır. */
+.bottomNav {
+  position: fixed;
+  left: var(--lm-gutter);
+  right: var(--lm-gutter);
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  z-index: 50;
+  max-width: 480px;
+  height: 64px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  border-radius: 32px;
+  animation: lmNavIn 760ms 80ms var(--ease-premium) backwards;
+}
+
+.navStage {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 6px;
+  height: 52px;
+}
+
+.navLabel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  color: var(--on-pri);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.navLink {
+  position: absolute;
+  top: 0;
+  height: 52px;
+  border-radius: 26px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Sayfanın sabit alt katmanı (ShellBottomDock; ör. Asistan yazma alanı): nav'ın 6 px üstünde, yan boşluklu.
+   DOM'da içerikten sonra, nav'dan önce durur: Tab sırası içerik → katman → nav. Solma bandının (15) üstünde,
+   nav'ın (50) ve panellerin (60+) altında. */
+.dock {
+  position: fixed;
+  left: var(--lm-gutter);
+  right: var(--lm-gutter);
+  bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+}
+
+@media (min-width: 1024px) {
+  .dock {
+    display: none;
+  }
+}
+
+/* Kısa pencere (yatay telefon): bkz. .root. Bar 8 px'te, nav 56 px (sahne 44; MobileNav yüksekliği sahneden ölçer). */
+@media (max-width: 1023px) and (max-height: 500px) {
+  .fadeTop {
+    height: calc(64px + env(safe-area-inset-top, 0px));
+  }
+
+  .fadeBottom {
+    height: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .barLeft,
+  .barRight {
+    top: calc(8px + env(safe-area-inset-top, 0px));
+  }
+
+  .bottomNav {
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    height: 56px;
+  }
+
+  .navStage,
+  .navLabel,
+  .navLink {
+    height: 44px;
+  }
+
+  .dock {
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ---------- Lumi adası (P2 üst bar hapı; P3 Bugün başlığı hapı) ---------- */
+.island {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  z-index: 40;
+  height: 44px;
+  border-radius: 22px;
+  overflow: hidden;
+  transform: translateX(-50%);
+  transition:
+    width 620ms var(--ease-premium),
+    height 620ms var(--ease-premium),
+    margin-left 620ms var(--ease-premium),
+    border-radius 620ms var(--ease-premium);
+  animation: lmFade 520ms 160ms ease backwards;
+}
+
+.island[data-open="true"] {
+  border-radius: 28px;
+}
+
+@media (max-width: 1023px) and (max-height: 500px) {
+  .island {
+    top: calc(8px + env(safe-area-inset-top, 0px));
+  }
+}
+
+.islandHeaderWrap {
+  position: relative;
+  width: 156px;
+  height: 44px;
+  flex: none;
+}
+
+.islandHeader {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 30;
+  height: 44px;
+  border-radius: 22px;
+  overflow: hidden;
+  transition:
+    width 620ms var(--ease-premium),
+    height 620ms var(--ease-premium),
+    border-radius 620ms var(--ease-premium);
+}
+
+.islandHeader[data-open="true"] {
+  border-radius: 28px;
+  background: var(--glass-card), var(--bg2);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 var(--glass-hi),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.18),
+    0 34px 70px -26px rgba(65, 40, 130, 0.6),
+    var(--glass-shadow);
+}
+
+/* Kırılma açıkken (Chromium) katmansız "html.lm-refract .glass-control" kuralı (0,2,1) yukarıdakinden (0,2,0) özgül;
+   açık başlık adası kendi malzemesini (blur 28px, kırılmasız) korusun. "Şeffaflığı azalt"ın !important kuralı yine kazanır. */
+:global(html.lm-refract) .islandHeader[data-open="true"] {
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
+}
+
+.islandToggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 44px;
+  padding: 0 14px 0 10px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: inherit;
+}
+
+/* Odak halkası: adanın kökü overflow:hidden; butonun dışa çizilen halkası (global :focus-visible, 3 px dışarı) kırpılır.
+   Halka kökte çizilir (kökün kendi outline'ı kırpılmaz). :has() desteklemeyen tarayıcıda halka butonun içine çizilir. */
+.islandToggle:focus-visible {
+  outline-offset: -4px;
+}
+
+@supports selector(:has(*)) {
+  .islandToggle:focus-visible {
+    outline: none;
+  }
+
+  .island:has(> .islandToggle:focus-visible),
+  .islandHeader:has(> .islandToggle:focus-visible) {
+    outline: 2px solid var(--pri);
+    outline-offset: 3px;
+  }
+}
+
+.islandTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.islandHint {
+  flex: none;
+  margin-left: auto;
+  padding-left: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink2);
+  transition: opacity 300ms ease;
+}
+
+/* Gövde akış dışında: kapalı hap (ve ölçümden önceki max-content) yalnız başlık kadar geniş olur;
+   yükseklik JS'te 44 + gövde yüksekliği olarak verilir. */
+.islandBody {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  width: 356px;
+  padding: 2px 16px 16px;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity 360ms ease,
+    transform 500ms var(--ease-premium);
+}
+
+.island[data-open="true"] .islandBody,
+.islandHeader[data-open="true"] .islandBody {
+  opacity: 1;
+  transform: none;
+  transition-delay: 160ms;
+}
+
+.islandHeader .islandBody {
+  padding-top: 4px;
+}
+
+.islandMeasure {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+  left: 0;
+  top: 0;
+}
+
+/* Kabuğun gerçek yan boşluğu (güvenli alan dahil) ada ölçümünde px olarak okunur. */
+.islandGutterProbe {
+  display: block;
+  width: var(--lm-gutter, 16px);
+  height: 0;
+}
+
+/* ---------- Komut paleti (P3 .lm-pal) ---------- */
+.palette {
+  position: fixed;
+  left: 50%;
+  top: 11vh;
+  z-index: 63;
+  box-sizing: border-box;
+  width: 620px;
+  max-width: calc(100% - 32px);
+  max-height: 76vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 28px;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, -14px) scale(0.97);
+  transition:
+    opacity 220ms ease,
+    transform 420ms var(--ease-premium),
+    visibility 0s linear 420ms;
+}
+
+.palette[data-state="open"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+  transition:
+    opacity 200ms ease,
+    transform 460ms var(--ease-premium),
+    visibility 0s;
+}
+
+.paletteScrim {
+  z-index: 62;
+}
+
+/* Paletin perdesi her genişlikte arkayı bulanıklaştırır (P3 .lm-web .lm-scrim.lm-on; 390 render'ı da öyle).
+   Sheet'in mobil perdesi bulanıksız kalır (P2). "Şeffaflığı azalt" kuralları (globals.css, !important) bunu ezer. */
+.paletteScrim[data-state="open"] {
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.paletteInputRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 0 14px 0 20px;
+  border-bottom: 1px solid var(--track);
+  color: var(--ink2);
+}
+
+.paletteInput {
+  flex: 1;
+  min-width: 0;
+  height: 60px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.paletteInput::placeholder {
+  color: var(--ink2);
+}
+
+.paletteInput:focus-visible {
+  outline: none;
+}
+
+.paletteResults {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 10px 10px;
+  list-style: none;
+}
+
+.paletteGroupLabel {
+  padding: 12px 10px 6px;
+}
+
+.paletteItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.paletteItem[aria-selected="true"] {
+  background: var(--tint);
+  border-color: var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-hi);
+}
+
+.paletteIcon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--pri-soft);
+  color: var(--pri-text);
+}
+
+.paletteFoot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--track);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+
+.paletteFoot > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Dar ekranda palet en üstte: çentik/Dynamic Island payı (güvenli alan) eklenir. */
+@media (max-width: 640px) {
+  .palette {
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    max-width: calc(100% - 16px);
+    max-height: calc(100% - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+}

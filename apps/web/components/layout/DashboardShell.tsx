@@ -1,22 +1,25 @@
 import { DashboardDataProvider } from "@/components/layout/DashboardDataProvider";
-import { Sidebar } from "@/components/layout/Sidebar";
 import { SettingsApplier } from "@/components/layout/SettingsApplier";
-import { Topbar } from "@/components/layout/Topbar";
+import { ShellLayout } from "@/components/layout/ShellLayout";
 import { OnboardingDraftSubmitter } from "@/components/onboarding/OnboardingDraftSubmitter";
+import { OnboardingRoot } from "@/components/onboarding/OnboardingRoot";
+import { AppBackground } from "@/components/ui/glass";
+import { cn } from "@/lib/utils";
+import styles from "./shell.module.css";
 
+// Dashboard kabuğu (Liquid Glass): tema ayarları, aurora arka plan, veri sağlayıcı ve gezinme kabuğu.
+// Her sayfa kabuğun içinde tek <main> render eder; yan boşluk, mobil bar payları ve web'de 1200 px genişlik kabuktan gelir.
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="dashboard-density min-h-screen overflow-x-clip bg-canvas lg:flex lg:items-stretch">
+    <div className={cn("lm-root", styles.root)}>
       <SettingsApplier />
+      <AppBackground />
       <DashboardDataProvider>
         <OnboardingDraftSubmitter />
-        <Sidebar />
-        <div className="min-w-0 flex-1 px-2.5 pb-28 pt-3 sm:px-6 sm:pb-32 sm:pt-5 lg:ml-[252px] lg:px-5 lg:py-4 xl:px-7 xl:py-4 2xl:ml-[286px] 2xl:px-8 2xl:py-5">
-          <div className="page-shell relative">
-            <Topbar />
-            {children}
-          </div>
-        </div>
+        {/* OnboardingApiProvider (useOnboarding) + tanışma/tanıtım durumu; katman ShellLayout içindeki IntroHost'ta. */}
+        <OnboardingRoot>
+          <ShellLayout>{children}</ShellLayout>
+        </OnboardingRoot>
       </DashboardDataProvider>
     </div>
   );

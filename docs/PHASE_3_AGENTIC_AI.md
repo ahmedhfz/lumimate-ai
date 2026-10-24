@@ -20,7 +20,7 @@ LumiMate AI, generic chatbot değil; kullanıcının gününü sadeleştiren, co
 - Provider Anthropic Claude API'dir (resmi `@anthropic-ai/sdk`; chat modeli `ANTHROPIC_MODEL`, varsayılan `claude-sonnet-5-5`).
 - Chat auth gerektirir.
 - Thread/message persistence vardır.
-- Today chat birden fazla thread ve geçmiş seçimi destekler.
+- Sohbet Asistan sekmesindedir (`/dashboard/companion`, 2026-10-22'de Bugün'den taşındı); birden fazla thread ve geçmiş seçimi destekler.
 - Thread title ilk kullanıcı mesajından deterministic türetilir.
 - Explicit Memory v1 uygulanmıştır; implicit extraction yoktur.
 - Settings içinde AI ve Bellek yönetimi vardır.

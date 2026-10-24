@@ -11,21 +11,35 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - MVP stabilitesi yeni feature sayısından önemlidir.
 - Suggestions read-only insight üretir; otomatik değişiklik yapmaz.
 - Streak ve Reports ağırlıklı olarak task completion/XP verisinden türetilir.
-- Guest root `/` placeholder landing gösterir; geçerli session varsa root `/dashboard/today` akışına gider.
-- Onboarding signup/login öncesi başlar; signup öncesi LLM çalışmaz ve preview deterministic üretilir.
-- Onboarding sonrası ilk görev otomatik oluşturulmaz; Today ekranında kullanıcı onaylı CTA ile mevcut task create akışı kullanılır.
+- 2026-10-22: Root `/` auth-first'tür: session yoksa `/login`, geçerli session varsa `/dashboard/today`. Eski placeholder landing kaldırıldı.
+- 2026-10-22: Onboarding kayıttan sonra başlar: tanışma dashboard'da tam ekran katmanda açılır, sayfa tanıtımları her sayfaya ilk girişte gelir. Misafir onboarding'i ve signup öncesi deterministic preview kaldırıldı; `/onboarding` yalnız yönlendirir (oturumlu → `/dashboard/today`, oturumsuz → `/signup`). Onboarding'de LLM çağrısı yoktur.
+- İlk görev otomatik oluşturulmaz; Bugün tanıtımındaki ana zorlanma cevabından öneri üretilir ve Bugün ekranında kullanıcı onaylı CTA ile mevcut task create akışı kullanılır.
 - Habit, goal, daily planning, finance, health, subscription, partner rewards ve native mobile gelecek alanlarıdır; otomatik scope'a alınmaz. İstisna: beslenme takibi.
 - 2026-10-19: AI destekli beslenme (kalori) takibi sahip ve partneri için kapsama alındı (`NUTRITION_PLAN.md`). Bu sağlık verisidir: satırlar yalnız sahibine RLS ile okunur, yazmalar kontrollü RPC'lerle yapılır, başka kullanıcıyla paylaşılmaz. Özellik bu iki hesap dışındaki kullanıcılara açılırsa önce açık rıza ve aydınlatma metni (KVKK özel nitelikli veri) eklenir. Diğer health entegrasyonları (giyilebilir cihaz, sağlık uygulaması senkronu vb.) kapsam dışıdır.
 
 ## UX/UI
 
 - Light-first, sakin, premium ve soft lilac/purple yön korunur.
-- Desktop sidebar ve mobil floating navigation mevcut karardır.
-- Responsive davranış `DESIGN_SYSTEM.md` "Responsive sözleşmesi"ne uyar: `lg` yalnız sidebar/shell'i, `xl` sayfa yan kolonlarını açar; `<640` yoğunluk override sistemi korunur ama etkileşimli öğeleri küçültmez; Today'de `<1280` görev kartları sohbetin önünde durur.
-- Tema (`data-appearance`/`data-density`) yalnız dashboard shell'inde uygulanır; public/auth sayfaları light kalır.
+- 2026-10-22: Kullanıcı açıkça tam yeniden tasarım istedi. Web arayüzü Claude Design "Premium Liquid Glass" prototipine göre baştan tasarlandı; tasarım sistemi `DESIGN_SYSTEM.md` içindedir. Supabase şeması, RPC'ler ve API route'ları değişmedi; yeni veri ihtiyacı mevcut yüzeylerle (auth `user_metadata`, `user_preferences`) karşılandı.
+- 2026-10-22 bilgi mimarisi: 5 hedef vardır: Bugün, Plan, Asistan, Beslenme, İlerleme.
+  - Ayarlar mobilde avatardan, web'de profil satırından açılır. Gün Akışı ayrı hedef değil, Bugün'ün alt görünümüdür.
+  - Mobilde (<1024) gooey alt nav, web'de (≥1024) cam kenar çubuğu ve ⌘K komut paleti kullanılır. Bu karar eski desktop sidebar + mobil floating (yay) menü kararının yerine geçti.
+- 2026-10-22: AI sohbeti Bugün'den Asistan sekmesine (`/dashboard/companion`) taşındı. `/dashboard/companion` artık yönlendirme değil, sohbet ekranıdır; Bugün sohbet kartı taşımaz.
+- 2026-10-22: `/dashboard/progress` yeni İlerleme ekranıdır: seri, rank/XP, son 7 gün, içgörüler ve bellek tek akıştadır. `/dashboard/streak`, `/dashboard/reports` ve `/dashboard/suggestions` buraya yönlenir; eski bağlantılar kırılmasın diye URL'ler korunur.
+- 2026-10-22: Tanışma (karşılama → cinsiyet → doğum günü) kayıttan sonra dashboard'da tam ekran açılır.
+  - Cinsiyet, doğum günü ve tanıtım durumu Supabase auth `user_metadata`'da (`sex`, `birth_date`, `intro_state`) tutulur; şema değişikliği yapılmadı.
+  - Sayfa tanıtımlarının cevapları `user_preferences`'a yazılır.
+  - Doğum günü kartı bu tarihten okunur; tanışma kutlamadan bahsetmez.
+- 2026-10-22: Bellek için aç/kapa anahtarı yoktur; backend'de böyle bir ayar olmadığı için işlevsiz kontrol konmadı. Lumi yalnız açık "Bunu hatırla" komutuyla kaydeder (Explicit Memory v1).
+- 2026-10-22: Öğün ekleme yöntemleri Yaz, Sesle söyle, Etiket fotoğrafı ve Kayıtlı öğünler'dir.
+  - Sesle söyle tarayıcının Web Speech API'siyle metne çevirir; tarayıcı desteklemiyorsa gizlenir.
+  - Barkod okuma ve tabak fotoğrafı backend olmadığı için yoktur.
+- Backend'i olmayan kontrol gösterilmez (hesabı sil, verilerimi indir dahil) ve demo veri üretilmez.
+- Responsive davranış `DESIGN_SYSTEM.md` "Responsive sözleşmesi"ne uyar: 1024 kabuğu telefon ve web düzeni arasında değiştirir, 768 sayfa içi tablet düzenlerini açar, dokunma hedefi ≥44 px'tir.
+- 2026-10-22: Tema ve erişilebilirlik ayarları (`data-appearance`, `data-density`, şeffaflığı azalt, hareketi azalt) dashboard ve auth sayfalarında uygulanır ve ilk boyamadan önce yazılır. Eski "public/auth sayfaları light kalır" kararının yerine geçti; `/` ve `/onboarding` yalnız yönlendirir. Görünüm ayarları tarayıcıda (`localStorage`) kalır.
 - Business logic, AI veya backend işlerinde ilgisiz UI polish yapılmaz.
-- Büyük redesign açıkça istenmedikçe başlatılmaz.
-- Rank SVG asset seti eksik olsa da mevcut fallback launch blocker değildir.
+- Büyük redesign açıkça istenmedikçe başlatılmaz. 2026-10 liquid glass redesign'ı kullanıcı açıkça istediği için yapıldı.
+- Rank görsel asset kullanmaz (CSS rozet, "Rank N"); eski rank SVG seti gereksinimi kalktı.
 
 ## Auth
 
@@ -60,10 +74,12 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Hosted DB state'i local migration dosyalarıyla aynı varsayılmaz.
 - Eski migration history rewrite edilmez; yeni değişiklik için yeni migration tercih edilir.
 - Hosted/local legacy baseline farkı yeni ortam bootstrap edilmeden önce ayrıca doğrulanır.
-- Onboarding canonical write path `complete_onboarding` RPC'dir; web API route yalnızca authenticated adapter olarak kalır.
+- Eski misafir onboarding taslağının canonical write path'i `complete_onboarding` RPC'dir; web API route yalnızca authenticated adapter olarak kalır. 2026-10-22'den beri yalnız cihazda kalmış eski taslaklar için çağrılır.
+- 2026-10-22: Yeni tanışma ve sayfa tanıtımları AI tercihlerini `update_user_preferences` (PATCH `/api/user-preferences`) ile, kişisel bilgileri ve tanıtım durumunu auth `user_metadata` ile yazar. Beslenme hedefleri `upsert_nutrition_profile` ve `upsert_weight_log` ile yazılır. Profilden cinsiyet/doğum günü düzenlemesi meta veriyi ve varsa beslenme profilini birlikte günceller.
+- `user_metadata` kullanıcı tarafından yazılabilir; yalnız arayüz durumu ve tercih içindir, yetki veya güvenlik kararında kullanılmaz.
 - Beslenme tablolarında (`nutrition_profiles`, `foods`, `meal_entries`, `weight_logs`, `water_logs`) authenticated yalnız kendi satırlarını select edebilir; insert/update/delete yalnız `app_private` security definer RPC'leri ve public security invoker wrapper'ları üzerinden yapılır. Onay kartındaki kalemler `add_meal_entries` ile tek transaction'da yazılır; bir kalem geçersizse hiçbiri yazılmaz.
 - `user_preferences`, `onboarding_responses` ve `product_events` user-owned RLS ile korunur; anon erişim açılmaz.
-- Guest onboarding draft sadece localStorage + TTL ile tutulur; farklı cihaz/browser email verify durumunda draft kaybı accepted limitation'dır.
+- Eski misafir onboarding taslağı (`lumimate:onboarding-draft:v1`, localStorage + TTL) artık yazılmaz. Dashboard'da geçerli bir taslak bulunursa geriye uyum için bir kez gönderilir.
 - `product_events`, `ai_logs` yerine geçmez ve raw answers/prompt/message/PII saklamaz.
 
 ## AI
@@ -110,6 +126,10 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Uzun vadede native mobile istenebilir; bu yüzden business logic UI'dan ayrı tutulur.
 - Web uygulaması PWA olarak kurulabilir: Android'de Chrome (WebAPK), iOS'ta Safari "Ana Ekrana Ekle". Kurulabilirlik yalnız manifest, ikonlar ve iOS meta'larıyla sağlanır.
 - Service worker ve offline önbellek bilinçli olarak eklenmez. AI ve Supabase akışları ağ gerektirdiği için offline değeri düşüktür; service worker ise auth'lu içeriğin önbelleğe alınması ve deploy sonrası bayat asset riski getirir. Offline ihtiyaç doğarsa ayrı kararla eklenir.
+- 2026-10-22: `theme-color` sistem temasını değil uygulamanın görünüm ayarını izler; ilk boyama betiği geçerli temaya göre ekler ve günceller. Media sorgulu çift yalnız JS'siz yedektir.
+- 2026-10-22: iOS `statusBarStyle` `default` kalır. `black-translucent` modunda durum çubuğu ikonları her zaman beyaz çizilir ve açık temada okunmaz.
+- 2026-10-22: Viewport `viewport-fit=cover` kullanır; güvenli alan payları katmanlarda `env(safe-area-inset-*)` ile alınır.
+- 2026-10-22: Web UI'da animasyon, ikon ve grafik için ek kütüphane kullanılmaz. Animasyonlar CSS keyframe'leridir, ikonlar üretilmiş Solar alt kümesidir, grafikler SVG/CSS'tir. `lucide-react`, `recharts` ve `motion` kaldırıldı.
 - Runtime exception monitoring Sentry ile yapılır.
 - `ai_logs` Sentry'nin yerine geçmez; Sentry de AI evaluation yerine geçmez.
 

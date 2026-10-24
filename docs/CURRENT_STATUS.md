@@ -1,6 +1,6 @@
 # Current Status
 
-Son güncelleme: 2026-08-19
+Son güncelleme: 2026-10-22
 
 Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.md`, kararlar `DECISIONS.md`, env/deployment doğrulamaları `ENVIRONMENT_STATUS.md`, phase yönü `ROADMAP.md` içindedir.
 
@@ -10,7 +10,28 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - Data integrity ile web/mobile correctness fazı aktif; forward migration 2026-10-19'da hosted ortama uygulandı, PR #33 merge ve production smoke bekliyor.
 - Business logic, auth, AI cost guard, observability ve mevcut MVP flow'larını sağlam tutma.
 - Onboarding implementation repo tarafında tamamlandı; hosted Supabase onboarding migration apply ve MCP smoke bu branch'te geçti.
-- Büyük redesign, payment, tool calling, AI DB mutation, Clerk migration veya eski migration rewrite yok.
+- Kullanıcı isteğiyle yapılan liquid glass web redesign'ı `redesign/liquid-glass` dalında uygulandı; commit/PR yok. Durum aşağıdaki "Liquid Glass Redesign (2026-10-22)" bölümündedir.
+- Payment, tool calling, AI DB mutation, Clerk migration veya eski migration rewrite yok.
+
+## Liquid Glass Redesign (2026-10-22)
+
+- Kapsam: web'in bütün ekranları. Auth, kabuk (gooey nav, kenar çubuğu, Lumi adası, komut paleti), Bugün, Gün Akışı, Plan, Asistan, Beslenme, İlerleme, Ayarlar ve tam ekran tanışma/sayfa tanıtımları.
+  - Tasarım sistemi `DESIGN_SYSTEM.md`, kararlar `DECISIONS.md` > UX/UI, route haritası `ARCHITECTURE.md`.
+  - Supabase şeması, RPC'ler ve API route'ları değişmedi. `apps/mobile` değişmedi.
+- Kaldırılanlar:
+  - Eski UI primitive'leri ve ekran bileşenleri, misafir landing ve 6 adımlı misafir onboarding.
+  - Geçici `/dashboard/ui-preview` route'u.
+  - `lucide-react`, `recharts`, `motion` bağımlılıkları.
+- Doğrulama (aşama raporları):
+  - Her ekran fixture verisiyle görsel olarak prototiple karşılaştırıldı. Production'a yazma ve ücretli AI çağrısı yapılmadı; denetim Chromium'da yapıldı.
+  - Web `typecheck` ve `lint` temiz, unit testler 104/104 geçti (2026-10-23'te yeniden koşuldu).
+  - PWA güvenli alan payları dikey ekranda Chromium taklidiyle doğrulandı.
+- Açık riskler ve eksikler:
+  - Gerçek iPhone/Android cihazda, Safari'de ve Firefox'ta doğrulama yok. Safari cam kuralı, goo filtresi ve PWA standalone yalnız Chromium'da görüldü.
+  - Yatay ekranda sol/sağ güvenli alan payı alınmıyor; çentikli iPhone'da kenar içerik çentiğin altına girebilir. Komut paleti 640 px altında üst güvenli alan payı almıyor.
+  - Mevcut iOS ana ekran kurulumları yeni `theme-color` için yeniden eklenmeli.
+  - Commit öncesi Codex review, tam `next build` ve E2E (responsive matris dahil) bu not kapsamında doğrulanmadı.
+  - `lib/features` içinde kullanılmayan yardımcılar kaldı: `calculateTaskCompletionSummary`, `selectTasksForDateKeys`, `scopeLabel`.
 
 ## Mevcut MVP
 
@@ -21,20 +42,20 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - Shared package iskeletleri: `packages/shared`, `packages/design`, `packages/config`, `packages/api-client`.
 - Supabase Auth ve Supabase Postgres.
 - Auth flow'ları: login, signup, verify email, forgot/reset password, OAuth callback.
-- Protected dashboard: Today, Gün Akışı, Plan, Streak, Reports, Suggestions, Settings.
+- Protected dashboard: Bugün, Gün Akışı (Bugün'ün alt görünümü), Plan, Asistan, Beslenme, İlerleme, Ayarlar. Eski Streak, Reports ve Suggestions route'ları İlerleme'ye yönlenir.
 - Task CRUD, completion, undo ve progress etkileri RPC/data layer ile yönetiliyor.
 - XP/rank/streak source-of-truth DB progress mutation katmanıdır; Reports/Streak bounded aggregate RPC sonucunu kullanır.
 - Server-side Anthropic Claude AI chat (Gemini'den taşındı; varsayılan model `claude-sonnet-5-5`).
 - AI thread/message persistence.
 - Explicit Memory v1 ve Settings içinden memory yönetimi.
-- Onboarding placeholder landing + 6 step draft + auth handoff flow'u repo tarafında eklendi.
+- Onboarding kayıttan sonra dashboard'da tam ekran tanışma (cinsiyet, doğum günü) ve sayfa tanıtımlarıyla çalışır (2026-10-22). Kişisel bilgiler ve tanıtım durumu auth `user_metadata`'dadır. Eski placeholder landing + 6 step draft akışı kaldırıldı; cihazda kalmış eski taslaklar geriye uyum için gönderilir.
 - AI preference source-of-truth için `user_preferences` contract/RPC/API/web settings akışı eklendi.
 - `product_events` onboarding/first-task CTA sinyalleri için `ai_logs` dışı minimal event yüzeyi olarak eklendi.
 - `ai_logs` observability MVP.
 - Sentry runtime exception monitoring.
 - Web PWA manifest'i ve ikonları: Android Chrome ve iOS Safari'den ana ekrana kurulabilir; service worker yok, telefonda kurulum henüz doğrulanmadı.
 - Playwright E2E smoke altyapısı.
-- Responsive sözleşmesi (320–1920px; web dashboard, auth/onboarding ve mobile Auth/Today ekranları) ve opt-in Playwright responsive matrisi (`RESPONSIVE_E2E=1`, 15 route × 11 viewport). Karanlık tema grafik/Gün Akışı kontrastı, odak halkası ve metin seçimi düzeltildi. Gerçek iOS/Android cihazda (PWA standalone dahil) doğrulama henüz yapılmadı.
+- Responsive sözleşmesi (320–1920px; web dashboard, auth ve onboarding katmanı; mobile Auth/Today ekranları) ve opt-in Playwright responsive matrisi (`RESPONSIVE_E2E=1`, 12 route × 11 viewport). Gerçek iOS/Android cihazda (PWA standalone dahil) doğrulama henüz yapılmadı.
 - Public beta AI günlük kullanım limiti:
   - `user`: 5/gün
   - `tester`: 20/gün
@@ -96,22 +117,25 @@ Later:
 
 ## Aktif Smoke Route Scope
 
-- `/`
-- `/onboarding`
+- `/` (yönlendirme: `/login` veya `/dashboard/today`)
+- `/onboarding` (yönlendirme: `/signup` veya `/dashboard/today`)
 - `/login`
 - `/signup`
+- `/verify-email`
+- `/forgot-password`
+- `/reset-password`
 - `/dashboard/today`
 - `/dashboard/day-flow`
 - `/dashboard/plan`
-- `/dashboard/streak`
-- `/dashboard/reports`
-- `/dashboard/suggestions`
-- `/dashboard/settings`
 - `/dashboard/companion`
+- `/dashboard/nutrition`
+- `/dashboard/progress`
+- `/dashboard/settings`
+- `/dashboard/streak`, `/dashboard/reports`, `/dashboard/suggestions` (yönlendirme: `/dashboard/progress`)
 
 ## Teknik Borç
 
-- Settings persistence ayrımı: AI preference DB-backed, appearance/density localStorage. Geniş settings migration ayrı fazda değerlendirilmeli.
+- Settings persistence ayrımı: AI preference DB-backed. Görünüm, yoğunluk, şeffaflığı azalt ve hareketi azalt localStorage'da; cinsiyet, doğum günü ve tanıtım durumu auth `user_metadata`'da. Geniş settings migration ayrı fazda değerlendirilmeli.
 - AI cevap kalitesi senaryo bazlı QA ile izlenmeli.
 - Sentry client bundle etkisi takip edilmeli.
 - Monorepo sonrası Vercel root directory/app root ayarı `apps/web` olarak doğrulanmalı.

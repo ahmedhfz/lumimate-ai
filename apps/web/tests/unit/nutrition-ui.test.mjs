@@ -229,3 +229,14 @@ test("entryToMealDraft kayıtlı kalemi düzenleme taslağına çevirir", () => 
   assert.equal(draft.grams, "120");
   assert.equal(validateMealDraft(draft).ok, true);
 });
+
+test("toMealDraft ondalığı virgülle gösterir ve doğrulama aynı değeri geri okur", () => {
+  const draft = toMealDraft(parseItem({ quantity: 1.5, protein_g: 12.6 }), "k");
+
+  assert.equal(draft.quantity, "1,5");
+  assert.equal(draft.protein_g, "12,6");
+  const validated = validateMealDraft(draft);
+  assert.equal(validated.ok, true);
+  assert.equal(validated.value.quantity, 1.5);
+  assert.equal(validated.value.protein_g, 12.6);
+});

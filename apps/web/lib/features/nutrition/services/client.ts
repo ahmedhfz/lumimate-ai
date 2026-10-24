@@ -13,6 +13,7 @@ import type {
 } from "@lumimate/shared";
 import { getNutritionErrorMessage } from "@/lib/features/nutrition/errors";
 import { toLibraryFoodValues, toMealEntryInput, type MealDraftValues } from "@/lib/features/nutrition/meal-draft";
+import type { LibraryFood } from "@/lib/features/nutrition/view-model";
 
 // Beslenme RPC servisleri. Bütün yazmalar RPC ile yapılır (tablolarda authenticated'a insert/update yoktur).
 
@@ -186,6 +187,18 @@ export async function saveFoodCorrection(
 
   if (error) return { ok: false, error: getNutritionErrorMessage(error, "Kütüphaneye kaydedilemedi.") };
   return { ok: true, data: undefined };
+}
+
+/** "Kayıtlı öğünler": kişisel kütüphane, en son güncellenenden başlayarak (RLS yalnız kullanıcının kalemlerini döner). */
+export async function fetchLibraryFoods(supabase: SupabaseAppClient, limit = 20): Promise<DataResult<LibraryFood[]>> {
+  const { data, error } = await supabase
+    .from("foods")
+    .select("id, name, serving_description, serving_grams, kcal, protein_g, carbs_g, fat_g")
+    .order("updated_at", { ascending: false })
+    .limit(limit);
+
+  if (error) return { status: "error", error: getNutritionErrorMessage(error, "Kayıtlı öğünler alınamadı.") };
+  return { status: "ready", data: data ?? [] };
 }
 
 export async function addWaterLog(supabase: SupabaseAppClient, day: TaskDateKey, amountMl: number): Promise<MutationResult<void>> {

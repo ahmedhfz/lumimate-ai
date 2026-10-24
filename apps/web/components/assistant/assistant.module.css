@@ -1,0 +1,20 @@
+/* Asistan ekranına özgü tema kuralları (ortak globals.css'e dokunmadan). */
+
+/* Hata notu (429 günlük limit, ağ hatası, geçmiş/yeni sohbet hatası). Yarı saydam gül zemini opak bir tabana oturur:
+   arkadaki aurora lekesi notu pembeleştirip kontrastı düşürmez. Metin gül tonunun mürekkeple koyulaştırılmış hali
+   (açık temada ~5:1, koyu temada ~6:1); color-mix desteklenmeyen tarayıcıda düz --rose-text. */
+.errorNote {
+  background: linear-gradient(var(--rose-soft), var(--rose-soft)), var(--bg2);
+  color: var(--rose-text);
+  color: color-mix(in srgb, var(--rose-text) 85%, var(--ink));
+}
+
+/* Geçmiş panelindeki "Yeni sohbet": açık temada --pri-text (prototip), koyu temada --pri-text yarı saydam tint
+   üstünde 4.5:1'in altında kaldığı için metin --ink (ikon --pri-text kalır). */
+.sheetNewChat {
+  color: var(--pri-text);
+}
+
+:global(html[data-appearance="Karanlık"]) .sheetNewChat {
+  color: var(--ink);
+}

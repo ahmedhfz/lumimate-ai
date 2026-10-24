@@ -1,0 +1,968 @@
+/* Plan ekranı (Liquid Glass). <768: P2 mobil (gün şeridi, kompakt ay ızgarası); ≥768: P3 web (hafta sütunları,
+   zengin ay hücreleri, ajanda + "Bu hafta" yan sütunu). Değerler prototipten (P2 satır 550-640, P3 satır 943-1080
+   ve .lm-pgrid/.lm-wk/.lm-mc kuralları). Boşluklar yoğunlukla (--dS) ölçeklenir. */
+
+/* ---------- Sayfa düzeni ---------- */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: calc(16px * var(--dS));
+}
+
+/* P2: başlıktan sonraki dönem satırı ve şerit/ızgara arası daha sıkı. */
+.calendarBlock {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px * var(--dS));
+  min-width: 0;
+}
+
+.grid {
+  display: flex;
+  flex-direction: column;
+  gap: calc(16px * var(--dS));
+  min-width: 0;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: calc(16px * var(--dS));
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .page {
+    gap: calc(20px * var(--dS));
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(20px * var(--dS));
+    align-items: start;
+  }
+
+  /* Takvim tam genişlik, ajanda ve "Bu hafta" altında iki sütun (P3 ≤1359 düzeni). */
+  .side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: calc(20px * var(--dS));
+    align-items: start;
+  }
+}
+
+/* Yan yana düzen P3'te 1360'ta başlar; burada 1440'ta. Kenar çubuğu yanında 1360–1439 aralığında (1366 dizüstü
+   dahil) hafta sütunundaki görev adı kutusu 61–72 px kalıyor ve 10–12 harfli kelimeler ("Meditasyon",
+   "Arkadaşlarla") harf ortasından bölünüyordu; bu aralıkta takvim tam genişlikte kalır (kutu ~110 px). */
+@media (min-width: 1440px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+
+  .side {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* ---------- Başlık ---------- */
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(12px * var(--dS));
+}
+
+.segment {
+  flex: none;
+  width: 156px;
+}
+
+@media (min-width: 768px) {
+  .header {
+    position: relative;
+    flex-wrap: wrap;
+    gap: 16px 20px;
+  }
+
+  .segment {
+    width: 176px;
+  }
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* P3 başlıktaki "Görev ekle" yalnız web kabuğunda (≥1024); mobilde üst bardaki "+" aynı işi görür. */
+.addButton {
+  display: none;
+  height: 44px;
+  border-radius: 999px;
+  padding: 0 18px 0 14px;
+  gap: 6px;
+  font-size: 14px;
+}
+
+@media (min-width: 1024px) {
+  .addButton {
+    display: inline-flex;
+  }
+}
+
+/* ---------- Dönem gezinmesi (önceki / sonraki / bugün) ---------- */
+.periodRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-height: 44px;
+}
+
+.periodLabel {
+  min-width: 0;
+  margin: 0;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+/* 10 px aralık: 36 px dairelerin 44 px dokunma alanları birbirine binmez. */
+.periodNav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+
+/* "Bugün" hapı (<1024'te 36 px): primitive'in uzatması (-4 px) 1 px kenarlık yüzünden 42 px kalıyor; 44 px'e tamamlanır. */
+.todayChip::after {
+  inset: -5px 0;
+}
+
+/* 36 px görünür daire, dokunma alanı 44 px (yanındaki ile 8 px aralıkta çakışmaz). ::after dolgu kutusuna
+   göre konumlanır (1 px kenarlığın içi), bu yüzden 5 px taşar: 34 + 2 × 5 = 44. */
+.navButton {
+  width: 36px;
+  height: 36px;
+}
+
+.navButton::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
+/* ---------- P2 gün şeridi (<768) ---------- */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: calc(6px * var(--dS));
+}
+
+.stripDay {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 0 9px;
+  border-radius: 18px;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    background 300ms ease,
+    color 300ms ease;
+}
+
+/* Dokunma alanı sütun aralığına uzar: 320 px'te bile komşular arasında boşluk kalmaz. */
+.stripDay::after {
+  content: "";
+  position: absolute;
+  /* ::after dolgu kutusuna göre konumlanır: 1 px kenarlık + yarım aralık, komşunun alanıyla çakışmaz. */
+  inset: 0 calc(-3px * var(--dS) - 1px);
+}
+
+.stripDay[aria-checked="true"] {
+  border: 1px solid transparent;
+  background: var(--pri);
+  color: var(--on-pri);
+}
+
+/* Bugün (seçili değilken): prototipin ay ızgarasındaki gibi birincil kenar. */
+.stripDay.isToday:not([aria-checked="true"]) {
+  border-color: var(--pri);
+}
+
+.stripWd {
+  font-size: 11px;
+  line-height: 13px;
+  font-weight: 650;
+  opacity: 0.85;
+}
+
+/* Seçili (dolu birincil) günde soluk etiket 4.5:1'in altına iniyordu (P3/P2 .85); tam opak. */
+.stripDay[aria-checked="true"] .stripWd {
+  opacity: 1;
+}
+
+.stripNum {
+  font-size: 18px;
+  line-height: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.dots {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+}
+
+.dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--pri);
+}
+
+[aria-checked="true"] .dot {
+  background: var(--on-pri);
+}
+
+/* 320–339 px: 16 px kenar boşluğuyla şerit C = 288–307 px; kutu + aralık 44 px'e yetmez (320'de 42 px). Şerit diğer
+   kartlarla hizalı kalır, vuruş alanı kenar boşluğuna taşar: şeridi iki yanda e = (308 − C) / 2 aşan 7 bitişik 44 px
+   karo (320'de e = 10 px). Karo i şerit koordinatında −e + 44·i'de başlar, kutu i ise i·(w + g)'de. ::after'ın yüzdesi
+   düğmenin dolgu kutusuna göredir: w = 100% + 2 px (1 px kenarlıklar), C = 7w + 6g; left = (−e + 44·i) − i·(w + g) − 1 px.
+   Aralık 9.5 px (kutu 320'de 33 px): her kutu kendi karosunun içinde, sağ komşu karoya en az 1 px pay kalır (Chromium
+   vuruş testi karo sol kenarını ~1 px sola yuvarlıyor; 8.5 px'te kutunun son ~0.6 px'i sağdaki güne gidiyordu).
+   Viewport/kapsayıcı birimi yok (iOS 15 Safari cqw desteklemez). 320 altında bu aralıkla kutular karolarına sığmaz;
+   orada varsayılan düzen kalır (bilinçli istisna). */
+@media (min-width: 320px) and (max-width: 339px) {
+  .strip {
+    --strip-gap: 9.5px;
+    gap: var(--strip-gap);
+  }
+
+  .stripDay::after {
+    inset: 0 auto;
+    width: 44px;
+    left: calc(
+      var(--i, 0) * (44px - var(--strip-gap) - 100% - 2px) + (7 * (100% + 2px) + 6 * var(--strip-gap) - 308px) / 2 -
+        1px
+    );
+  }
+}
+
+/* ≥768'de gezinme kart başlığında; P2 dönem satırı ve gün şeridi yalnız mobilde. */
+@media (min-width: 768px) {
+  .periodRow,
+  .strip {
+    display: none;
+  }
+}
+
+/* ---------- P3 hafta panosu (≥768) ---------- */
+.board {
+  display: none;
+  padding: 20px 16px 16px;
+  border-radius: 32px;
+}
+
+@media (min-width: 768px) {
+  .board {
+    display: block;
+  }
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 0 4px;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 19px;
+  line-height: 24px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.cardHint {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+
+.cardHeadEnd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.col {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 4px;
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 300ms ease,
+    box-shadow 260ms ease;
+}
+
+.col[aria-checked="true"] {
+  border: 1.5px solid var(--pri);
+  background: rgba(109, 74, 255, 0.1);
+}
+
+.colHead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 9px 0 8px;
+  border: 1px solid transparent;
+  border-radius: 15px;
+  background: var(--tint);
+  color: var(--ink);
+  transition:
+    background 300ms ease,
+    color 300ms ease;
+}
+
+.col.isToday .colHead {
+  color: var(--pri-text);
+}
+
+.col.isToday:not([aria-checked="true"]) .colHead {
+  border-color: var(--pri);
+}
+
+.col[aria-checked="true"] .colHead {
+  background: var(--pri);
+  color: var(--on-pri);
+}
+
+.colWd {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 650;
+  opacity: 0.85;
+}
+
+.col[aria-checked="true"] .colWd {
+  opacity: 1;
+}
+
+.colNum {
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.colDots {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+  margin-top: 2px;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Yatay iç boşluk P3'teki 8 px yerine 6 px: 1440'ta 12 harfli kelime ("Arkadaşlarla", 73 px) sığar (kutu 73 → 77). */
+.item {
+  display: block;
+  padding: 7px 6px 8px;
+  border-left: 3px solid var(--pri);
+  border-radius: 12px;
+  background: var(--tint);
+}
+
+.itemTime {
+  display: block;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 650;
+  color: var(--ink2);
+}
+
+.itemTitle {
+  display: -webkit-box;
+  margin-top: 2px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  /* Boşluklar yaygın uzun kelimeler sığacak şekilde ayarlı; bundan da uzun kelime için yedek: heceleme (lang="tr";
+     Chromium Türkçe hecelemiyor), olmazsa kelime içinden sarar (sütundan taşmaz). */
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.itemTitle.isDone {
+  color: var(--ink2);
+  text-decoration: line-through;
+}
+
+.more {
+  display: block;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 650;
+  color: var(--pri-text);
+}
+
+.emptyDay {
+  display: block;
+  padding: 12px 6px;
+  border: 1px dashed var(--ink2);
+  border-radius: 12px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  /* P3'teki opacity .8 kaldırıldı: --ink2 tek başına 4.5:1'i sağlıyor, solukla altına iniyordu. */
+  color: var(--ink2);
+}
+
+/* P3 ≤1100: dar içerikte (kenar çubuğu yanında ~790 px'e kadar) sütun içi daha sıkı. P3'ün 6 px öğe boşluğuna ek
+   olarak sütun aralığı, sütun ve öğe iç boşluğu da daralır: 1024'te görev adı kutusu 68 → 75 px olur, 12 harfli
+   kelime harf ortasından bölünmez. */
+@media (max-width: 1100px) {
+  .board {
+    padding: 18px 12px 12px;
+  }
+
+  .week {
+    gap: 4px;
+  }
+
+  .col {
+    padding: 3px;
+  }
+
+  .colHead {
+    border-radius: 16px;
+  }
+
+  .item {
+    padding: 6px 4px 7px 5px;
+    border-left-width: 2px;
+  }
+}
+
+/* ---------- Ay ızgarası (P2 kompakt <768, P3 zengin ≥768) ---------- */
+.month {
+  padding: calc(14px * var(--dS));
+  border-radius: 26px;
+}
+
+/* 375 px altında yatay iç boşluk daralır ki gün hücresinin dokunma alanı (hücre + aralık) 44 px kalsın
+   (360 px'te 14 px boşlukla 43 px oluyordu). 320 px'te 7 sütun × 44 px fiziksel olarak sığmaz. */
+@media (max-width: 374px) {
+  .month {
+    padding-inline: 10px;
+  }
+}
+
+/* 360 px altında (288 px içerik) 7 × 44 px sığmaz: kart yan boşluğu ve hücre aralığı en aza iner, vuruş alanı
+   olabildiğince büyür. Bilinçli istisna: 320'de hedefler ~40 px kalır. */
+@media (max-width: 359px) {
+  .month {
+    padding-inline: 4px;
+  }
+
+  .monthWeekdays,
+  .monthDays {
+    gap: 2px;
+  }
+
+  .cell::after {
+    inset: 0 -2px;
+  }
+}
+
+.monthHead {
+  display: none;
+}
+
+.monthWeekdays,
+.monthDays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+
+.monthWeekdays {
+  margin-bottom: 4px;
+}
+
+.monthWd {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 650;
+  color: var(--ink2);
+}
+
+.cell {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 300ms ease,
+    box-shadow 260ms ease;
+}
+
+.cell::after {
+  content: "";
+  position: absolute;
+  /* 1 px kenarlık + yarım aralık (4 px): hücreler arası boşluk da dokunma alanı. */
+  inset: 0 -3px;
+}
+
+.cell.isToday {
+  border-color: var(--pri);
+  background: var(--tint);
+  font-weight: 700;
+}
+
+.cell[aria-checked="true"] {
+  border-color: transparent;
+  background: var(--pri);
+  color: var(--on-pri);
+  font-weight: 700;
+}
+
+.cellNum {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+/* P2: altta tek nokta (görev varsa). */
+.cellDot {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 999px;
+  background: var(--pri);
+}
+
+.cell[aria-checked="true"] .cellDot {
+  background: var(--on-pri);
+}
+
+/* P3: renk noktaları + "N görev" / "Tamamlandı". */
+.cellEvents {
+  display: none;
+}
+
+.cellColorDots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.cellColorDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.cellCount {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 650;
+  color: var(--pri-text);
+}
+
+.cell[aria-checked="true"] .cellCount {
+  color: var(--on-pri);
+}
+
+@media (min-width: 768px) {
+  .month {
+    padding: calc(20px * var(--dS));
+    border-radius: 32px;
+  }
+
+  .monthHead {
+    display: flex;
+  }
+
+  .monthWeekdays {
+    margin-top: 16px;
+    margin-bottom: 6px;
+  }
+
+  .monthWeekdays,
+  .monthDays {
+    gap: 6px;
+  }
+
+  .monthWd {
+    padding-bottom: 4px;
+    font-size: 12px;
+  }
+
+  .cell {
+    display: flex;
+    height: 96px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 8px;
+    overflow: hidden;
+    border-color: var(--track);
+    border-radius: 16px;
+    text-align: left;
+    font-weight: 550;
+  }
+
+  .cell::after {
+    content: none;
+  }
+
+  .cell.isToday {
+    border: 1.5px solid var(--pri);
+  }
+
+  .cell[aria-checked="true"] {
+    border: 1px solid transparent;
+  }
+
+  .cellDot {
+    display: none;
+  }
+
+  .cellEvents {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: auto;
+  }
+}
+
+/* ---------- Seçili gün ajandası ---------- */
+.agenda {
+  padding: calc(18px * var(--dS));
+  border-radius: 26px;
+  scroll-margin-top: 16px;
+}
+
+.agenda:focus {
+  outline: none;
+}
+
+.agendaHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.agendaTitle {
+  margin: 6px 0 0;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.agendaCount {
+  display: none;
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+
+.agendaList {
+  display: flex;
+  flex-direction: column;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agendaList > li + li::before {
+  content: "";
+  display: block;
+  height: 1px;
+  background: var(--track);
+}
+
+.row {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 200ms ease;
+}
+
+.rowTime {
+  flex: none;
+  width: 44px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+
+.rowDot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+}
+
+.rowTitle {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.rowTitle.isDone {
+  color: var(--ink2);
+  text-decoration: line-through;
+}
+
+.rowChevron {
+  opacity: 0.5;
+}
+
+.agendaNote {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+@media (min-width: 768px) {
+  .agenda {
+    padding: calc(20px * var(--dS));
+    border-radius: 30px;
+  }
+
+  .agendaCount {
+    display: block;
+  }
+
+  .agendaList {
+    margin-top: 10px;
+  }
+
+  .agendaList > li + li::before {
+    margin: 0 6px;
+  }
+
+  .row {
+    min-height: 50px;
+    padding: 4px 6px;
+    border-radius: 12px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .agenda {
+    scroll-margin-top: 0;
+  }
+}
+
+/* ---------- "Bu hafta" yük çubukları ---------- */
+.load {
+  padding: calc(18px * var(--dS));
+  border-radius: 26px;
+}
+
+.loadHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.loadTotal {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+
+.loadGrid {
+  display: grid;
+  height: 96px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.loadCol {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.loadValue {
+  display: none;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.loadValue.isZero {
+  color: var(--ink2);
+}
+
+.bar {
+  position: relative;
+  width: 22px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(109, 74, 255, 0.55), rgba(78, 141, 247, 0.55));
+  transition: height 1100ms var(--ease-premium);
+}
+
+.fill.isToday {
+  background: linear-gradient(180deg, #8670ff, #5a31e6);
+}
+
+.loadWd {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 650;
+  color: var(--ink2);
+}
+
+@media (min-width: 768px) {
+  .load {
+    padding: calc(20px * var(--dS));
+    border-radius: 30px;
+  }
+
+  .loadGrid {
+    height: auto;
+  }
+
+  .loadValue {
+    display: block;
+  }
+
+  .bar {
+    height: 88px;
+  }
+
+  .loadWd.isSelected {
+    font-weight: 750;
+    color: var(--pri-text);
+  }
+}
+
+/* ---------- Masaüstü hover (P3 .lm-hv / .lm-wkcol:hover / .lm-mc:hover / .lm-srow:hover) ---------- */
+@media (hover: hover) and (pointer: fine) {
+  .col:hover,
+  .cell:hover {
+    box-shadow:
+      inset 0 0 0 1px var(--pri),
+      0 10px 22px -16px rgba(109, 74, 255, 0.7);
+  }
+
+  .row:hover {
+    background-color: var(--tint);
+  }
+}

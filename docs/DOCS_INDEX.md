@@ -1,6 +1,6 @@
 # Docs Index
 
-Son güncelleme: 2026-07-14
+Son güncelleme: 2026-10-22
 
 Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru source-of-truth dosyasını seçmesi için tutulur.
 
@@ -15,7 +15,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 | `docs/ARCHITECTURE.md` | Kalıcı teknik mimari | Backend, frontend, auth, DB, AI route, monitoring işlerinde | Stack, route, data flow veya mimari sınır değişince |
 | `docs/ENVIRONMENT_STATUS.md` | Canlı doğrulama/env/deployment durumu | Vercel, Supabase hosted, env, SMTP/OAuth doğrulamalarında | Canlı doğrulama tekrarlandığında veya env scope değişince |
 | `docs/ROADMAP.md` | Phase yönü ve mühendislik odağı | Önceliklendirme ve planlama işlerinde | Phase yönü veya aktif odak değişince |
-| `docs/ONBOARDING_IMPLEMENTATION_PLAN.md` | Onboarding implementation PR planı | Landing/onboarding/handoff, preference contract veya onboarding analytics planlanırken | Onboarding fazları, data contract veya rollout kararı değişince |
+| `docs/ONBOARDING_IMPLEMENTATION_PLAN.md` | Güncel onboarding akışı (tanışma, sayfa tanıtımları) ve tarihsel PR planı | Onboarding, tanıtım, preference contract veya onboarding analytics işlerinde | Onboarding akışı, data contract veya rollout kararı değişince |
 | `docs/FUTURE_PRODUCT_AREAS.md` | Şimdi build edilmeyecek ürün alanları | Gelecek fikirleri scope'a sokulmak istendiğinde | Backlog alanı eklenince/çıkarılınca |
 | `docs/NUTRITION_PLAN.md` | AI destekli kalori takibi kararları ve planı | Beslenme/kalori özelliği planlanırken veya implementation başlarken | Karar veya implementation durumu değişince |
 | `docs/PHASE_3_AGENTIC_AI.md` | AI phase amacı ve mevcut AI durumu | AI context, memory, prompt, evaluation işlerinde | AI phase durumu veya uygulama sırası değişince |
@@ -24,7 +24,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 | `docs/AI_OBSERVABILITY.md` | `ai_logs` ürün içi AI observability | AI logging, route_type, token/context sinyali işlerinde | `ai_logs` schema veya log güvenliği değişince |
 | `docs/AI_QA_PLAYWRIGHT.md` | Playwright AI smoke/E2E kapsamı | AI davranışı doğrulaması istendiğinde | E2E test kapsamı veya env gereksinimi değişince |
 | `docs/SENTRY_MONITORING.md` | Sentry runtime exception monitoring | Sentry config, scrubber, source map işlerinde | Sentry kapsamı veya config değişince |
-| `docs/DESIGN_SYSTEM.md` | UI guardrail ve mevcut design system | UI, responsive, visual polish işlerinde | UI primitive, token veya redesign policy değişince |
+| `docs/DESIGN_SYSTEM.md` | Liquid glass tasarım sistemi, kabuk ve UI guardrail'leri | UI, responsive, tema, erişilebilirlik ve visual polish işlerinde | Token, primitive, kabuk, responsive sözleşmesi veya redesign policy değişince |
 | `docs/GIT_PUBLISH_RULES.md` | Commit, push, PR kuralları | Commit/push/PR istendiğinde | Publish akışı veya commit disiplini değişince |
 | `docs/DEPENDENCY_AUDIT_PLAN.md` | Dependency audit cleanup planı | `npm audit`, Expo/RN upgrade veya transitive dependency cleanup planlanırken | Audit snapshot, dependency strategy veya validation gate değişince |
 | `docs/MOBILE_BOOTSTRAP_FINAL_SMOKE.md` | M0-M7 mobile bootstrap kapanış ve final smoke özeti | Mobile bootstrap fazının kapanış sonucu veya sonraki mobile phase planlanırken | Final smoke sonucu veya accepted audit risk değişince |
@@ -40,14 +40,14 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 - Canlı env/deployment durumu: `ENVIRONMENT_STATUS.md`
 - Kararlar: `DECISIONS.md`
 - Phase yönü: `ROADMAP.md`
-- Onboarding implementation planı: `ONBOARDING_IMPLEMENTATION_PLAN.md`
+- Onboarding akışı ve planı: `ONBOARDING_IMPLEMENTATION_PLAN.md`
 - AI phase: `PHASE_3_AGENTIC_AI.md`
 - AI tool calling gelecek planı: `AI_TOOL_CALLING_PLAN.md`
 - AI read-only insights planı: `AI_READ_ONLY_INSIGHTS_PLAN.md`
 - AI logs: `AI_OBSERVABILITY.md`
 - Runtime monitoring: `SENTRY_MONITORING.md`
 - Dependency audit planı: `DEPENDENCY_AUDIT_PLAN.md`
-- UI guardrails: `DESIGN_SYSTEM.md`
+- Tasarım sistemi ve UI guardrails: `DESIGN_SYSTEM.md`
 - Agent kuralları: `AGENTS.md`
 - Agent mission şablonları: `AGENT_MISSIONS.md`
 - Git/PR kuralları: `GIT_PUBLISH_RULES.md`

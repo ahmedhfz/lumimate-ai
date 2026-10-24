@@ -1,0 +1,866 @@
+/* Giriş ve hesap ekranları (Liquid Glass).
+   <1024: telefon prototipi P2 (başlık kartın dışında, form cam kartta, "ya da" + Google kartın altında).
+   ≥1024: web prototipi P3 (solda küre + başlık + 3 madde, sağda tek cam form kartı).
+   Tek DOM: .panel ≥1024'te cam kart, altında görünmez (display: contents); .formCard tersine. Böylece cam içinde cam olmaz.
+   Not: CSS modülü animasyon adlarını yerelleştirdiği için global keyframe'ler (lmRise, lmBlink...) burada değil,
+   bileşenlerde Tailwind animate-* sınıflarıyla verilir. */
+
+.root {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+
+/* ---------- Telefon ve tablet (<1024): P2 ---------- */
+.main {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 472px;
+  margin: 0 auto;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 16px calc(40px + env(safe-area-inset-bottom, 0px));
+  /* Metinde tablo rakamı kapalı: tnum "E-posta"daki kısa çizgiyi açıyor. Rakam hizası gereken yerler kendisi açar. */
+  font-feature-settings: "cv11" 1;
+}
+
+.main[data-screen="login"] {
+  padding-top: calc(92px + env(safe-area-inset-top, 0px));
+}
+
+/* Kısa telefonlarda (SE gibi) logo üstündeki boşluk daralır ki giriş butonu ilk ekranda kalsın. */
+@media (max-height: 700px) {
+  .main[data-screen="login"] {
+    padding-top: calc(44px + env(safe-area-inset-top, 0px));
+  }
+}
+
+.brand {
+  display: none;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Cam kart yalnız ≥1024; altında çocuklar doğrudan kolonda akar. */
+.panel {
+  display: contents;
+}
+
+/* Üst satır: "‹ Giriş" hapı ve (şifre adımlarında) "Adım n/3". */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.top .back {
+  gap: 2px;
+  padding: 0 14px 0 8px;
+  color: var(--pri-text);
+  font-weight: 650;
+}
+
+.stepChip {
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Logo: telefonda yalnız girişte (ortalı, 44 px); webde her kartın başında (34 px). */
+.logo {
+  display: none;
+  align-items: center;
+  gap: 10px;
+}
+
+.logoImg {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 10px rgba(109, 74, 255, 0.35));
+}
+
+.logoText {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.main[data-screen="login"] .logo {
+  display: flex;
+  justify-content: center;
+}
+
+.main[data-screen="login"] .logoImg {
+  width: 44px;
+  height: 44px;
+  filter: drop-shadow(0 8px 14px rgba(109, 74, 255, 0.35));
+}
+
+.main[data-screen="login"] .logoText {
+  font-size: 22px;
+  line-height: 28px;
+  letter-spacing: -0.02em;
+}
+
+/* E-posta doğrulama: kalkan rozeti (yalnız telefonda). */
+.shield {
+  align-self: center;
+  width: 64px;
+  height: 64px;
+  margin-top: 22px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  color: var(--pri-text);
+}
+
+/* Şifre adımları: telefonda 6 px degrade çubuk (etiketler ekran okuyucuda), webde etiketli 5 px çubuk. */
+.steps {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 650;
+  color: var(--ink2);
+  transition: color 300ms ease;
+}
+
+.step[data-state="done"] {
+  color: var(--ink);
+}
+
+.step[aria-current="step"] {
+  color: var(--pri-text);
+}
+
+.stepBar {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.stepFill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6d4aff, #4e8df7);
+  transition: width 640ms var(--ease-premium);
+}
+
+.stepLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Başlık bloğu. */
+.head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 18px;
+}
+
+.sub {
+  margin-top: 6px;
+}
+
+.main[data-screen="login"] .head,
+.main[data-screen="verify"] .head {
+  align-items: center;
+  text-align: center;
+}
+
+.main[data-screen="login"] .head {
+  margin-top: 28px;
+}
+
+.main[data-screen="login"] .sub {
+  margin-top: 8px;
+}
+
+.main[data-screen="verify"] .head {
+  margin-top: 16px;
+}
+
+.main[data-screen="verify"] .sub {
+  max-width: 320px;
+  margin-top: 8px;
+  line-height: 21px;
+}
+
+.main[data-screen="forgot"] .head {
+  margin-top: 22px;
+}
+
+.main[data-screen="forgot"] .sub,
+.main[data-screen="reset"] .sub {
+  line-height: 21px;
+}
+
+.sub strong {
+  font-weight: 650;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* Telefon ve web metni farklıysa (ör. giriş alt metni): yalnız biri görünür. */
+.textDesktop {
+  display: none;
+}
+
+/* Form kartı: telefonda cam kart; webde görünmez (içerik doğrudan panel kartında). */
+.formCard {
+  margin-top: 20px;
+  padding: 18px;
+  border-radius: 30px;
+}
+
+.main[data-screen="login"] .formCard {
+  margin-top: 24px;
+}
+
+.main[data-screen="verify"] .formCard {
+  margin-top: 22px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  min-width: 0;
+}
+
+/* "Şifremi unuttum" satırı: alanların altında sağa yaslı. */
+.linkRow {
+  display: flex;
+  justify-content: flex-end;
+  margin: -6px 0 -6px;
+}
+
+.submit {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.submitTight {
+  margin-top: 0;
+}
+
+/* Hidrasyon bitene kadar buton pasif ama görünümü normal (ilk karede sönük görünüp titremesin). */
+.submit[data-hydrating]:disabled {
+  opacity: 1;
+  box-shadow: var(--pri-shadow);
+}
+
+/* Kodu tekrar gönder: telefonda cam içi 48 px hap, webde ortalı bağlantı. */
+.form .resend {
+  width: 100%;
+  height: 48px;
+  margin-top: 0;
+  border-radius: 16px;
+  gap: 8px;
+  color: var(--pri-text);
+  font-weight: 650;
+}
+
+.form .resend:disabled {
+  color: var(--pri-text);
+}
+
+.resendCount {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sunucu hatası (ör. hatalı giriş bilgisi): formun içinde, birincil butonun üstünde. */
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--rose) 32%, transparent);
+  background: var(--rose-soft);
+  color: var(--rose-text);
+}
+
+.alertTitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 19px;
+  font-weight: 650;
+}
+
+.alertText {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+/* Şifre gücü: 3 çizgi + etiket. */
+.meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+}
+
+.meterBars {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.meterBar {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--track);
+  transition: background-color 320ms ease;
+}
+
+.meterLabel {
+  flex: none;
+  min-width: 72px;
+  text-align: right;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 650;
+}
+
+.hint {
+  margin: -4px 4px 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+/* Kayıt şifresi: alan, güç çizgileri, hata ya da ipucu. DOM sırası alan → hata → çizgiler (hata alana bağlı kalır).
+   Telefonda (P2) çizgiler alanın hemen altında, hata onların altında; webde (P3) hata alanın altında, çizgiler sonra. */
+.pwGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+@media (max-width: 1023px) {
+  .pwField {
+    display: contents;
+  }
+
+  .pwField :global(.lm-err) {
+    order: 1;
+    margin-top: -4px;
+  }
+}
+
+/* 6 kutulu kod alanı: görünmez tek input kutuların üstünde (yapıştırma, tek seferlik kod önerisi, ok tuşları çalışır;
+   vurgu ve imleç input'un gerçek imlecini izler, bkz. OtpField). */
+.otp {
+  position: relative;
+  height: 60px;
+}
+
+.otpInput {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  outline: none;
+  cursor: text;
+}
+
+.otpInput::placeholder {
+  color: transparent;
+}
+
+.otpInput::selection {
+  background: transparent;
+}
+
+.otp .otpInput:focus-visible {
+  outline: none;
+}
+
+.otpBoxes {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.otpBox {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--pri) 22%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--pri) 4%, transparent);
+  color: var(--ink);
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 700;
+  font-feature-settings: "tnum" 1;
+  transition:
+    border-color 220ms ease,
+    box-shadow 220ms ease,
+    background-color 220ms ease;
+}
+
+.otpBox[data-filled] {
+  border-color: color-mix(in srgb, var(--pri) 55%, transparent);
+  background: color-mix(in srgb, var(--pri) 10%, transparent);
+}
+
+/* Telefon koyu teması: prototipin %22 mor kenarı zemine karışıyor; kutular diğer alanlar kadar seçilebilsin diye
+   iç yüzey zemini ve daha belirgin kenar (açık tema ve web görünümü aynı kalır). */
+@media (max-width: 1023px) {
+  :global(html[data-appearance="Karanlık"]) .otpBox {
+    border-color: color-mix(in srgb, var(--pri) 42%, transparent);
+    background: var(--tint);
+  }
+
+  :global(html[data-appearance="Karanlık"]) .otpBox[data-filled] {
+    border-color: color-mix(in srgb, var(--pri) 70%, transparent);
+    background: color-mix(in srgb, var(--pri) 14%, transparent);
+  }
+
+  :global(html[data-appearance="Karanlık"]) .otp[data-invalid] .otpBox {
+    border-color: var(--rose);
+  }
+}
+
+.otp[data-invalid] .otpBox {
+  border-color: var(--rose);
+}
+
+.caret {
+  display: none;
+  width: 2px;
+  height: 24px;
+  border-radius: 2px;
+  background: var(--pri);
+}
+
+/* İmleç dolu bir kutudaysa (ok tuşuyla geri gelindi) rakamın soluna çizilir: yazılan rakam oraya girer. */
+.caretBefore {
+  position: absolute;
+  top: 50%;
+  left: calc(50% - 12px);
+  margin-top: -12px;
+}
+
+.otpInput:focus-visible ~ .otpBoxes .otpBox[data-selected] {
+  border-color: var(--pri);
+  background: color-mix(in srgb, var(--pri) 24%, transparent);
+}
+
+.otpInput:focus-visible ~ .otpBoxes .otpBox[data-current] {
+  border-color: var(--pri);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pri) 22%, transparent);
+}
+
+.otpInput:focus-visible ~ .otpBoxes .caret {
+  display: block;
+}
+
+.otpInput:disabled ~ .otpBoxes {
+  opacity: 0.6;
+}
+
+/* "ya da" ayırıcı ve Google: telefonda kartın altında. */
+.divider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+
+.divider::before,
+.divider::after {
+  content: "";
+  height: 1px;
+  background: var(--ink2);
+  opacity: 0.25;
+}
+
+.root .google {
+  width: 100%;
+  height: 52px;
+  margin-top: 20px;
+  gap: 10px;
+  font-weight: 650;
+}
+
+.foot {
+  margin: 18px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--ink2);
+  text-align: center;
+}
+
+.foot.desktopOnly {
+  display: none;
+}
+
+/* Art arda iki alt satır (ör. şifre sıfırlamada "Yeniden gönder" + "Girişe dön"): bağlantıların 44 px dokunma
+   alanı zaten boşluk bıraktığı için ikinci satır ek boşluk almaz. */
+.foot + .foot {
+  margin-top: 0;
+}
+
+/* ---------- Web (≥1024): P3 iki kolon ---------- */
+@media (min-width: 1024px) {
+  /* P3 .lm-auth: içerik üstten 56 px; iki kolon birbirine göre dikeyde ortalı. */
+  .main,
+  .main[data-screen="login"] {
+    max-width: 1180px;
+    padding: 56px 24px 64px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 40px 72px;
+  }
+
+  .textMobile {
+    display: none;
+  }
+
+  .textDesktop {
+    display: inline;
+  }
+
+  .brand {
+    display: flex;
+    flex: 1 1 380px;
+    min-width: 0;
+    max-width: 520px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .column {
+    flex: 0 1 460px;
+  }
+
+  .panel {
+    display: block;
+    padding: 28px 28px 22px;
+    border-radius: 34px;
+  }
+
+  .foot.desktopOnly {
+    display: flex;
+  }
+
+  .logo,
+  .main[data-screen="login"] .logo {
+    display: flex;
+    justify-content: flex-start;
+    margin-bottom: 20px;
+  }
+
+  .main[data-screen="login"] .logoImg {
+    width: 34px;
+    height: 34px;
+    filter: drop-shadow(0 6px 10px rgba(109, 74, 255, 0.35));
+  }
+
+  .main[data-screen="login"] .logoText {
+    font-size: 18px;
+    line-height: normal;
+    letter-spacing: -0.025em;
+  }
+
+  .shield {
+    display: none;
+  }
+
+  .steps {
+    margin: 0 0 16px;
+    gap: 8px;
+  }
+
+  .stepBar {
+    height: 5px;
+  }
+
+  .stepFill {
+    background: var(--pri);
+    transition-duration: 560ms;
+  }
+
+  .stepLabel {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+  }
+
+  .head,
+  .main[data-screen="login"] .head,
+  .main[data-screen="verify"] .head,
+  .main[data-screen="forgot"] .head {
+    margin-top: 0;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .sub,
+  .main[data-screen="login"] .sub,
+  .main[data-screen="verify"] .sub {
+    max-width: none;
+    margin-top: 4px;
+  }
+
+  .main[data-screen="verify"] .sub,
+  .main[data-screen="forgot"] .sub,
+  .main[data-screen="reset"] .sub {
+    line-height: 22px;
+  }
+
+  .formCard {
+    display: contents;
+  }
+
+  .form {
+    margin-top: 22px;
+    gap: 12px;
+  }
+
+  .linkRow {
+    margin: -6px 0 -8px;
+  }
+
+  /* P3 .lm-flab: ikon ile metin arası 12 px (alan bileşeninin 10 px aralığına +2). */
+  .form :global(.lm-field) > svg:first-child {
+    margin-inline-end: 2px;
+  }
+
+  .submit,
+  .submitTight {
+    margin-top: 4px;
+  }
+
+  /* Webde "Kodu tekrar gönder" ortalı bağlantı (P3 .lm-arowc). */
+  .form .resend {
+    width: auto;
+    height: auto;
+    min-height: 44px;
+    margin: -4px auto -6px;
+    padding: 0 6px;
+    border: none;
+    border-radius: 12px;
+    background: transparent;
+    box-shadow: none;
+    font-size: 14px;
+  }
+
+  .form .resend:disabled {
+    color: var(--ink2);
+    opacity: 1;
+  }
+
+  .resendIcon {
+    display: none;
+  }
+
+  .pwGroup {
+    gap: 12px;
+  }
+
+  .meter {
+    margin: -2px 6px 0;
+    padding: 0;
+    gap: 6px;
+  }
+
+  .hint {
+    margin: -6px 6px 0;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .otp {
+    height: 58px;
+  }
+
+  .otpBox {
+    border-color: var(--glass-border);
+    background: var(--tint);
+    font-weight: 650;
+  }
+
+  .otpBox[data-filled] {
+    border-color: var(--pri);
+    background: var(--tint);
+  }
+
+  .otpInput:focus-visible ~ .otpBoxes .otpBox[data-current] {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--pri) 16%, transparent);
+  }
+
+  .divider {
+    margin-top: 14px;
+  }
+
+  .divider::before,
+  .divider::after {
+    background: var(--track);
+    opacity: 1;
+  }
+
+  /* Webde Google butonu kart camının içinde: kontrol camı yerine iç yüzey (cam içinde cam yok). */
+  .root .google.google {
+    margin-top: 14px;
+    border-radius: 18px;
+    gap: 12px;
+    font-size: 15px;
+    background: var(--tint);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .foot {
+    margin-top: 16px;
+  }
+
+  .top {
+    display: none;
+  }
+
+  /* Sol kolon: küre, başlık, 3 madde (P3 .lm-abrand). */
+  .orb {
+    position: relative;
+    width: 224px;
+    height: 224px;
+    margin: 0 0 6px -12px;
+  }
+
+  /* "LUMIMATE AI" etiketi en doygun aurora lekesinin üstünde: --pri-text orada 4,5:1'in altına düşüyor,
+     mürekkeple koyulaştırılır (koyu temada mürekkep açık olduğu için ton açılır, kontrast yine artar). */
+  .brandCap {
+    color: color-mix(in srgb, var(--pri-text) 55%, var(--ink));
+  }
+
+  .brandTitle {
+    margin: 0;
+    font-size: 44px;
+    line-height: 50px;
+    font-weight: 650;
+    letter-spacing: -0.035em;
+    color: var(--ink);
+  }
+
+  .brandSub {
+    margin: 0;
+    max-width: 440px;
+    font-size: 17px;
+    line-height: 26px;
+    font-weight: 500;
+    color: var(--ink2);
+  }
+
+  .features {
+    list-style: none;
+    margin: 10px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .feature {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .featureIcon {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    color: var(--pri-text);
+  }
+
+  .featureText {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .featureTitle {
+    font-size: 15px;
+    font-weight: 650;
+  }
+
+  .featureSub {
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--ink2);
+  }
+}

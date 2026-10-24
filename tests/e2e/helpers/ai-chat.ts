@@ -72,6 +72,15 @@ const PRESSURE_TERMS = [
   "tembellik",
 ];
 
+export const ASSISTANT_PATH = "/dashboard/companion";
+
+/** Sohbet Asistan sekmesindedir (Bugün sayfasından taşındı); girişten sonra oraya gidilir. */
+export async function openAssistant(page: Page) {
+  await page.goto(ASSISTANT_PATH);
+  await expect(page.getByRole("main", { name: "Asistan" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByPlaceholder("Bugün ne yapayım?")).toBeVisible({ timeout: 30_000 });
+}
+
 export async function sendChatMessage(page: Page, message: string) {
   // UI üzerinden gönderip API response'u beklemek, gerçek chat akışını smoke seviyesinde doğrular.
   const responsePromise = page.waitForResponse(

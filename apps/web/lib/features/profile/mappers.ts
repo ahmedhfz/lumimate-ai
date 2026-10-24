@@ -24,6 +24,8 @@ export const fallbackProfile: DashboardProfile = {
   rankName: "Rank 1",
   currentRankMinXp: 0,
   nextRankMinXp: 100,
+  nextRankName: "Rank 2",
+  incomplete: true,
 };
 
 export function getInitials(name: string, email: string) {
@@ -68,5 +70,6 @@ export function mapDashboardProfile(input: {
     rankName: currentRank?.name ?? "Rank 1",
     currentRankMinXp: currentRank?.min_xp ?? 0,
     nextRankMinXp: nextRank?.min_xp ?? null,
+    nextRankName: nextRank?.name ?? null,
   };
 }

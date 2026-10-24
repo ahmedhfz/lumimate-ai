@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
+// İstemcinin bildirebileceği türler; track_product_event RPC'sinin kabul ettiği türlerin alt kümesidir.
 const allowedEvents = new Set([
+  "onboarding_completed",
   "onboarding_draft_submitted",
   "first_task_cta_shown",
   "first_task_cta_clicked",

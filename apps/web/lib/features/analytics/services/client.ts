@@ -108,6 +108,12 @@ function buildAnalytics(
 
   return {
     reports: {
+      days: weekDays.map((day) => ({
+        date: day.date,
+        totalCount: day.totalCount,
+        completedCount: day.completedCount,
+        xp: day.xp,
+      })),
       completionRate,
       averageDailyScore,
       totalXp,
@@ -135,6 +141,7 @@ function buildAnalytics(
       currentStreak,
       bestStreak,
       days: recentDays.map((day) => ({
+        date: day.date,
         label: new Intl.DateTimeFormat("tr-TR", {
           weekday: "short",
           day: "numeric",

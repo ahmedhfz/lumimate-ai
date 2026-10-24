@@ -1,13 +1,14 @@
 import {
   ONBOARDING_SCHEMA_VERSION,
-  ONBOARDING_DRAFT_TTL_MS,
   buildOnboardingPreview,
   isOnboardingAnswers,
   isOnboardingDraftId,
   isOnboardingDraftExpired,
-  type OnboardingAnswers,
   type OnboardingDraft,
 } from "@lumimate/shared";
+
+// Eski misafir onboarding'inin localStorage taslağı yalnız okunur (OnboardingDraftSubmitter geriye uyum için gönderir);
+// yeni akış taslak yazmaz.
 
 export const onboardingDraftStorageKey = "lumimate:onboarding-draft:v1";
 export const onboardingFirstTaskStorageKey = "lumimate:onboarding-first-task:v1";
@@ -19,15 +20,6 @@ type FirstTaskSuggestion = {
 
 function isBrowser() {
   return typeof window !== "undefined";
-}
-
-function createDraftId() {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-
-  const randomHex = () => Math.floor(Math.random() * 0xffff).toString(16).padStart(4, "0");
-  return `${randomHex()}${randomHex()}-${randomHex()}-4${randomHex().slice(1)}-8${randomHex().slice(1)}-${randomHex()}${randomHex()}${randomHex()}`;
 }
 
 export function readOnboardingDraft(): OnboardingDraft | null {
@@ -65,26 +57,6 @@ export function readOnboardingDraft(): OnboardingDraft | null {
     clearOnboardingDraft();
     return null;
   }
-}
-
-export function writeOnboardingDraft(answers: OnboardingAnswers) {
-  if (!isBrowser()) return null;
-
-  const existingDraft = readOnboardingDraft();
-  const createdAt = existingDraft?.createdAt ? new Date(existingDraft.createdAt) : new Date();
-  const expiresAt = new Date(createdAt.getTime() + ONBOARDING_DRAFT_TTL_MS);
-  const draft: OnboardingDraft = {
-    draftId: existingDraft?.draftId ?? createDraftId(),
-    schemaVersion: ONBOARDING_SCHEMA_VERSION,
-    sourcePlatform: "web",
-    answers,
-    preview: buildOnboardingPreview(answers),
-    createdAt: createdAt.toISOString(),
-    expiresAt: expiresAt.toISOString(),
-  };
-
-  window.localStorage.setItem(onboardingDraftStorageKey, JSON.stringify(draft));
-  return draft;
 }
 
 export function clearOnboardingDraft() {

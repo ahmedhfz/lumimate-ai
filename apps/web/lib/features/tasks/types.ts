@@ -20,6 +20,12 @@ export type AppTask = {
   dueDate: TaskDateKey;
   startTime: string;
   endTime: string;
+  /**
+   * Kayıtta bitiş saati var mı (tasks.end_time null değil). false iken `endTime` yalnız varsayılan değerdir
+   * (mapper "10:00" yazar); saat aralığı ve süre gösteren ekranlar bitişi yazmamalı. Eski/iyimser nesnelerde
+   * tanımsız olabilir: tanımsız = bitiş var kabul edilir.
+   */
+  hasEndTime?: boolean;
   status: TaskStatus;
   createdAt: string;
   completedAt?: string;

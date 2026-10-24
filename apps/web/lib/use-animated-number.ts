@@ -38,8 +38,9 @@ export function useAnimatedNumber(value: number, options?: AnimatedNumberOptions
 
     // Varsayılan ease-out hızlı tepki verir; yoğun metriklerde ease-in-out daha sakin akar.
     function animate(now: number) {
-      const elapsed = now - startedAt;
-      const progress = Math.min(elapsed / duration, 1);
+      // rAF zaman damgası startedAt'ten küçük gelebilir: ilerleme 0–1'e kısılır (negatif ara değer yok).
+      // duration <= 0 ilk karede hedefe yerleşir (0'a bölme yok).
+      const progress = duration > 0 ? Math.min(Math.max((now - startedAt) / duration, 0), 1) : 1;
       const eased = easeProgress(progress, easing);
 
       setAnimatedValue(startValue + distance * eased);
@@ -56,5 +57,6 @@ export function useAnimatedNumber(value: number, options?: AnimatedNumberOptions
     return () => cancelAnimationFrame(frameId);
   }, [duration, easing, value]);
 
-  return displayValue;
+  // Animasyonsuz (ör. hareketi azalt) değer bu render'da doğrudan hedeftir; state bir sonraki karede eşitlenir.
+  return duration > 0 ? displayValue : value;
 }

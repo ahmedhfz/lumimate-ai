@@ -57,7 +57,7 @@ Bu fikirler uygulanmış özellik değildir. Detay backlog için `FUTURE_PRODUCT
 - Marketplace, discount veya partner reward sistemleri.
 - Payment veya subscription sistemi.
 - Ağır automation veya autonomous AI actions.
-- Büyük dashboard redesign.
+- Yeni büyük dashboard redesign. 2026-10 liquid glass redesign'ı kullanıcı açıkça istediği için yapıldı (`DESIGN_SYSTEM.md`).
 - İstenen işle ilgisiz broad refactor.
 
 ## Ürün Prensipleri

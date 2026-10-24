@@ -44,23 +44,52 @@ docs/                source-of-truth dokümantasyon
 
 Public beta aktif route'ları:
 
-- `/`
-- `/login`
-- `/signup`
-- `/verify-email`
-- `/forgot-password`
-- `/reset-password`
-- `/auth/callback`
-- `/dashboard/today`
-- `/dashboard/day-flow`
-- `/dashboard/plan`
-- `/dashboard/streak`
-- `/dashboard/reports`
-- `/dashboard/suggestions`
-- `/dashboard/settings`
-- `/dashboard/companion`
+- `/`: yalnız yönlendirir (auth-first). Session yoksa `/login`, varsa `/dashboard/today`.
+- `/login`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`: auth ekranları (`components/auth/AuthShell`).
+- `/auth/callback`: OAuth ve e-posta bağlantısı dönüşü; güvenli relatif `next`.
+- `/onboarding`: yalnız yönlendirir. Oturumluyu `/dashboard/today`'e (tanışma orada açılır), oturumsuzu `/signup`'a gönderir.
+- `/dashboard/today`: Bugün.
+- `/dashboard/day-flow`: Gün Akışı (Bugün'ün alt görünümü).
+- `/dashboard/plan`: Plan; `?task=&date=` görev detayını açar.
+- `/dashboard/companion`: Asistan (AI sohbeti).
+- `/dashboard/nutrition`: Beslenme.
+- `/dashboard/progress`: İlerleme (seri, rank/XP, son 7 gün, içgörüler, bellek).
+- `/dashboard/settings`: Ayarlar, Genel ve AI sekmeleri. `?tab=ai-memory` AI sekmesini açar; diğer eski `?tab=` değerleri Genel'e düşer.
+
+`/dashboard/streak`, `/dashboard/reports` ve `/dashboard/suggestions` eski bağlantılar için korunur ve `/dashboard/progress`'e yönlenir.
 
 Eski `/dashboard/habits`, `/dashboard/goals`, `/dashboard/weekly`, `/dashboard/profile` route'ları şu an public beta scope dışıdır.
+
+## Web UI Katmanı
+
+Tasarım sistemi ve UI kuralları `DESIGN_SYSTEM.md` içindedir.
+
+- `app/layout.tsx`:
+  - Inter'i `next/font` ile kendi barındırır.
+  - İlk boyama betiği şunları yapar: Chromium'da cam kırılma sınıfını (`html.lm-refract`) ekler, temalı route'larda görünüm ayarlarını `html` özniteliklerine yazar, `theme-color`'u geçerli temaya göre yönetir.
+  - Kırılma SVG filtresini (`#lmRefract`) taşır.
+- Dashboard kabuğu `components/layout/DashboardShell.tsx` şu sırayla sarar:
+  - `SettingsApplier`, `AppBackground`, `DashboardDataProvider`.
+  - `OnboardingDraftSubmitter` ve `OnboardingRoot` (tanışma ve tanıtım durumu, `useOnboarding`).
+  - `ShellLayout`: mobil üst bar ve gooey alt nav, web kenar çubuğu, komut paleti, "+" görev paneli, `ToastProvider` ve onboarding katmanı (`IntroHost`).
+- Auth kabuğu `components/auth/AuthShell.tsx` kendi `SettingsApplier`, arka plan ve toast sağlayıcısını kurar.
+- Route dosyaları incedir. Ekranlar `components/<alan>` altındadır: `assistant`, `nutrition`, `progress`, `settings`, `dashboard/{today,day-flow,plan}`, `onboarding`, `auth`. Görev panelleri `components/tasks` altındadır.
+- Kabuk verisi: Lumi önerileri ve komut paletinin "bugün" listesi `useDashboardTasks().todayRangeTasks` / `todayRangeStatus` okur.
+  - Yüklü aralık (`loadedRange`) bugünü içermiyorsa, ör. Plan başka bir aydaysa, bugünün ayı ayrıca yüklenir.
+  - Kabuğa `useDashboardDefaultTaskRange` eklenmez; Plan'ın aralığıyla çekişir.
+- Görünüm ayarları tarayıcıda (`localStorage` `lumimate:settings`) tutulur.
+
+## Onboarding ve Kullanıcı Meta Verisi
+
+- Tanışma ve sayfa tanıtımları `components/onboarding` altındadır: `OnboardingRoot` hangi akışın açılacağına karar verir, `IntroFlow` adımları çizer, saf durum mantığı `lib/onboarding/intro-state.ts` içindedir.
+- Cinsiyet (`sex`), doğum günü (`birth_date`) ve tanıtım durumu (`intro_state`: `welcome`, `today`, `plan`, `assistant`, `nutrition`, `progress`) Supabase auth `user_metadata`'da tutulur.
+  - Okuma `getUser()` ile ağdan yapılır; yazma `auth.updateUser({ data })` ile sıralı yapılır.
+  - Şema değişikliği yoktur. `user_metadata` kullanıcı tarafından yazılabildiği için yetki kararında kullanılmaz.
+- Tanışma yalnız yeni hesapta açılır: meta veride `intro_state` yoktur ve `profiles.onboarding_completed` false'tur. Tanışma bitince bütün sayfa tanıtımları bekler duruma geçer; "Tanıtımları yeniden göster" aynı duruma döndürür.
+- Sayfa tanıtımlarının AI tercih cevapları `PATCH /api/user-preferences` (`update_user_preferences`) ile kaydedilir.
+- Beslenme tanıtımı hedefleri `calculateNutritionTargets` ile hesaplar ve `upsert_nutrition_profile` + `upsert_weight_log` ile yazar. Profilden cinsiyet/doğum günü düzenlemesi meta veriyi ve varsa beslenme profilini günceller.
+- Tanışma tamamlanınca `product_events`'e `onboarding_completed` yazılır (yalnız atlanan adım bayrakları; cevap yok).
+- Eski misafir taslağı (`lumimate:onboarding-draft:v1`) yalnız okunur. `OnboardingDraftSubmitter` geçerli taslağı geriye uyum için `POST /api/onboarding/complete` → `complete_onboarding` ile bir kez gönderir.
 
 ## Auth
 
@@ -130,7 +159,15 @@ Kurallar:
 - Provider: Anthropic Claude API (`@anthropic-ai/sdk`); chat modeli `ANTHROPIC_MODEL` env'inden okunur, varsayılan `claude-sonnet-5-5`. Safety classifier reddi için server-side fallback (`fallbacks: "default"`) açıktır.
 - GET/POST auth gerektirir.
 - Beslenme ayrıştırma route'u: `apps/web/app/api/nutrition/parse/route.ts` (POST, auth zorunlu). Öğün metnini (`kind: "meal"`) veya paket besin tablosu fotoğrafını (`kind: "label"`) structured output (JSON schema) ile ayrıştırır, çıktıyı `lib/ai/nutrition/` validator'larıyla ayrıca doğrular ve yalnız sonucu döner; kayıt yapmaz. Model `ANTHROPIC_NUTRITION_MODEL` env'inden okunur, varsayılan `claude-opus-5-5`, effort `medium`, server-side fallback açık. Chat ile aynı günlük AI kotasını tüketir. İstek gövdesinde yalnız metin (veya görsel) gelir; öğün bağlamı (bugünkü kayıtlar ve en fazla 50 kütüphane kalemi) route'ta oturum sahibinin verisinden `get_nutrition_day` ve `foods` ile okunur (`lib/ai/nutrition/context.ts`), okunamazsa kota tüketilmeden 500 döner.
-- Beslenme UI akışı (`/dashboard/nutrition`, Bugün ekranındaki "Ne yedin?" kartı): `components/nutrition/MealLogComposer` metni parse route'una gönderir, dönen kalemler `MealConfirmDialog` onay kartında düzenlenir; kayıt yalnız "Ekle" ile `add_meal_entries` (source `ai`) RPC'siyle yapılır, işaretlenen düzeltmeler `upsert_food` (`ai_correction`) ile kütüphaneye yazılır. İstemci servisleri ve saf dönüşümler `lib/features/nutrition/` altındadır (`DataResult`/`MutationResult`, RPC hata kodları Türkçe mesaja eşlenir, gün anahtarı İstanbul).
+- Beslenme UI akışı (`/dashboard/nutrition`, `components/nutrition/MealAddSheet`):
+  - Öğün seçilir, sonra yöntem seçilir.
+  - "Yaz" ve "Sesle söyle" metni (`kind: "meal"`) parse route'una gönderir. Ses tarayıcının Web Speech API'siyle metne çevrilir; ses kaydı sunucuya gitmez.
+  - "Etiket fotoğrafı" görseli (`kind: "label"`) gönderir; ardından yenen miktar sorulur.
+  - "Kayıtlı öğünler" `foods` kütüphanesinden AI çağrısı olmadan ekler (source `library`).
+  - Dönen kalemler onay adımında düzenlenir. Kayıt yalnız onayla `add_meal_entries` RPC'siyle yapılır; işaretlenen düzeltmeler `upsert_food` (`ai_correction`) ile kütüphaneye yazılır.
+  - Bugün ekranı yalnız beslenme özetini ve kalan kcal'ı gösterir, öğün kaydı Beslenme'dedir.
+  - İstemci servisleri ve saf dönüşümler `lib/features/nutrition/` altındadır: `DataResult`/`MutationResult`, RPC hata kodları Türkçe mesaja eşlenir, gün anahtarı İstanbul'dur.
+- AI sohbet arayüzü Asistan sekmesindedir (`/dashboard/companion`, `components/assistant`); Bugün'de sohbet yoktur.
 - Ortak Anthropic client (60 sn timeout, 1 retry, `logLevel: "warn"`), SDK hata eşleme ve token toplama `lib/ai/anthropic-client.ts` içindedir.
 - Normal chat ve explicit memory akışları persist edilir.
 - Chat title ilk kullanıcı mesajından deterministic türetilir.
@@ -180,9 +217,11 @@ Kurallar:
 
 ## PWA
 
-- `apps/web/app/manifest.ts` Next metadata route'u olarak `/manifest.webmanifest` sunar; `<link rel="manifest">` Next tarafından eklenir. `start_url` `/dashboard/today`, `scope` `/`, `display` `standalone`; renkler `globals.css` canvas/lilac token'larındandır.
+- `apps/web/app/manifest.ts` Next metadata route'u olarak `/manifest.webmanifest` sunar; `<link rel="manifest">` Next tarafından eklenir. `start_url` `/dashboard/today`, `scope` `/`, `display` `standalone`. Renkler `globals.css` açık tema token'larındandır: `background_color` `--bg2` (`#f3edff`), `theme_color` `--bg1` (`#f7f3ff`).
 - İkonlar `apps/web/public/icons/` altındadır (192/512 `any`, 512 `maskable`, 180x180 `apple-touch-icon`) ve `scripts/generate-pwa-icons.mjs` ile `public/assets/logo-icon.svg`'den üretilir; elle düzenlenmez.
-- iOS meta'ları (`appleWebApp`, apple-touch-icon) ve `theme-color` root `layout.tsx` içindeki `metadata`/`viewport` export'larındadır.
+- iOS meta'ları (`appleWebApp`, `statusBarStyle: "default"`, apple-touch-icon) ve `viewport` (`viewportFit: "cover"`) root `layout.tsx` içindeki `metadata`/`viewport` export'larındadır.
+- `theme-color`'un açık/koyu media sorgulu çifti JS'siz yedektir. Geçerli rengi ilk boyama betiğinin head başına eklediği etiket verir; `html[data-appearance]` değiştikçe güncellenir. Etiketteki büyük harf hex bilinçlidir: React Next'in etiketlerini sahiplenirken bu etiketi kaldırmasın.
+- Mevcut iOS kurulumları ana ekran meta'larını ekleme anında saklar; renk değişikliği için uygulamanın ana ekrana yeniden eklenmesi gerekebilir.
 - `proxy.ts` matcher'ı `.webmanifest` ve görsel uzantılarını hariç tutar; manifest ve ikonlar oturum yenilemesi yapılmadan public sunulur. Dashboard auth guard'ı bundan etkilenmez. CSP `manifest-src 'self'` ve `img-src 'self'` ile bunlara izin verir.
 - Service worker ve offline önbellek yoktur: AI ve veri akışları zaten ağ gerektirir. Chrome menüden kurulum ("Uygulamayı yükle") için service worker istemez; otomatik kurulum istemi gelmeyebilir, kurulum menüden yapılır.
 

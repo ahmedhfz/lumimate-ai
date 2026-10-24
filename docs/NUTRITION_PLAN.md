@@ -1,8 +1,13 @@
 # Beslenme (Kalori) Takibi Planı
 
-Son güncelleme: 2026-10-20
+Son güncelleme: 2026-10-22
 
-Durum: **Faz 2 tamamlandı (2026-10-20).** Faz 1A veri katmanı (PR #44) ve Faz 1B AI ayrıştırma route'u (PR #45) main'de; `20261020120000_add_nutrition` ve `20261020130000_allow_nutrition_ai_log_routes` hosted ortama uygulandı. Faz 2'de Beslenme sayfası, onay kartı ve Bugün kartı eklendi; route bağlamı artık sunucuda okunur. Sıradaki: Faz 3 barkod (Open Food Facts + etiket fotoğrafı).
+Durum: **Faz 2 tamamlandı (2026-10-20).**
+
+- Faz 1A veri katmanı (PR #44) ve Faz 1B AI ayrıştırma route'u (PR #45) main'de. `20261020120000_add_nutrition` ve `20261020130000_allow_nutrition_ai_log_routes` hosted ortama uygulandı.
+- Faz 2'de Beslenme sayfası, onay kartı ve Bugün kartı eklendi; route bağlamı artık sunucuda okunur.
+- 2026-10-22 liquid glass redesign'ında (`DESIGN_SYSTEM.md`) Beslenme arayüzü yeniden yazıldı. "Sesle söyle" ve "Etiket fotoğrafı" yöntemleri arayüze geldi; veri katmanı, RPC'ler ve parse route'u değişmedi.
+- Sıradaki: Faz 3 barkod (Open Food Facts).
 
 ## Amaç ve kullanıcılar
 
@@ -16,7 +21,7 @@ Durum: **Faz 2 tamamlandı (2026-10-20).** Faz 1A veri katmanı (PR #44) ve Faz 
 | AI sağlayıcı | Claude API; öğün ve etiket ayrıştırma `claude-opus-5-5` | Genel AI chat `claude-sonnet-5-5` kullanır (2026-10-19 kararı); kalori ayrıştırması doğruluk için Opus'ta kalır |
 | AI çıktısı | Structured output (JSON schema) | Serbest metin parse edilmez |
 | Maliyet | Kişi başı ~$1–3/ay (günde ~6 kayıt) | Prompt caching yok: istekler saatler arayla gelir, cache 5 dakikada düşer. Anthropic Console'da aylık harcama limiti tanımlanır |
-| Ses | Ayrı STT servisi yok | Klavyenin dikte tuşu kullanılır |
+| Ses | Ayrı STT servisi yok | "Sesle söyle" tarayıcının Web Speech API'siyle metne çevirir; desteklenmeyen tarayıcıda ya da mikrofon kapalıyken gizlenir. Uygulama sesi almaz ama tanıma tarayıcı üreticisinin sunucularında yapılabilir. Klavye diktesi de kullanılabilir |
 | Tabak fotoğrafı | v1'de yok | Fotoğraftan kalori tahmini sonraki faza kalır |
 | Barkod | Open Food Facts (ücretsiz) | Bulunamazsa paketin besin tablosu fotoğrafını Claude okur (~$0.006/okutma), ürün kütüphaneye kaydedilir |
 | Kayıt akışı | Önce onay kartı, "Ekle" ile kaydet | LumiMate'in "kullanıcı onayı olmadan AI mutasyonu yok" kuralıyla uyumlu |
@@ -28,12 +33,11 @@ Durum: **Faz 2 tamamlandı (2026-10-20).** Faz 1A veri katmanı (PR #44) ve Faz 
 
 ## Arayüz kararları
 
-- Sekme adı "Beslenme", route `/dashboard/nutrition`.
-- Bugün ekranına "Ne yedin?" kartı eklenir; mobil yelpaze menüye 7. öğe olarak Beslenme eklenir.
-- Profil kurulumu Beslenme sekmesinin ilk açılışında yapılır (`get_nutrition_day` → `profile: null`), sonradan düzenlenebilir.
+- Sekme adı "Beslenme", route `/dashboard/nutrition`. Navigasyondaki 5 hedeften biridir.
+- Bugün ekranı beslenme özetini ve "kalan kcal" istatistiğini gösterir, ikisi de Beslenme'ye gider. Öğün kaydı yalnız Beslenme'dedir; eski "Ne yedin?" kartı kalktı.
+- Hedef kurulumu Beslenme tanıtımıdır (tam ekran onboarding katmanı). Profil yoksa (`get_nutrition_day` → `profile: null`) sayfa boş durum ve "Hedeflerini kuralım" gösterir; yeni hesapta tanıtım ilk girişte kendiliğinden açılır. Hedefler sonradan "Hedefleri düzenle" panelinden değişir.
 - XP/streak bağlantısı şimdilik yok.
-- Sayfa düzeni: üstte özet halkası ve makro barları, ortada 4 öğün kartı, altta sabit "Ne yedin?" çubuğu (barkod butonu Faz 3'te eklenir), aşağıda su, kilo ve 7 günlük grafik.
-- UI sade ve mevcut bileşenlerle kurulur; ileride bütün uygulama yeniden tasarlanacağı için bu alanda ayrı tasarım yatırımı yapılmaz.
+- Tasarım 2026-10-22 redesign'ındaki sistemi kullanır (`DESIGN_SYSTEM.md`).
 
 Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel projesi, tema ve animasyon tercihleri. LumiMate'in auth'u, RLS/RPC desenleri ve `DESIGN_SYSTEM.md` geçerlidir.
 
@@ -59,14 +63,34 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
 - Bugünkü kayıtlar ve kütüphane route'ta sunucudan okunur (`lib/ai/nutrition/context.ts`); gövdedeki eski `todaySummary`/`library` alanları yok sayılır. Okuma hatasında kota tüketilmeden 500 döner.
 - Kartta düzeltilen kalem kişisel kütüphaneye kaydedilmek üzere önerilir.
 
-## Arayüz (Faz 2)
+## Arayüz
 
-- Sayfa: `app/dashboard/nutrition/page.tsx`; bileşenler `components/nutrition/`, istemci servisleri ve saf dönüşümler `lib/features/nutrition/` (testler: `apps/web/tests/unit/nutrition-ui.test.mjs`).
-- İlk açılışta `profile: null` ise `NutritionProfileForm` açılır: cinsiyet, doğum tarihi, boy, kilo, aktivite, hedef ve su hedefi. Hedefler `calculateNutritionTargets` ile gösterilir; "Hedefleri elle düzenle" `targets_overridden: true` yazar. Kayıt önce `upsert_weight_log`, sonra `upsert_nutrition_profile`; düzenlemede kilo değişmediyse kilo kaydı yazılmaz. Profil sayfadaki "Profil ve hedefler" ile düzenlenir.
-- Düzen: `NutritionSummaryCard` (kalan kalori halkası, makro barları) → 4 `MealSectionCard` (kalemler, toplam, kalem düzenle/sil) → sabit `MealLogComposer` çubuğu → `WaterCard` (+250 ml, son eklemeyi geri al), `WeightCard` (bugünün kilosu, son kayıt), `WeeklyKcalChart` (recharts, hedef çizgisi).
-- Onay kartı (`MealConfirmDialog`): kalemlerin ad, miktar/birim, gram, kcal, makro ve öğünü düzenlenir, kalem çıkarılır, AI notu gösterilir. "Ekle" `add_meal_entries` (source `ai`, `raw_input` kullanıcının metni, `food_id` kütüphane eşleşmesi) çağırır. Besin değeri düzeltilen kalemde "Düzeltmeyi kütüphaneme kaydet" (varsayılan kapalı) `upsert_food` (`ai_correction`) çağırır; güncellenen kütüphane kaleminin takma adları ve barkodu korunur, yenen miktar tek porsiyon olarak saklanır.
-- Bugün ekranında `TodayNutritionCard`: kalan kalori ve aynı giriş/onay akışı; profil yoksa Beslenme kurulumuna link verir.
-- Menüler: masaüstü sidebar, 7 öğeli mobil yelpaze (6 öğe iki yay halinde) ve Topbar araması. XP/streak bağlantısı yoktur.
+2026-10-22 redesign'ı sonrası durum:
+
+- Dosyalar:
+  - Sayfa `app/dashboard/nutrition/page.tsx`, ekran `components/nutrition/NutritionScreen.tsx`.
+  - İstemci servisleri, saf dönüşümler ve görünüm modeli `lib/features/nutrition/`.
+  - Testler: `apps/web/tests/unit/nutrition-ui.test.mjs`, `nutrition-view.test.mjs`.
+- Hedef kurulumu (Beslenme tanıtımı, `components/onboarding`):
+  - Adımlar: eksikse cinsiyet ve doğum günü, boy (manken + dikey cetvel), kilo (yatay cetvel), hedef, aktivite.
+  - Sonra `calculateNutritionTargets` ile hesaplanan kalori ve makrolar gösterilir; kullanıcı onaylar ya da elle düzenler (`targets_overridden: true`).
+  - Kayıt `upsert_nutrition_profile` ve gerekirse `upsert_weight_log` ile yapılır; kayıtlı profilde kilo değişmediyse kilo kaydı yazılmaz.
+- Düzen:
+  - `KcalSummaryCard`: kalan kalori halkası (dokununca hedefler paneli) ve üç makro.
+  - `MealList`: dört öğün satırı. Dolu satır öğün detayını (`MealDetailSheet`) açar: kalemler, kalem düzenle, sil + geri al, "Bu öğüne ekle". Boş satırdaki "+" o öğüne ekleme panelini açar.
+  - `WaterWeightCards`: su (+250 ml, son eklemeyi geri al) ve kilo (son kilo, haftalık fark, 7 gün eğilimi). "Kilo ekle" `WeightSheet`'i açar (0,1 kg adım).
+  - `WeeklyKcalCard`: son 7 gün çubukları, hedefi aşan gün vurgulu. Grafik kütüphanesiz.
+  - `GoalsSheet`: kayıtlı hedefler; "Öneriyi uygula" ve "Elle düzenle".
+  - Mobil üst bardaki "+" bu sayfada "Öğün ekle"dir.
+- Öğün ekle (`MealAddSheet`):
+  - Önce öğün seçilir, sonra yöntem: Yaz, Sesle söyle, Etiket fotoğrafı ya da Kayıtlı öğünler.
+  - Yaz ve Sesle söyle `kind: "meal"` gönderir. Etiket fotoğrafı `kind: "label"` gönderir, ardından yenen miktarı sorar. Kayıtlı öğünler `foods` kütüphanesinden AI çağrısı olmadan ekler (source `library`).
+  - Barkod ve tabak fotoğrafı yoktur.
+- Onay adımı:
+  - Kalemlerin ad, miktar/birim, gram, kcal, makro ve öğünü düzenlenir; kalem çıkarılır, AI notu gösterilir.
+  - "Ekle" `add_meal_entries` çağırır (source `ai`, `raw_input` kullanıcının metni, `food_id` kütüphane eşleşmesi).
+  - Besin değeri düzeltilen kalemde "Düzeltmeyi kütüphaneme kaydet" (varsayılan kapalı) `upsert_food` (`ai_correction`) çağırır. Güncellenen kütüphane kaleminin takma adları ve barkodu korunur; yenen miktar tek porsiyon olarak saklanır.
+- Navigasyon: mobil gooey alt nav, web kenar çubuğu ve komut paleti. XP/streak bağlantısı yoktur.
 
 ## Veri modeli
 
@@ -112,5 +136,5 @@ Hedef hesabı (`calculateNutritionTargets`): Mifflin-St Jeor BMR × aktivite ça
 2. Faz 1A: beslenme şeması, RPC'leri, profil alanları ve hedef hesabı (tamamlandı).
 3. Faz 1B: öğün/etiket ayrıştırma route'u (`/api/nutrition/parse`) (tamamlandı).
 4. Faz 2: onay kartı, Today kartı ve beslenme sayfası; kilo, su ve 7 günlük grafik (tamamlandı).
-5. Faz 3: barkod (Open Food Facts + etiket fotoğrafı) ve "Ne yedin?" çubuğuna barkod butonu.
+5. Faz 3: barkod (Open Food Facts) ve "Öğün ekle" paneline barkod yöntemi. Etiket fotoğrafı yöntemi 2026-10-22 redesign'ında eklendi.
 6. PWA manifest. Beslenme işinden önce eklendi.

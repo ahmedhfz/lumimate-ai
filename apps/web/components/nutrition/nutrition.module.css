@@ -1,0 +1,640 @@
+/* Beslenme ekranı (redesign): <768 P2 mobil akışı, ≥768 P3 ızgarası. 768–1023 arası mobil kabukta içerik
+   (720–975 px) 1024'teki kenar çubuklu içerikten (≈706 px) dar değil; P3 de 768'de iki kolondur. Yan boşluk, mobil
+   bar payları ve web'de en fazla 1200 px genişlik kabuktan gelir. Üç kolon kırılımı içerik genişliğine göre
+   (container query): P3'te 1360 px pencerede (≈1080 px içerik) üç kolon, altında iki kolon. */
+
+.page {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 20px;
+}
+
+.grid {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.col,
+.side {
+  min-width: 0;
+}
+
+.side {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(10px * var(--dS));
+}
+
+/* 360 px altında su kartındaki "+ 250 ml" ile geri al butonu yan yana sığmaz: kartlar alt alta. */
+@media (max-width: 359px) {
+  .side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .page {
+    gap: calc(20px * var(--dS));
+  }
+}
+
+@media (min-width: 768px) {
+  .grid {
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+    grid-template-areas:
+      "kcal col"
+      "side side"
+      "week week";
+    gap: calc(20px * var(--dS));
+    align-items: stretch;
+  }
+
+  .kcal {
+    grid-area: kcal;
+  }
+
+  .col {
+    grid-area: col;
+  }
+
+  .side {
+    grid-area: side;
+    gap: calc(20px * var(--dS));
+  }
+
+  .week {
+    grid-area: week;
+  }
+
+  @container (min-width: 1080px) {
+    .grid {
+      grid-template-columns: 340px minmax(0, 1fr) 300px;
+      grid-template-areas:
+        "kcal col side"
+        "week week week";
+    }
+
+    .side {
+      display: flex;
+      flex-direction: column;
+    }
+  }
+}
+
+/* ---------- Kalori halkası ---------- */
+.ring {
+  position: relative;
+  display: block;
+  width: 196px;
+  height: 196px;
+  margin: 0 auto;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 260ms var(--ease-spring);
+}
+
+.ring:active {
+  transform: scale(0.96);
+}
+
+.ringArc {
+  transition: stroke-dasharray 1300ms var(--ease-premium);
+}
+
+.ringDisc {
+  position: absolute;
+  inset: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.08) 70%);
+  box-shadow: inset 0 1px 0 var(--glass-hi);
+}
+
+/* Koyu temada prototipin beyaz parlaması diskin ortasını ağartıyor: "kcal kaldı" ve "688 / 2.676" (ink2) 3,8:1'e
+   düşüyordu. Parlama kısılır, cam hissi kalır; metin kontrastı ≥4,5:1. */
+:global(html[data-appearance="Karanlık"]) .ringDisc {
+  background: radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.03) 70%);
+}
+
+@media (min-width: 768px) {
+  .ring {
+    width: 212px;
+    height: 212px;
+  }
+
+  .ringDisc {
+    inset: 26px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ring:hover {
+    transform: scale(1.02);
+  }
+
+  .ring:active {
+    transform: scale(0.97);
+  }
+}
+
+/* Makro, hedef ve haftalık çubukların dolgu geçişi. */
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 1200ms var(--ease-premium);
+}
+
+/* ---------- Su bardağı ---------- */
+.glass {
+  position: relative;
+  flex: none;
+  width: 58px;
+  height: 96px;
+  overflow: hidden;
+  border-radius: 18px 18px 22px 22px;
+  border: 1px solid var(--glass-border);
+  background: var(--tint);
+  box-shadow: inset 0 1px 0 var(--glass-hi);
+}
+
+.glassFill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transition: height 900ms var(--ease-premium);
+}
+
+.glassWave {
+  position: absolute;
+  left: 0;
+  top: -6px;
+  width: 128px;
+  height: 12px;
+  animation: lmWaveS 2.6s linear infinite;
+}
+
+.glassBody {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(78, 141, 247, 0.85), rgba(109, 74, 255, 0.85));
+}
+
+.glassShine {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  width: 8px;
+  height: 40px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+@media (min-width: 768px) {
+  .glass {
+    width: 64px;
+    height: 108px;
+    border-radius: 20px 20px 24px 24px;
+  }
+
+  .glassShine {
+    left: 9px;
+    top: 9px;
+    height: 44px;
+  }
+}
+
+/* ---------- Haftalık kalori (Son 7 gün) ---------- */
+.weekSummary,
+.weekChart {
+  min-width: 0;
+}
+
+.weekChart {
+  margin-top: 18px;
+}
+
+@media (min-width: 768px) {
+  /* Geniş kartta özet solda (başlık + alt alta üç kutu), çubuklar sağda; çubuklar alta hizalı. */
+  .weekCard {
+    display: grid;
+    grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+    column-gap: calc(28px * var(--dS));
+  }
+
+  .weekStats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .weekChart {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    margin-top: 0;
+  }
+}
+
+.weekBars {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.weekCol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.weekValue {
+  height: 16px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.weekPill {
+  position: relative;
+  width: 26px;
+  height: 104px;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.weekFill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: height 1100ms var(--ease-premium);
+}
+
+.weekDay {
+  height: 16px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+@media (min-width: 768px) {
+  .weekPill {
+    width: 30px;
+    height: 168px;
+  }
+}
+
+/* ---------- Kilo paneli kaydırıcısı ---------- */
+.range {
+  position: relative;
+  height: 44px;
+  margin-top: 4px;
+}
+
+.rangeTrack {
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  top: 18px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--track);
+  pointer-events: none;
+}
+
+.rangeFill {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6d4aff, #4e8df7);
+}
+
+.rangeInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: pan-y;
+}
+
+.rangeInput::-webkit-slider-runnable-track {
+  height: 44px;
+  background: transparent;
+}
+
+.rangeInput::-webkit-slider-thumb {
+  width: 26px;
+  height: 26px;
+  margin-top: 9px;
+  border-radius: 999px;
+  border: 3px solid var(--pri);
+  background: #ffffff;
+  box-shadow: 0 6px 14px -6px rgba(65, 40, 130, 0.7);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.rangeInput::-moz-range-track {
+  height: 44px;
+  background: transparent;
+}
+
+.rangeInput::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 3px solid var(--pri);
+  background: #ffffff;
+  box-shadow: 0 6px 14px -6px rgba(65, 40, 130, 0.7);
+}
+
+.rangeInput:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: 0;
+  border-radius: 999px;
+}
+
+/* ---------- Öğün ekleme paneli ---------- */
+.shimmer {
+  display: block;
+  border-radius: 16px;
+  background: linear-gradient(90deg, var(--tint) 0%, var(--glass-hi) 50%, var(--tint) 100%);
+  background-size: 400px 100%;
+  animation: lmShimmer 1.2s linear infinite;
+}
+
+/* Yazı alanı: cam iç yüzey, odakta mor halka (lm-field gibi); textarea'nın kendi halkası çizilmez. */
+.noteBox {
+  display: flex;
+  min-height: 96px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  cursor: text;
+  transition:
+    border-color 240ms ease,
+    box-shadow 240ms ease;
+}
+
+.noteBox:focus-within {
+  border-color: var(--pri);
+  box-shadow: 0 0 0 3px rgba(109, 74, 255, 0.18);
+}
+
+.noteBox textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 66px;
+  padding: 0;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 22px;
+  font-feature-settings: normal;
+}
+
+.noteBox textarea::placeholder {
+  color: var(--ink2);
+  opacity: 1;
+}
+
+.noteBox textarea:focus-visible {
+  outline: none;
+}
+
+.micWrap {
+  position: relative;
+  display: grid;
+  width: 96px;
+  height: 96px;
+  place-items: center;
+}
+
+.micRipple {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 2px solid rgba(109, 74, 255, 0.5);
+  animation: lmRipple 1.8s ease-out infinite;
+}
+
+.micRipple + .micRipple {
+  border-color: rgba(78, 141, 247, 0.5);
+  animation-delay: 0.9s;
+}
+
+.micCore {
+  position: relative;
+  display: grid;
+  width: 72px;
+  height: 72px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--pri);
+  color: var(--on-pri);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 16px 30px -12px rgba(109, 74, 255, 0.9);
+}
+
+.voiceBars {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  transition: opacity 300ms ease;
+}
+
+.voiceBars > span {
+  width: 4px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--pri);
+  animation: lmBar 900ms ease-in-out infinite;
+}
+
+.voiceBars > span:nth-child(2) {
+  animation-duration: 700ms;
+  animation-delay: 120ms;
+}
+
+.voiceBars > span:nth-child(3) {
+  animation-duration: 1000ms;
+  animation-delay: 60ms;
+}
+
+.voiceBars > span:nth-child(4) {
+  animation-duration: 800ms;
+  animation-delay: 240ms;
+}
+
+.voiceBars > span:nth-child(5) {
+  animation-duration: 950ms;
+  animation-delay: 180ms;
+}
+
+.voiceBars > span:nth-child(6) {
+  animation-duration: 720ms;
+  animation-delay: 300ms;
+}
+
+.voiceBars > span:nth-child(7) {
+  animation-duration: 880ms;
+  animation-delay: 90ms;
+}
+
+.voiceIdle > span {
+  animation: none;
+  transform: scaleY(0.3);
+}
+
+.frame {
+  position: relative;
+  height: 210px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: radial-gradient(circle at 50% 45%, #3a2f7a 0%, #17133a 72%);
+}
+
+.frameCorner {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 3px solid rgba(255, 255, 255, 0.9);
+}
+
+.frameCorner:nth-of-type(1) {
+  left: 28px;
+  top: 26px;
+  border-right: none;
+  border-bottom: none;
+  border-radius: 10px 0 0 0;
+}
+
+.frameCorner:nth-of-type(2) {
+  right: 28px;
+  top: 26px;
+  border-left: none;
+  border-bottom: none;
+  border-radius: 0 10px 0 0;
+}
+
+.frameCorner:nth-of-type(3) {
+  left: 28px;
+  bottom: 26px;
+  border-right: none;
+  border-top: none;
+  border-radius: 0 0 0 10px;
+}
+
+.frameCorner:nth-of-type(4) {
+  right: 28px;
+  bottom: 26px;
+  border-left: none;
+  border-top: none;
+  border-radius: 0 0 10px 0;
+}
+
+/* Besin değerleri tablosu çizimi (dekoratif): başlık şeridi ve satır çizgileri. */
+.labelSketch {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 132px;
+  margin: -58px 0 0 -66px;
+  padding: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 8px;
+}
+
+.labelSketch > span {
+  display: block;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.labelSketch > span:first-child {
+  height: 8px;
+  width: 70%;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.labelSketch > span:nth-child(odd):not(:first-child) {
+  width: 82%;
+}
+
+.shutter {
+  display: grid;
+  width: 68px;
+  height: 68px;
+  place-items: center;
+  padding: 0;
+  border: 4px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--pri);
+  color: var(--on-pri);
+  cursor: pointer;
+  box-shadow:
+    0 0 0 3px rgba(109, 74, 255, 0.35),
+    0 14px 26px -10px rgba(109, 74, 255, 0.9);
+  transition: transform 220ms var(--ease-premium);
+}
+
+.shutter:active {
+  transform: scale(0.94);
+}
+
+/* Dar telefonda (<360) öğün ekle kartının yöntem ikonları metni sıkıştırmasın. */
+@media (max-width: 359px) {
+  .methodIcons {
+    display: none;
+  }
+}
+
+/* Etiket miktarındaki "1 porsiyon (40 g)" chip'i: ortak .lm-chip::after (inset -4px) kenarlıklı cam chip'te dolgu
+   kutusuna göre konumlandığı için dokunma alanı 42 px kalıyor; 1 px kenarlık payıyla 44 px'e tamamlanır.
+   ≥1024'te chip zaten 44 px ve ::after kapalı (content: none). */
+.servingChip::after {
+  inset: -5px 0;
+}
