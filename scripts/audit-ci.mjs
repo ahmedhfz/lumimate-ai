@@ -17,6 +17,10 @@ const ALLOWED_ADVISORIES = new Map([
     "GHSA-86w9-cpqp-85rv",
     "node-forge RSA imza dogrulama bypass'i: patched release yok; paket yalnizca Expo CLI arac zincirinde, app bundle'inda yok.",
   ],
+  [
+    "GHSA-mrhx-c7xc-m3w5",
+    "zod buyuk koleksiyon dogrulama bellek tuketimi: 3.x icin patched release yok; etkilenen tek kopya Expo CLI arac zincirindeki zod@3, web zod@4.6.6+ kullaniyor.",
+  ],
 ]);
 
 const severityRank = {
