@@ -132,7 +132,7 @@ export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProvid
                 {visible && toast ? toast.text : ""}
               </p>
               <div
-                className="lm-toast glass-control"
+                className="lm-toast glass-control lm-glass-live"
                 data-state={state}
                 onPointerEnter={() => setPaused(true)}
                 onPointerLeave={() => setPaused(false)}

@@ -43,6 +43,25 @@
   animation: lmBreath 6s ease-in-out infinite;
 }
 
+.orbWaveBack {
+  opacity: 0.6;
+  animation: lmWave 7s linear infinite reverse;
+}
+
+.orbWaveFront {
+  opacity: 0.88;
+  animation: lmWave 4.6s linear infinite;
+}
+
+/* Gün Akışı'nda sürmekte olan görevin halkası (flow-visuals.tsx). */
+.flowRipple {
+  animation: lmRipple 2s ease-out infinite;
+}
+
+.flowRippleLate {
+  animation-delay: 1s;
+}
+
 /* Küre etiketi koyu temada: tint (%7 beyaz) sıvının açık morunu geçirir ve 12 px alt satır 4,5:1'in altına düşer.
    Hap zemini koyulaşır, alt satır opak ink olur (sıvının en açık yerinde de ~6:1). Açık tema prototipteki gibi. */
 :global(html[data-appearance="Karanlık"]) .orbLabel {
@@ -162,4 +181,64 @@
 
 .flowPathCurrent {
   transition: stroke-dasharray 1000ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Dokunmatik cihaz: küre açılışta iki tur dalgalanıp durur. Sürekli animasyon her karede sabit cam katmanlarını yeniden
+   bulanıklaştırır ve telefon GPU'sunu doyurur. Dalga deseni 176 px'te tekrarlandığı için duruşta sıçrama olmaz.
+   Taban kurallardan sonra gelmeli: kısaltma `animation` tur sayısını sıfırlar. */
+@media (hover: none), (pointer: coarse) {
+  .orbBreath,
+  .orbWaveBack,
+  .orbWaveFront {
+    animation-iteration-count: 2;
+  }
+
+  /* Halka üç kez yayılıp kaybolur (son karede opaklık 0, durağan halka kalmaz). */
+  .flowRipple {
+    animation-iteration-count: 3;
+    animation-fill-mode: forwards;
+  }
+
+  /* Gün Akışı'nın kesikli yol akışı üç tur sürer; ofset desenin bir periyodu olduğu için duruşta sıçrama olmaz. */
+  .flowDash {
+    animation-iteration-count: 3;
+  }
+}
+
+/* CSS modülü animasyon adlarını yerelleştirir (lmWave → <hash>_lmWave): globals.css'teki keyframe'ler buradan görünmez,
+   bu yüzden bu modülün kullandıkları burada tanımlıdır (globals.css'teki aynı adlı tanımlarla eş). */
+@keyframes lmBreath {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.025);
+  }
+}
+
+@keyframes lmFlow {
+  to {
+    stroke-dashoffset: -0.12;
+  }
+}
+
+@keyframes lmRipple {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+@keyframes lmWave {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-176px);
+  }
 }

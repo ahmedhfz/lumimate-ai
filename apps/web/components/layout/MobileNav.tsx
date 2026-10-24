@@ -166,7 +166,7 @@ export function MobileNav({ activeIndex }: { activeIndex: number }) {
   const svgH = stageSize.h + MARGIN * 2;
 
   return (
-    <nav aria-label="Ana menü" className={cn("glass-control lm-root", styles.bottomNav, styles.gooTints)}>
+    <nav aria-label="Ana menü" className={cn("glass-control lm-glass-live lm-root", styles.bottomNav, styles.gooTints)}>
       <GooSvg
         ids={ids}
         refs={svgRefs}

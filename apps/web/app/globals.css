@@ -433,6 +433,11 @@ main[tabindex="-1"]:focus {
     animation: lmSpin 700ms linear infinite;
   }
 
+  /* Lumi küresinin konik gradyanı (components/layout/LumiIsland.tsx LumiOrb). */
+  .lm-orb-spin {
+    animation: lmSpin var(--lm-orb-spin, 5s) linear infinite;
+  }
+
   .lm-kbd {
     display: inline-flex;
     align-items: center;
@@ -1177,11 +1182,48 @@ main[tabindex="-1"]:focus {
   outline-offset: 4px;
 }
 
-/* Kırılma: yalnız Chromium pozitif tespit edilince (app/layout.tsx html.lm-refract ekler).
-   Filtre tanımı layout'taki gizli SVG'de (#lmRefract). */
-html.lm-refract .glass-control {
-  -webkit-backdrop-filter: url(#lmRefract) blur(14px) saturate(185%);
-  backdrop-filter: url(#lmRefract) blur(14px) saturate(185%);
+/* Kırılma: yalnız Chromium pozitif tespit edilince (app/layout.tsx html.lm-refract ekler) ve fareli cihazda;
+   SVG yer değiştirme filtresi telefon GPU'sunda her karede çok pahalı. Filtre tanımı layout'taki gizli SVG'de (#lmRefract). */
+@media (hover: hover) and (pointer: fine) {
+  html.lm-refract .glass-control {
+    -webkit-backdrop-filter: url(#lmRefract) blur(14px) saturate(185%);
+    backdrop-filter: url(#lmRefract) blur(14px) saturate(185%);
+  }
+}
+
+/* Dokunmatik cihaz performansı: herhangi bir animasyon kare ürettiğinde tarayıcı bütün backdrop-filter yüzeylerini
+   yeniden bulanıklaştırır; telefonda 20'ye yakın cam yüzey GPU'yu doyurup kasmaya yol açıyordu. Arka plan zaten bulanık
+   aurora olduğu için içerik camı yarı saydam dolguyla aynı görünür; gerçek bulanıklık yalnız altından içerik kayan sabit
+   katmanlarda (lm-glass-live: üst bar, Lumi adası, alt nav, panel, toast, yazma alanı) kalır. Aurora lekeleri durur. */
+@media (hover: none), (pointer: coarse) {
+  .glass-card,
+  .glass-control {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .glass-card.lm-glass-live {
+    -webkit-backdrop-filter: blur(22px) saturate(170%);
+    backdrop-filter: blur(22px) saturate(170%);
+  }
+
+  .glass-control.lm-glass-live,
+  .lm-glass-live > .glass-control {
+    -webkit-backdrop-filter: blur(18px) saturate(185%);
+    backdrop-filter: blur(18px) saturate(185%);
+  }
+
+  /* .lm-aurora > .lm-blob-N ile eşit seçicilik; dosyada sonra geldiği için kazanır (Tailwind 3 @layer gerçek katman değil).
+     Duran leke ayrı katman olmaz: blur bir kez çizilir; katmanlıyken compositor her kaydırma karesinde yeniden uyguluyordu. */
+  .lm-aurora > [class^="lm-blob"] {
+    animation: none;
+    will-change: auto;
+  }
+
+  /* Üst bardaki küçük Lumi küresinin dönüşü tek başına her sayfayı saniyede 60 kare yeniden çizdiriyordu. */
+  .lm-orb-spin {
+    animation: none;
+  }
 }
 
 /* Şeffaflığı azalt: uygulama ayarı ve sistem tercihi. Cam düz --bg2 olur. */

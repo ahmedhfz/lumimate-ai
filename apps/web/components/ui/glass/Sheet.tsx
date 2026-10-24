@@ -246,7 +246,7 @@ export function Sheet({
         tabIndex={-1}
         data-state={state}
         data-size={size}
-        className={cn("lm-sheet glass-card", className)}
+        className={cn("lm-sheet glass-card lm-glass-live", className)}
       >
         <button
           type="button"

@@ -200,7 +200,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         aria-modal="true"
         aria-label="Komut paleti"
         data-state={state}
-        className={cn("glass-card lm-root", styles.palette)}
+        className={cn("glass-card lm-glass-live lm-root", styles.palette)}
         inert={!open}
         onMouseDown={(event) => {
           // Odak arama alanında kalır: paletin odaklanamayan yerine (alt şerit, grup başlığı, satır) tıklamak

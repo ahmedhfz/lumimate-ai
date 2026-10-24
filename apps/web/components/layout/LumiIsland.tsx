@@ -51,12 +51,14 @@ export function LumiOrb({ size = 24, glare, bleed, spinSeconds = 5, className, s
       className={cn("relative flex-none overflow-hidden rounded-full", className)}
       style={{ width: size, height: size, boxShadow: "0 4px 10px rgba(109, 74, 255, 0.4)", ...style }}
     >
+      {/* Dönüş globals.css .lm-orb-spin'de: dokunmatik cihazda durur (sürekli kare, sabit cam katmanlarını her karede
+          yeniden bulanıklaştırır). */}
       <span
-        className="absolute"
+        className="lm-orb-spin absolute"
         style={{
           inset: -(bleed ?? 4 * scale),
           background: "conic-gradient(from 0deg, #6D4AFF, #4E8DF7, #F06AA6, #6D4AFF)",
-          animation: `lmSpin ${spinSeconds}s linear infinite`,
+          ["--lm-orb-spin" as string]: `${spinSeconds}s`,
         }}
       />
       {glareBox ? (
@@ -285,7 +287,11 @@ export function LumiIsland({
     <div
       ref={rootRef}
       data-open={open ? "true" : "false"}
-      className={cn("glass-control", variant === "bar" ? styles.island : styles.islandHeader, variant === "bar" && className)}
+      className={cn(
+        "glass-control",
+        variant === "bar" ? ["lm-glass-live", styles.island] : styles.islandHeader,
+        variant === "bar" && className,
+      )}
       style={{ width: width ?? "max-content", height, marginLeft: geo && !open ? geo.shift : 0 }}
     >
       <span ref={measureRef} aria-hidden="true" className={styles.islandMeasure}>

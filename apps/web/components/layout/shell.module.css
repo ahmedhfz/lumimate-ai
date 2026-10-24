@@ -731,3 +731,25 @@
     max-height: calc(100% - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* CSS modülü animasyon adlarını yerelleştirir: globals.css'teki keyframe'ler buradan görünmez, bu modülün kullandıkları
+   burada tanımlıdır (globals.css'teki aynı adlı tanımlarla eş). */
+@keyframes lmFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lmNavIn {
+  from {
+    opacity: 0;
+    transform: translateY(46px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -81,13 +81,11 @@ export function FlowNodeButton({
         <>
           <span
             aria-hidden="true"
-            className="absolute inset-[-2px] rounded-full border-2 border-[#4E8DF7]"
-            style={{ animation: "lmRipple 2s ease-out infinite" }}
+            className={cn("absolute inset-[-2px] rounded-full border-2 border-[#4E8DF7]", styles.flowRipple)}
           />
           <span
             aria-hidden="true"
-            className="absolute inset-[-2px] rounded-full border-2 border-[#4E8DF7]"
-            style={{ animation: "lmRipple 2s 1s ease-out infinite" }}
+            className={cn("absolute inset-[-2px] rounded-full border-2 border-[#4E8DF7]", styles.flowRipple, styles.flowRippleLate)}
           />
         </>
       ) : null}
