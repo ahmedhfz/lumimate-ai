@@ -638,3 +638,52 @@
 .servingChip::after {
   inset: -5px 0;
 }
+
+/* Dokunmatik cihaz: su bardağı dalgası iki tur akıp durur (sürekli kare, sabit cam katmanlarını her karede yeniden
+   bulanıklaştırır). Desen 64 px'te tekrarlandığı için duruşta sıçrama olmaz. */
+@media (hover: none), (pointer: coarse) {
+  .glassWave {
+    animation-iteration-count: 2;
+  }
+}
+
+/* CSS modülü animasyon adlarını yerelleştirir: globals.css'teki keyframe'ler buradan görünmez, bu modülün kullandıkları
+   burada tanımlıdır (globals.css'teki aynı adlı tanımlarla eş). */
+@keyframes lmBar {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes lmRipple {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+@keyframes lmShimmer {
+  from {
+    background-position: -200px 0;
+  }
+  to {
+    background-position: 200px 0;
+  }
+}
+
+@keyframes lmWaveS {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-64px);
+  }
+}

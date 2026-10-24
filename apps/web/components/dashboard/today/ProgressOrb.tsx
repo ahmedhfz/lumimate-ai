@@ -74,8 +74,7 @@ export function ProgressOrb({
               width="352"
               height="230"
               viewBox="0 0 352 230"
-              className="absolute left-0 top-0"
-              style={{ opacity: 0.6, animation: "lmWave 7s linear infinite reverse" }}
+              className={cn("absolute left-0 top-0", styles.orbWaveBack)}
             >
               <defs>
                 <linearGradient id={`${id}-back`} x1="0" y1="0" x2="0" y2="1">
@@ -89,8 +88,7 @@ export function ProgressOrb({
               width="352"
               height="230"
               viewBox="0 0 352 230"
-              className="absolute left-0 top-[6px]"
-              style={{ opacity: 0.88, animation: "lmWave 4.6s linear infinite" }}
+              className={cn("absolute left-0 top-[6px]", styles.orbWaveFront)}
             >
               <defs>
                 <linearGradient id={`${id}-front`} x1="0" y1="0" x2="0" y2="1">

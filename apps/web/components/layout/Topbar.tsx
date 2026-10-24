@@ -37,7 +37,7 @@ export function MobileTopBar({ pathname, addAction }: { pathname: string; addAct
 
   return (
     <header aria-label="Üst bar">
-      <div ref={leftRef} className={styles.barLeft} inert={islandOpen}>
+      <div ref={leftRef} className={cn("lm-glass-live", styles.barLeft)} inert={islandOpen}>
         {onDayFlow ? (
           <Link href="/dashboard/today" aria-label="Bugün'e dön" className={cn("lm-btn2 glass-control lm-hv", styles.backLink)}>
             <SolarIcon name="alt-arrow-left" size={19} />
@@ -68,7 +68,7 @@ export function MobileTopBar({ pathname, addAction }: { pathname: string; addAct
         />
       ) : null}
       {addAction ? (
-        <div className={styles.barRight} inert={islandOpen}>
+        <div className={cn("lm-glass-live", styles.barRight)} inert={islandOpen}>
           <IconButton label={addAction.label} className="text-[var(--pri-text)]" onClick={addAction.run}>
             <SolarIcon name="add" size={19} />
           </IconButton>
