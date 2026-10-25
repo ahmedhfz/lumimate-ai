@@ -90,7 +90,7 @@ export function FlowWave({ wave, ready, nowMinutes, onOpenTask, onToggleTask }: 
 
   return (
     <div className={styles.flowScroll}>
-      <div className="relative mx-auto h-[560px] min-w-[880px] max-w-[1100px]">
+      <div className={cn("relative mx-auto h-[560px] min-w-[620px] max-w-[1100px]", styles.flowWave)}>
         <svg
           aria-hidden="true"
           width="100%"
@@ -168,7 +168,7 @@ export function FlowWave({ wave, ready, nowMinutes, onOpenTask, onToggleTask }: 
           const box = cardBox[state];
           const line = connector[state];
           const cardStyle: CSSProperties = {
-            left: `clamp(0px, calc(${cx(index)} - 96px), calc(100% - 192px))`,
+            left: `clamp(0px, calc(${cx(index)} - var(--flow-card-w) / 2), calc(100% - var(--flow-card-w)))`,
             ...(up ? { bottom: 416 } : { top: 400 }),
             animation: `lmRise 700ms ${120 + index * 60}ms var(--ease-premium) backwards`,
             ...flowCardFrame(state, true),
@@ -187,7 +187,7 @@ export function FlowWave({ wave, ready, nowMinutes, onOpenTask, onToggleTask }: 
               />
               <button
                 type="button"
-                className="lm-hv absolute box-border w-[192px] rounded-[18px] bg-lm-tint p-[12px] text-left text-lm-ink"
+                className="lm-hv absolute box-border w-[var(--flow-card-w)] rounded-[18px] bg-lm-tint p-[12px] text-left text-lm-ink"
                 aria-label={`${task.title}, ${flowCardLabel(task, state, isGoal, live)}, ${timeRangeLabel(task, "–")}${done ? ", tamamlandı" : ""}. Ayrıntıları aç`}
                 onClick={() => onOpenTask(task)}
                 style={cardStyle}

@@ -140,6 +140,18 @@
   mask-image: linear-gradient(90deg, transparent 0, black 24px, black calc(100% - 24px), transparent 100%);
 }
 
+/* Gün Akışı dalgası (FlowWave): kart genişliği. 1280 altında kartlar daralır ki dalga 768–1279 px'te (alan 656 px'e
+   iner) yatay kaydırma olmadan sığsın; en sıkışık çift olan yukarıdaki 3. ve 5. kart ancak ~610 px'te birbirine değer. */
+.flowWave {
+  --flow-card-w: 192px;
+}
+
+@media (max-width: 1279px) {
+  .flowWave {
+    --flow-card-w: 176px;
+  }
+}
+
 .flowWaveSvg {
   -webkit-mask-image: linear-gradient(90deg, transparent 0, black 5%, black 95%, transparent 100%);
   mask-image: linear-gradient(90deg, transparent 0, black 5%, black 95%, transparent 100%);

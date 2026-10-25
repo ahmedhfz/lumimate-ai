@@ -516,13 +516,15 @@
   }
 }
 
-/* İki kolonda Son 7 gün kartı İçgörüler'in boyuna esner (P3 .lm-prow stretch). Çubuk alanı kalan yüksekliğe yayılır:
-   izler en az P3'teki 132 px, kart uzadıkça en çok 180 px'e uzar (dolgu yüzdesi ize göre). Grid'in tek satırı
-   (align-content: normal) kapsayıcı boyuna esner; çubuk sütunları satıra, iz de sütundaki boşluğa yayılır.
-   Tavan ilk ekran için: grafik istatistiklerin hemen altında kalır ve 1366x768'de dolgular, ≥780 px yükseklikte gün
-   etiketleri de ilk ekrandadır (360 px'lik izde dolgular katın altına iniyor, izler boş görünüyordu). Kalan yükseklik
-   kartın altında boşluk olarak kalır; grafiği aşağı itmek dolguları yine katın altına indirirdi. */
+/* İki kolonda İçgörüler (içgörüler + bellek chip'leri) P3'tekinden uzundur. Son 7 gün kartı ona esnerse altında
+   140–190 px boş cam kalıyordu; izleri uzatmak da 1366x768'de dolguları ilk ekranın dışına itiyordu. Bu yüzden Son 7 gün
+   kendi boyunda kalır (izler P3'teki 132 px); İçgörüler daha kısaysa (ör. boş hesap) o Son 7 gün'e esner. Çubuk alanı
+   esnek kalır: kart yine de uzarsa izler en çok 180 px'e uzar (dolgu yüzdesi ize göre). */
 @media (min-width: 1101px) {
+  .week {
+    align-self: start;
+  }
+
   .bars {
     flex: 1 1 auto;
     align-items: stretch;
