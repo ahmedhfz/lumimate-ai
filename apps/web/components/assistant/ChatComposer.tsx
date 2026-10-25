@@ -50,7 +50,7 @@ export function ChatComposer({ value, onChange, onSubmit, busy, surface }: ChatC
       aria-label="Lumi'ye mesaj"
       className={cn(
         "relative flex h-[56px] items-center gap-[8px] rounded-full pl-[18px] pr-[6px] transition-[border-color,box-shadow] duration-200",
-        surface === "glass" ? "glass-control lm-glass-live" : "glass-tint shadow-[inset_0_1px_0_var(--glass-hi)]",
+        surface === "glass" ? "glass-control lm-glass-chrome" : "glass-tint shadow-[inset_0_1px_0_var(--glass-hi)]",
         // Odak halkası kapsayıcıda (alanın kendi halkası hapın içinde sıkışık durur).
         "focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]",
       )}

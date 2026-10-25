@@ -289,7 +289,7 @@ export function LumiIsland({
       data-open={open ? "true" : "false"}
       className={cn(
         "glass-control",
-        variant === "bar" ? ["lm-glass-live", styles.island] : styles.islandHeader,
+        variant === "bar" ? ["lm-glass-chrome", styles.island] : styles.islandHeader,
         variant === "bar" && className,
       )}
       style={{ width: width ?? "max-content", height, marginLeft: geo && !open ? geo.shift : 0 }}

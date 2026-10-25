@@ -61,6 +61,8 @@ html[data-appearance="Karanlık"] {
   /* Cam malzemeleri: control = .lgC, card = .lgF; border/hi/shadow ortak. */
   --glass-control: linear-gradient(160deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.42));
   --glass-card: linear-gradient(160deg, rgba(255, 255, 255, 0.76), rgba(255, 255, 255, 0.56));
+  /* Dokunmatikte kalıcı sabit kabuğun (lm-glass-chrome) bulanıklıksız dolgusu: altından kayan yazı sızmaz. */
+  --glass-chrome: linear-gradient(160deg, rgba(255, 255, 255, 0.98), rgba(250, 248, 255, 0.96));
   --glass-border: rgba(255, 255, 255, 0.82);
   --glass-hi: rgba(255, 255, 255, 0.95);
   --glass-shadow: 0 22px 50px -22px rgba(65, 40, 130, 0.45);
@@ -105,6 +107,7 @@ html[data-appearance="Karanlık"] {
   --pri-mid: #a595ff;
   --glass-control: linear-gradient(160deg, rgba(48, 52, 92, 0.58), rgba(20, 25, 45, 0.38));
   --glass-card: linear-gradient(160deg, rgba(40, 44, 80, 0.74), rgba(20, 25, 45, 0.6));
+  --glass-chrome: linear-gradient(160deg, rgba(44, 48, 86, 0.99), rgba(24, 29, 53, 0.97));
   --glass-border: rgba(255, 255, 255, 0.14);
   --glass-hi: rgba(255, 255, 255, 0.2);
   --glass-shadow: 0 22px 50px -22px rgba(0, 0, 0, 0.75);
@@ -1191,10 +1194,13 @@ main[tabindex="-1"]:focus {
   }
 }
 
-/* Dokunmatik cihaz performansı: herhangi bir animasyon kare ürettiğinde tarayıcı bütün backdrop-filter yüzeylerini
-   yeniden bulanıklaştırır; telefonda 20'ye yakın cam yüzey GPU'yu doyurup kasmaya yol açıyordu. Arka plan zaten bulanık
-   aurora olduğu için içerik camı yarı saydam dolguyla aynı görünür; gerçek bulanıklık yalnız altından içerik kayan sabit
-   katmanlarda (lm-glass-live: üst bar, Lumi adası, alt nav, panel, toast, yazma alanı) kalır. Aurora lekeleri durur. */
+/* Dokunmatik cihaz performansı: herhangi bir animasyon ya da kaydırma karesinde tarayıcı her backdrop-filter yüzeyini
+   yeniden bulanıklaştırır; telefonda bu GPU'yu doyurup kasmaya yol açıyordu (120 Hz'de 8,3 ms kare bütçesi).
+   - İçerik camı bulanıksızdır: arka plan zaten bulanık aurora olduğu için yarı saydam dolguyla aynı görünür.
+   - Kalıcı sabit kabuk (lm-glass-chrome: üst bar, Lumi adası, alt nav, Asistan yazma alanı) her kaydırma karesinde
+     yeniden çizilirdi; bulanıklık yerine neredeyse opak dolgu alır ki altından kayan yazı sızmasın.
+   - Geçici katmanlar (lm-glass-live: panel, toast, komut paleti) gerçek cam kalır: açıkken arkaları durgundur.
+   Aurora lekeleri durur. */
 @media (hover: none), (pointer: coarse) {
   .glass-card,
   .glass-control {
@@ -1207,10 +1213,14 @@ main[tabindex="-1"]:focus {
     backdrop-filter: blur(22px) saturate(170%);
   }
 
-  .glass-control.lm-glass-live,
-  .lm-glass-live > .glass-control {
+  .glass-control.lm-glass-live {
     -webkit-backdrop-filter: blur(18px) saturate(185%);
     backdrop-filter: blur(18px) saturate(185%);
+  }
+
+  .glass-control.lm-glass-chrome,
+  .lm-glass-chrome > .glass-control {
+    background: var(--glass-chrome);
   }
 
   /* .lm-aurora > .lm-blob-N ile eşit seçicilik; dosyada sonra geldiği için kazanır (Tailwind 3 @layer gerçek katman değil).
