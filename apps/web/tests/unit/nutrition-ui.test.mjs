@@ -1,21 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getProgressPercent, getRemainingKcal, sumMacros } from "../../lib/features/nutrition/calculations.ts";
+import { getProgressPercent, getRemainingKcal } from "../../lib/features/nutrition/calculations.ts";
 import { getNutritionErrorMessage } from "../../lib/features/nutrition/errors.ts";
 import {
+  editMealDraft,
   entryToMealDraft,
-  isCorrectedItem,
   parseDraftNumber,
-  resolveLibraryFoodId,
-  sumValidDrafts,
-  toLibraryFoodValues,
+  startMealDraftEdit,
   toMealDraft,
-  toMealEntryInput,
   validateMealDraft,
 } from "../../lib/features/nutrition/meal-draft.ts";
-
-const LIBRARY_ID = "0b6f3c1e-8a4d-4f7e-9c2a-1d5e6f7a8b9c";
 
 function parseItem(overrides = {}) {
   return {
@@ -41,17 +36,6 @@ test("getNutritionErrorMessage RPC kodlarını Türkçe mesaja eşler, ham mesaj
   assert.match(getNutritionErrorMessage({ code: "23505" }, "Hata"), /barkod/);
   assert.equal(getNutritionErrorMessage({ code: "XX000", message: "internal detail" }, "Öğün kaydedilemedi."), "Öğün kaydedilemedi.");
   assert.equal(getNutritionErrorMessage(null, "Yedek"), "Yedek");
-});
-
-test("sumMacros DB hassasiyetinde toplar", () => {
-  assert.deepEqual(
-    sumMacros([
-      { kcal: 100.4, protein_g: 0.15, carbs_g: 1.05, fat_g: 0.1 },
-      { kcal: 200.4, protein_g: 0.1, carbs_g: 2, fat_g: 0.2 },
-    ]),
-    { kcal: 301, protein_g: 0.3, carbs_g: 3.1, fat_g: 0.3 },
-  );
-  assert.deepEqual(sumMacros([]), { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
 });
 
 test("getRemainingKcal kalan ve aşımı ayırır, getProgressPercent 0–100 arasında kalır", () => {
@@ -94,7 +78,6 @@ test("toMealDraft ve validateMealDraft AI kalemini değiştirmeden geri çevirir
     carbs_g: 70,
     fat_g: 18,
   });
-  assert.equal(isCorrectedItem(validated.value, item), false);
 
   const nullable = validateMealDraft(toMealDraft(parseItem({ quantity: null, unit: null, grams: null }), "k2"));
   assert.equal(nullable.ok, true);
@@ -138,72 +121,6 @@ test("validateMealDraft DB sınırlarını ve yuvarlanmış değeri uygular", ()
   assert.equal(rounded.value.quantity, 1.26);
 });
 
-test("isCorrectedItem besin değeri düzeltmesini algılar, öğün değişikliğini düzeltme saymaz", () => {
-  const item = parseItem();
-  const draft = toMealDraft(item, "k");
-
-  assert.equal(isCorrectedItem(validateMealDraft({ ...draft, meal: "dinner" }).value, item), false);
-  assert.equal(isCorrectedItem(validateMealDraft({ ...draft, kcal: "600" }).value, item), true);
-  assert.equal(isCorrectedItem(validateMealDraft({ ...draft, name: "Fındık lahmacun" }).value, item), true);
-  assert.equal(isCorrectedItem(validateMealDraft({ ...draft, grams: "" }).value, item), true);
-});
-
-test("resolveLibraryFoodId ad değiştiyse yanlış kütüphane eşleşmesini düşürür", () => {
-  const item = parseItem({ name: "Kefir", library_food_id: LIBRARY_ID });
-  const draft = toMealDraft(item, "k");
-
-  assert.equal(resolveLibraryFoodId(validateMealDraft(draft).value, item), LIBRARY_ID);
-  assert.equal(resolveLibraryFoodId(validateMealDraft({ ...draft, kcal: "90", name: " kefir " }).value, item), LIBRARY_ID);
-  assert.equal(resolveLibraryFoodId(validateMealDraft({ ...draft, name: "Ayran" }).value, item), null);
-  assert.equal(resolveLibraryFoodId(validateMealDraft(draft).value, parseItem()), null);
-});
-
-test("toMealEntryInput source ai ve kütüphane bağlantısıyla RPC kalemi üretir", () => {
-  const values = validateMealDraft(toMealDraft(parseItem(), "k")).value;
-
-  assert.deepEqual(toMealEntryInput(values, LIBRARY_ID), {
-    meal: "lunch",
-    name: "Lahmacun",
-    quantity: 2,
-    unit: "adet",
-    grams: 360,
-    kcal: 540,
-    protein_g: 24.5,
-    carbs_g: 70,
-    fat_g: 18,
-    food_id: LIBRARY_ID,
-    source: "ai",
-  });
-  assert.equal(toMealEntryInput(values, null).food_id, null);
-});
-
-test("toLibraryFoodValues yenen miktarı tek porsiyon olarak saklar", () => {
-  const values = validateMealDraft(toMealDraft(parseItem(), "k")).value;
-
-  assert.deepEqual(toLibraryFoodValues(values), {
-    name: "Lahmacun",
-    servingDescription: "2 adet",
-    servingGrams: 360,
-    kcal: 540,
-    protein_g: 24.5,
-    carbs_g: 70,
-    fat_g: 18,
-  });
-  const noAmount = validateMealDraft(toMealDraft(parseItem({ quantity: null, unit: null, grams: null }), "k")).value;
-  assert.equal(toLibraryFoodValues(noAmount).servingDescription, null);
-  assert.equal(toLibraryFoodValues(noAmount).servingGrams, null);
-});
-
-test("sumValidDrafts yalnız geçerli taslakları toplar", () => {
-  const drafts = [
-    toMealDraft(parseItem(), "a"),
-    toMealDraft(parseItem({ name: "Ayran", kcal: 76, protein_g: 3.4, carbs_g: 5.3, fat_g: 4.4 }), "b"),
-    { ...toMealDraft(parseItem(), "c"), kcal: "geçersiz" },
-  ];
-
-  assert.deepEqual(sumValidDrafts(drafts), { kcal: 616, protein_g: 27.9, carbs_g: 75.3, fat_g: 22.4, invalidCount: 1 });
-});
-
 test("entryToMealDraft kayıtlı kalemi düzenleme taslağına çevirir", () => {
   const draft = entryToMealDraft({
     id: "e1",
@@ -239,4 +156,126 @@ test("toMealDraft ondalığı virgülle gösterir ve doğrulama aynı değeri ge
   assert.equal(validated.ok, true);
   assert.equal(validated.value.quantity, 1.5);
   assert.equal(validated.value.protein_g, 12.6);
+});
+
+// Kayıtlı kalem düzenlemesi: açılıştaki değerlere oranla türetme (editMealDraft).
+function startEdit(overrides = {}) {
+  return startMealDraftEdit(toMealDraft(parseItem(overrides), "e1"));
+}
+
+function edits(edit, ...changes) {
+  return changes.reduce((current, [key, value]) => editMealDraft(current, key, value), edit);
+}
+
+const nutrients = (draft) => [draft.kcal, draft.protein_g, draft.carbs_g, draft.fat_g];
+
+test("editMealDraft gram değişince kcal ve makroları açılıştaki gram oranıyla ölçekler", () => {
+  // Lahmacun: 2 adet, 360 g, 540 kcal, P 24,5 / K 70 / Y 18.
+  const half = edits(startEdit(), ["grams", "180"]).draft;
+  assert.equal(half.grams, "180");
+  assert.deepEqual(nutrients(half), ["270", "12,3", "35", "9"]);
+  // Adetli kalemde gram düzeltmesi adedi değiştirmez (tanelerin ağırlığı düzeltildi).
+  assert.equal(half.quantity, "2");
+  assert.equal(half.unit, "adet");
+
+  // Ara yazımlar ("1" → "18" → "180") yuvarlama biriktirmez; açılıştaki grama dönünce değerler aynen geri gelir.
+  const typed = edits(startEdit(), ["grams", "1"], ["grams", "18"], ["grams", "180"]).draft;
+  assert.deepEqual(nutrients(typed), nutrients(half));
+  const back = edits(startEdit(), ["grams", "180"], ["grams", "360"]).draft;
+  assert.deepEqual(nutrients(back), ["540", "24,5", "70", "18"]);
+
+  // Ölçeklenen taslak kayıtta doğrulamadan geçer.
+  const validated = validateMealDraft(half);
+  assert.equal(validated.ok, true);
+  assert.equal(validated.value.kcal, 270);
+  assert.equal(validated.value.protein_g, 12.3);
+});
+
+test("editMealDraft elle yazılan kcal/makro alanını bir daha değiştirmez, diğerleri ölçeklenmeye devam eder", () => {
+  const edit = edits(startEdit(), ["protein_g", "30"], ["grams", "180"]);
+  assert.deepEqual(nutrients(edit.draft), ["270", "30", "35", "9"]);
+
+  const kcalEdited = edits(startEdit(), ["kcal", "500"], ["grams", "720"]).draft;
+  assert.deepEqual(nutrients(kcalEdited), ["500", "49", "140", "36"]);
+
+  // Ad ve öğün değişimi türetmeyi etkilemez.
+  const renamed = edits(startEdit(), ["name", "Pide"], ["meal", "dinner"], ["grams", "180"]).draft;
+  assert.equal(renamed.name, "Pide");
+  assert.equal(renamed.meal, "dinner");
+  assert.equal(renamed.kcal, "270");
+});
+
+test("editMealDraft açılışta gram yoksa ya da yeni gram geçersizse ölçeklemez", () => {
+  for (const grams of [null, 0]) {
+    const draft = edits(startEdit({ grams }), ["grams", "200"]).draft;
+    assert.equal(draft.grams, "200", String(grams));
+    assert.deepEqual(nutrients(draft), ["540", "24,5", "70", "18"], String(grams));
+  }
+
+  for (const grams of ["", "  ", "abc", "0", "0,04", "-5", "1e3", "5000,1", "180,"]) {
+    const draft = edits(startEdit(), ["grams", grams]).draft;
+    assert.equal(draft.grams, grams);
+    assert.deepEqual(nutrients(draft), ["540", "24,5", "70", "18"], JSON.stringify(grams));
+  }
+
+  // Geçersiz ara değer son geçerli ölçeği bozmaz (kutu silinip yeniden yazılırken).
+  const cleared = edits(startEdit(), ["grams", "180"], ["grams", ""]).draft;
+  assert.deepEqual(nutrients(cleared), ["270", "12,3", "35", "9"]);
+});
+
+test("editMealDraft kcal'i tam sayıya, makroları 0,1 g'a yuvarlar; gramı DB hassasiyetinde okur", () => {
+  const base = { quantity: null, unit: null, grams: 100, kcal: 155, protein_g: 13, carbs_g: 1.1, fat_g: 11 };
+  const third = edits(startEdit(base), ["grams", "33"]).draft;
+  // 51,15 kcal · 4,29 · 0,363 · 3,63
+  assert.deepEqual(nutrients(third), ["51", "4,3", "0,4", "3,6"]);
+
+  const comma = edits(startEdit(base), ["grams", "33,3"]).draft;
+  // 51,615 kcal · 4,329 · 0,3663 · 3,663
+  assert.deepEqual(nutrients(comma), ["52", "4,3", "0,4", "3,7"]);
+
+  // "150,04" DB'de 150,0 saklanır; ölçek de 150 g'a göredir.
+  const rounded = edits(startEdit(base), ["grams", "150,04"]).draft;
+  assert.deepEqual(nutrients(rounded), ["233", "19,5", "1,7", "16,5"]);
+});
+
+test("editMealDraft adet değişince gramı (ve besin değerlerini) adet oranıyla günceller", () => {
+  const three = edits(startEdit(), ["quantity", "3"]).draft;
+  assert.equal(three.grams, "540");
+  assert.deepEqual(nutrients(three), ["810", "36,8", "105", "27"]);
+
+  const oneAndHalf = edits(startEdit(), ["quantity", "1,5"]).draft;
+  assert.equal(oneAndHalf.grams, "270");
+
+  // Birim değiştiyse adet–gram bağı kopar; elle yazılan gram da adetten türetilmez.
+  const unitChanged = edits(startEdit(), ["unit", "dilim"], ["quantity", "3"]).draft;
+  assert.equal(unitChanged.grams, "360");
+  assert.equal(unitChanged.kcal, "540");
+  const gramsTyped = edits(startEdit(), ["grams", "300"], ["quantity", "3"]).draft;
+  assert.equal(gramsTyped.grams, "300");
+  assert.equal(gramsTyped.kcal, "450");
+
+  // Geçersiz adet ve gramsız kalemde türetme yok.
+  assert.equal(edits(startEdit(), ["quantity", "0"]).draft.grams, "360");
+  const noGrams = edits(startEdit({ grams: null, quantity: 1, unit: "porsiyon" }), ["quantity", "2"]).draft;
+  assert.equal(noGrams.grams, "");
+  assert.equal(noGrams.kcal, "540");
+});
+
+test("editMealDraft gram/ml birimli kalemde miktarı gramla birlikte değiştirir", () => {
+  // "Öğün ekle" gramlı kalemi miktar = gram, birim "g" yazar.
+  const rice = { name: "Pilav", quantity: 150, unit: "g", grams: 150, kcal: 195, protein_g: 3.8, carbs_g: 42, fat_g: 0.5 };
+  const more = edits(startEdit(rice), ["grams", "200"]).draft;
+  assert.equal(more.quantity, "200");
+  assert.deepEqual(nutrients(more), ["260", "5,1", "56", "0,7"]);
+
+  const byQuantity = edits(startEdit(rice), ["quantity", "200"]).draft;
+  assert.equal(byQuantity.grams, "200");
+  assert.equal(byQuantity.kcal, "260");
+
+  const drink = { name: "Ayran", quantity: 1, unit: "litre", grams: 1000, kcal: 380, protein_g: 18, carbs_g: 28, fat_g: 20 };
+  assert.equal(edits(startEdit(drink), ["grams", "250"]).draft.quantity, "0,25");
+
+  // Elle yazılan miktar gramdan türetilmez.
+  const quantityTyped = edits(startEdit(rice), ["quantity", "150"], ["grams", "200"]).draft;
+  assert.equal(quantityTyped.quantity, "150");
 });

@@ -1,71 +1,53 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { MutationResult, NutritionMeal } from "@lumimate/shared";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import type { MealEntryInput, MutationResult, NutritionMeal } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
-import { Button, IconButton, SectionCaption, Sheet } from "@/components/ui/glass";
-import type { LabelParseResult } from "@/lib/ai/nutrition/label-parser";
-import type { MealParseItem } from "@/lib/ai/nutrition/meal-parser";
+import { Button, IconButton, SectionCaption, Sheet, useToast } from "@/components/ui/glass";
+import type { ReferenceOption } from "@/lib/ai/nutrition/grounding";
+import { MAX_MEAL_TEXT_LENGTH } from "@/lib/ai/nutrition/limits";
+import {
+  barcodeLibraryFood,
+  composeMeals,
+  composeTotals,
+  fromBarcodeProduct,
+  fromLibraryHit,
+  fromParsedItem,
+  fromRecentFood,
+  fromReferenceHit,
+  itemMeal,
+  looksLikeMealSentence,
+  parseGrams,
+  pickRecentFoods,
+  toComposeEntries,
+  validateCompose,
+  withAlternative,
+  type ComposeItem,
+} from "@/lib/features/nutrition/meal-compose";
+import type { FoodSearchResult } from "@/lib/nutrition-reference/food-search";
+import { BARCODE_PATTERN } from "@/lib/nutrition-reference/open-food-facts";
 import { MEAL_LABELS } from "@/lib/features/nutrition/labels";
+import { libraryFocusAfterRemoval, withLibraryFood, withoutLibraryFood } from "@/lib/features/nutrition/library-foods";
 import {
-  isCorrectedItem,
-  resolveLibraryFoodId,
-  sumValidDrafts,
-  toMealDraft,
-  validateMealDraft,
-  type MealDraft,
-} from "@/lib/features/nutrition/meal-draft";
-import { fetchLibraryFoods, type ConfirmedMealItem } from "@/lib/features/nutrition/services/client";
-import { requestLabelParse, requestMealParse } from "@/lib/features/nutrition/services/parse";
-import {
-  addedMessage,
-  describeAmount,
-  formatMacroLine,
-  confirmLabelFor,
-  formatInteger,
-  MEAL_TARGET_COPY,
-  labelToDraftSource,
-  planLabelAmount,
-  type LabelAmountPlan,
-  type LibraryFood,
-} from "@/lib/features/nutrition/view-model";
+  deleteLibraryFood,
+  fetchLibraryFoods,
+  fetchRecentMealEntries,
+  rememberBarcodeFood,
+  restoreLibraryFood,
+  type LibraryFoodRecord,
+  type RecentMealEntry,
+} from "@/lib/features/nutrition/services/client";
+import { requestMealParse } from "@/lib/features/nutrition/services/parse";
+import { requestBarcodeLookup, requestFoodSearch } from "@/lib/features/nutrition/services/search";
+import { addedMessage, formatInteger, formatMacroLine, MEAL_TARGET_COPY } from "@/lib/features/nutrition/view-model";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
-import { prepareLabelImage, type PreparedLabelImage } from "./label-image";
-import { LabelAmountStep, LumiNote, ParsingStep, PhotoStep, StepError, TypeStep, VoiceStep } from "./MealAddSteps";
-import { MealItemEditor, MealSlotPicker } from "./MealItemEditor";
-import { STEP_ACTIONS_CLASS } from "./meal-visuals";
-
-type Step = "choose" | "type" | "voice" | "photo" | "label" | "parsing" | "confirm";
-type Source = "text" | "voice" | "label";
-
-type ConfirmItem = {
-  draft: MealDraft;
-  original: Pick<MealParseItem, "meal" | "name" | "quantity" | "unit" | "grams" | "kcal" | "protein_g" | "carbs_g" | "fat_g" | "library_food_id">;
-  saveToLibrary: boolean;
-};
-
-type FlowState = {
-  step: Step;
-  slot: NutritionMeal;
-  slotExplicit: boolean;
-  source: Source;
-  text: string;
-  error: string;
-  voiceTitle: string;
-  image: PreparedLabelImage | null;
-  preparingImage: boolean;
-  label: LabelParseResult | null;
-  plan: LabelAmountPlan | null;
-  amountText: string;
-  items: ConfirmItem[];
-  notes: string | null;
-  expanded: string | null;
-  itemErrors: Record<string, string>;
-  saving: boolean;
-};
-
-type FoodsState = { status: "loading" | "ready" | "error"; list: LibraryFood[]; error: string };
+import { MealCamera, type CameraAddition, type CameraMode } from "./MealCamera";
+import { MealComposeList } from "./MealComposeList";
+import { LumiNote, StepError } from "./MealAddSteps";
+import { MealSlotPicker } from "./MealItemEditor";
+import { useSpeechCapture } from "./use-voice-input";
+import styles from "./nutrition.module.css";
 
 export type MealAddRequest = { open: boolean; meal: NutritionMeal; explicit: boolean };
 
@@ -73,520 +55,991 @@ type MealAddSheetProps = {
   request: MealAddRequest;
   voiceAvailable: boolean;
   onClose: () => void;
-  onSaveItems: (items: ConfirmedMealItem[], rawText: string) => Promise<MutationResult<{ libraryFailures: number }>>;
-  onAddFood: (food: LibraryFood, meal: NutritionMeal) => Promise<MutationResult<void>>;
+  onSaveEntries: (entries: MealEntryInput[], rawText: string) => Promise<MutationResult<void>>;
   /** Kayıt başarılı: sayfa paneli kapatır ve toast gösterir. */
   onDone: (message: string) => void;
+  /** Seçili gün geçmişteyse panelde hangi güne ekleneceği ("Dün için ekleniyor"). */
+  dayHint?: string | null;
 };
 
-/** Akışın başı. `text`: önceki açılışta yazılıp kaydedilmeyen metin ("Yaz" adımında geri gelir). */
-function initialFlow(request: MealAddRequest, text = ""): FlowState {
-  return {
-    step: "choose",
-    slot: request.meal,
-    slotExplicit: request.explicit,
-    source: "text",
-    text,
-    error: "",
-    voiceTitle: "Dinliyorum…",
-    image: null,
-    preparingImage: false,
-    label: null,
-    plan: null,
-    amountText: "",
-    items: [],
-    notes: null,
-    expanded: null,
-    itemErrors: {},
-    saving: false,
-  };
-}
+type SearchState =
+  | { status: "idle" }
+  | { status: "loading"; query: string }
+  | { status: "ready"; query: string; result: FoodSearchResult }
+  | { status: "error"; query: string; error: string };
 
-const visibleFoodsLimit = 5;
+const SEARCH_DELAY_MS = 250;
+/** "Kayıtlı öğünler" listesi: barkodla hatırlanan ürünler de burada birikir. */
+const SAVED_LIMIT = 50;
+const EXAMPLE = "3 haşlanmış yumurta, 100 g çiğ pirinç";
+const VISIBLE_SAVED = 5;
 
-type Method = { key: "type" | "voice" | "photo"; title: string; sub: string; icon: "pen-new-square" | "microphone" | "camera" };
+// Öğün ekle (canvas "Öğün ekleme" A + T): tek kutu yazar, arar ve söyler; kamera tabak, barkod ve etiketi tanır.
+// Her yöntem aynı taslağa kalem ekler; kalemler aynı ekranda gramla düzeltilir ve tek "…e ekle" ile kaydedilir.
+// AI kayıt yapmaz; değerler sunucuda besin referansına bağlanmış gelir.
+export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, onDone, dayHint = null }: MealAddSheetProps) {
+  const [slot, setSlot] = useState<NutritionMeal>(request.meal);
+  const [slotExplicit, setSlotExplicit] = useState(request.explicit);
+  const [query, setQuery] = useState("");
+  const [items, setItems] = useState<ComposeItem[]>([]);
+  const [gramsText, setGramsText] = useState<Record<string, string>>({});
+  const [sources, setSources] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState<string | null>(null);
+  const [rawTexts, setRawTexts] = useState<string[]>([]);
+  const [parsing, setParsing] = useState<string | null>(null);
+  const [parseError, setParseError] = useState("");
+  const [search, setSearch] = useState<SearchState>({ status: "idle" });
+  const [saved, setSaved] = useState<LibraryFoodRecord[]>([]);
+  const [recents, setRecents] = useState<RecentMealEntry[]>([]);
+  const [showAllSaved, setShowAllSaved] = useState(false);
+  // "Kayıtlı öğünler" düzenleme kipi: satırlar eklemez, her satırda sil düğmesi çıkar (yanlışlıkla silme olmasın).
+  const [editingSaved, setEditingSaved] = useState(false);
+  const [savedError, setSavedError] = useState("");
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [camera, setCamera] = useState<CameraMode | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [barcodeBusy, setBarcodeBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [invalidKey, setInvalidKey] = useState<string | null>(null);
+  const keyRef = useRef(0);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  // Ayrıştırma sürerken öğün elle değişirse dönen cevap seçimi ezmesin (async kapanış eski değeri görür).
+  const slotExplicitRef = useRef(request.explicit);
+  // Ayrıştırma ya da "Gözden geçir" düğmesi kaybolunca odak body'ye değil taslak başlığına gider.
+  const draftHeadingRef = useRef<HTMLDivElement>(null);
+  const parseAbortRef = useRef<AbortController | null>(null);
+  // Bu oturumda silinen kayıtlı öğünler: silmeden önce başlamış bir liste okuması onları geri getirmesin.
+  const deletedSavedRef = useRef(new Set<string>());
+  // Silinen satırın düğmesi kalkınca odak sıradaki satırın sil düğmesine, liste boşaldıysa "Bitti"ye gider.
+  const savedDeleteButtonsRef = useRef(new Map<string, HTMLButtonElement>());
+  const savedToggleRef = useRef<HTMLButtonElement>(null);
+  const { showToast } = useToast();
+  const speech = useSpeechCapture();
+  const { start: startSpeech, finish: finishSpeech, abort: abortSpeech } = speech;
 
-// Öğün ekle paneli (P2 sheet "meal", P3 p13): öğün seçimi → yöntem (Yaz / Sesle söyle / Etiket fotoğrafı / Kayıtlı
-// öğünler) → Lumi ayrıştırır → onay. AI kayıt yapmaz; kalemler onay adımında düzeltilip "…e ekle" ile kaydedilir.
-// Barkod ve tabak fotoğrafı backend'de olmadığı için yer almaz.
-export function MealAddSheet({ request, voiceAvailable, onClose, onSaveItems, onAddFood, onDone }: MealAddSheetProps) {
-  const [flow, setFlow] = useState<FlowState>(() => initialFlow(request));
-  const [foods, setFoods] = useState<FoodsState>({ status: "loading", list: [], error: "" });
-  const [showAllFoods, setShowAllFoods] = useState(false);
-  const [addingFoodId, setAddingFoodId] = useState<string | null>(null);
-  const [foodError, setFoodError] = useState("");
-  const abortRef = useRef<AbortController | null>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
+  const nextKey = () => `k${(keyRef.current += 1)}`;
 
-  const patch = useCallback((next: Partial<FlowState>) => setFlow((current) => ({ ...current, ...next })), []);
-
-  // Her açılışta akış baştan başlar (kapanırken son adım görünür kalır). Kaydedilmeden kapanan panelde yazılan ya da
-  // söylenen metin korunur: yanlışlıkla kapatınca "Yaz" adımında aynen geri gelir (başarılı kayıtta temizlenir).
+  // Her açılışta öğün isteğe göre ayarlanır. Kaydedilmeden kapanan panelin taslağı ve yazısı korunur (yanlışlıkla
+  // kapatınca geri gelir); başarılı kayıtta temizlenir. Kapanışta iptal edilen ayrıştırma ve dinleme durumu sıfırlanır,
+  // yazı kutuda kaldığı için yeniden gönderilebilir.
   const [seen, setSeen] = useState(request);
   if (seen !== request) {
     setSeen(request);
+    // Panel kapanınca kamera da kapanır (kayıt bitince açık kalmasın).
+    if (!request.open) setCamera(null);
     if (request.open && !seen.open) {
-      setFlow(initialFlow(request, flow.text));
-      setShowAllFoods(false);
-      setAddingFoodId(null);
-      setFoodError("");
+      setSlot(request.meal);
+      setSlotExplicit(request.explicit);
+      setError("");
+      setParseError("");
+      setShowAllSaved(false);
+      setEditingSaved(false);
+      setSavedError("");
+      setParsing(null);
+      setVoiceActive(false);
     }
   }
 
-  const loadFoods = useCallback(async () => {
-    setFoods((current) => ({ ...current, status: "loading", error: "" }));
-    const result = await fetchLibraryFoods(createClient());
-    setFoods(
-      result.status === "ready"
-        ? { status: "ready", list: result.data, error: "" }
-        : { status: "error", list: [], error: result.status === "error" ? result.error : result.reason },
-    );
-  }, []);
-
+  // Kayıtlı öğünler ve son yenenler açılışta okunur (salt okunur, RLS).
   useEffect(() => {
     if (!request.open) {
-      abortRef.current?.abort();
+      parseAbortRef.current?.abort();
+      abortSpeech();
       return;
     }
-    void loadFoods();
-  }, [request.open, loadFoods]);
+    let cancelled = false;
+    const supabase = createClient();
+    void Promise.all([fetchLibraryFoods(supabase, SAVED_LIMIT), fetchRecentMealEntries(supabase)]).then(([library, recent]) => {
+      if (cancelled) return;
+      if (library.status === "ready") setSaved(library.data.filter((food) => !deletedSavedRef.current.has(food.id)));
+      if (recent.status === "ready") setRecents(pickRecentFoods(recent.data));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [request.open, abortSpeech]);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => () => parseAbortRef.current?.abort(), []);
 
-  // Adım değişince odak içeriğin başına gelir (ekran okuyucu yeni adımı okur); yazı adımı alanı kendisi odaklar.
   useEffect(() => {
-    if (!request.open || flow.step === "choose" || flow.step === "type") return;
-    contentRef.current?.focus({ preventScroll: true });
-  }, [flow.step, request.open]);
+    slotExplicitRef.current = slotExplicit;
+  }, [slotExplicit]);
 
-  const goTo = (step: Step, extra: Partial<FlowState> = {}) => {
-    abortRef.current?.abort();
-    patch({ step, error: "", ...extra });
-  };
+  // Kutu yazıya göre büyür (en fazla 5 satır); ayrıştırma sonrası boşalınca tek satıra döner.
+  useLayoutEffect(() => {
+    const area = inputRef.current;
+    if (!area) return;
+    area.style.height = "auto";
+    area.style.height = `${Math.min(area.scrollHeight, 110)}px`;
+  }, [query, voiceActive, request.open]);
 
-  const back = () => {
-    if (flow.step === "parsing" || flow.step === "confirm") {
-      const target: Step = flow.source === "label" ? (flow.step === "confirm" && flow.plan ? "label" : "photo") : "type";
-      goTo(target, { saving: false });
-      return;
-    }
-    if (flow.step === "label") {
-      goTo("photo");
-      return;
-    }
-    goTo("choose");
-  };
+  const trimmed = query.trim();
+  const sentence = looksLikeMealSentence(trimmed);
+  // Barkodun altındaki numara (kamerasız masaüstü ya da okunmayan barkod): kutudan aranır.
+  const barcodeNumber = BARCODE_PATTERN.test(trimmed);
+  const mode: "voice" | "home" | "barcode" | "sentence" | "search" = voiceActive
+    ? "voice"
+    : !trimmed || parsing !== null
+      ? "home"
+      : barcodeNumber
+        ? "barcode"
+        : sentence
+          ? "sentence"
+          : "search";
 
-  const toConfirmItems = (sources: ConfirmItem["original"][]) =>
-    sources.map((original, index) => ({ draft: toMealDraft(original, `item-${index}`), original, saveToLibrary: false }));
-
-  const parseText = async (text: string, source: Source) => {
-    const clean = text.trim();
-    if (!clean) return;
-    abortRef.current?.abort();
+  // Arama: tek sözcük/öbek yazılırken gecikmeli; yeni yazı eski isteği iptal eder.
+  useEffect(() => {
+    if (mode !== "search" || trimmed.length < 2) return;
     const controller = new AbortController();
-    abortRef.current = controller;
-    patch({ step: "parsing", source, text: clean, error: "" });
+    const timer = window.setTimeout(() => {
+      setSearch({ status: "loading", query: trimmed });
+      requestFoodSearch(trimmed, controller.signal)
+        .then((result) =>
+          setSearch(result.ok ? { status: "ready", query: trimmed, result: result.data } : { status: "error", query: trimmed, error: result.error }),
+        )
+        .catch(() => {
+          // Yeni yazı ya da kapanış iptal etti.
+        });
+    }, SEARCH_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [mode, trimmed]);
+
+  const appendItems = useCallback((next: ComposeItem[], sourceId?: string) => {
+    setItems((current) => [...current, ...next]);
+    if (sourceId && next[0]) setSources((current) => ({ ...current, [sourceId]: next[0].key }));
+    setError("");
+    setInvalidKey(null);
+  }, []);
+
+  const removeItem = (key: string) => {
+    setItems((current) => current.filter((item) => item.key !== key));
+    setSources((current) => Object.fromEntries(Object.entries(current).filter(([, value]) => value !== key)));
+    setInvalidKey((current) => (current === key ? null : current));
+    // Taslak boşalınca eski ayrıştırma metni ve notu da gider (kayda yanlış raw_input gitmesin).
+    if (items.every((item) => item.key === key)) {
+      setRawTexts([]);
+      setNotes(null);
+    }
+  };
+
+  const focusDraft = () => window.requestAnimationFrame(() => draftHeadingRef.current?.focus({ preventScroll: true }));
+
+  const toggleSource = (sourceId: string, create: () => ComposeItem) => {
+    const existing = sources[sourceId];
+    if (existing && items.some((item) => item.key === existing)) {
+      removeItem(existing);
+      return;
+    }
+    appendItems([create()], sourceId);
+  };
+
+  const parseText = async (text: string) => {
+    const clean = text.trim().slice(0, MAX_MEAL_TEXT_LENGTH);
+    if (!clean) return;
+    parseAbortRef.current?.abort();
+    const controller = new AbortController();
+    parseAbortRef.current = controller;
+    setParsing(clean);
+    setParseError("");
 
     try {
       const result = await requestMealParse(clean, controller.signal);
       if (controller.signal.aborted) return;
+      setParsing(null);
       if (!result.ok) {
-        patch({ step: "type", error: result.error });
+        setParseError(result.error);
+        setQuery((current) => current || clean);
         return;
       }
-      setFlow((current) => {
-        const items = result.data.items.map((item) => (current.slotExplicit ? { ...item, meal: current.slot } : item));
-        const meals = new Set(items.map((item) => item.meal));
-        return {
-          ...current,
-          step: "confirm",
-          slot: meals.size === 1 ? items[0].meal : current.slot,
-          items: toConfirmItems(items),
-          notes: result.data.notes,
-          expanded: null,
-          itemErrors: {},
-          error: "",
-        };
-      });
+      if (result.data.items.length === 0) {
+        setParseError(result.data.notes || "Eklenecek yiyecek bulamadım. Biraz daha açık yazar mısın?");
+        setQuery((current) => current || clean);
+        return;
+      }
+      // Tek öğünlü cevap seçili öğünü günceller; karışık cevapta kalemler kendi öğünlerine yazılır (elle seçim yoksa).
+      const meals = new Set(result.data.items.map((item) => item.meal));
+      if (!slotExplicitRef.current && meals.size === 1) setSlot(result.data.items[0].meal);
+      appendItems(result.data.items.map((item) => fromParsedItem(item, nextKey())));
+      setNotes(result.data.notes);
+      setRawTexts((current) => [...current, clean]);
+      // Ayrıştırılan metin kutudan kalkar; kutu bir sonraki ekleme için boşalır.
+      setQuery((current) => (current.trim() === clean ? "" : current));
+      focusDraft();
     } catch {
-      // Panel kapandı ya da geri dönüldü: istek iptal edildi.
+      // Panel kapandı ya da yeni bir ayrıştırma başladı.
     }
   };
 
-  const handleFile = async (file: File) => {
-    patch({ preparingImage: true, error: "" });
-    try {
-      const image = await prepareLabelImage(file);
-      patch({ image, preparingImage: false });
-    } catch (error) {
-      patch({ preparingImage: false, error: error instanceof Error ? error.message : "Fotoğraf hazırlanamadı." });
-    }
+  // Ses: dinleme bitince metin doğrudan ayrıştırılır (tek adım). Hata olursa panel yazmaya yönlendirir.
+  useEffect(() => {
+    if (!voiceActive || speech.status !== "done") return;
+    setVoiceActive(false);
+    void parseText(speech.transcript);
+    // parseText her render'da yeniden oluşur; yalnız dinleme sonucuna tepki verilir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceActive, speech.status, speech.transcript]);
+
+  const startVoice = () => {
+    setParseError("");
+    setVoiceActive(true);
+    startSpeech();
   };
 
-  const readLabel = async () => {
-    const image = flow.image;
-    if (!image) return;
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    patch({ step: "parsing", source: "label", error: "" });
-
-    try {
-      const result = await requestLabelParse({ media_type: image.media_type, data: image.data }, controller.signal);
-      if (controller.signal.aborted) return;
-      if (!result.ok) {
-        patch({ step: "photo", error: result.error });
-        return;
-      }
-      const plan = planLabelAmount(result.data);
-      if (!plan) {
-        patch({
-          step: "photo",
-          error: `Etikette kalori değeri okunamadı.${result.data.notes ? ` ${result.data.notes}` : ""} Daha net bir fotoğrafla dene ya da yazarak ekle.`,
-        });
-        return;
-      }
-      patch({ step: "label", label: result.data, plan, amountText: String(plan.defaultAmount).replace(".", ",") });
-    } catch {
-      // İptal edildi.
-    }
+  const cancelVoice = (text = "") => {
+    abortSpeech();
+    setVoiceActive(false);
+    if (text) setQuery(text);
+    window.requestAnimationFrame(() => inputRef.current?.focus());
   };
 
-  const continueLabel = () => {
-    if (!flow.label || !flow.plan) return;
-    const amount = Number(flow.amountText.replace(",", "."));
-    const source = labelToDraftSource(flow.label, flow.plan, amount, flow.slot);
-    patch({
-      step: "confirm",
-      items: toConfirmItems([{ ...source, library_food_id: null }]),
-      notes: null,
-      expanded: null,
-      itemErrors: {},
+  const focusInput = () => {
+    setQuery("");
+    window.requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
     });
   };
 
-  const updateItem = (key: string, next: Partial<ConfirmItem>) =>
-    setFlow((current) => {
-      const itemErrors = { ...current.itemErrors };
-      delete itemErrors[key];
-      return {
-        ...current,
-        items: current.items.map((item) => (item.draft.key === key ? { ...item, ...next } : item)),
-        itemErrors,
-        error: "",
-      };
-    });
-
-  const removeItem = (key: string) =>
-    setFlow((current) => ({
-      ...current,
-      items: current.items.filter((item) => item.draft.key !== key),
-      expanded: current.expanded === key ? null : current.expanded,
-    }));
-
-  const confirm = async () => {
-    if (flow.saving || flow.items.length === 0) return;
-    const errors: Record<string, string> = {};
-    const confirmed: ConfirmedMealItem[] = [];
-    for (const item of flow.items) {
-      const validated = validateMealDraft(item.draft);
-      if (!validated.ok) {
-        errors[item.draft.key] = validated.error;
-        continue;
-      }
-      confirmed.push({
-        values: validated.value,
-        libraryFoodId: resolveLibraryFoodId(validated.value, item.original),
-        saveToLibrary: item.saveToLibrary && isCorrectedItem(validated.value, item.original),
-      });
-    }
-    if (Object.keys(errors).length > 0) {
-      patch({ itemErrors: errors, expanded: Object.keys(errors)[0], error: "İşaretli kalemi düzelt." });
-      return;
-    }
-
-    patch({ saving: true, error: "" });
-    const result = await onSaveItems(confirmed, flow.source === "label" ? "" : flow.text);
+  const lookupBarcodeNumber = async (code: string) => {
+    setBarcodeBusy(true);
+    setParseError("");
+    const result = await requestBarcodeLookup(code);
+    setBarcodeBusy(false);
     if (!result.ok) {
-      patch({ saving: false, error: result.error });
+      setParseError(result.error);
       return;
+    }
+    if (result.data.status !== "found") {
+      setParseError(
+        result.data.status === "incomplete"
+          ? "Ürün bulundu ama kalori bilgisi yok. Besin değerleri tablosunu kamerayla çekersen Lumi okur."
+          : "Bu barkod listede yok. Besin değerleri tablosunu kamerayla çekersen Lumi okur.",
+      );
+      return;
+    }
+    appendItems([fromBarcodeProduct(result.data.product, nextKey())]);
+    setQuery("");
+    focusDraft();
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (barcodeNumber) void lookupBarcodeNumber(trimmed);
+    else if (trimmed) void parseText(trimmed);
+  };
+
+  const setGrams = (key: string, text: string) => {
+    setGramsText((current) => ({ ...current, [key]: text }));
+    const grams = parseGrams(text);
+    // Kullanıcının yazdığı gram artık tahmin değildir.
+    setItems((current) => current.map((item) => (item.key === key ? { ...item, grams, gramsEstimated: false } : item)));
+    setInvalidKey((current) => (current === key ? null : current));
+    setError("");
+  };
+
+  const chooseAlternative = (key: string, option: ReferenceOption) =>
+    setItems((current) => current.map((item) => (item.key === key ? withAlternative(item, option) : item)));
+
+  // Kameradan gelen kalemler: "save" taslakla birlikte hemen kaydeder, "draft" taslağa ekleyip kutuya döner,
+  // "more" taslağa ekler ve kamerada kalır.
+  const addFromCamera = (addition: CameraAddition) => {
+    const added = addition.items.map((item) => ({ ...item, key: nextKey() }));
+    if (addition.notes) setNotes(addition.notes);
+    if (addition.action === "save") {
+      setCamera(null);
+      void confirm(added);
+      return;
+    }
+    appendItems(added);
+    if (addition.action === "draft") {
+      setCamera(null);
+      focusInput();
+    }
+  };
+
+  const confirm = async (extra: ComposeItem[] = []) => {
+    const all = [...items, ...extra];
+    // Kameradan gelenler kayıt başarısız olsa ya da başka kayıt sürse de kaybolmasın: önce taslağa eklenir.
+    if (extra.length > 0) appendItems(extra);
+    if (saving || all.length === 0) return;
+    const validation = validateCompose(all);
+    if (!validation.ok) {
+      setInvalidKey(validation.key);
+      setError(validation.error);
+      return;
+    }
+    setSaving(true);
+    setError("");
+    const entries = toComposeEntries(all, slot, slotExplicit);
+    const result = await onSaveEntries(entries, rawTexts.join("\n"));
+    setSaving(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    // Okutulan paketler (ve barkodu bulunamayıp etiketi okunanlar) kütüphaneye barkoduyla eklenir; sonraki okutma
+    // anında gelir. Bu kayıt hata verse de öğün kalır.
+    const supabase = createClient();
+    for (const item of all) {
+      const food = barcodeLibraryFood(item);
+      if (food) void rememberBarcodeFood(supabase, food);
     }
     const message = addedMessage(
-      confirmed.map((item) => item.values.name),
-      confirmed.map((item) => item.values.meal),
+      entries.map((entry) => entry.name),
+      entries.map((entry) => entry.meal),
     );
-    // Kaydedilen metin bir sonraki açılışta geri gelmesin (kapanış animasyonunda onay adımı görünür kalır).
-    patch({ text: "" });
-    onDone(result.data.libraryFailures > 0 ? `${message}. Bazı düzeltmeler kütüphaneye kaydedilemedi.` : message);
+    // Yalnız kaydedilenler çıkar: kayıt sürerken eklenen kalem taslakta kalır.
+    const savedKeys = new Set(all.map((item) => item.key));
+    setItems((current) => current.filter((item) => !savedKeys.has(item.key)));
+    setGramsText((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !savedKeys.has(key))));
+    setSources((current) => Object.fromEntries(Object.entries(current).filter(([, key]) => !savedKeys.has(key))));
+    setNotes(null);
+    setRawTexts([]);
+    setQuery("");
+    onDone(message);
   };
 
-  const addFood = async (food: LibraryFood) => {
-    if (addingFoodId) return;
-    setAddingFoodId(food.id);
-    setFoodError("");
-    const result = await onAddFood(food, flow.slot);
-    setAddingFoodId(null);
+  // Kayıtlı öğün silme: satır hemen kalkar, kayıt da hemen silinir. Öğün kalemi silmesi gibi "Geri al" süresince
+  // ertelenmez: yanlış okunmuş barkodlu ürün hemen yeniden okutulduğunda, aramada ve Lumi ayrıştırmasında sunucu
+  // kütüphanesinden gelmemeli. Hata olursa satır eski yerine döner. "Geri al" ürünü aynı değerlerle yeniden yazar.
+  const deleteSaved = async (food: LibraryFoodRecord) => {
+    const index = saved.findIndex((item) => item.id === food.id);
+    if (index < 0) return;
+    const focusId = libraryFocusAfterRemoval(saved, food.id);
+    deletedSavedRef.current.add(food.id);
+    setSavedError("");
+    setSaved((current) => withoutLibraryFood(current, food.id));
+    window.requestAnimationFrame(() => {
+      const target = (focusId ? savedDeleteButtonsRef.current.get(focusId) : undefined) ?? savedToggleRef.current;
+      target?.focus();
+    });
+
+    const result = await deleteLibraryFood(createClient(), food.id);
     if (!result.ok) {
-      setFoodError(result.error);
+      deletedSavedRef.current.delete(food.id);
+      setSaved((current) => withLibraryFood(current, food, index));
+      setSavedError(result.error);
       return;
     }
-    onDone(addedMessage([food.name], [flow.slot]));
+    showToast({
+      text: `${food.name} kayıtlı öğünlerden silindi`,
+      kind: "delete",
+      onUndo: () => void restoreSaved(food, index),
+    });
   };
 
-  const setVoiceTitle = useCallback((voiceTitle: string) => patch({ voiceTitle }), [patch]);
-
-  const meals = flow.items.map((item) => item.draft.meal);
-  const uniformSlot = flow.step === "confirm" ? (new Set(meals).size === 1 ? meals[0] : null) : flow.slot;
-  const titles: Record<Step, string> = {
-    choose: "Öğün ekle",
-    type: "Yazarak ekle",
-    voice: flow.voiceTitle,
-    photo: "Etiket fotoğrafı",
-    label: "Ne kadar yedin?",
-    parsing: flow.source === "label" ? "Lumi etiketi okuyor…" : "Lumi ayrıştırıyor…",
-    confirm: flow.items.length ? "Lumi şunları buldu" : "Kalem bulunamadı",
+  const restoreSaved = async (food: LibraryFoodRecord, index: number) => {
+    const result = await restoreLibraryFood(createClient(), food);
+    if (!result.ok) {
+      showToast({ text: result.error, kind: "info" });
+      return;
+    }
+    setSaved((current) => withLibraryFood(current, result.data, index));
   };
-  const canBack = flow.step !== "choose";
-  const backLabel = flow.step === "type" || flow.step === "voice" || flow.step === "photo" ? "Yöntemlere dön" : "Geri";
 
-  // Geri butonu başlığın (h2) dışında, başlık satırının ek alanında durur ve görsel olarak başa alınır (prototipteki
-  // gibi başlığın solunda); başlığın erişilebilir adı yalnız adım adıdır. <1024'te panel tutamacının 44 px'lik vuruş
-  // alanı başlık satırının üst 15 px'ine biner: z-[2] ile buton tutamacın üstünde kalır, üst kenarına dokunmak paneli
-  // kapatmaz (ayrıştırılmış kalemler kaybolmaz).
-  const headerExtra = (
-    <>
-      {canBack ? (
-        <IconButton variant="tint" label={backLabel} onClick={back} className="relative z-[2] order-first">
-          <SolarIcon name="alt-arrow-left" size={18} />
-        </IconButton>
-      ) : null}
-      {uniformSlot ? (
-        <span className="glass-tint flex-none rounded-full px-[10px] py-[5px] text-[12px] font-[650] leading-4 text-lm-pri-text">
-          {MEAL_LABELS[uniformSlot]}
-        </span>
-      ) : null}
-    </>
-  );
+  const toggleSavedEditing = () => {
+    setSavedError("");
+    setEditingSaved((value) => !value);
+    // Liste boşken "Bitti" bölümle birlikte kalkar; odak body'ye değil yazı kutusuna gider.
+    if (editingSaved && saved.length === 0) window.requestAnimationFrame(() => inputRef.current?.focus());
+  };
 
-  const methods: Method[] = [
-    { key: "type", title: "Yaz", sub: "Lumi ayrıştırır", icon: "pen-new-square" },
-    ...(voiceAvailable ? [{ key: "voice", title: "Sesle söyle", sub: "Konuş, Lumi yazsın", icon: "microphone" } as Method] : []),
-    { key: "photo", title: "Etiket fotoğrafı", sub: "Besin değerleri tablosu", icon: "camera" },
-  ];
-  const visibleFoods = showAllFoods ? foods.list : foods.list.slice(0, visibleFoodsLimit);
-  const totals = sumValidDrafts(flow.items.map((item) => item.draft));
+  const totals = composeTotals(items);
+  const meals = composeMeals(items, slot, slotExplicit);
+  const mixedMeals = meals.length > 1;
+  const searchReady = search.status === "ready" && search.query === trimmed ? search.result : null;
+  const searchLoading = mode === "search" && (search.status === "loading" || (search.status !== "ready" && trimmed.length >= 2) || (search.status === "ready" && search.query !== trimmed));
+  const visibleSaved = showAllSaved ? saved : saved.slice(0, VISIBLE_SAVED);
 
   return (
-    <Sheet
-      open={request.open}
-      onClose={onClose}
-      title={titles[flow.step]}
-      ariaLabel="Öğün ekle"
-      size="lg"
-      headerExtra={headerExtra}
-    >
-      <div ref={contentRef} tabIndex={-1} className="outline-none">
-        {flow.step === "choose" ? (
-          <>
-            <MealSlotPicker value={flow.slot} onChange={(meal) => patch({ slot: meal, slotExplicit: true })} />
+    <>
+      <Sheet
+        open={request.open && camera === null}
+        onClose={onClose}
+        title="Öğün ekle"
+        ariaLabel="Öğün ekle"
+        description={dayHint ?? undefined}
+        size="lg"
+      >
+        <MealSlotPicker
+          value={slot}
+          onChange={(meal) => {
+            setSlot(meal);
+            setSlotExplicit(true);
+          }}
+        />
 
-            <SectionCaption className="mt-4">Nasıl eklemek istersin?</SectionCaption>
-            <div className={cn("mt-2 grid grid-cols-2 gap-2", methods.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
-              {methods.map((method, index) => (
-                <button
-                  key={method.key}
-                  type="button"
-                  onClick={() => goTo(method.key, method.key === "photo" ? { image: null } : {})}
-                  className={cn(
-                    "glass-tint lm-press lm-hv flex min-h-[84px] flex-col items-start gap-2 rounded-[20px] p-3 text-left text-lm-ink",
-                    methods.length % 2 === 1 && index === methods.length - 1 && "col-span-2 lg:col-span-1",
-                  )}
-                >
-                  <span aria-hidden="true" className="grid h-[38px] w-[38px] place-items-center rounded-[12px] bg-lm-pri-soft text-lm-pri-text">
-                    <SolarIcon name={method.icon} variant="duotone" size={22} />
-                  </span>
-                  <span className="flex flex-col gap-px">
-                    <span className="text-[15px] font-[650] leading-[19px]">{method.title}</span>
-                    <span className="lm-mut text-[12px] font-medium leading-4">{method.sub}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <SectionCaption className="mt-4">Kayıtlı öğünler</SectionCaption>
-            <div className="mt-2" aria-busy={foods.status === "loading" || undefined}>
-              {foods.status === "loading" && foods.list.length === 0 ? (
-                <div className="flex flex-col gap-[6px]" aria-hidden="true">
-                  {[0, 1].map((index) => (
-                    <span key={index} className="glass-tint block h-[52px] animate-pulse rounded-[16px]" />
-                  ))}
-                </div>
-              ) : foods.status === "error" ? (
-                <div className="flex items-center justify-between gap-3">
-                  <p className="lm-mut text-[14px] font-medium">{foods.error}</p>
-                  <Button variant="tint" onClick={() => void loadFoods()}>
-                    Tekrar dene
-                  </Button>
-                </div>
-              ) : foods.list.length === 0 ? (
-                <p className="lm-sub mx-1">
-                  Henüz kayıtlı öğün yok. Onaylarken düzelttiğin kalemleri kütüphanene kaydedebilirsin.
-                </p>
-              ) : (
-                <>
-                  <ul className="flex flex-col gap-[6px]">
-                    {visibleFoods.map((food) => (
-                      <li key={food.id}>
-                        <button
-                          type="button"
-                          onClick={() => void addFood(food)}
-                          disabled={addingFoodId !== null}
-                          aria-label={`${food.name}, ${formatInteger(food.kcal)} kcal. ${MEAL_TARGET_COPY[flow.slot].add}`}
-                          className="glass-tint lm-press lm-hv flex min-h-[52px] w-full items-center gap-[10px] rounded-[16px] py-2 pl-[14px] pr-2 text-left text-lm-ink disabled:cursor-default"
-                        >
-                          <span className="flex min-w-0 flex-1 flex-col">
-                            <span className="text-[14px] font-[650] leading-[18px] [overflow-wrap:anywhere]">{food.name}</span>
-                            {food.serving_description ? (
-                              <span className="lm-mut truncate text-[12px] font-medium leading-4">{food.serving_description}</span>
-                            ) : null}
-                          </span>
-                          <span className="flex-none whitespace-nowrap text-[13px] font-[650]">{formatInteger(food.kcal)} kcal</span>
-                          <span aria-hidden="true" className="grid h-[34px] w-[34px] flex-none place-items-center rounded-full text-lm-pri-text">
-                            {addingFoodId === food.id ? <span className="lm-spin h-4 w-4" /> : <SolarIcon name="add-circle" size={20} />}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  {foods.list.length > visibleFoodsLimit ? (
-                    <Button variant="ghost" className="mt-1" onClick={() => setShowAllFoods((value) => !value)}>
-                      {showAllFoods ? "Daha az göster" : `Tümünü göster (${foods.list.length})`}
-                    </Button>
-                  ) : null}
-                </>
-              )}
-              {foodError ? <StepError>{foodError}</StepError> : null}
-            </div>
-          </>
-        ) : null}
-
-        {flow.step === "type" ? (
-          <TypeStep text={flow.text} error={flow.error} onChange={(text) => patch({ text, error: "" })} onSubmit={() => void parseText(flow.text, "text")} />
-        ) : null}
-
-        {flow.step === "voice" ? (
-          <VoiceStep
-            onTitle={setVoiceTitle}
-            onParse={(text) => void parseText(text, "voice")}
-            onEditText={(text) => goTo("type", { text: text || flow.text, source: "text" })}
-          />
-        ) : null}
-
-        {flow.step === "photo" ? (
-          <PhotoStep image={flow.image} preparing={flow.preparingImage} error={flow.error} onFile={(file) => void handleFile(file)} onRead={() => void readLabel()} />
-        ) : null}
-
-        {flow.step === "label" && flow.label && flow.plan ? (
-          <LabelAmountStep
-            label={flow.label}
-            plan={flow.plan}
-            amountText={flow.amountText}
-            onAmountText={(amountText) => patch({ amountText })}
-            onContinue={continueLabel}
-          />
-        ) : null}
-
-        {flow.step === "parsing" ? <ParsingStep label={titles.parsing} /> : null}
-
-        {flow.step === "confirm" ? (
-          <>
-            {flow.notes ? <LumiNote text={flow.notes} /> : null}
-            {flow.items.length === 0 ? (
-              <p className="glass-tint mt-3 rounded-[16px] p-4 text-center text-[14px] font-medium text-lm-ink2">
-                Eklenecek kalem bulunamadı. Metni değiştirip tekrar dene.
+        {/* Tek kutu: yaz (cümle → Lumi ayrıştırır), ara (tek sözcük), söyle, kamera. */}
+        <div
+          className={cn(
+            "glass-control relative mt-3 flex items-start gap-2 rounded-[20px] py-2 pl-[14px] pr-2 transition-shadow focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]",
+            voiceActive && "shadow-[0_0_0_2px_var(--pri),0_0_0_6px_rgba(109,74,255,0.16)]",
+          )}
+        >
+          <span aria-hidden="true" className={cn("grid h-10 flex-none place-items-center", voiceActive ? "text-lm-pri-text" : "text-lm-ink2")}>
+            {voiceActive ? <SolarIcon name="microphone" variant="bold" size={20} /> : <SolarIcon name="magnifier" size={20} />}
+          </span>
+          <label className="min-w-0 flex-1 py-[9px]">
+            <span className="sr-only">Ne yedin? Yaz ya da ara</span>
+            {voiceActive ? (
+              <p aria-live="polite" className="min-h-[22px] text-[16px] font-medium leading-[22px] [overflow-wrap:anywhere]">
+                {speech.transcript || <span className="text-lm-ink2">Dinliyorum…</span>}
               </p>
             ) : (
-              <ul className={cn("flex flex-col gap-2", flow.notes && "mt-3")}>
-                {flow.items.map((item, index) => {
-                  const open = flow.expanded === item.draft.key;
-                  const itemError = flow.itemErrors[item.draft.key];
-                  const validated = validateMealDraft(item.draft);
-                  const corrected = validated.ok && isCorrectedItem(validated.value, item.original);
-                  const kcal = validated.ok ? validated.value.kcal : null;
-                  const amount = validated.ok ? describeAmount(validated.value) : "";
-                  const editorId = `meal-confirm-editor-${item.draft.key}`;
-                  return (
-                    <li
-                      key={item.draft.key}
-                      className={cn("glass-tint lm-rise rounded-[16px]", itemError && "border-[var(--rose)]")}
-                      style={{ animationDelay: `${index * 80}ms` }}
-                    >
-                      <button
-                        type="button"
-                        aria-expanded={open}
-                        aria-controls={open ? editorId : undefined}
-                        onClick={() => patch({ expanded: open ? null : item.draft.key })}
-                        className="flex min-h-[52px] w-full items-center gap-3 rounded-[16px] px-[14px] py-3 text-left text-lm-ink"
-                      >
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="text-[15px] font-semibold leading-5 [overflow-wrap:anywhere]">
-                            {item.draft.name || `Kalem ${index + 1}`}
-                          </span>
-                          {amount ? <span className="lm-mut text-[12px] font-medium leading-4">{amount}</span> : null}
-                        </span>
-                        <span className="flex-none whitespace-nowrap text-[14px] font-[650]">{kcal === null ? "—" : `${formatInteger(kcal)} kcal`}</span>
-                        <SolarIcon name={open ? "alt-arrow-up" : "pen"} size={16} className="flex-none text-lm-pri-text" />
-                        <span className="sr-only">{open ? "Düzenlemeyi kapat" : "Düzenle"}</span>
-                      </button>
-                      {itemError && !open ? <p className="lm-err mx-[14px] mb-3 mt-0">{itemError}</p> : null}
-                      {open ? (
-                        <div id={editorId} className="border-t border-lm-track px-[14px] pb-3 pt-3">
-                          <MealItemEditor
-                            draft={item.draft}
-                            idPrefix={`confirm-${item.draft.key}`}
-                            onChange={(draft) => updateItem(item.draft.key, { draft })}
-                          />
-                          {corrected ? (
-                            <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-[14px] font-medium">
-                              <input
-                                type="checkbox"
-                                checked={item.saveToLibrary}
-                                onChange={(event) => updateItem(item.draft.key, { saveToLibrary: event.target.checked })}
-                                className="h-5 w-5 flex-none accent-[var(--pri)]"
-                              />
-                              Düzeltmeyi kütüphaneme kaydet
-                            </label>
-                          ) : null}
-                          {itemError ? <StepError>{itemError}</StepError> : null}
-                          <Button variant="ghost" className="mt-1 text-lm-rose-text" onClick={() => removeItem(item.draft.key)}>
-                            <SolarIcon name="trash-bin-minimalistic" size={18} />
-                            Kalemi çıkar
-                          </Button>
-                        </div>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
+              <textarea
+                ref={inputRef}
+                rows={1}
+                value={query}
+                maxLength={MAX_MEAL_TEXT_LENGTH}
+                enterKeyHint="send"
+                autoComplete="off"
+                placeholder="Ne yedin? Yaz ya da ara"
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setParseError("");
+                }}
+                onKeyDown={handleKeyDown}
+                className="block max-h-[110px] w-full resize-none bg-transparent text-[16px] leading-[22px] text-lm-ink outline-none placeholder:text-lm-ink2 focus-visible:outline-none"
+              />
             )}
-            {flow.items.length ? (
-              <p className="lm-sub mx-1 mt-2">
-                {`Toplam ${formatInteger(totals.kcal)} kcal · ${formatMacroLine(totals.protein_g, totals.carbs_g, totals.fat_g)}`}
-              </p>
-            ) : null}
-            {flow.error ? <StepError>{flow.error}</StepError> : null}
-            <div className={cn(STEP_ACTIONS_CLASS, "mt-4")}>
-              <Button variant="tint" onClick={back} disabled={flow.saving} className="h-[52px] flex-1 rounded-[18px] font-[650]">
-                Düzelt
+          </label>
+          {!voiceActive && query ? (
+            <button
+              type="button"
+              aria-label="Yazdığını temizle"
+              onClick={() => {
+                setQuery("");
+                setParseError("");
+                inputRef.current?.focus();
+              }}
+              className="grid h-10 w-10 flex-none place-items-center rounded-full text-lm-ink2"
+            >
+              <SolarIcon name="close" size={18} />
+            </button>
+          ) : null}
+          {!voiceActive && !query ? (
+            <>
+              {voiceAvailable ? (
+                <button
+                  type="button"
+                  aria-label="Sesle söyle"
+                  onClick={startVoice}
+                  className="lm-press grid h-10 w-10 flex-none place-items-center rounded-full bg-lm-pri-soft text-lm-pri-text"
+                >
+                  <SolarIcon name="microphone" size={20} />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                aria-label="Kamera: tabak fotoğrafı, barkod ya da besin etiketi"
+                onClick={() => setCamera("photo")}
+                disabled={saving || parsing !== null}
+                className="lm-press grid h-10 w-10 flex-none place-items-center rounded-full bg-[var(--pri)] text-[var(--on-pri)] disabled:opacity-50"
+              >
+                <SolarIcon name="camera" variant="bold" size={20} />
+              </button>
+            </>
+          ) : null}
+        </div>
+        {mode === "home" && items.length === 0 && !parsing ? (
+          <p className="lm-mut mx-1 mt-2 flex items-center gap-[6px] text-[12px] font-[550] leading-4">
+            <SolarIcon name="camera" size={14} />
+            Kamera tabağı, barkodu ve besin etiketini tanır
+          </p>
+        ) : null}
+        {parseError ? <StepError>{parseError}</StepError> : null}
+
+        <div className="mt-[14px]">
+          {mode === "voice" ? (
+            <div className="flex flex-col items-center gap-[14px] pt-3">
+              <span className={styles.micWrap}>
+                {speech.status === "listening" ? (
+                  <>
+                    <span aria-hidden="true" className={styles.micRipple} />
+                    <span aria-hidden="true" className={styles.micRipple} />
+                  </>
+                ) : null}
+                <span aria-hidden="true" className={styles.micCore}>
+                  <SolarIcon name="microphone" variant="bold" size={30} />
+                </span>
+              </span>
+              <span aria-hidden="true" className={cn(styles.voiceBars, speech.status !== "listening" && styles.voiceIdle)}>
+                {Array.from({ length: 7 }, (_, index) => (
+                  <span key={index} />
+                ))}
+              </span>
+              {speech.status === "error" ? (
+                <>
+                  <StepError>{speech.error}</StepError>
+                  <div className="flex w-full gap-2">
+                    <Button variant="tint" className="h-[52px] flex-1 rounded-[18px] font-[650]" onClick={() => cancelVoice(speech.transcript)}>
+                      Yazarak ekle
+                    </Button>
+                    <Button className="flex-1" onClick={startVoice}>
+                      Tekrar dinle
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p role="status" className="text-center text-[16px] font-semibold leading-[22px]">
+                    Dinliyorum…
+                  </p>
+                  <p className="lm-mut -mt-2 max-w-[300px] text-center text-[13px] leading-[18px]">
+                    Söylediklerin kutuya yazılır; bitince kalemlere ayrılır.
+                  </p>
+                  <div className="mt-1 flex w-full gap-2">
+                    <Button variant="tint" className="h-[52px] flex-1 rounded-[18px] font-[650]" onClick={() => cancelVoice()}>
+                      Vazgeç
+                    </Button>
+                    <Button className="flex-[2]" onClick={finishSpeech} disabled={!speech.transcript}>
+                      Bitti
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
+
+          {mode === "barcode" ? (
+            <>
+              <Button fullWidth onClick={() => void lookupBarcodeNumber(trimmed)} loading={barcodeBusy}>
+                <SolarIcon name="barcode" size={20} />
+                Barkodu ara
               </Button>
-              <Button onClick={() => void confirm()} loading={flow.saving} disabled={flow.items.length === 0} className="flex-[2] px-3">
-                {confirmLabelFor(meals)}
+              <p className="lm-mut mx-1 mt-[10px] text-[12px] leading-[17px]">
+                {"Barkodun altındaki numara kütüphanende ve Open Food Facts'te aranır."}
+              </p>
+            </>
+          ) : null}
+
+          {mode === "sentence" ? (
+            <>
+              <Button fullWidth onClick={() => void parseText(trimmed)}>
+                <SolarIcon name="stars" variant="duotone" size={20} />
+                Lumi ile ayrıştır
+              </Button>
+              <p className="lm-mut mx-1 mt-[10px] text-[12px] leading-[17px]">
+                Lumi kalemleri ayırıp gramını ve kalorisini bulur; burada düzeltip tek dokunuşla eklersin.
+              </p>
+            </>
+          ) : null}
+
+          {mode === "search" ? (
+            <SearchResults
+              query={trimmed}
+              result={searchReady}
+              loading={searchLoading}
+              error={search.status === "error" && search.query === trimmed ? search.error : ""}
+              sources={sources}
+              items={items}
+              onParse={() => void parseText(trimmed)}
+              onToggleLibrary={(hit) => toggleSource(`lib:${hit.id}`, () => fromLibraryHit(hit, nextKey()))}
+              onToggleReference={(hit) => toggleSource(`ref:${hit.id}`, () => fromReferenceHit(hit, nextKey()))}
+              onBarcode={() => setCamera("barcode")}
+            />
+          ) : null}
+
+          {mode === "home" ? (
+            <>
+              {parsing ? (
+                <div role="status" aria-live="polite" className="mb-2 flex flex-col gap-2">
+                  <span className="sr-only">Lumi ayrıştırıyor</span>
+                  <span aria-hidden="true" className={cn(styles.shimmer, "h-16 rounded-[18px]")} />
+                  <span aria-hidden="true" className={cn(styles.shimmer, "h-16 rounded-[18px]")} style={{ animationDelay: "120ms" }} />
+                </div>
+              ) : null}
+
+              {items.length > 0 ? (
+                <>
+                  <div ref={draftHeadingRef} tabIndex={-1} className="mb-2 flex items-baseline justify-between gap-3 rounded-[8px] px-[2px] outline-none">
+                    <SectionCaption>{`${items.length} kalem · ${formatInteger(totals.kcal)} kcal`}</SectionCaption>
+                    <span className="lm-mut text-[12px] font-[650] leading-4">
+                      {formatMacroLine(totals.protein_g, totals.carbs_g, totals.fat_g)}
+                    </span>
+                  </div>
+                  <MealComposeList
+                    items={items}
+                    gramsText={gramsText}
+                    invalidKey={invalidKey}
+                    onGrams={setGrams}
+                    onRemove={removeItem}
+                    onAlternative={chooseAlternative}
+                    onAddMore={focusInput}
+                    mealLabel={mixedMeals ? (item) => MEAL_LABELS[itemMeal(item, slot, slotExplicit)] : undefined}
+                  />
+                  {notes ? <LumiNote text={notes} /> : null}
+                </>
+              ) : !parsing ? (
+                <HomeSuggestions
+                  recents={recents}
+                  saved={visibleSaved}
+                  savedTotal={saved.length}
+                  showAllSaved={showAllSaved}
+                  sources={sources}
+                  items={items}
+                  onExample={() => {
+                    setQuery(EXAMPLE);
+                    window.requestAnimationFrame(() => inputRef.current?.focus());
+                  }}
+                  onRecent={(recent) => toggleSource(`rec:${recent.name}`, () => fromRecentFood(recent, nextKey()))}
+                  onSaved={(food) => toggleSource(`lib:${food.id}`, () => fromLibraryHit(food, nextKey()))}
+                  onToggleSaved={() => setShowAllSaved((value) => !value)}
+                  editing={editingSaved}
+                  savedError={savedError}
+                  toggleRef={savedToggleRef}
+                  deleteButtonsRef={savedDeleteButtonsRef}
+                  onToggleEditing={toggleSavedEditing}
+                  onDeleteSaved={(food) => void deleteSaved(food)}
+                />
+              ) : null}
+            </>
+          ) : null}
+
+          {error ? <StepError>{error}</StepError> : null}
+
+          {items.length > 0 && mode === "home" ? (
+            <Button fullWidth className="mt-4" onClick={() => void confirm()} loading={saving} disabled={parsing !== null}>
+              {`${mixedMeals ? "Öğünlerine ekle" : MEAL_TARGET_COPY[meals[0] ?? slot].add} · ${formatInteger(totals.kcal)} kcal`}
+            </Button>
+          ) : null}
+
+          {items.length > 0 && (mode === "search" || mode === "sentence") ? (
+            <div className="mt-4 flex items-center gap-3 border-t border-lm-track pt-3">
+              <span aria-hidden="true" className="relative grid h-11 w-11 flex-none place-items-center rounded-[14px] bg-lm-pri-soft text-lm-pri-text">
+                <SolarIcon name="chef-hat-minimalistic" variant="duotone" size={22} />
+                <span className="absolute -right-[5px] -top-[5px] grid h-5 min-w-5 place-items-center rounded-full bg-[var(--pri)] px-[5px] text-[11px] font-bold text-[var(--on-pri)]">
+                  {items.length}
+                </span>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-[650] leading-[18px]">{`${items.length} kalem · ${formatInteger(totals.kcal)} kcal`}</span>
+                <span className="lm-mut block truncate text-[12px] leading-4">{items.map((item) => item.name).join(", ")}</span>
+              </span>
+              <Button
+                className="h-12 flex-none px-[18px]"
+                onClick={() => {
+                  setQuery("");
+                  focusDraft();
+                }}
+              >
+                Gözden geçir
               </Button>
             </div>
-          </>
-        ) : null}
-      </div>
-    </Sheet>
+          ) : null}
+        </div>
+      </Sheet>
+
+      <MealCamera
+        mode={camera}
+        slot={slot}
+        draftCount={items.length}
+        draftKcal={totals.kcal}
+        onModeChange={setCamera}
+        onClose={() => setCamera(null)}
+        onAdd={addFromCamera}
+      />
+    </>
+  );
+}
+
+type SearchResultsProps = {
+  query: string;
+  result: FoodSearchResult | null;
+  loading: boolean;
+  error: string;
+  sources: Record<string, string>;
+  items: ComposeItem[];
+  onParse: () => void;
+  onToggleLibrary: (hit: FoodSearchResult["library"][number]) => void;
+  onToggleReference: (hit: FoodSearchResult["reference"][number]) => void;
+  onBarcode: () => void;
+};
+
+function isAdded(sources: Record<string, string>, items: ComposeItem[], sourceId: string) {
+  const key = sources[sourceId];
+  return Boolean(key) && items.some((item) => item.key === key);
+}
+
+function SearchResults({ query, result, loading, error, sources, items, onParse, onToggleLibrary, onToggleReference, onBarcode }: SearchResultsProps) {
+  const empty = result !== null && result.library.length === 0 && result.reference.length === 0;
+
+  return (
+    <div className="flex flex-col gap-2" aria-busy={loading || undefined}>
+      <button
+        type="button"
+        onClick={onParse}
+        className="lm-press flex min-h-14 w-full items-center gap-[10px] rounded-[16px] bg-lm-pri-soft px-[10px] py-2 text-left text-lm-ink"
+      >
+        <span aria-hidden="true" className="grid h-9 w-9 flex-none place-items-center rounded-[12px] bg-[var(--pri)] text-[var(--on-pri)]">
+          <SolarIcon name="stars" variant="duotone" size={18} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-[650] leading-[18px]">Lumi ile ekle</span>
+          <span className="lm-mut block truncate text-[12px] font-semibold leading-4">{`“${query}” için gram ve kaloriyi bulur`}</span>
+        </span>
+        <SolarIcon name="alt-arrow-right" size={18} className="text-lm-pri-text" />
+      </button>
+
+      {loading && !result ? (
+        <div aria-hidden="true" className="flex flex-col gap-[6px]">
+          {[0, 1, 2].map((index) => (
+            <span key={index} className={cn(styles.shimmer, "h-[60px] rounded-[16px]")} style={{ animationDelay: `${index * 100}ms` }} />
+          ))}
+        </div>
+      ) : null}
+      {error ? <StepError>{error}</StepError> : null}
+
+      {result && result.library.length > 0 ? (
+        <section aria-label="Kütüphanen">
+          <SectionCaption className="mb-2 mt-2">Kütüphanen</SectionCaption>
+          <ul className="flex flex-col gap-[6px]">
+            {result.library.map((hit) => (
+              <ResultRow
+                key={hit.id}
+                name={hit.name}
+                sub={hit.serving_description ?? (hit.serving_grams ? `${formatInteger(hit.serving_grams)} g` : "1 porsiyon")}
+                kcal={hit.kcal}
+                added={isAdded(sources, items, `lib:${hit.id}`)}
+                onToggle={() => onToggleLibrary(hit)}
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {result && result.reference.length > 0 ? (
+        <section aria-label="Genel besinler">
+          <div className="mb-2 mt-2 flex items-baseline justify-between gap-3">
+            <SectionCaption>Genel besinler</SectionCaption>
+            <span className="lm-mut text-[12px] font-semibold">100 g için</span>
+          </div>
+          <ul className="flex flex-col gap-[6px]">
+            {result.reference.map((hit) => (
+              <ResultRow
+                key={hit.id}
+                name={hit.name}
+                sub=""
+                kcal={hit.per100.kcal}
+                added={isAdded(sources, items, `ref:${hit.id}`)}
+                onToggle={() => onToggleReference(hit)}
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {empty ? (
+        <p className="glass-tint rounded-[16px] p-[14px] text-[13px] leading-[18px] text-lm-ink2">
+          {`“${query}” listede yok. Lumi ile ekleyebilir ya da paketin barkodunu okutabilirsin.`}
+        </p>
+      ) : null}
+
+      <button
+        type="button"
+        onClick={onBarcode}
+        className="glass-tint lm-press lm-hv mt-1 flex min-h-14 w-full items-center gap-[10px] rounded-[16px] px-3 py-2 text-left text-lm-ink"
+      >
+        <SolarIcon name="barcode" size={20} className="text-lm-pri-text" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-[650] leading-[18px]">Paketli ürün mü? Barkodu okut</span>
+          <span className="lm-mut block text-[12px] font-semibold leading-4">Kamera açılır</span>
+        </span>
+      </button>
+    </div>
+  );
+}
+
+function ResultRow({ name, sub, kcal, added, onToggle }: { name: string; sub: string; kcal: number; added: boolean; onToggle: () => void }) {
+  return (
+    <li className="glass-tint flex min-h-[56px] items-center gap-[10px] rounded-[16px] py-2 pl-3 pr-2">
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-[650] leading-[18px] [overflow-wrap:anywhere]">{name}</span>
+        {sub ? <span className="lm-mut block text-[12px] font-medium leading-4">{sub}</span> : null}
+      </span>
+      <span className="flex-none text-right">
+        <span className="block text-[14px] font-bold leading-[18px]">{formatInteger(kcal)}</span>
+        <span className="lm-mut block text-[11px] font-semibold leading-[14px]">kcal</span>
+      </span>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-pressed={added}
+        aria-label={added ? `${name} eklendi, çıkar` : `${name} ekle`}
+        className={cn(
+          "lm-press grid h-10 w-10 flex-none place-items-center rounded-full",
+          added ? "bg-[var(--ok)] text-white" : "bg-lm-pri-soft text-lm-pri-text",
+        )}
+      >
+        <SolarIcon name={added ? "check" : "add"} size={18} />
+      </button>
+    </li>
+  );
+}
+
+type HomeSuggestionsProps = {
+  recents: RecentMealEntry[];
+  saved: LibraryFoodRecord[];
+  savedTotal: number;
+  showAllSaved: boolean;
+  sources: Record<string, string>;
+  items: ComposeItem[];
+  onExample: () => void;
+  onRecent: (recent: RecentMealEntry) => void;
+  onSaved: (food: LibraryFoodRecord) => void;
+  onToggleSaved: () => void;
+  /** Düzenleme kipi: satırlar taslağa eklemez, her satırda sil düğmesi vardır. */
+  editing: boolean;
+  savedError: string;
+  toggleRef: RefObject<HTMLButtonElement | null>;
+  deleteButtonsRef: RefObject<Map<string, HTMLButtonElement>>;
+  onToggleEditing: () => void;
+  onDeleteSaved: (food: LibraryFoodRecord) => void;
+};
+
+function recentLabel(recent: RecentMealEntry) {
+  if (recent.quantity !== null && recent.unit) return `${recent.name} · ${formatInteger(recent.quantity)} ${recent.unit}`;
+  return recent.grams !== null ? `${recent.name} · ${formatInteger(recent.grams)} g` : recent.name;
+}
+
+function HomeSuggestions({
+  recents,
+  saved,
+  savedTotal,
+  showAllSaved,
+  sources,
+  items,
+  onExample,
+  onRecent,
+  onSaved,
+  onToggleSaved,
+  editing,
+  savedError,
+  toggleRef,
+  deleteButtonsRef,
+  onToggleEditing,
+  onDeleteSaved,
+}: HomeSuggestionsProps) {
+  const savedHeadingId = useId();
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onExample}
+        className="glass-tint lm-press flex min-h-12 w-full items-center gap-[10px] rounded-[16px] border-[1.5px] border-dashed border-[var(--glass-border)] px-3 py-[10px] text-left text-[13px] font-[550] leading-[18px] text-lm-ink2"
+      >
+        <SolarIcon name="stars" variant="duotone" size={20} className="text-lm-pri-text" />
+        <span className="flex-1">
+          Cümleyle yaz, Lumi kalemlere ayırsın: <span className="font-[650] text-lm-ink">{`“${EXAMPLE}”`}</span>
+        </span>
+      </button>
+
+      {recents.length > 0 ? (
+        <>
+          <SectionCaption className="mt-[18px]">Son yediklerin</SectionCaption>
+          <div className="-mx-[18px] mt-2 flex gap-[6px] overflow-x-auto px-[18px] [scrollbar-width:none]">
+            {recents.map((recent) => {
+              const added = isAdded(sources, items, `rec:${recent.name}`);
+              const label = recentLabel(recent);
+              return (
+                <button
+                  key={recent.name}
+                  type="button"
+                  aria-pressed={added}
+                  aria-label={added ? `${label} eklendi, çıkar` : `${label} ekle`}
+                  onClick={() => onRecent(recent)}
+                  className="lm-chip glass-tint lm-hv flex flex-none items-center gap-[6px]"
+                >
+                  <SolarIcon name={added ? "check" : "add"} size={16} className={added ? "text-lm-ok-text" : "text-lm-pri-text"} />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : null}
+
+      {savedTotal > 0 || editing ? (
+        <>
+          {/* Başlık satırı 44 px: "Düzenle"nin vuruş alanı listedeki ilk satırın üstüne taşmaz (yanlış dokunuş olmasın). */}
+          <div className="mt-1 flex min-h-11 items-center justify-between gap-3">
+            <SectionCaption id={savedHeadingId}>Kayıtlı öğünler</SectionCaption>
+            <button ref={toggleRef} type="button" aria-describedby={savedHeadingId} onClick={onToggleEditing} className="lm-link -mr-[6px]">
+              {editing ? "Bitti" : "Düzenle"}
+            </button>
+          </div>
+          {editing ? <p className="lm-mut mx-1 -mt-1 mb-2 text-[12px] leading-4">Silinen öğün yalnız bu listeden çıkar; eklediğin öğünler değişmez.</p> : null}
+          {savedTotal === 0 ? <p className="lm-mut mx-1 text-[13px] leading-[18px]">Kayıtlı öğün kalmadı.</p> : null}
+          {saved.length > 0 ? (
+            <ul aria-labelledby={savedHeadingId} className="flex flex-col gap-[6px]">
+              {saved.map((food) => {
+                const added = isAdded(sources, items, `lib:${food.id}`);
+                const summary = (
+                  <>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-[14px] font-[650] leading-[18px] [overflow-wrap:anywhere]">{food.name}</span>
+                      {food.serving_description ? (
+                        <span className="lm-mut truncate text-[12px] font-medium leading-4">{food.serving_description}</span>
+                      ) : null}
+                    </span>
+                    <span className="flex-none whitespace-nowrap text-[13px] font-[650]">{formatInteger(food.kcal)} kcal</span>
+                  </>
+                );
+                return (
+                  <li key={food.id}>
+                    {editing ? (
+                      // Düzenlerken satır eklemez; tek eylem sil (sağdaki düğme, ekle simgesiyle aynı yerde).
+                      <div className="glass-tint flex min-h-[52px] w-full items-center gap-[10px] rounded-[16px] py-1 pl-[14px] pr-1 text-lm-ink">
+                        {summary}
+                        <IconButton
+                          ref={(node: HTMLButtonElement | null) => {
+                            if (node) deleteButtonsRef.current.set(food.id, node);
+                            else deleteButtonsRef.current.delete(food.id);
+                          }}
+                          variant="plain"
+                          label={`${food.name} kaydını sil`}
+                          onClick={() => onDeleteSaved(food)}
+                          className="flex-none text-lm-rose-text"
+                        >
+                          <SolarIcon name="trash-bin-minimalistic" size={19} />
+                        </IconButton>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-pressed={added}
+                        aria-label={`${food.name}, ${formatInteger(food.kcal)} kcal. ${added ? "Eklendi, çıkar" : "Ekle"}`}
+                        onClick={() => onSaved(food)}
+                        className="glass-tint lm-press lm-hv flex min-h-[52px] w-full items-center gap-[10px] rounded-[16px] py-2 pl-[14px] pr-2 text-left text-lm-ink"
+                      >
+                        {summary}
+                        <span aria-hidden="true" className="grid h-[34px] w-[34px] flex-none place-items-center rounded-full">
+                          {added ? (
+                            <SolarIcon name="check-circle" variant="bold" size={22} className="text-[var(--ok)]" />
+                          ) : (
+                            <SolarIcon name="add-circle" size={22} className="text-lm-pri-text" />
+                          )}
+                        </span>
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+          {savedError ? <StepError>{savedError}</StepError> : null}
+          {savedTotal > VISIBLE_SAVED ? (
+            <Button variant="ghost" className="mt-1" onClick={onToggleSaved}>
+              {showAllSaved ? "Daha az göster" : `Tümünü göster (${savedTotal})`}
+            </Button>
+          ) : null}
+        </>
+      ) : null}
+    </>
   );
 }

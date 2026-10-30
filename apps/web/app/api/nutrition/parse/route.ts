@@ -1,23 +1,41 @@
 import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
-import { getIstanbulDateKey, type NutritionDaySummary } from "@lumimate/shared";
+import { addDaysToDateKey, getIstanbulDateKey, type NutritionDaySummary } from "@lumimate/shared";
 import { createAIChatLog } from "@/lib/ai/ai-logger";
 import { createClaudeClient, describeProviderError } from "@/lib/ai/anthropic-client";
 import { AI_DAILY_LIMIT_REACHED_MESSAGE, consumeAIUsage } from "@/lib/ai/rate-limit";
 import { describeNutritionFailure, getNutritionModel, type NutritionParseOutcome } from "@/lib/ai/nutrition/common";
-import { MAX_LIBRARY_FOODS, toLibraryFoods, toTodaySummary } from "@/lib/ai/nutrition/context";
+import {
+  MAX_LIBRARY_FOODS,
+  MAX_PORTION_ROWS,
+  PORTION_HISTORY_DAYS,
+  toLibraryFoods,
+  toPortionHistory,
+  toTodaySummary,
+} from "@/lib/ai/nutrition/context";
+import { groundMealParseResult } from "@/lib/ai/nutrition/grounding";
 import { NUTRITION_LABEL_PROMPT_VERSION, parseNutritionLabel, type LabelParseResult } from "@/lib/ai/nutrition/label-parser";
 import { NUTRITION_MEAL_PROMPT_VERSION, parseMealText, type MealParseResult } from "@/lib/ai/nutrition/meal-parser";
+import { NUTRITION_PLATE_PROMPT_VERSION, parsePlatePhoto } from "@/lib/ai/nutrition/plate-parser";
 import { MAX_NUTRITION_REQUEST_BYTES, validateNutritionParseBody } from "@/lib/ai/nutrition/request-body";
+import { getReferenceIndex } from "@/lib/nutrition-reference/dataset";
 import { createClient } from "@/lib/supabase/server";
 
 const NUTRITION_PARSE_ROUTE = "/api/nutrition/parse";
+// Opus ayrıştırması tipik olarak 3-13 sn sürer (2026-10-30 ölçümü); istemci zaman aşımı 60 sn ve bir yeniden deneme.
+export const maxDuration = 60;
 const NUTRITION_MODEL = getNutritionModel();
 
-type ParseKind = "meal" | "label";
+type ParseKind = "meal" | "label" | "plate";
 
-const ROUTE_TYPES = { meal: "nutrition_parse", label: "nutrition_label" } as const;
-const PROMPT_VERSIONS = { meal: NUTRITION_MEAL_PROMPT_VERSION, label: NUTRITION_LABEL_PROMPT_VERSION } as const;
+// Tabak fotoğrafı da öğün ayrıştırmasıdır: ai_logs route_type check'i değişmesin diye nutrition_parse olarak, kendi
+// prompt sürümüyle loglanır.
+const ROUTE_TYPES = { meal: "nutrition_parse", label: "nutrition_label", plate: "nutrition_parse" } as const;
+const PROMPT_VERSIONS = {
+  meal: NUTRITION_MEAL_PROMPT_VERSION,
+  label: NUTRITION_LABEL_PROMPT_VERSION,
+  plate: NUTRITION_PLATE_PROMPT_VERSION,
+} as const;
 
 function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
@@ -102,10 +120,31 @@ async function readMealParseContext(supabase: ServerSupabaseClient, userId: stri
   };
 }
 
+// Kullanıcının son kayıtlarından tipik porsiyonlar (öğün ve tabak ayrıştırmasında gram tahminini kişiselleştirir).
+// Yalnız iyileştirmedir: okunamazsa loglanır ve boş listeyle devam edilir.
+async function readPortionHistory(supabase: ServerSupabaseClient, userId: string) {
+  const { data, error } = await supabase
+    .from("meal_entries")
+    .select("name, grams, quantity, unit")
+    .eq("user_id", userId)
+    .gte("eaten_on", addDaysToDateKey(getIstanbulDateKey(), -PORTION_HISTORY_DAYS))
+    .not("grams", "is", null)
+    .order("eaten_on", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(MAX_PORTION_ROWS);
+
+  if (error) {
+    logNutritionError("portion_history.read", error);
+    return [];
+  }
+  return toPortionHistory(data ?? []);
+}
+
 function toResponseBody(kind: ParseKind, outcome: NutritionParseOutcome<MealParseResult | LabelParseResult> & { status: "ok" }) {
-  return kind === "meal"
-    ? { kind, ...(outcome.data as MealParseResult) }
-    : { kind, label: outcome.data as LabelParseResult };
+  // Öğün ve tabak kalemlerinin değerleri besin referansına bağlanır; eşleşmeyen kalem AI tahmini olarak işaretli döner.
+  return kind === "label"
+    ? { kind, label: outcome.data as LabelParseResult }
+    : { kind, ...groundMealParseResult(outcome.data as MealParseResult, getReferenceIndex()) };
 }
 
 export async function POST(request: Request) {
@@ -126,7 +165,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const validation = validateNutritionParseBody(body);
   const requestedKind: ParseKind | null =
-    body && typeof body === "object" && (body.kind === "meal" || body.kind === "label") ? body.kind : null;
+    body && typeof body === "object" && (body.kind === "meal" || body.kind === "label" || body.kind === "plate") ? body.kind : null;
 
   const writeLog = (
     kind: ParseKind | null,
@@ -170,7 +209,10 @@ export async function POST(request: Request) {
   }
 
   // Bağlam okunamazsa kota tüketilmeden dönülür.
-  const mealContext = kind === "meal" ? await readMealParseContext(supabase, user.id) : null;
+  const [mealContext, portions] = await Promise.all([
+    kind === "meal" ? readMealParseContext(supabase, user.id) : null,
+    kind === "label" ? [] : readPortionHistory(supabase, user.id),
+  ]);
 
   if (mealContext && !mealContext.ok) {
     logNutritionError("nutrition_context.read", mealContext.error);
@@ -218,12 +260,17 @@ export async function POST(request: Request) {
             now: new Date(),
             todaySummary: mealContext?.ok ? mealContext.todaySummary : [],
             library: mealContext?.ok ? mealContext.library : [],
+            portions,
+            signal: request.signal,
           })
-        : await parseNutritionLabel(client, {
-            model: NUTRITION_MODEL,
-            image: parseRequest.image,
-            productName: parseRequest.productName,
-          });
+        : parseRequest.kind === "plate"
+          ? await parsePlatePhoto(client, { model: NUTRITION_MODEL, image: parseRequest.image, now: new Date(), portions, signal: request.signal })
+          : await parseNutritionLabel(client, {
+              model: NUTRITION_MODEL,
+              image: parseRequest.image,
+              productName: parseRequest.productName,
+              signal: request.signal,
+            });
   } catch (providerError) {
     const failure = describeProviderError(providerError);
 

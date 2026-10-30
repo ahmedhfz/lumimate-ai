@@ -12,7 +12,7 @@ import type {
   TaskDateKey,
 } from "@lumimate/shared";
 import { getNutritionErrorMessage } from "@/lib/features/nutrition/errors";
-import { toLibraryFoodValues, toMealEntryInput, type MealDraftValues } from "@/lib/features/nutrition/meal-draft";
+import type { MealDraftValues } from "@/lib/features/nutrition/meal-draft";
 import type { LibraryFood } from "@/lib/features/nutrition/view-model";
 
 // Beslenme RPC servisleri. Bütün yazmalar RPC ile yapılır (tablolarda authenticated'a insert/update yoktur).
@@ -143,62 +143,141 @@ export async function deleteMealEntry(supabase: SupabaseAppClient, entryId: stri
   return { ok: true, data: undefined };
 }
 
-function escapeLikePattern(value: string) {
-  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
+
+/** Kayıtlı öğün ve "Geri al"ın onu aynı değerlerle yeniden yazabilmesi için gereken alanlar (barkod, takma adlar, kaynak). */
+export type LibraryFoodRecord = LibraryFood & {
+  aliases: string[];
+  barcode: string | null;
+  source: string;
+};
+
+const LIBRARY_FOOD_COLUMNS = "id, name, aliases, barcode, serving_description, serving_grams, kcal, protein_g, carbs_g, fat_g, source";
+
+/** "Kayıtlı öğünler": kişisel kütüphane, en son güncellenenden başlayarak (RLS yalnız kullanıcının kalemlerini döner). */
+export async function fetchLibraryFoods(supabase: SupabaseAppClient, limit = 20): Promise<DataResult<LibraryFoodRecord[]>> {
+  const { data, error } = await supabase.from("foods").select(LIBRARY_FOOD_COLUMNS).order("updated_at", { ascending: false }).limit(limit);
+
+  if (error) return { status: "error", error: getNutritionErrorMessage(error, "Kayıtlı öğünler alınamadı.") };
+  return { status: "ready", data: data ?? [] };
 }
 
 /**
- * Kullanıcının düzelttiği kalemi kişisel kütüphaneye kaydeder (source ai_correction).
- * upsert_food tam değiştirme yaptığı için güncellenecek kalemin takma adları ve barkodu korunur.
+ * Kayıtlı öğünü kütüphaneden siler (`delete_food`). Geçmiş öğün kalemleri kalır, yalnız bağları (`food_id`) null olur.
+ * Kalem zaten yoksa (P0002: başka sekmede silinmiş) istenen sonuç oluşmuştur, başarı sayılır.
  */
-export async function saveFoodCorrection(
-  supabase: SupabaseAppClient,
-  values: MealDraftValues,
-  libraryFoodId: string | null,
-): Promise<MutationResult<void>> {
-  const food = toLibraryFoodValues(values);
-  // RPC, id yoksa barkodsuz ve aynı adlı (büyük/küçük harf duyarsız) kalemi günceller; aynı kalemi önceden okuruz.
-  const existingQuery = supabase.from("foods").select("id, name, aliases, barcode");
-  const { data: existing, error: readError } = libraryFoodId
-    ? await existingQuery.eq("id", libraryFoodId).maybeSingle()
-    : await existingQuery.is("barcode", null).ilike("name", escapeLikePattern(food.name)).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+export async function deleteLibraryFood(supabase: SupabaseAppClient, foodId: string): Promise<MutationResult<void>> {
+  const { error } = await supabase.rpc("delete_food", { p_food_id: foodId });
 
-  if (readError) return { ok: false, error: getNutritionErrorMessage(readError, "Kütüphane okunamadı.") };
+  if (error && error.code !== "P0002") return { ok: false, error: getNutritionErrorMessage(error, "Kayıtlı öğün silinemedi.") };
+  return { ok: true, data: undefined };
+}
 
-  const aliases = new Set(existing?.aliases ?? []);
-  // Kütüphane kalemi yeniden adlandırıldıysa eski ad takma ad olarak kalır; sonraki AI eşleşmesi kaybolmaz.
-  if (existing && existing.name.toLocaleLowerCase("tr-TR") !== food.name.toLocaleLowerCase("tr-TR") && existing.name.length <= 60) {
-    aliases.add(existing.name);
-  }
-
-  const { error } = await supabase.rpc("upsert_food", {
-    p_food_id: existing?.id ?? null,
+/**
+ * Silinen kayıtlı öğünün "Geri al"ı: aynı değerlerle (barkod, porsiyon, takma adlar, kaynak) `upsert_food` ile yeniden
+ * yazılır. Şemada geri yükleme olmadığından kimlik yenidir; geçmiş kalemlerin silmeyle kopan bağı geri gelmez. Bu arada
+ * aynı barkodlu (barkodsuzsa aynı adlı) kalem yazıldıysa o satır güncellenir, kopya oluşmaz.
+ */
+export async function restoreLibraryFood(supabase: SupabaseAppClient, food: LibraryFoodRecord): Promise<MutationResult<LibraryFoodRecord>> {
+  const { data, error } = await supabase.rpc("upsert_food", {
+    p_food_id: null,
     p_name: food.name,
-    p_aliases: [...aliases].slice(0, 20),
-    p_barcode: existing?.barcode ?? null,
-    p_serving_description: food.servingDescription,
-    p_serving_grams: food.servingGrams,
+    p_aliases: food.aliases,
+    p_barcode: food.barcode,
+    p_serving_description: food.serving_description,
+    p_serving_grams: food.serving_grams,
     p_kcal: food.kcal,
     p_protein_g: food.protein_g,
     p_carbs_g: food.carbs_g,
     p_fat_g: food.fat_g,
-    p_source: "ai_correction",
+    p_source: food.source,
   });
 
-  if (error) return { ok: false, error: getNutritionErrorMessage(error, "Kütüphaneye kaydedilemedi.") };
+  if (error || !data) return { ok: false, error: getNutritionErrorMessage(error, "Kayıtlı öğün geri alınamadı.") };
+  return {
+    ok: true,
+    data: {
+      id: data.id,
+      name: data.name,
+      aliases: data.aliases,
+      barcode: data.barcode,
+      serving_description: data.serving_description,
+      serving_grams: data.serving_grams,
+      kcal: data.kcal,
+      protein_g: data.protein_g,
+      carbs_g: data.carbs_g,
+      fat_g: data.fat_g,
+      source: data.source,
+    },
+  };
+}
+
+/**
+ * Okutulan paketli ürün kütüphaneye barkoduyla, ilk okutmadaki porsiyonla (bilinmiyorsa 100 g/ml) kaydedilir; bir
+ * sonraki okutmada Open Food Facts'e gitmeden aynı miktarla gelir. Aynı barkodlu kalem varsa güncellenir (upsert_food
+ * barkodla eşler). Kayıt biçimi `barcodeLibraryFood` (meal-compose) ile kurulur.
+ */
+export async function rememberBarcodeFood(
+  supabase: SupabaseAppClient,
+  food: {
+    barcode: string;
+    name: string;
+    servingDescription: string;
+    servingGrams: number;
+    perServing: { kcal: number; protein_g: number; carbs_g: number; fat_g: number };
+    source: "open_food_facts" | "label_photo";
+  },
+): Promise<MutationResult<void>> {
+  const { error } = await supabase.rpc("upsert_food", {
+    p_food_id: null,
+    p_name: food.name.slice(0, 120),
+    p_aliases: [],
+    p_barcode: food.barcode,
+    p_serving_description: food.servingDescription,
+    p_serving_grams: food.servingGrams,
+    p_kcal: food.perServing.kcal,
+    p_protein_g: food.perServing.protein_g,
+    p_carbs_g: food.perServing.carbs_g,
+    p_fat_g: food.perServing.fat_g,
+    p_source: food.source,
+  });
+
+  if (error) return { ok: false, error: getNutritionErrorMessage(error, "Ürün kütüphaneye kaydedilemedi.") };
   return { ok: true, data: undefined };
 }
 
-/** "Kayıtlı öğünler": kişisel kütüphane, en son güncellenenden başlayarak (RLS yalnız kullanıcının kalemlerini döner). */
-export async function fetchLibraryFoods(supabase: SupabaseAppClient, limit = 20): Promise<DataResult<LibraryFood[]>> {
+export type RecentMealEntry = {
+  name: string;
+  grams: number | null;
+  unit: string | null;
+  quantity: number | null;
+  kcal: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  food_id: string | null;
+};
+
+/** "Son yediklerin": son kalemler, en yeniden eskiye (aynı adlılar istemcide tekilleştirilir). */
+export async function fetchRecentMealEntries(supabase: SupabaseAppClient, limit = 40): Promise<DataResult<RecentMealEntry[]>> {
   const { data, error } = await supabase
-    .from("foods")
-    .select("id, name, serving_description, serving_grams, kcal, protein_g, carbs_g, fat_g")
-    .order("updated_at", { ascending: false })
+    .from("meal_entries")
+    .select("name, grams, unit, quantity, kcal, protein_g, carbs_g, fat_g, food_id")
+    .order("created_at", { ascending: false })
     .limit(limit);
 
-  if (error) return { status: "error", error: getNutritionErrorMessage(error, "Kayıtlı öğünler alınamadı.") };
-  return { status: "ready", data: data ?? [] };
+  if (error) return { status: "error", error: getNutritionErrorMessage(error, "Son yediklerin alınamadı.") };
+  return {
+    status: "ready",
+    data: (data ?? []).map((row) => ({
+      ...row,
+      grams: row.grams === null ? null : Number(row.grams),
+      quantity: row.quantity === null ? null : Number(row.quantity),
+      kcal: Number(row.kcal),
+      protein_g: Number(row.protein_g),
+      carbs_g: Number(row.carbs_g),
+      fat_g: Number(row.fat_g),
+    })),
+  };
 }
 
 export async function addWaterLog(supabase: SupabaseAppClient, day: TaskDateKey, amountMl: number): Promise<MutationResult<void>> {
@@ -222,33 +301,3 @@ export async function upsertWeightLog(supabase: SupabaseAppClient, day: TaskDate
   return { ok: true, data: undefined };
 }
 
-export type ConfirmedMealItem = {
-  values: MealDraftValues;
-  libraryFoodId: string | null;
-  saveToLibrary: boolean;
-};
-
-/**
- * Onay kartının "Ekle"si: önce kalemler tek çağrıda yazılır, sonra kullanıcının işaretlediği düzeltmeler
- * kütüphaneye kaydedilir. Kütüphane hatası eklenen öğünü geri almaz; sayısı döner.
- */
-export async function saveConfirmedMeal(
-  supabase: SupabaseAppClient,
-  { eatenOn, rawInput, items }: { eatenOn: TaskDateKey; rawInput: string; items: ConfirmedMealItem[] },
-): Promise<MutationResult<{ libraryFailures: number }>> {
-  const added = await addMealEntries(
-    supabase,
-    eatenOn,
-    items.map((item) => toMealEntryInput(item.values, item.libraryFoodId)),
-    rawInput.trim().slice(0, 1000) || null,
-  );
-  if (!added.ok) return added;
-
-  let libraryFailures = 0;
-  for (const item of items.filter((candidate) => candidate.saveToLibrary)) {
-    const saved = await saveFoodCorrection(supabase, item.values, item.libraryFoodId);
-    if (!saved.ok) libraryFailures += 1;
-  }
-
-  return { ok: true, data: { libraryFailures } };
-}

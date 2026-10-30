@@ -11,16 +11,16 @@ import styles from "./nutrition.module.css";
 
 type MealEntry = NutritionDaySummary["entries"][number];
 
-/** Öğün ekleme yöntemlerinin kısa listesi; "Sesle söyle" yalnız tarayıcı destekliyorsa. */
+/** Öğün ekleme yöntemlerinin kısa listesi; "söyle" yalnız tarayıcı sesle eklemeyi destekliyorsa. */
 export function methodSummary(voiceAvailable: boolean) {
-  return voiceAvailable ? "Yazı, ses, etiket fotoğrafı ya da kayıtlı öğün" : "Yazı, etiket fotoğrafı ya da kayıtlı öğün";
+  return voiceAvailable ? "Yaz, ara ya da söyle; tabak, barkod, etiket" : "Yaz ya da ara; tabak, barkod, etiket";
 }
 
 type MealAddButtonProps = { voiceAvailable: boolean; onOpen: () => void };
 
 // "Öğün ekle" kartı (P2/P3): mor küre, başlık, yöntemler ve sağda yöntem ikonları.
 export function MealAddButton({ voiceAvailable, onOpen }: MealAddButtonProps) {
-  const icons: SolarIconName[] = voiceAvailable ? ["microphone", "camera", "bookmark"] : ["pen-new-square", "camera", "bookmark"];
+  const icons: SolarIconName[] = voiceAvailable ? ["microphone", "camera", "barcode"] : ["magnifier", "camera", "barcode"];
 
   return (
     <button

@@ -18,6 +18,8 @@ type KcalSummaryCardProps = {
   totals: NutritionDaySummary["totals"];
   profile: NutritionProfile;
   onEditGoals: () => void;
+  /** Geniş ekran başlığı; geçmiş günde "Dünün kalorisi" gibi. */
+  title?: string;
   className?: string;
 };
 
@@ -56,7 +58,7 @@ function useUniformMacroLines() {
 
 // Kalori özeti (P2 "Kalori özeti", P3 "Bugünün kalorisi"): kalan kalori halkası (dokununca hedefler paneli) ve
 // üç makro kutusu. Halka ve çubuklar açılışta 0'dan dolar; sayı sayarak gelir.
-export function KcalSummaryCard({ totals, profile, onEditGoals, className }: KcalSummaryCardProps) {
+export function KcalSummaryCard({ totals, profile, onEditGoals, title = "Bugünün kalorisi", className }: KcalSummaryCardProps) {
   const gradientId = `lmKcal${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const remaining = getRemainingKcal(profile.kcal_target, totals.kcal);
   const percent = getProgressPercent(totals.kcal, profile.kcal_target);
@@ -84,7 +86,7 @@ export function KcalSummaryCard({ totals, profile, onEditGoals, className }: Kca
       )}
       style={{ animationDelay: "60ms" }}
     >
-      <h2 className="lm-h2 hidden md:block">Bugünün kalorisi</h2>
+      <h2 className="lm-h2 hidden md:block">{title}</h2>
       <IconButton
         variant="tint"
         label="Hedefleri düzenle"

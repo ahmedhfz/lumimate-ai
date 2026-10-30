@@ -38,7 +38,7 @@ Ek gereksinimler:
 - migrated `ai_usage_daily`
 
 `E2E_USER_EMAIL` veya `E2E_USER_PASSWORD` boşsa authenticated testler skip edebilir.
-Authenticated AI chat testleri gerçek quota tüketir; E2E kullanıcısı tercihen `tester` veya `admin` limitinde tutulmalıdır.
+Authenticated AI chat testleri gerçek quota tüketir. E2E kullanıcısının 2026-10-30'dan beri 1000/gün override'ı var (`DECISIONS.md`).
 
 ## Komutlar
 

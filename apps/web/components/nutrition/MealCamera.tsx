@@ -1,0 +1,487 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { createPortal } from "react-dom";
+import type { NutritionMeal } from "@lumimate/shared";
+import { SolarIcon } from "@/components/icons/solar";
+import { Button, SectionCaption, useOverlayLayer } from "@/components/ui/glass";
+import type { LabelParseResult } from "@/lib/ai/nutrition/label-parser";
+import {
+  composeTotals,
+  fromBarcodeProduct,
+  fromLabel,
+  fromParsedItem,
+  parseGrams,
+  withAlternative,
+  type ComposeItem,
+} from "@/lib/features/nutrition/meal-compose";
+import { requestLabelParse, requestPlateParse } from "@/lib/features/nutrition/services/parse";
+import { requestBarcodeLookup } from "@/lib/features/nutrition/services/search";
+import { formatInteger, formatMacroGrams, MEAL_TARGET_COPY } from "@/lib/features/nutrition/view-model";
+import { cn } from "@/lib/utils";
+import { createBarcodeReader, useCameraStream, type BarcodeReader } from "./camera-helpers";
+import { prepareLabelImage } from "./label-image";
+import { StepError } from "./MealAddSteps";
+import { MealComposeList } from "./MealComposeList";
+import styles from "./nutrition.module.css";
+
+export type CameraMode = "photo" | "barcode" | "label";
+
+/** "save": taslakla birlikte hemen kaydet; "draft": taslağa ekle ve kutuya dön; "more": taslağa ekle, kamerada kal. */
+export type CameraAddition = { items: ComposeItem[]; notes: string | null; action: "save" | "draft" | "more" };
+
+type MealCameraProps = {
+  mode: CameraMode | null;
+  slot: NutritionMeal;
+  /** Panelde bekleyen taslak (buton etiketinde toplam kalori ve kalem sayısı için). */
+  draftCount: number;
+  draftKcal: number;
+  onModeChange: (mode: CameraMode) => void;
+  onClose: () => void;
+  onAdd: (addition: CameraAddition) => void;
+};
+
+type Phase =
+  | { status: "live" }
+  | { status: "busy"; text: string }
+  | { status: "result"; items: ComposeItem[]; notes: string | null; label: LabelParseResult | null; barcode: string | null }
+  | { status: "missing"; barcode: string; incomplete: boolean }
+  | { status: "error"; error: string };
+
+const MODES: { mode: CameraMode; label: string }[] = [
+  { mode: "photo", label: "Fotoğraf" },
+  { mode: "barcode", label: "Barkod" },
+  { mode: "label", label: "Etiket" },
+];
+
+const HINTS: Record<CameraMode, string> = {
+  photo: "Tabağın tamamı kadrajda olsun",
+  barcode: "Barkodu çerçeveye hizala",
+  label: "Besin değerleri tablosunu çerçeveye al",
+};
+
+const FRAME_SIZE: Record<CameraMode, string> = {
+  photo: "h-[min(92vw,420px)] w-[min(92vw,420px)]",
+  barcode: "h-[150px] w-[min(78vw,320px)]",
+  label: "h-[min(70vh,420px)] w-[min(70vw,300px)]",
+};
+
+const SCAN_INTERVAL_MS = 250;
+const SAME_CODE_COOLDOWN_MS = 3000;
+
+// Öğün kamerası (canvas "B"): tam ekran, arka kamera. Fotoğraf → Lumi tabaktaki kalemleri ayırır ve gram tahmin eder;
+// Barkod → kütüphane, sonra Open Food Facts; Etiket → Lumi besin tablosunu okur. Sonuç aynı düzenlenebilir satırlarla
+// gelir; doğrudan kaydedilir ya da taslağa eklenir. Kamera açılmazsa galeriden fotoğraf seçilir.
+export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, onClose, onAdd }: MealCameraProps) {
+  const open = mode !== null;
+  const [phase, setPhase] = useState<Phase>({ status: "live" });
+  const [gramsText, setGramsText] = useState<Record<string, string>>({});
+  const [labelName, setLabelName] = useState("");
+  const { videoRef, status, capture } = useCameraStream(open);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const keyRef = useRef(0);
+  const readerRef = useRef<Promise<BarcodeReader> | null>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Son aranan barkod: "Bir tane daha" sonrası kadrajda kalan aynı kod hemen tekrar eklenmesin.
+  const lastScanRef = useRef<{ code: string; at: number } | null>(null);
+  // Bulunamayan ya da yanlış eşleşen barkod etiket moduna taşınır; okunan etiket bu barkodla kütüphaneye yazılır.
+  const labelBarcodeRef = useRef<string | null>(null);
+
+  const nextKey = () => `c${(keyRef.current += 1)}`;
+
+  const reset = useCallback(() => {
+    abortRef.current?.abort();
+    setPhase({ status: "live" });
+    setGramsText({});
+  }, []);
+
+  // Açılış ve mod değişimi canlı görüntüye döner; kapanışta istekler iptal edilir.
+  useEffect(() => {
+    if (!open || mode !== "label") labelBarcodeRef.current = null;
+    if (!open) {
+      abortRef.current?.abort();
+      return;
+    }
+    reset();
+    closeRef.current?.focus({ preventScroll: true });
+  }, [open, mode, reset]);
+
+  // Kamera panel yığınına katılır: Esc arkadaki "Öğün ekle"yi değil yalnız kamerayı (ya da üstteki paneli) kapatır.
+  useOverlayLayer(open, onClose, rootRef);
+
+  const lookupBarcode = useCallback(async (code: string) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setPhase({ status: "busy", text: "Ürün aranıyor…" });
+    try {
+      const result = await requestBarcodeLookup(code, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!result.ok) {
+        setPhase({ status: "error", error: result.error });
+        return;
+      }
+      if (result.data.status !== "found") {
+        setPhase({ status: "missing", barcode: code, incomplete: result.data.status === "incomplete" });
+        return;
+      }
+      setPhase({ status: "result", items: [fromBarcodeProduct(result.data.product, nextKey())], notes: null, label: null, barcode: code });
+    } catch {
+      // İptal edildi.
+    }
+  }, []);
+
+  // Barkod modunda canlı görüntü taranır; bulunan ilk perakende barkodu aranır.
+  useEffect(() => {
+    if (mode !== "barcode" || status !== "live" || phase.status !== "live") return;
+    let stopped = false;
+    let timer = 0;
+    readerRef.current ??= createBarcodeReader();
+    const scan = async () => {
+      const video = videoRef.current;
+      const reader = await readerRef.current?.catch(() => null);
+      if (stopped) return;
+      if (!reader) {
+        // Okuyucu yüklenemedi (ör. bağlantı koptu): "Tekrar dene" yeniden yükler.
+        readerRef.current = null;
+        setPhase({ status: "error", error: "Barkod okuyucu açılamadı. Bağlantını kontrol edip tekrar dene ya da etiketi çek." });
+        return;
+      }
+      if (!video) return;
+      const code = await reader.read(video).catch(() => null);
+      if (stopped) return;
+      const last = lastScanRef.current;
+      if (code && !(last && last.code === code && Date.now() - last.at < SAME_CODE_COOLDOWN_MS)) {
+        lastScanRef.current = { code, at: Date.now() };
+        void lookupBarcode(code);
+        return;
+      }
+      timer = window.setTimeout(scan, SCAN_INTERVAL_MS);
+    };
+    timer = window.setTimeout(scan, SCAN_INTERVAL_MS);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [mode, status, phase.status, videoRef, lookupBarcode]);
+
+  const analyze = async (file: File) => {
+    if (mode !== "photo" && mode !== "label") return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setPhase({ status: "busy", text: mode === "photo" ? "Lumi tabağa bakıyor…" : "Lumi etiketi okuyor…" });
+
+    try {
+      const image = await prepareLabelImage(file);
+      if (controller.signal.aborted) return;
+      if (mode === "photo") {
+        const result = await requestPlateParse({ media_type: image.media_type, data: image.data }, controller.signal);
+        if (controller.signal.aborted) return;
+        if (!result.ok) {
+          setPhase({ status: "error", error: result.error });
+        } else if (result.data.items.length === 0) {
+          setPhase({ status: "error", error: result.data.notes || "Fotoğrafta yiyecek göremedim. Tabağı daha yakından çek." });
+        } else {
+          // Fotoğraftan gram her zaman tahmindir.
+          const items = result.data.items.map((item) => ({ ...fromParsedItem(item, nextKey()), gramsEstimated: true }));
+          setPhase({ status: "result", items, notes: result.data.notes, label: null, barcode: null });
+        }
+        return;
+      }
+      const result = await requestLabelParse({ media_type: image.media_type, data: image.data }, controller.signal);
+      if (controller.signal.aborted) return;
+      const name = result.ok ? (result.data.product_name ?? "") : "";
+      const item = result.ok ? fromLabel(result.data, nextKey(), name, labelBarcodeRef.current) : null;
+      if (!result.ok || !item) {
+        setPhase({ status: "error", error: result.ok ? "Etikette kalori değeri okunamadı. Daha net bir fotoğrafla dene." : result.error });
+        return;
+      }
+      labelBarcodeRef.current = null;
+      setLabelName(name);
+      setPhase({ status: "result", items: [item], notes: result.data.notes, label: result.data, barcode: null });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setPhase({ status: "error", error: error instanceof Error && error.message ? error.message : "Fotoğraf hazırlanamadı." });
+    }
+  };
+
+  const readLabelFor = (barcode: string | null) => {
+    labelBarcodeRef.current = barcode;
+    onModeChange("label");
+  };
+
+  const shoot = async () => {
+    const file = await capture();
+    if (file) void analyze(file);
+  };
+
+  const handleFile = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) void analyze(file);
+  };
+
+  const resultItems = phase.status === "result" ? phase.items : [];
+  const updateItems = (update: (items: ComposeItem[]) => ComposeItem[]) =>
+    setPhase((current) => (current.status === "result" ? { ...current, items: update(current.items) } : current));
+
+  const finish = (action: CameraAddition["action"]) => {
+    if (phase.status !== "result") return;
+    const items = phase.label && labelName.trim() ? phase.items.map((item) => ({ ...item, name: labelName.trim().slice(0, 120) })) : phase.items;
+    onAdd({ items, notes: phase.notes, action });
+    if (action === "more") reset();
+  };
+
+  const resultTotals = composeTotals(resultItems);
+  const invalid = resultItems.some((item) => item.per100 !== null && item.grams === null);
+
+  if (mode === null || typeof document === "undefined") return null;
+
+  return createPortal(
+    <div ref={rootRef} role="dialog" aria-modal="true" aria-label="Öğün kamerası" className={styles.camera}>
+      <video ref={videoRef} muted playsInline autoPlay aria-hidden="true" className={cn(styles.cameraVideo, status !== "live" && "opacity-0")} />
+
+      {status === "denied" || status === "unavailable" ? (
+        <div className="absolute inset-x-6 top-1/3 flex flex-col items-center gap-3 text-center">
+          <SolarIcon name="camera" size={34} className="text-white/80" />
+          <p className="text-[15px] font-semibold leading-[21px]">
+            {status === "denied" ? "Kamera izni verilmedi." : "Kamera açılamadı."} Fotoğrafı galeriden seçebilirsin.
+          </p>
+          {mode !== "barcode" ? (
+            <Button onClick={() => fileRef.current?.click()}>Fotoğraf seç</Button>
+          ) : (
+            <Button onClick={() => onModeChange("label")}>Etiketi fotoğrafla</Button>
+          )}
+        </div>
+      ) : null}
+
+      {phase.status === "live" && status === "live" ? (
+        <div aria-hidden="true" className={cn(styles.camFrame, FRAME_SIZE[mode])}>
+          <span />
+          <span />
+          <span />
+          <span />
+          {mode === "barcode" ? <span className={styles.scanLine} /> : null}
+        </div>
+      ) : null}
+
+      <div className="absolute inset-x-4 top-[calc(16px+env(safe-area-inset-top,0px))] flex items-center gap-[10px]">
+        <button ref={closeRef} type="button" aria-label="Kameradan çık" onClick={onClose} className={cn(styles.camGlass, "grid h-11 w-11 place-items-center rounded-full")}>
+          <SolarIcon name="close" size={20} />
+        </button>
+        <span className="flex-1" />
+        {draftCount > 0 ? (
+          <button type="button" onClick={onClose} className={cn(styles.camGlass, "flex h-11 items-center gap-[6px] rounded-full px-[14px] text-[13px] font-[650]")}>
+            <SolarIcon name="chef-hat-minimalistic" size={18} />
+            {`${draftCount} · ${formatInteger(draftKcal)} kcal`}
+          </button>
+        ) : null}
+      </div>
+
+      {phase.status === "live" && status === "live" ? (
+        <p role="status" className={cn(styles.camGlass, "absolute left-1/2 top-[calc(76px+env(safe-area-inset-top,0px))] -translate-x-1/2 whitespace-nowrap rounded-full px-[14px] py-2 text-[13px] font-semibold")}>
+          {HINTS[mode]}
+        </p>
+      ) : null}
+
+      {phase.status === "busy" ? (
+        <div role="status" className={cn(styles.camGlass, "absolute left-1/2 top-[44%] flex -translate-x-1/2 items-center gap-[10px] whitespace-nowrap rounded-full px-[18px] py-3 text-[14px] font-[650]")}>
+          <span aria-hidden="true" className="lm-spin h-[18px] w-[18px] border-white/30 border-t-white" />
+          {phase.text}
+        </div>
+      ) : null}
+
+      {phase.status === "live" || phase.status === "busy" ? (
+        <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-[18px] bg-gradient-to-b from-transparent to-black/65 px-5 pb-[calc(28px+env(safe-area-inset-bottom,0px))] pt-12">
+          <div role="tablist" aria-label="Kamera modu" className="flex gap-1 rounded-full bg-black/40 p-1">
+            {MODES.map((item) => (
+              <button
+                key={item.mode}
+                type="button"
+                role="tab"
+                aria-selected={mode === item.mode}
+                onClick={() => onModeChange(item.mode)}
+                className={cn(
+                  "h-11 rounded-full px-[14px] text-[12px] font-bold uppercase tracking-[0.08em]",
+                  mode === item.mode ? "bg-white/20 text-white" : "text-white/70",
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex w-full max-w-[420px] items-center justify-between">
+            <button
+              type="button"
+              aria-label="Galeriden fotoğraf seç"
+              onClick={() => fileRef.current?.click()}
+              disabled={mode === "barcode" || phase.status === "busy"}
+              className={cn(styles.camGlass, "grid h-[52px] w-[52px] place-items-center rounded-[16px] disabled:opacity-40")}
+            >
+              <SolarIcon name="document-text" size={22} />
+            </button>
+            {mode === "barcode" ? (
+              <span className="grid h-[78px] w-[78px] place-items-center rounded-full border-4 border-white/35 text-center text-[11px] font-bold leading-[14px] text-white/90">
+                Otomatik
+              </span>
+            ) : (
+              <button
+                type="button"
+                aria-label={mode === "photo" ? "Tabağın fotoğrafını çek" : "Etiketin fotoğrafını çek"}
+                onClick={() => void shoot()}
+                disabled={status !== "live" || phase.status === "busy"}
+                className={styles.camShutter}
+              >
+                <span />
+              </button>
+            )}
+            <button type="button" aria-label="Yazarak ya da sesle ekle" onClick={onClose} className={cn(styles.camGlass, "grid h-[52px] w-[52px] place-items-center rounded-full")}>
+              <SolarIcon name="pen" size={22} />
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Sonuç kartı açıkken görüntü karartılır: cam kart beyaz bir etikette ya da tabakta da okunur kalır. */}
+      {phase.status === "result" || phase.status === "missing" || phase.status === "error" ? (
+        <div aria-hidden="true" className="absolute inset-0 bg-black/40" />
+      ) : null}
+
+      {phase.status === "result" || phase.status === "missing" || phase.status === "error" ? (
+        <section
+          aria-label="Kamera sonucu"
+          className="glass-card lm-glass-live lm-rise absolute inset-x-2 bottom-[calc(8px+env(safe-area-inset-bottom,0px))] mx-auto max-h-[78vh] max-w-[560px] overflow-y-auto overscroll-contain rounded-[30px] px-[18px] pb-5 pt-3 text-lm-ink"
+        >
+          {phase.status === "result" ? (
+            <>
+              <div className="flex items-center gap-[10px] pt-2">
+                <div className="min-w-0 flex-1">
+                  <h2 className="lm-sheet-title">
+                    {mode === "photo" ? `Lumi ${phase.items.length} kalem gördü` : mode === "barcode" ? "Ürün bulundu" : "Etiketten okundu"}
+                  </h2>
+                  <p className="lm-sub mt-[2px]">
+                    {mode === "photo" ? "Gramlar tahmini; gerekirse düzelt" : mode === "barcode" ? "Miktarı yaz, ekle" : "100 g'da değerleri etiketle karşılaştır"}
+                  </p>
+                </div>
+                <p className="flex-none text-[22px] font-bold leading-[26px]">
+                  {formatInteger(resultTotals.kcal)} <span className="text-[13px] font-semibold text-lm-ink2">kcal</span>
+                </p>
+              </div>
+
+              {phase.label ? (
+                <>
+                  <div className="mt-3 grid grid-cols-4 gap-[6px]">
+                    {[
+                      ["kcal", phase.items[0]?.per100 ? formatInteger(phase.items[0].per100.kcal) : "—"],
+                      ["Protein", phase.items[0]?.per100 ? formatMacroGrams(phase.items[0].per100.protein_g) : "—"],
+                      ["Karb.", phase.items[0]?.per100 ? formatMacroGrams(phase.items[0].per100.carbs_g) : "—"],
+                      ["Yağ", phase.items[0]?.per100 ? formatMacroGrams(phase.items[0].per100.fat_g) : "—"],
+                    ].map(([label, value]) => (
+                      <div key={label} className="glass-control rounded-[14px] px-[10px] py-2">
+                        <p className="lm-mut text-[11px] font-[650]">{label}</p>
+                        <p className="mt-px text-[14px] font-bold">{value}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <label className="glass-tint mt-3 flex h-14 items-center gap-[10px] rounded-[18px] px-4 focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]">
+                    <span className="flex-none text-[13px] font-[650] text-lm-ink2">Ürün adı</span>
+                    <input
+                      value={labelName}
+                      maxLength={120}
+                      placeholder="Paketli ürün"
+                      onChange={(event) => setLabelName(event.target.value)}
+                      className="min-w-0 flex-1 bg-transparent text-right text-[16px] font-[650] text-lm-ink outline-none placeholder:text-lm-ink2 focus-visible:outline-none"
+                    />
+                  </label>
+                </>
+              ) : null}
+
+              <div className="mt-3">
+                <MealComposeList
+                  items={phase.items}
+                  gramsText={gramsText}
+                  invalidKey={null}
+                  onGrams={(key, text) => {
+                    setGramsText((current) => ({ ...current, [key]: text }));
+                    const grams = parseGrams(text);
+                    updateItems((items) => items.map((item) => (item.key === key ? { ...item, grams, gramsEstimated: false } : item)));
+                  }}
+                  onRemove={(key) => {
+                    // Son kalem de çıkarılırsa sonuç kartı boş kalmasın: canlı görüntüye dönülür.
+                    if (phase.status === "result" && phase.items.every((item) => item.key === key)) reset();
+                    else updateItems((items) => items.filter((item) => item.key !== key));
+                  }}
+                  onAlternative={(key, option) => updateItems((items) => items.map((item) => (item.key === key ? withAlternative(item, option) : item)))}
+                  onAddMore={() => finish("draft")}
+                  elevated
+                />
+              </div>
+              {phase.notes ? <p className="lm-sub mx-1 mt-2">{phase.notes}</p> : null}
+              {draftCount > 0 ? (
+                <p className="lm-mut mx-1 mt-2 text-[12px] font-semibold leading-4">
+                  {`Taslaktaki ${draftCount} kalemle birlikte eklenir · toplam ${formatInteger(draftKcal + resultTotals.kcal)} kcal`}
+                </p>
+              ) : null}
+
+              {/* Kart parlak bir kamera görüntüsünün üstünde durabilir: ikincil düğme kontrol camıyla (kenarlıklı) çizilir. */}
+              <div className="mt-4 flex gap-2">
+                {mode === "photo" ? (
+                  <Button variant="secondary" size="lg" className="flex-none rounded-[18px] px-4" onClick={reset}>
+                    Tekrar çek
+                  </Button>
+                ) : (
+                  <Button variant="secondary" size="lg" className="flex-none rounded-[18px] px-4" onClick={() => finish("more")} disabled={invalid || resultItems.length === 0}>
+                    Bir tane daha
+                  </Button>
+                )}
+                <Button className="min-w-0 flex-1 px-3" onClick={() => finish("save")} disabled={invalid || resultItems.length === 0}>
+                  {MEAL_TARGET_COPY[slot].add}
+                </Button>
+              </div>
+              {mode === "barcode" ? (
+                <button type="button" className="lm-link mt-1 w-full" onClick={() => readLabelFor(phase.barcode)}>
+                  Yanlış ürün mü? Etiketi çek
+                </button>
+              ) : null}
+            </>
+          ) : null}
+
+          {phase.status === "missing" ? (
+            <div className="pt-2">
+              <h2 className="lm-sheet-title">{phase.incomplete ? "Ürünün değerleri eksik" : "Bu barkod listede yok"}</h2>
+              <p className="lm-sub mt-1">
+                {phase.incomplete
+                  ? "Ürün bulundu ama kalori bilgisi yok. Besin değerleri tablosunu çekersen Lumi okur."
+                  : "Paketin besin değerleri tablosunu çek; Lumi okur ve bir dahaki sefere barkodla gelir."}
+              </p>
+              <div className="mt-4 flex gap-2">
+                <Button variant="tint" className="h-[52px] flex-1 rounded-[18px] font-[650]" onClick={reset}>
+                  Tekrar okut
+                </Button>
+                <Button className="flex-1" onClick={() => readLabelFor(phase.barcode)}>
+                  Etiketi çek
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          {phase.status === "error" ? (
+            <div className="pt-2">
+              <SectionCaption>Olmadı</SectionCaption>
+              <StepError>{phase.error}</StepError>
+              <Button fullWidth className="mt-4" onClick={reset}>
+                Tekrar dene
+              </Button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      <input ref={fileRef} type="file" accept="image/*" tabIndex={-1} aria-hidden="true" className="sr-only" onChange={handleFile} />
+    </div>,
+    document.body,
+  );
+}

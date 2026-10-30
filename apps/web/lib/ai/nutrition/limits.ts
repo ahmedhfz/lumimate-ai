@@ -5,6 +5,12 @@
 export const MAX_MEAL_TEXT_LENGTH = 1000;
 export const MAX_MEAL_ITEMS = 30;
 
+/** Adetle sayılan birimler: kalemin gramı "1 adet ≈ X g" gibi birim başına düşünülür. */
+export const COUNT_UNITS: ReadonlySet<string> = new Set([
+  "adet", "tane", "dilim", "kase", "bardak", "su bardağı", "çay bardağı", "kaşık", "yemek kaşığı", "tatlı kaşığı",
+  "porsiyon", "şişe", "kutu", "paket",
+]);
+
 export const MEAL_ITEM_LIMITS = {
   nameLength: 120,
   unitLength: 30,

@@ -44,6 +44,7 @@ Scope disi kalanlar:
 - Google OAuth.
 - Reset password full implementation.
 - AI chat.
+- Beslenme (kalori takibi): yalniz web/PWA'da (`NUTRITION_PLAN.md`).
 - Offline cache.
 - Push notification.
 - UI redesign.

@@ -23,9 +23,10 @@ export function buildSecurityHeaders(environment: string | undefined) {
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     {
-      // Mikrofon yalnız kendi origin'imizde açık: Beslenme'de "Sesle söyle" (Web Speech API). Diğerleri kapalı.
+      // Kamera ve mikrofon yalnız kendi origin'imizde açık: Beslenme'de öğün kamerası (tabak, barkod, etiket) ve
+      // "Sesle söyle" (Web Speech API). Diğerleri kapalı.
       key: "Permissions-Policy",
-      value: "camera=(), microphone=(self), geolocation=(), payment=(), usb=()",
+      value: "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()",
     },
     { key: "X-Frame-Options", value: "DENY" },
     { key: cspHeader, value: CONTENT_SECURITY_POLICY },

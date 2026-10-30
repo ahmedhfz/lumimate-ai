@@ -211,6 +211,12 @@ main[tabindex="-1"]:focus {
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* Tam ekran katmanın (öğün kamerası, z-index 70) üstünde açılan panel: perde ve panel bu bağlamda dizilir. */
+  .lm-root-elevated {
+    position: relative;
+    z-index: 80;
+  }
+
   /* --- Cam malzemeleri ---------------------------------------------------
      glass-control (.lgC): nav hapı, ikon butonlar, segmented, chip, Lumi hapı.
      glass-card (.lgF): içerik kartları ve paneller.

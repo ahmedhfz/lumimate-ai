@@ -1,9 +1,9 @@
-import type { MealEntryInput, MealEntryRow, NutritionMeal } from "@lumimate/shared";
+import type { MealEntryRow, NutritionMeal } from "@lumimate/shared";
 import type { MealParseItem } from "../../ai/nutrition/meal-parser.ts";
 import { MEAL_ITEM_LIMITS } from "../../ai/nutrition/limits.ts";
-import { roundTo, sumMacros, type MacroValues } from "./calculations.ts";
+import { roundTo } from "./calculations.ts";
 
-// Onay kartı ve kalem düzenleme formunun saf dönüşümleri. Form alanları metin tutar (virgüllü ondalık
+// Kayıtlı kalem düzenleme formunun (öğün detayı) saf dönüşümleri. Form alanları metin tutar (virgüllü ondalık
 // kabul edilir); doğrulama sınırları ve yuvarlama meal_entries check'leriyle aynıdır.
 
 export type MealDraft = {
@@ -134,71 +134,87 @@ export function validateMealDraft(draft: MealDraft): MealDraftValidation {
   };
 }
 
-/** Kullanıcı AI önerisindeki besin değerlerinden birini değiştirdiyse true (öğün değişikliği düzeltme sayılmaz). */
-export function isCorrectedItem(values: MealDraftValues, original: DraftSource) {
-  return (
-    values.name !== original.name.trim() ||
-    values.quantity !== original.quantity ||
-    (values.unit ?? null) !== (original.unit?.trim() || null) ||
-    values.grams !== original.grams ||
-    values.kcal !== original.kcal ||
-    values.protein_g !== original.protein_g ||
-    values.carbs_g !== original.carbs_g ||
-    values.fat_g !== original.fat_g
-  );
+// ---------- Kalem düzenleme oturumu: gramla orantılı güncelleme ------------------------------------------
+
+/** Birbirinden türetilebilen alanlar; kullanıcının elle yazdığı alan bir daha kendiliğinden değişmez. */
+type LinkedField = "quantity" | "grams" | "kcal" | "protein_g" | "carbs_g" | "fat_g";
+
+const LINKED_FIELDS: readonly LinkedField[] = ["quantity", "grams", "kcal", "protein_g", "carbs_g", "fat_g"];
+
+/** Besin alanları ve DB hassasiyeti: kcal tam sayı, makrolar 0,1 g. */
+const NUTRIENT_DECIMALS = { kcal: 0, protein_g: 1, carbs_g: 1, fat_g: 1 } as const;
+
+/** Miktarı ağırlık/hacim olan birimler ("150 g", "330 ml"): gram değişince miktar da orantılı değişir. */
+const MEASURE_UNITS: ReadonlySet<string> = new Set(["g", "gr", "gram", "kg", "ml", "l", "lt", "litre"]);
+
+export type MealDraftEdit = {
+  draft: MealDraft;
+  /** Düzenleme açıldığındaki değerler; türetilen alanlar hep buna oranla hesaplanır (ara yazımda yuvarlama birikmez). */
+  initial: MealDraft;
+  /** Bu düzenlemede elle yazılan miktar, gram, kcal ve makro alanları. */
+  touched: readonly LinkedField[];
+};
+
+export function startMealDraftEdit(draft: MealDraft): MealDraftEdit {
+  return { draft, initial: draft, touched: [] };
 }
 
-function normalizeName(name: string) {
-  return name.trim().toLocaleLowerCase("tr-TR");
+function isLinkedField(key: keyof MealDraft): key is LinkedField {
+  return (LINKED_FIELDS as readonly string[]).includes(key);
+}
+
+function normalizeUnit(unit: string) {
+  return unit.trim().toLocaleLowerCase("tr-TR");
+}
+
+/** Taslak metnindeki değer DB hassasiyetine yuvarlanınca 0'dan büyük ve sınır içindeyse o değer, değilse null. */
+function positiveDraftNumber(value: string, decimals: number, max: number) {
+  const parsed = parseDraftNumber(value);
+  if (parsed === null || Number.isNaN(parsed)) return null;
+  const rounded = roundTo(parsed, decimals);
+  return rounded > 0 && rounded <= max ? rounded : null;
 }
 
 /**
- * AI'ın eşlediği kütüphane kalemi yalnız kullanıcı adı değiştirmediyse korunur. Ad değiştiyse eşleşme yanlıştır:
- * öğün kaydı o kaleme bağlanmaz, kütüphane düzeltmesi de o kalemin üstüne yazılmaz (ad eşleşmesi/yeni kalem yolu).
+ * Kayıtlı kalem düzenlemesinde tek alan değişimi. Türetilen alanlar açılıştaki değerlere oranla güncellenir; kullanıcının
+ * bu düzenlemede elle yazdığı alan (alan bazında) kendiliğinden değişmez:
+ * - Gram değişince kcal (tam sayı) ve makrolar (0,1 g) açılıştaki gram oranıyla ölçeklenir.
+ * - Miktar değişince, birim açılıştakiyle aynıysa gram miktar oranıyla değişir ("2 adet" → "3 adet"), besin değerleri de.
+ * - Gram değişince miktar yalnız ağırlık/hacim biriminde ("150 g", "330 ml") değişir; "3 adet"in adedi aynı kalır.
+ * Açılıştaki gram yoksa (ya da 0) veya yeni değer geçersizse türetme yapılmaz; doğrulama kayıtta validateMealDraft'tadır.
  */
-export function resolveLibraryFoodId(values: MealDraftValues, original: Pick<MealParseItem, "name" | "library_food_id">) {
-  return original.library_food_id && normalizeName(values.name) === normalizeName(original.name) ? original.library_food_id : null;
-}
+export function editMealDraft<K extends keyof MealDraft>(edit: MealDraftEdit, key: K, value: MealDraft[K]): MealDraftEdit {
+  const { initial } = edit;
+  const touched = isLinkedField(key) && !edit.touched.includes(key) ? [...edit.touched, key] : edit.touched;
+  const derivable = (field: LinkedField) => !touched.includes(field);
+  const draft: MealDraft = { ...edit.draft, [key]: value };
 
-export function toMealEntryInput(values: MealDraftValues, foodId: string | null): MealEntryInput {
-  return {
-    meal: values.meal,
-    name: values.name,
-    quantity: values.quantity,
-    unit: values.unit,
-    grams: values.grams,
-    kcal: values.kcal,
-    protein_g: values.protein_g,
-    carbs_g: values.carbs_g,
-    fat_g: values.fat_g,
-    food_id: foodId,
-    source: "ai",
-  };
-}
+  const baseQuantity = positiveDraftNumber(initial.quantity, 2, Number.POSITIVE_INFINITY);
+  const baseGrams = positiveDraftNumber(initial.grams, 1, Number.POSITIVE_INFINITY);
+  const sameUnit = normalizeUnit(draft.unit) === normalizeUnit(initial.unit);
+  let gramsChanged = key === "grams";
 
-/** Kütüphane kalemi porsiyon başınadır; düzeltilen kalem yenen miktar bir porsiyon sayılarak saklanır. */
-export function toLibraryFoodValues(values: MealDraftValues) {
-  const serving = [values.quantity === null ? null : String(values.quantity), values.unit].filter(Boolean).join(" ");
-
-  return {
-    name: values.name,
-    servingDescription: serving ? serving.slice(0, 80) : null,
-    servingGrams: values.grams,
-    kcal: values.kcal,
-    protein_g: values.protein_g,
-    carbs_g: values.carbs_g,
-    fat_g: values.fat_g,
-  };
-}
-
-/** Geçerli taslakların toplamı; geçersiz taslaklar toplama girmez. */
-export function sumValidDrafts(drafts: readonly MealDraft[]): MacroValues & { invalidCount: number } {
-  const validValues: MacroValues[] = [];
-
-  for (const draft of drafts) {
-    const validated = validateMealDraft(draft);
-    if (validated.ok) validValues.push(validated.value);
+  if (key === "quantity" && derivable("grams") && sameUnit && baseQuantity !== null && baseGrams !== null) {
+    const quantity = positiveDraftNumber(draft.quantity, 2, MEAL_ITEM_LIMITS.maxQuantity);
+    if (quantity !== null) {
+      draft.grams = formatNumber(roundTo((baseGrams * quantity) / baseQuantity, 1));
+      gramsChanged = true;
+    }
   }
 
-  return { ...sumMacros(validValues), invalidCount: drafts.length - validValues.length };
+  if (!gramsChanged || baseGrams === null) return { ...edit, draft, touched };
+  const grams = positiveDraftNumber(draft.grams, 1, MEAL_ITEM_LIMITS.maxGrams);
+  if (grams === null) return { ...edit, draft, touched };
+
+  if (key === "grams" && derivable("quantity") && sameUnit && baseQuantity !== null && MEASURE_UNITS.has(normalizeUnit(initial.unit))) {
+    draft.quantity = formatNumber(roundTo((baseQuantity * grams) / baseGrams, 2));
+  }
+
+  for (const field of Object.keys(NUTRIENT_DECIMALS) as (keyof typeof NUTRIENT_DECIMALS)[]) {
+    const base = parseDraftNumber(initial[field]);
+    if (!derivable(field) || base === null || Number.isNaN(base)) continue;
+    draft[field] = formatNumber(roundTo((base * grams) / baseGrams, NUTRIENT_DECIMALS[field]));
+  }
+
+  return { ...edit, draft, touched };
 }

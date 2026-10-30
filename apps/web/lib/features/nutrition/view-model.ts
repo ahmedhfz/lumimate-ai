@@ -1,12 +1,17 @@
-import type { MealEntryInput, MealEntryRow, MealEntrySource, NutritionGoal, NutritionMeal, NutritionWeekDay } from "@lumimate/shared";
-import type { LabelNutrients, LabelParseResult } from "../../ai/nutrition/label-parser.ts";
-import type { MealParseItem } from "../../ai/nutrition/meal-parser.ts";
-import { MEAL_ITEM_LIMITS } from "../../ai/nutrition/limits.ts";
+import type {
+  MealEntryInput,
+  MealEntryRow,
+  MealEntrySource,
+  NutritionGoal,
+  NutritionMeal,
+  NutritionWeekDay,
+  TaskDateKey,
+} from "@lumimate/shared";
 import { roundTo } from "./calculations.ts";
-import { formatNumber } from "./labels.ts";
+import { formatDateKey, formatNumber } from "./labels.ts";
 
-// Beslenme ekranının (redesign) saf görünüm hesapları: öğün sırası ve varsayılan öğün, kilo eğilimi, haftalık
-// kalori çubukları, etiket fotoğrafından öğün kalemi, hedef adımları. Tarayıcıya ve veritabanına dokunmaz;
+// Beslenme ekranının (redesign) saf görünüm hesapları: öğün sırası ve varsayılan öğün, gün seçimi, kilo eğilimi,
+// haftalık kalori çubukları, hedef adımları. Tarayıcıya ve veritabanına dokunmaz;
 // birim testleri tests/unit/nutrition-view.test.mjs içindedir.
 
 const TIME_ZONE = "Europe/Istanbul";
@@ -40,28 +45,92 @@ export function defaultMealForTime(date: Date = new Date()): NutritionMeal {
   return "snack";
 }
 
-/** Bütün kalemler aynı öğündeyse o öğünün onay etiketi, değilse genel etiket. */
-export function confirmLabelFor(meals: readonly NutritionMeal[]) {
+/**
+ * Bir öğüne eklenen kalemlerin başarı metni: "Muz öğle yemeğine eklendi", "3 kalem eklendi". Geçmiş güne eklenince
+ * gün söylenir (`nutritionDayPhrase`): "Yumurta dün kahvaltıya eklendi".
+ */
+export function addedMessage(names: readonly string[], meals: readonly NutritionMeal[], dayPhrase?: string | null) {
+  const subject = names.length === 1 ? names[0] : `${names.length} kalem`;
+  const when = dayPhrase ? ` ${dayPhrase}` : "";
   const unique = new Set(meals);
-  if (unique.size === 1) return MEAL_TARGET_COPY[meals[0]].add;
-  return unique.size === 0 ? "Ekle" : "Öğünlere ekle";
+  return unique.size === 1 ? `${subject}${when} ${MEAL_TARGET_COPY[meals[0]].dative} eklendi` : `${subject}${when} eklendi`;
 }
 
-/** Bir öğüne eklenen kalemlerin başarı metni: "Muz öğle yemeğine eklendi", "3 kalem eklendi". */
-export function addedMessage(names: readonly string[], meals: readonly NutritionMeal[]) {
-  const subject = names.length === 1 ? names[0] : `${names.length} kalem`;
-  const unique = new Set(meals);
-  return unique.size === 1 ? `${subject} ${MEAL_TARGET_COPY[meals[0]].dative} eklendi` : `${subject} eklendi`;
+// ---------- Gün seçimi (geçmiş güne kayıt) --------------------------------------------------------------
+// Anahtarlar "YYYY-MM-DD" İstanbul takvim günüdür; hesap UTC gece yarısı üzerinden yapılır (saat dilimi kayması yok).
+
+/** Beslenme'de bugünden en çok kaç gün geriye gidilir. */
+export const NUTRITION_PAST_DAYS = 30;
+
+const DAY_MS = 86_400_000;
+const WEEKDAY_LONG = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+// Ay adına gelen bulunma eki ("28 Ekim'de", "3 Mart'ta"); ünlü uyumu ve ünsüz benzeşmesi her ay için sabittir.
+const MONTH_LOCATIVE = ["ta", "ta", "ta", "da", "ta", "da", "da", "ta", "de", "de", "da", "ta"];
+const NBSP = " ";
+
+function dateKeyToUtc(dateKey: string) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return Date.UTC(year, month - 1, day);
+}
+
+function shiftDateKey(dateKey: string, amount: number) {
+  return new Date(dateKeyToUtc(dateKey) + amount * DAY_MS).toISOString().slice(0, 10) as TaskDateKey;
+}
+
+/** Günün bugünden kaç gün önce olduğu: bugün 0, dün 1 (ileri tarih negatif). */
+export function daysBeforeToday(dateKey: string, todayKey: string) {
+  return Math.round((dateKeyToUtc(todayKey) - dateKeyToUtc(dateKey)) / DAY_MS);
+}
+
+/** Seçilebilir gün bugün ya da en çok 30 gün öncesidir; dışındaki gün en yakın sınıra oturur. */
+export function clampNutritionDay(dateKey: string, todayKey: string): TaskDateKey {
+  const back = daysBeforeToday(dateKey, todayKey);
+  if (back <= 0) return todayKey as TaskDateKey;
+  if (back > NUTRITION_PAST_DAYS) return shiftDateKey(todayKey, -NUTRITION_PAST_DAYS);
+  return dateKey as TaskDateKey;
+}
+
+/** Önceki (−1) ya da sonraki (+1) gün, sınırlara oturtulmuş. */
+export function shiftNutritionDay(dateKey: string, amount: number, todayKey: string) {
+  return clampNutritionDay(shiftDateKey(dateKey, amount), todayKey);
+}
+
+/** Gün gezinmesi: bugün mü; geri (30 gün sınırına kadar) ve ileri (bugüne kadar) gidilebilir mi. */
+export function nutritionDayNav(dateKey: string, todayKey: string) {
+  const back = daysBeforeToday(dateKey, todayKey);
+  return { isToday: back <= 0, canGoBack: back < NUTRITION_PAST_DAYS, canGoForward: back > 0 };
+}
+
+/** "28 Ekim Salı"; gün ve ay bölünmez boşlukla (dar ekranda satır yalnız haftanın gününden önce kırılır). */
+function longDayLabel(dateKey: string) {
+  const weekday = WEEKDAY_LONG[new Date(dateKeyToUtc(dateKey)).getUTCDay()];
+  return `${formatDateKey(dateKey).replace(" ", NBSP)} ${weekday}`;
+}
+
+/** Başlıktaki gün: "Bugün" / "Dün" (altında tarih) ya da "28 Ekim Salı" (altında "2 gün önce"). */
+export function nutritionDayLabel(dateKey: string, todayKey: string) {
+  const back = daysBeforeToday(dateKey, todayKey);
+  if (back === 0) return { title: "Bugün", detail: longDayLabel(dateKey) };
+  if (back === 1) return { title: "Dün", detail: longDayLabel(dateKey) };
+  return { title: longDayLabel(dateKey), detail: back > 1 ? `${back} gün önce` : "" };
+}
+
+/** Başarı metnindeki gün: bugün null, dün "dün", daha eski "28 Ekim'de". */
+export function nutritionDayPhrase(dateKey: string, todayKey: string) {
+  const back = daysBeforeToday(dateKey, todayKey);
+  if (back === 0) return null;
+  if (back === 1) return "dün";
+  return `${formatDateKey(dateKey)}'${MONTH_LOCATIVE[Number(dateKey.slice(5, 7)) - 1]}`;
+}
+
+/** Kilo kaydının başarı metni: "Kilo kaydedildi: 78,4 kg"; geçmiş günde "Dünkü kilo …", "28 Ekim kilosu …". */
+export function weightSavedMessage(weightKg: number, dateKey: string, todayKey: string) {
+  const back = daysBeforeToday(dateKey, todayKey);
+  const subject = back === 0 ? "Kilo" : back === 1 ? "Dünkü kilo" : `${formatDateKey(dateKey)} kilosu`;
+  return `${subject} kaydedildi: ${formatKg(weightKg)} kg`;
 }
 
 const timeFormatter = new Intl.DateTimeFormat("tr-TR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: TIME_ZONE });
-
-/** Kaydın saatini (created_at) İstanbul saatiyle "08:15" biçiminde verir; okunamazsa null. */
-export function formatMealTime(createdAt: string | null | undefined) {
-  if (!createdAt) return null;
-  const date = new Date(createdAt);
-  return Number.isNaN(date.getTime()) ? null : timeFormatter.format(date);
-}
 
 /** Öğünün saati: öğündeki ilk kaydın saati (sıralamadan bağımsız, en erken created_at); kayıt yoksa null. */
 export function mealStartTime(entries: readonly { created_at?: string | null }[]) {
@@ -99,6 +168,11 @@ export function formatInteger(value: number) {
 }
 
 const macroFormatter = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 });
+
+/** Makro gramı: 6.8 → "6,8 g", 24 → "24 g". */
+export function formatMacroGrams(value: number) {
+  return `${macroFormatter.format(value)} g`;
+}
 
 /** "P 23,2 g · K 64,2 g · Y 12 g": her makro bölünmez boşlukla yazılır, satır yalnız " · " ayraçlarında kırılır. */
 export function formatMacroLine(protein: number, carbs: number, fat: number) {
@@ -200,6 +274,19 @@ export function buildWeightTrend(week: readonly WeekWeight[] | null): WeightTren
   };
 }
 
+/**
+ * Seçili günün kilo eğilimi: 7 gün penceresinin (bugüne göre) o güne kadarki kayıtları; bugün için `buildWeightTrend`
+ * ile aynıdır. `referenceKg` kilo panelindeki haftalık farkın tabanıdır; penceredeki tek kayıt seçili günün kendisiyse
+ * karşılaştırılacak önceki kayıt yoktur (null). Pencereden eski günde kayıt yoktur.
+ */
+export function weightTrendForDay(week: readonly WeekWeight[] | null, dateKey: string) {
+  const days = week ?? [];
+  const trend = buildWeightTrend(days.filter((day) => day.day <= dateKey));
+  const dayIndex = days.findIndex((day) => day.day === dateKey);
+  const onlySelf = trend.points.length === 1 && trend.points[0].index === dayIndex;
+  return { trend, referenceKg: trend.points.length > 0 && !onlySelf ? trend.referenceKg : null };
+}
+
 /** Farkın rengi hedefe göre: kilo verme hedefinde düşüş iyi, kilo almada artış iyi, korumada nötr. */
 export function weightDiffTone(diff: number, goal: NutritionGoal | string | null | undefined): "good" | "warn" | "neutral" {
   if (Math.abs(diff) < 0.05) return "neutral";
@@ -286,92 +373,6 @@ export type LibraryFood = {
   carbs_g: number;
   fat_g: number;
 };
-
-/** Kayıtlı öğün (kütüphane kalemi, porsiyon başına) → bir porsiyonluk öğün kaydı. */
-export function libraryFoodToMealInput(food: LibraryFood, meal: NutritionMeal): MealEntryInput {
-  return {
-    meal,
-    name: food.name,
-    quantity: 1,
-    unit: "porsiyon",
-    grams: food.serving_grams === null ? null : Number(food.serving_grams),
-    kcal: Math.round(Number(food.kcal)),
-    protein_g: roundTo(Number(food.protein_g), 1),
-    carbs_g: roundTo(Number(food.carbs_g), 1),
-    fat_g: roundTo(Number(food.fat_g), 1),
-    food_id: food.id,
-    source: "library",
-  };
-}
-
-// ---------- Etiket fotoğrafı → öğün kalemi --------------------------------------------------------------
-
-export type LabelAmountPlan = {
-  /** grams: 100 g/ml başına değerlerle miktar; servings: porsiyon başına değerlerle porsiyon sayısı. */
-  mode: "grams" | "servings";
-  unit: "g" | "ml" | "porsiyon";
-  defaultAmount: number;
-  step: number;
-  min: number;
-  max: number;
-};
-
-/** Etiketten kalori okunabildiyse miktar planı; okunamadıysa null (kalem çıkarılamaz). */
-export function planLabelAmount(label: LabelParseResult): LabelAmountPlan | null {
-  if (label.per_100.kcal !== null && label.per_100_unit) {
-    const serving = label.serving_grams && label.serving_grams > 0 ? Math.min(label.serving_grams, MEAL_ITEM_LIMITS.maxGrams) : null;
-    return { mode: "grams", unit: label.per_100_unit, defaultAmount: serving ?? 100, step: 10, min: 1, max: MEAL_ITEM_LIMITS.maxGrams };
-  }
-  if (label.per_serving.kcal !== null) {
-    return { mode: "servings", unit: "porsiyon", defaultAmount: 1, step: 0.5, min: 0.5, max: 50 };
-  }
-  return null;
-}
-
-export function clampLabelAmount(plan: LabelAmountPlan, amount: number) {
-  if (!Number.isFinite(amount)) return plan.defaultAmount;
-  const decimals = plan.mode === "grams" ? 1 : 2;
-  return roundTo(Math.min(plan.max, Math.max(plan.min, amount)), decimals);
-}
-
-type DraftSource = Pick<MealParseItem, "meal" | "name" | "quantity" | "unit" | "grams" | "kcal" | "protein_g" | "carbs_g" | "fat_g">;
-
-function scaleNutrients(nutrients: LabelNutrients, factor: number) {
-  const macro = (value: number | null) => roundTo(Math.min(MEAL_ITEM_LIMITS.maxMacroGrams, (value ?? 0) * factor), 1);
-  return {
-    kcal: Math.min(MEAL_ITEM_LIMITS.maxKcal, Math.round((nutrients.kcal ?? 0) * factor)),
-    protein_g: macro(nutrients.protein_g),
-    carbs_g: macro(nutrients.carbs_g),
-    fat_g: macro(nutrients.fat_g),
-  };
-}
-
-/** Etiket değerleri ve yenen miktar → onay kartına giden kalem (AI önerisi gibi düzeltilebilir). */
-export function labelToDraftSource(label: LabelParseResult, plan: LabelAmountPlan, amount: number, meal: NutritionMeal): DraftSource {
-  const value = clampLabelAmount(plan, amount);
-  const name = (label.product_name?.trim() || "Paketli ürün").slice(0, MEAL_ITEM_LIMITS.nameLength);
-
-  if (plan.mode === "grams") {
-    return {
-      meal,
-      name,
-      quantity: value,
-      unit: plan.unit,
-      grams: plan.unit === "g" ? value : null,
-      ...scaleNutrients(label.per_100, value / 100),
-    };
-  }
-
-  const servingGrams = label.serving_grams && label.serving_grams > 0 ? roundTo(label.serving_grams * value, 1) : null;
-  return {
-    meal,
-    name,
-    quantity: value,
-    unit: "porsiyon",
-    grams: servingGrams !== null && servingGrams <= MEAL_ITEM_LIMITS.maxGrams ? servingGrams : null,
-    ...scaleNutrients(label.per_serving, value),
-  };
-}
 
 // ---------- Hedefler ------------------------------------------------------------------------------------
 

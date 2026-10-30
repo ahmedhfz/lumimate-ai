@@ -22,6 +22,8 @@ type WeightSheetProps = {
   referenceKg: number | null;
   goal: string | null;
   todayKey: string;
+  /** Seçili gün geçmişteyse "Dün" ya da "28 Ekim Salı"; bugünse "Bugün". */
+  dayTitle?: string;
   onClose: () => void;
   onSave: (weightKg: number) => Promise<MutationResult<void>>;
 };
@@ -30,7 +32,10 @@ const stepClass = "lg:!h-11 lg:!w-11 lg:border lg:border-lm-glass-border lg:!bg-
 
 // Kilo ekle (P2 57, P3 p11): 0,1 kg adımlı ± (basılı tutunca hızlanır) ve kaydırıcı; bugünün kilosu olarak kaydedilir
 // (aynı gün yeniden kaydedilirse güncellenir). Haftalık fark canlı hesaplanır.
-export function WeightSheet({ open, initialKg, referenceKg, goal, todayKey, onClose, onSave }: WeightSheetProps) {
+export function WeightSheet({ open, initialKg, referenceKg, goal, todayKey, dayTitle = "Bugün", onClose, onSave }: WeightSheetProps) {
+  // "Bugünkü", "Dünkü"; daha eski günde tarih ("28 Ekim").
+  const dayAdjective = dayTitle === "Bugün" ? "Bugünkü" : dayTitle === "Dün" ? "Dünkü" : formatDateKey(todayKey);
+  const dayLine = dayTitle === "Bugün" || dayTitle === "Dün" ? `${dayTitle}, ${formatDateKey(todayKey)}` : dayTitle;
   const toTenths = (kg: number | null) => Math.min(maxTenths, Math.max(minTenths, Math.round((kg ?? 70) * 10)));
   const [tenths, setTenths] = useState(() => toTenths(initialKg));
   const [range, setRange] = useState(() => ({ min: Math.min(300, toTenths(initialKg)), max: Math.max(2000, toTenths(initialKg)) }));
@@ -78,13 +83,13 @@ export function WeightSheet({ open, initialKg, referenceKg, goal, todayKey, onCl
       title="Kilo ekle"
       description={
         <>
-          <span className="lg:hidden">{`Bugün, ${formatDateKey(todayKey)} · 0,1 kg adımla`}</span>
-          <span className="hidden lg:inline">{`Bugünkü ölçümünü gir (${formatDateKey(todayKey)}); haftalık fark ve grafik güncellenir.`}</span>
+          <span className="lg:hidden">{`${dayLine} · 0,1 kg adımla`}</span>
+          <span className="hidden lg:inline">{`${dayAdjective} ölçümünü gir (${formatDateKey(todayKey)}); haftalık fark ve grafik güncellenir.`}</span>
         </>
       }
     >
       <div className="glass-tint rounded-[22px] px-3 pb-[6px] pt-[14px] lg:px-4 lg:pb-3">
-        <p className="lm-mut mb-1 hidden px-1 text-[13px] font-[650] lg:block">Bugünkü kilo</p>
+        <p className="lm-mut mb-1 hidden px-1 text-[13px] font-[650] lg:block">{`${dayAdjective} kilo`}</p>
         <div className="flex items-center justify-between gap-2">
           <HoldStepButton
             variant="primary"

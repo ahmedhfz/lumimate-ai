@@ -1,0 +1,38 @@
+import type { MutationResult } from "@lumimate/shared";
+import type { FoodSearchResult } from "@/lib/nutrition-reference/food-search";
+import type { BarcodeProduct } from "@/lib/nutrition-reference/open-food-facts";
+
+// GET /api/nutrition/search ve /api/nutrition/barcode istemcileri: kişisel kütüphane, besin referansı ve Open Food
+// Facts. AI çağırmaz.
+
+export async function requestFoodSearch(query: string, signal?: AbortSignal): Promise<MutationResult<FoodSearchResult>> {
+  try {
+    const response = await fetch(`/api/nutrition/search?q=${encodeURIComponent(query)}`, { signal });
+    const data = (await response.json().catch(() => ({}))) as Partial<FoodSearchResult> & { error?: string };
+
+    if (!response.ok || !Array.isArray(data.library) || !Array.isArray(data.reference)) {
+      return { ok: false, error: data.error || "Arama yapılamadı. Tekrar dene." };
+    }
+
+    return { ok: true, data: { library: data.library, reference: data.reference } };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    return { ok: false, error: "Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene." };
+  }
+}
+
+export type BarcodeLookup = { status: "found"; product: BarcodeProduct } | { status: "not_found" | "incomplete" };
+
+export async function requestBarcodeLookup(code: string, signal?: AbortSignal): Promise<MutationResult<BarcodeLookup>> {
+  try {
+    const response = await fetch(`/api/nutrition/barcode?code=${encodeURIComponent(code)}`, { signal });
+    const data = (await response.json().catch(() => ({}))) as Partial<BarcodeLookup> & { product?: BarcodeProduct; error?: string };
+
+    if (!response.ok) return { ok: false, error: data.error || "Ürün bilgisi alınamadı. Tekrar dene." };
+    if (data.status === "found" && data.product) return { ok: true, data: { status: "found", product: data.product } };
+    return { ok: true, data: { status: data.status === "incomplete" ? "incomplete" : "not_found" } };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    return { ok: false, error: "Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene." };
+  }
+}

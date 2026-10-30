@@ -22,9 +22,10 @@ test("zorunlu güvenlik header'ları ve gerçek bağlantı origin'leri korunur",
   assert.equal(byName.get("Referrer-Policy"), "strict-origin-when-cross-origin");
   assert.equal(byName.get("X-Frame-Options"), "DENY");
   const permissions = byName.get("Permissions-Policy");
-  // Mikrofon yalnız kendi origin'imizde ("Sesle söyle"); kamera, konum, ödeme ve USB kapalı kalır.
+  // Kamera ve mikrofon yalnız kendi origin'imizde (öğün kamerası, "Sesle söyle"); konum, ödeme ve USB kapalı kalır.
   assert.match(permissions, /(^|, )microphone=\(self\)(,|$)/);
-  for (const feature of ["camera", "geolocation", "payment", "usb"]) {
+  assert.match(permissions, /(^|, )camera=\(self\)(,|$)/);
+  for (const feature of ["geolocation", "payment", "usb"]) {
     assert.match(permissions, new RegExp(`(^|, )${feature}=\\(\\)(,|$)`));
   }
   assert.match(csp, /frame-ancestors 'none'/);

@@ -164,7 +164,7 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
 - Öneriler read-only'dir (Lumi adası, kenar çubuğu kartı, İlerleme içgörüleri); veri mutate etmez.
 - İlerleme seri, rank/XP, son 7 gün ve içgörü verisini task-derived aggregate'ten okur. XP ödülü önceliğe göre 10/20/30'dur; sabit "+10 XP" yazılmaz.
 - Rank görsel asset kullanmaz (CSS rozet, "Rank N").
-- Backend'i olmayan kontrol gösterilmez: bellek aç/kapa anahtarı, hesabı sil, verilerimi indir, barkod ve tabak fotoğrafı yok. "Sesle söyle" tarayıcı desteklemiyorsa ya da mikrofon kapalıysa gizlenir.
+- Backend'i olmayan kontrol gösterilmez: bellek aç/kapa anahtarı, hesabı sil ve verilerimi indir yok. "Sesle söyle" tarayıcı desteklemiyorsa ya da mikrofon kapalıysa gizlenir.
 - Boş, yükleniyor ve hata durumları gerçek veriye göre tasarlanır.
 
 ## Onboarding Arayüzü

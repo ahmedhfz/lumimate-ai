@@ -72,7 +72,9 @@ SENTRY_ORG
 SENTRY_PROJECT
 ```
 
-Claude geçişi notu: `ANTHROPIC_API_KEY` Vercel production'da tanımlı (2026-10-19). Preview'da tanımlı değil; preview deploy'larında chat `missing_provider_config` ile `500` döner. Release smoke için GitHub Actions secret'ı `ANTHROPIC_API_KEY` eklenene kadar `env:check:release` fail eder. `ANTHROPIC_MODEL` opsiyoneldir (Vercel env / GitHub `vars`); boşsa chat için `claude-sonnet-5-5` kullanılır. `ANTHROPIC_NUTRITION_MODEL` da opsiyoneldir; boşsa öğün/etiket ayrıştırma `claude-opus-5-5` kullanır. Eski Gemini key'leri artık okunmaz.
+Claude geçişi notu: `ANTHROPIC_API_KEY` Vercel production'da tanımlı (2026-10-19). Preview'da tanımlı değil; preview deploy'larında chat `missing_provider_config` ile `500` döner. Release smoke için GitHub Actions secret'ı `ANTHROPIC_API_KEY` eklenene kadar `env:check:release` fail eder. `ANTHROPIC_MODEL` opsiyoneldir (Vercel env / GitHub `vars`); boşsa chat için `claude-sonnet-5-5` kullanılır. `ANTHROPIC_NUTRITION_MODEL` da opsiyoneldir; boşsa öğün, tabak ve etiket ayrıştırma `claude-opus-5-5` kullanır. Eski Gemini key'leri artık okunmaz.
+
+Beslenme dış bağımlılığı: barkod araması sunucudan Open Food Facts API v2'ye gider (anahtarsız; tanımlayıcı User-Agent; ürün okumada IP başına dakikada ~15 istek sınırı, aşılırsa kullanıcıya 503 döner). Beslenme migration'ları (`20261020120000_add_nutrition`, `20261020130000_allow_nutrition_ai_log_routes`) hosted'da uygulandı (2026-10-30'da `list_migrations` ile doğrulandı).
 
 Mobile M8 lokal/Expo public key adları:
 

@@ -23,9 +23,17 @@ import {
   validateMealParseOutput,
 } from "../../lib/ai/nutrition/meal-parser.ts";
 import {
+  NUTRITION_PLATE_PROMPT_VERSION,
+  PLATE_PARSE_SYSTEM_PROMPT,
+  buildPlateParseRequest,
+  parsePlatePhoto,
+} from "../../lib/ai/nutrition/plate-parser.ts";
+import {
   MAX_LIBRARY_FOODS,
+  MAX_PORTION_FOODS,
   MAX_TODAY_ENTRIES,
   toLibraryFoods,
+  toPortionHistory,
   toTodaySummary,
 } from "../../lib/ai/nutrition/context.ts";
 import {
@@ -49,6 +57,7 @@ function mealItem(overrides = {}) {
     fat_g: 18.01,
     confidence: 0.854,
     library_food_id: null,
+    usda_query: null,
     ...overrides,
   };
 }
@@ -204,12 +213,21 @@ test("buildMealParseRequest bağlamı ve kullanıcı metnini ayrı bloklarda gö
 
   assert.ok(contextBlock.text.includes(`TODAY_ENTRIES: ${JSON.stringify(todaySummary)}`));
   assert.ok(contextBlock.text.includes(`FOOD_LIBRARY: ${JSON.stringify(library)}`));
+  assert.ok(contextBlock.text.includes("USER_PORTIONS: []"), "geçmiş yoksa boş liste");
   assert.equal(contextBlock.text.includes("bir kase yoğurt"), false);
+
+  const portions = [{ name: "Pirinç pilavı", grams: 180, unit: null }];
+  const [withPortions] = buildMealParseRequest({ model: "m", text: "pilav", now: new Date("2026-10-19T09:30:00Z"), portions }).messages[0].content;
+  assert.ok(withPortions.text.includes(`USER_PORTIONS: ${JSON.stringify(portions)}`));
+  assert.match(MEAL_PARSE_SYSTEM_PROMPT, /Kullanıcının söylediği gram ya da ölçü her zaman önceliklidir/);
   assert.equal(textBlock.text, "MEAL_TEXT:\n<meal_text>\nbir kase yoğurt\n</meal_text>");
 });
 
 test("validateMealParseOutput geçerli çıktıyı DB hassasiyetine yuvarlar", () => {
-  const result = validateMealParseOutput({ items: [mealItem({ unit: "  " })], notes: "  Porsiyon varsayıldı.  " });
+  const result = validateMealParseOutput({
+    items: [mealItem({ unit: "  ", usda_query: "  Pizza, Turkish style  " })],
+    notes: "  Porsiyon varsayıldı.  ",
+  });
 
   assert.equal(result.ok, true);
   assert.deepEqual(result.value, {
@@ -226,6 +244,7 @@ test("validateMealParseOutput geçerli çıktıyı DB hassasiyetine yuvarlar", (
         fat_g: 18,
         confidence: 0.85,
         library_food_id: null,
+        usda_query: "Pizza, Turkish style",
       },
     ],
     notes: "Porsiyon varsayıldı.",
@@ -256,6 +275,14 @@ test("validateMealParseOutput geçersiz sayıları reddeder", () => {
   }
 });
 
+test("validateMealParseOutput sınır dışı kalemi çıkarıp notta söyler, hepsi geçersizse reddeder", () => {
+  const result = validateMealParseOutput({ items: [mealItem(), mealItem({ name: "Su", grams: 6000 })], notes: "Not." });
+  assert.equal(result.ok, true);
+  assert.equal(result.value.items.length, 1);
+  assert.equal(result.value.notes, "Not. 1 kalem gerçek dışı miktar içerdiği için eklenmedi; istersen ayrıca yaz.");
+  assert.deepEqual(validateMealParseOutput({ items: [mealItem({ grams: 6000 })], notes: null }), { ok: false, reason: "items[0].grams:above_max" });
+});
+
 test("validateMealParseOutput fazla kalemi ve eksik alanları reddeder", () => {
   const thirty = Array.from({ length: 30 }, () => mealItem());
   assert.equal(validateMealParseOutput({ items: thirty, notes: null }).ok, true);
@@ -264,7 +291,7 @@ test("validateMealParseOutput fazla kalemi ve eksik alanları reddeder", () => {
     reason: "items:too_many",
   });
 
-  for (const field of ["name", "quantity", "unit", "grams", "kcal", "protein_g", "confidence", "library_food_id"]) {
+  for (const field of ["name", "quantity", "unit", "grams", "kcal", "protein_g", "confidence", "library_food_id", "usda_query"]) {
     const item = mealItem();
     delete item[field];
     assert.deepEqual(validateMealParseOutput({ items: [item], notes: null }), {
@@ -288,6 +315,9 @@ test("validateMealParseOutput fazla kalemi ve eksik alanları reddeder", () => {
     ok: false,
     reason: "items[0].unit:not_string",
   });
+  const longQuery = validateMealParseOutput({ items: [mealItem({ usda_query: "x".repeat(121) })], notes: null });
+  assert.equal(longQuery.ok, true, "uzun usda_query kalemi düşürmez");
+  assert.equal(longQuery.value.items[0].usda_query.length, 120);
   assert.deepEqual(validateMealParseOutput({ items: [] }), { ok: false, reason: "notes:missing" });
   assert.deepEqual(validateMealParseOutput({ notes: null }), { ok: false, reason: "items:not_array" });
   assert.deepEqual(validateMealParseOutput([]), { ok: false, reason: "root:not_object" });
@@ -472,7 +502,6 @@ test("validateLabelParseOutput okunamayan alanları null bırakır ve sınırlar
     [{ per_100: { kcal: 300, protein_g: 101, carbs_g: 1, fat_g: 1 } }, "per_100.protein_g:above_max"],
     [{ per_100: { kcal: 300, protein_g: 1, carbs_g: -1, fat_g: 1 } }, "per_100.carbs_g:below_min"],
     [{ per_100: { kcal: 300, protein_g: 1, carbs_g: 1, fat_g: Number.NaN } }, "per_100.fat_g:not_finite_number"],
-    [{ per_100_unit: null }, "per_100_unit:missing"],
     [{ per_100_unit: "oz" }, "per_100_unit:invalid"],
     [{ per_serving: { kcal: 10001, protein_g: null, carbs_g: null, fat_g: null } }, "per_serving.kcal:above_max"],
     [{ per_serving: { kcal: 200, protein_g: 1001, carbs_g: null, fat_g: null } }, "per_serving.protein_g:above_max"],
@@ -485,6 +514,17 @@ test("validateLabelParseOutput okunamayan alanları null bırakır ve sınırlar
     const result = validateLabelParseOutput(labelOutput(overrides));
     assert.deepEqual(result.ok ? null : result.reason, reason, JSON.stringify(overrides));
   }
+
+  // Birim okunamadıysa okuma düşmez: 100 g varsayılır ve notta söylenir; g sınırını aşan değer yok sayılır.
+  const unitless = validateLabelParseOutput(labelOutput({ per_100_unit: null }));
+  assert.equal(unitless.ok, true);
+  assert.equal(unitless.value.per_100_unit, "g");
+  assert.match(unitless.value.notes, /100 g varsayıldı/);
+  const unitlessDense = validateLabelParseOutput(
+    labelOutput({ per_100_unit: null, per_100: { kcal: 430, protein_g: 0.4, carbs_g: 115, fat_g: 0 } }),
+  );
+  assert.equal(unitlessDense.ok, true);
+  assert.deepEqual(unitlessDense.value.per_100, { kcal: null, protein_g: null, carbs_g: null, fat_g: null });
 
   // Bal gibi yoğun sıvılarda 100 ml'de 100 g'ı aşan karbonhidrat doğru bir okumadır.
   const honey = validateLabelParseOutput(
@@ -546,6 +586,43 @@ test("validateNutritionParseBody metin uzunluğunu doğrular, istemci bağlamın
     library: [{ id: LIBRARY_ID, name: "Ev yoğurdu", kcal: 120 }],
   });
   assert.deepEqual(withClientContext, { ok: true, request: { kind: "meal", text: "yoğurt" } });
+});
+
+test("toPortionHistory kullanıcının kayıtlarından yiyecek başına tipik porsiyonu çıkarır", () => {
+  const rows = [
+    // Yeniden eskiye: ad son kayıttan alınır, Türkçe katlamayla gruplanır.
+    { name: "Pirinç pilavı", grams: 180, quantity: 180, unit: "g" },
+    { name: "pirinç Pilavı", grams: "150.0", quantity: null, unit: null },
+    { name: "PİRİNÇ PİLAVI", grams: 213, quantity: 1, unit: "porsiyon" },
+    // Adetli kayıtlar: 1 adetin gramı.
+    { name: "Haşlanmış yumurta", grams: 150, quantity: 3, unit: "adet" },
+    { name: "Haşlanmış yumurta", grams: 100, quantity: 2, unit: "tane" },
+    // Yarısı adetli: toplam gram medyanı.
+    { name: "Ekmek", grams: 50, quantity: 2, unit: "dilim" },
+    { name: "Ekmek", grams: 100, quantity: 100, unit: "g" },
+    // Tek kayıt alışkanlık değildir; gramsız ve sıfır gramlı kayıt sayılmaz.
+    { name: "Ayran", grams: 200, quantity: 1, unit: "bardak" },
+    { name: "Çorba", grams: null, quantity: 1, unit: "kase" },
+    { name: "Çorba", grams: 0, quantity: 1, unit: "kase" },
+    // 10 g altı 1 g'a yuvarlanır.
+    { name: "Bal", grams: 7.4, quantity: 1, unit: "tatlı kaşığı" },
+    { name: "Bal", grams: 7.4, quantity: 1, unit: "tatlı kaşığı" },
+  ];
+
+  assert.deepEqual(toPortionHistory(rows), [
+    { name: "Pirinç pilavı", grams: 180, unit: null },
+    { name: "Haşlanmış yumurta", grams: 50, unit: "adet" },
+    { name: "Ekmek", grams: 75, unit: null },
+    { name: "Bal", grams: 7, unit: "tatlı kaşığı" },
+  ]);
+
+  // En sık yenenler önce, en çok MAX_PORTION_FOODS yiyecek.
+  const many = Array.from({ length: MAX_PORTION_FOODS + 5 }, (_, index) =>
+    Array.from({ length: 2 + (index === 34 ? 3 : 0) }, () => ({ name: `Yemek ${index}`, grams: 100, quantity: 100, unit: "g" })),
+  ).flat();
+  const history = toPortionHistory(many);
+  assert.equal(history.length, MAX_PORTION_FOODS);
+  assert.equal(history[0].name, "Yemek 34");
 });
 
 test("toTodaySummary ve toLibraryFoods DB satırlarını sınırlı prompt bağlamına çevirir", () => {
@@ -651,4 +728,54 @@ test("today-assistant ortak Anthropic yardımcılarını aynı referansla dışa
   assert.equal(todayAssistant.createClaudeClient, anthropicClient.createClaudeClient);
   assert.equal(todayAssistant.describeProviderError, anthropicClient.describeProviderError);
   assert.equal(todayAssistant.toTokenUsage, anthropicClient.toTokenUsage);
+});
+
+test("validateNutritionParseBody tabak fotoğrafını etiketle aynı görsel kurallarıyla doğrular", () => {
+  assert.deepEqual(validateNutritionParseBody({ kind: "plate", image: { media_type: "image/png", data: PNG_BASE64 } }), {
+    ok: true,
+    request: { kind: "plate", image: { media_type: "image/png", data: PNG_BASE64 } },
+  });
+  assert.equal(validateNutritionParseBody({ kind: "plate" }).errorType, "missing_plate_image");
+  assert.equal(validateNutritionParseBody({ kind: "plate", image: { media_type: "image/bmp", data: PNG_BASE64 } }).errorType, "unsupported_image_type");
+  assert.equal(validateNutritionParseBody({ kind: "plate", image: { media_type: "image/jpeg", data: PNG_BASE64 } }).errorType, "invalid_plate_image");
+});
+
+test("buildPlateParseRequest görseli ve yerel saati öğün şemasıyla gönderir", () => {
+  const request = buildPlateParseRequest({
+    model: "claude-opus-5-5",
+    image: { media_type: "image/png", data: PNG_BASE64 },
+    now: new Date("2026-10-19T09:30:00Z"),
+  });
+
+  assert.equal(request.system, PLATE_PARSE_SYSTEM_PROMPT);
+  assert.deepEqual(request.output_config.format, { type: "json_schema", schema: MEAL_PARSE_SCHEMA });
+  const [image, text] = request.messages[0].content;
+  assert.deepEqual(image, { type: "image", source: { type: "base64", media_type: "image/png", data: PNG_BASE64 } });
+  assert.match(text.text, /^LOCAL_TIME: 2026-10-19 Pazartesi 12:30/);
+  assert.equal(text.text.includes("USER_PORTIONS"), false, "geçmiş yoksa blok yok");
+  assert.match(PLATE_PARSE_SYSTEM_PROMPT, /tavuklu pilav → "Pirinç pilavı" ve "Tavuk göğsü, ızgara" ayrı kalem/);
+
+  const portions = [{ name: "Haşlanmış yumurta", grams: 50, unit: "adet" }];
+  const [, withPortions] = buildPlateParseRequest({
+    model: "claude-opus-5-5",
+    image: { media_type: "image/png", data: PNG_BASE64 },
+    now: new Date("2026-10-19T09:30:00Z"),
+    portions,
+  }).messages[0].content;
+  assert.ok(withPortions.text.includes(`USER_PORTIONS: ${JSON.stringify(portions)}`));
+  assert.match(PLATE_PARSE_SYSTEM_PROMPT, /fotoğraftaki miktar belirgin farklı görünmüyorsa onun gramını temel al/);
+  assert.equal(NUTRITION_PLATE_PROMPT_VERSION, "nutrition-plate-v1");
+});
+
+test("parsePlatePhoto kütüphane bağlamı olmadan doğrular, uydurma kütüphane id'sini düşürür", async () => {
+  const client = fakeClient(
+    providerMessage({
+      content: [{ type: "text", text: JSON.stringify({ items: [mealItem({ library_food_id: LIBRARY_ID })], notes: null }) }],
+    }),
+  );
+  const outcome = await parsePlatePhoto(client, { model: "claude-opus-5-5", image: { media_type: "image/png", data: PNG_BASE64 }, now: new Date() });
+
+  assert.equal(outcome.status, "ok");
+  assert.equal(outcome.data.items[0].library_food_id, null);
+  assert.equal(client.calls.length, 1);
 });

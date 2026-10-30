@@ -49,6 +49,7 @@ export type LabelParseInput = {
   model: string;
   image: { media_type: LabelImageMediaType; data: string };
   productName?: string | null;
+  signal?: AbortSignal;
 };
 
 export const LABEL_PARSE_SYSTEM_PROMPT = `Sen LumiMate AI'ın besin etiketi okuyucususun. Paketli bir ürünün besin değerleri tablosunun fotoğrafını okursun.
@@ -162,32 +163,44 @@ export function validateLabelParseOutput(value: unknown): ValidationResult<Label
     return { ok: false, reason: "per_100_unit:invalid" };
   }
 
-  // Birim yokken en geniş sınırla okunur; değer varsa birimsiz kabul edilmez.
+  // Birim yokken en geniş sınırla okunur.
   const per100 = validateNutrients(value.per_100, "per_100", PER_100_LIMITS[per100Unit ?? "ml"]);
   if (!per100.ok) return per100;
 
+  // Değer var ama birim okunamadıysa çoğu etiket gibi 100 g varsayılır ve notta söylenir; g sınırını aşan değer yok
+  // sayılır, porsiyon değeriyle sürülür. Bütün okuma düşmez.
+  let unit: LabelPer100Unit | null = per100Unit;
+  let per100Values = per100.value;
+  let unitNote: string | null = null;
   if (per100Unit === null && Object.values(per100.value).some((field) => field !== null)) {
-    return { ok: false, reason: "per_100_unit:missing" };
+    const asGrams = validateNutrients(value.per_100, "per_100", PER_100_LIMITS.g);
+    if (asGrams.ok) {
+      unit = "g";
+      unitNote = "Etikette 100 g mı 100 ml mi olduğu okunamadı; 100 g varsayıldı.";
+    } else {
+      per100Values = { kcal: null, protein_g: null, carbs_g: null, fat_g: null };
+    }
   }
 
   const perServing = validateNutrients(value.per_serving, "per_serving", PER_SERVING_LIMITS);
   if (!perServing.ok) return perServing;
   const notes = readNullableString(value.notes, "notes", Number.POSITIVE_INFINITY);
   if (!notes.ok) return notes;
+  const combinedNotes = [notes.value, unitNote].filter(Boolean).join(" ");
 
   return {
     ok: true,
     value: {
       product_name: productName.value?.slice(0, MAX_PRODUCT_NAME_LENGTH) ?? null,
       serving_grams: servingGrams.value,
-      per_100_unit: per100Unit,
-      per_100: per100.value,
+      per_100_unit: unit,
+      per_100: per100Values,
       per_serving: perServing.value,
-      notes: notes.value?.slice(0, MAX_LABEL_NOTES_LENGTH) ?? null,
+      notes: combinedNotes.slice(0, MAX_LABEL_NOTES_LENGTH) || null,
     },
   };
 }
 
 export function parseNutritionLabel(client: NutritionClient, input: LabelParseInput) {
-  return runStructuredNutritionRequest(client, buildLabelParseRequest(input), validateLabelParseOutput);
+  return runStructuredNutritionRequest(client, buildLabelParseRequest(input), validateLabelParseOutput, input.signal);
 }

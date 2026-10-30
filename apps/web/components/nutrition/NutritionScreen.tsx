@@ -1,33 +1,33 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MutationResult, NutritionMeal, TaskDateKey } from "@lumimate/shared";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { MealEntryInput, MutationResult, NutritionMeal, TaskDateKey } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
 import { useShellAddAction } from "@/components/layout/shell-actions";
 import { useIntroSaved, useOnboarding } from "@/components/onboarding/OnboardingContext";
 import { Button, ErrorNotice, PageTitle, useLmReducedMotion, useRetry, useToast } from "@/components/ui/glass";
-import { GOAL_LABELS, formatDateKey } from "@/lib/features/nutrition/labels";
+import { getTodayDateKey } from "@/lib/features/date/today-key";
+import { GOAL_LABELS } from "@/lib/features/nutrition/labels";
 import type { MealDraftValues } from "@/lib/features/nutrition/meal-draft";
 import {
   addMealEntries,
   addWaterLog,
   deleteWaterLog,
-  saveConfirmedMeal,
   saveNutritionProfile,
   updateMealEntry,
   upsertWeightLog,
-  type ConfirmedMealItem,
   type NutritionProfileValues,
 } from "@/lib/features/nutrition/services/client";
 import { NUTRITION_WEEK_ERROR, useNutritionDay } from "@/lib/features/nutrition/use-nutrition-day";
 import {
-  buildWeightTrend,
+  addedMessage,
   defaultMealForTime,
   formatInteger,
-  formatKg,
   hideEntries,
-  libraryFoodToMealInput,
-  type LibraryFood,
+  nutritionDayLabel,
+  nutritionDayPhrase,
+  weightSavedMessage,
+  weightTrendForDay,
 } from "@/lib/features/nutrition/view-model";
 import { cn } from "@/lib/utils";
 import { GoalsSheet } from "./GoalsSheet";
@@ -35,6 +35,7 @@ import { KcalSummaryCard } from "./KcalSummaryCard";
 import { MealAddSheet, type MealAddRequest } from "./MealAddSheet";
 import { MealDetailSheet } from "./MealDetailSheet";
 import { MealAddButton, MealRows } from "./MealList";
+import { NutritionDayNav } from "./NutritionDayNav";
 import { useDeferredMealDelete } from "./use-deferred-meal-delete";
 import { useVoiceInputAvailable } from "./use-voice-input";
 import { WATER_STEP_ML, WaterGlassCard, WeightTrendCard } from "./WaterWeightCards";
@@ -46,20 +47,13 @@ type MealEntry = NonNullable<ReturnType<typeof useNutritionDay>["day"]>["entries
 
 const titleId = "nutrition-title";
 
-function dateChipLabel(todayKey: string) {
-  const weekday = new Intl.DateTimeFormat("tr-TR", { weekday: "long", timeZone: "UTC" }).format(new Date(`${todayKey}T00:00:00Z`));
-  return `${weekday.charAt(0).toLocaleUpperCase("tr-TR")}${weekday.slice(1)}, ${formatDateKey(todayKey)}`;
-}
-
-function Header({ subtitle, todayKey }: { subtitle: string; todayKey: string | null }) {
+// Başlık ve gün gezinmesi; bütün durumlarda (yükleniyor, hata, veri) aynı yerde render edilir: gün değişirken
+// gezinme düğmeleri DOM'da kalır, odak kaybolmaz.
+function Header({ subtitle, nav }: { subtitle: string; nav: ReactNode }) {
   return (
     <div className={cn(styles.header, "lm-rise")}>
       <PageTitle id={titleId} title="Beslenme" subtitle={subtitle} />
-      {todayKey ? (
-        <span className="glass-card hidden rounded-full px-[14px] py-[9px] text-[13px] font-semibold md:inline-flex">
-          {dateChipLabel(todayKey)}
-        </span>
-      ) : null}
+      {nav}
     </div>
   );
 }
@@ -123,11 +117,23 @@ function EmptyState({ onSetup }: { onSetup: () => void }) {
   );
 }
 
-// Beslenme ekranı (SPEC §4, P2 Mobil-10, P3 Web-10). Veri: useNutritionDay (gün + 7 gün); bütün yazmalar RPC ile
-// runMutation üzerinden yapılır ve sonrasında veri yeniden okunur. Profil yoksa hedef kurulumu Beslenme tanıtımına
-// (onboarding katmanı) bırakılır; tanıtım kaydedince veri yenilenir.
+// Beslenme ekranı (SPEC §4, P2 Mobil-10, P3 Web-10). Veri: useNutritionDay (seçili gün + bugüne göre 7 gün); bütün
+// yazmalar RPC ile runMutation üzerinden seçili güne yapılır ve sonrasında veri yeniden okunur. Başlıktaki gezinmeyle
+// bugün ya da en çok 30 gün öncesi seçilir (unutulan öğün sonradan girilir); haftalık grafik bugüne göre kalır.
+// Profil yoksa hedef kurulumu Beslenme tanıtımına (onboarding katmanı) bırakılır; tanıtım kaydedince veri yenilenir.
 export function NutritionScreen() {
-  const { todayKey, day: loadedDay, week: loadedWeek, loading, error, reload, runMutation } = useNutritionDay({ includeWeek: true });
+  const {
+    todayKey,
+    dayKey,
+    day: loadedDay,
+    profile: knownProfile,
+    week: loadedWeek,
+    loading,
+    error,
+    reload,
+    runMutation,
+    selectDay,
+  } = useNutritionDay({ includeWeek: true });
   // "Tekrar dene": okuma sürerken not ve odaktaki düğme yerinde kalır (spinner'lı).
   const { retrying, retry } = useRetry(reload);
   const { hiddenIds, deleteEntry } = useDeferredMealDelete(runMutation);
@@ -148,6 +154,8 @@ export function NutritionScreen() {
   const [waterBusy, setWaterBusy] = useState(false);
   const reduceMotion = useLmReducedMotion();
   const profileEditTimer = useRef<number | undefined>(undefined);
+  // Son öğün kaydı: başarı metnine gün eklemek için (metni MealAddSheet üretir; hangi güne yazıldığını bilmez).
+  const lastSavedMeal = useRef<{ names: string[]; meals: NutritionMeal[]; dayKey: TaskDateKey } | null>(null);
 
   useEffect(() => () => window.clearTimeout(profileEditTimer.current), []);
 
@@ -171,7 +179,17 @@ export function NutritionScreen() {
     setAddRequest({ open: true, meal: meal ?? defaultMealForTime(), explicit: Boolean(meal) });
   }, []);
 
-  useShellAddAction(profile ? { label: "Öğün ekle", onAdd: () => openMealAdd() } : null);
+  // Profil son okumadan: gün değişip yeni gün okunurken de "+" yerinde kalır (öğün ekleme paneli bağlı kalır).
+  useShellAddAction(knownProfile ? { label: "Öğün ekle", onAdd: () => openMealAdd() } : null);
+
+  // Paneller modal olduğu için gün değişirken açık olmaz; yine de kapalı duruma çekilir. Öğün ekleme taslağı korunur.
+  const changeDay = (nextDay: TaskDateKey) => {
+    setDetail((current) => (current.open ? { ...current, open: false } : current));
+    setAddRequest((current) => (current.open ? { ...current, open: false } : current));
+    setGoalsOpen(false);
+    setWeightOpen(false);
+    selectDay(nextDay);
+  };
 
   const toastError = (result: MutationResult<unknown>) => {
     if (!result.ok) showToast({ text: result.error, kind: "info" });
@@ -183,8 +201,8 @@ export function NutritionScreen() {
     const lastLogId = day.water_logs.at(-1)?.id ?? null;
     if (action === "undo" && !lastLogId) return;
     setWaterBusy(true);
-    const result = await runMutation((supabase, today) =>
-      action === "add" || !lastLogId ? addWaterLog(supabase, today, WATER_STEP_ML) : deleteWaterLog(supabase, lastLogId),
+    const result = await runMutation((supabase, selectedDay) =>
+      action === "add" || !lastLogId ? addWaterLog(supabase, selectedDay, WATER_STEP_ML) : deleteWaterLog(supabase, lastLogId),
     );
     setWaterBusy(false);
     toastError(result);
@@ -196,17 +214,38 @@ export function NutritionScreen() {
     return result;
   };
 
-  const saveItems = (items: ConfirmedMealItem[], rawText: string) =>
-    runMutation((supabase, today) => saveConfirmedMeal(supabase, { eatenOn: today, rawInput: rawText, items }));
+  const saveEntries = async (entries: MealEntryInput[], rawText: string) => {
+    const written: { day?: TaskDateKey } = {};
+    const result = await runMutation((supabase, selectedDay) => {
+      written.day = selectedDay;
+      return addMealEntries(supabase, selectedDay, entries, rawText.trim().slice(0, 1000) || null);
+    });
+    lastSavedMeal.current =
+      result.ok && written.day
+        ? { names: entries.map((entry) => entry.name), meals: entries.map((entry) => entry.meal), dayKey: written.day }
+        : null;
+    return result;
+  };
 
-  const addFood = (food: LibraryFood, meal: NutritionMeal) =>
-    runMutation((supabase, today) => addMealEntries(supabase, today, [libraryFoodToMealInput(food, meal)], null));
+  // Geçmiş güne eklenince başarı metni günü söyler ("Yumurta dün kahvaltıya eklendi"). Metin son kaydın standart
+  // metni değilse (başka bir bildirim) olduğu gibi gösterilir.
+  const mealAddedToast = (message: string) => {
+    const saved = lastSavedMeal.current;
+    lastSavedMeal.current = null;
+    if (!saved || message !== addedMessage(saved.names, saved.meals)) return message;
+    return addedMessage(saved.names, saved.meals, nutritionDayPhrase(saved.dayKey, getTodayDateKey()));
+  };
 
   const saveWeight = async (weightKg: number) => {
-    const result = await runMutation((supabase, today) => upsertWeightLog(supabase, today, weightKg));
+    const written: { day?: TaskDateKey } = {};
+    const result = await runMutation((supabase, selectedDay) => {
+      written.day = selectedDay;
+      return upsertWeightLog(supabase, selectedDay, weightKg);
+    });
     if (result.ok) {
       setWeightOpen(false);
-      showToast({ text: `Kilo kaydedildi: ${formatKg(weightKg)} kg`, kind: "done" });
+      const today = getTodayDateKey();
+      showToast({ text: weightSavedMessage(weightKg, written.day ?? today, today), kind: "done" });
     }
     return result;
   };
@@ -220,17 +259,39 @@ export function NutritionScreen() {
     return result;
   };
 
-  const subtitle = profile
-    ? `Hedef ${formatInteger(profile.kcal_target)} kcal · ${GOAL_LABELS[profile.goal as keyof typeof GOAL_LABELS] ?? "Dengeli"}`
+  // Profil son okumadan (günden bağımsız): gün değişip yeni gün okunurken başlık ve gezinme yerinde kalır.
+  const subtitle = knownProfile
+    ? `Hedef ${formatInteger(knownProfile.kcal_target)} kcal · ${GOAL_LABELS[knownProfile.goal as keyof typeof GOAL_LABELS] ?? "Dengeli"}`
     : day
       ? "Kalori, makro, su ve kilo takibi"
       : "Öğünler, su ve kilo";
 
+  // Gün gezinmesi hedefler kuruluyken görünür (boş durumda gezilecek kayıt yok).
+  const nav = knownProfile ? <NutritionDayNav dayKey={dayKey} todayKey={todayKey} onSelect={changeDay} /> : null;
+
+  // Öğün ekleme paneli seçili gün okunurken de bağlı kalır: key ile her durumda aynı bileşen eşlenir; kaydedilmemiş
+  // taslak gün değişince kaybolmaz ve "+" yükleme sırasında da çalışır. Kayıt seçili güne yazılır.
+  const mealAddSheet = knownProfile ? (
+    <MealAddSheet
+      key="meal-add"
+      request={addRequest}
+      dayHint={dayKey === todayKey ? null : `${nutritionDayLabel(dayKey, todayKey).title} için ekleniyor`}
+      voiceAvailable={voiceAvailable}
+      onClose={() => setAddRequest((current) => ({ ...current, open: false }))}
+      onSaveEntries={saveEntries}
+      onDone={(message) => {
+        setAddRequest((current) => ({ ...current, open: false }));
+        showToast({ text: mealAddedToast(message), kind: "done" });
+      }}
+    />
+  ) : null;
+
   if (!day) {
     return (
       <main aria-labelledby={titleId} className={styles.page}>
-        <Header subtitle={subtitle} todayKey={null} />
+        <Header subtitle={subtitle} nav={nav} />
         {loading ? <LoadingState /> : <ErrorState message={error} onRetry={retry} retrying={retrying} />}
+        {mealAddSheet}
       </main>
     );
   }
@@ -238,21 +299,26 @@ export function NutritionScreen() {
   if (!profile) {
     return (
       <main aria-labelledby={titleId} className={styles.page}>
-        <Header subtitle={subtitle} todayKey={todayKey} />
+        <Header subtitle={subtitle} nav={nav} />
         <EmptyState onSetup={() => openIntro("nutrition")} />
       </main>
     );
   }
 
-  const trend = buildWeightTrend(week);
+  // Kilo kartı seçili günün son kilosunu (o güne kadarki) ve 7 gün penceresinin o güne kadarki eğilimini gösterir.
+  // "Son kayıt" notu bugüne göredir: geçmiş günde gösterilen kaydın tarihini söyler.
+  const { trend, referenceKg: weightReference } = weightTrendForDay(week, dayKey);
   const latestWeight = day.latest_weight ? { logged_on: day.latest_weight.logged_on, weight_kg: Number(day.latest_weight.weight_kg) } : null;
   const weightStart = day.weight_kg !== null ? Number(day.weight_kg) : latestWeight?.weight_kg ?? null;
-  // Haftalık fark: bugünün kaydı penceredeki tek kayıtsa referans yok.
-  const weightReference = trend.points.length && !(trend.points.length === 1 && trend.points[0].index === 6) ? trend.referenceKg : null;
+  // Hedef önerisi güncel kiloyla hesaplanır: geçmiş günde son 7 günün son kaydı (yoksa o güne kadarki son kilo).
+  const currentWeightKg =
+    dayKey === todayKey
+      ? latestWeight?.weight_kg ?? null
+      : weightTrendForDay(week, todayKey).trend.points.at(-1)?.kg ?? latestWeight?.weight_kg ?? null;
 
   return (
     <main aria-labelledby={titleId} className={styles.page}>
-      <Header subtitle={subtitle} todayKey={todayKey} />
+      <Header subtitle={subtitle} nav={nav} />
 
       {/* Haftalık özet hiç yoksa hata "Son 7 gün" kartında gösterilir; üstte ikinci kez yazılmaz. */}
       {error && !(error === NUTRITION_WEEK_ERROR && week === null) ? (
@@ -261,7 +327,13 @@ export function NutritionScreen() {
       ) : null}
 
       <div className={cn(styles.grid, "mt-d-18 lg:mt-0")}>
-        <KcalSummaryCard className={styles.kcal} totals={day.totals} profile={profile} onEditGoals={() => setGoalsOpen(true)} />
+        <KcalSummaryCard
+          className={styles.kcal}
+          totals={day.totals}
+          profile={profile}
+          title={dayKey === todayKey ? undefined : `${nutritionDayLabel(dayKey, todayKey).title} kalorisi`}
+          onEditGoals={() => setGoalsOpen(true)}
+        />
 
         <div className={cn(styles.col, "mt-d-14 flex flex-col gap-d-16 md:mt-0 md:gap-d-12")}>
           <MealAddButton voiceAvailable={voiceAvailable} onOpen={() => openMealAdd()} />
@@ -296,17 +368,7 @@ export function NutritionScreen() {
         </div>
       </div>
 
-      <MealAddSheet
-        request={addRequest}
-        voiceAvailable={voiceAvailable}
-        onClose={() => setAddRequest((current) => ({ ...current, open: false }))}
-        onSaveItems={saveItems}
-        onAddFood={addFood}
-        onDone={(message) => {
-          setAddRequest((current) => ({ ...current, open: false }));
-          showToast({ text: message, kind: "done" });
-        }}
-      />
+      {mealAddSheet}
       <MealDetailSheet
         open={detail.open}
         meal={detail.meal}
@@ -319,7 +381,7 @@ export function NutritionScreen() {
       <GoalsSheet
         open={goalsOpen}
         profile={profile}
-        latestWeightKg={latestWeight?.weight_kg ?? null}
+        latestWeightKg={currentWeightKg}
         todayKey={todayKey}
         onClose={() => setGoalsOpen(false)}
         onSave={saveGoals}
@@ -330,7 +392,8 @@ export function NutritionScreen() {
         initialKg={weightStart}
         referenceKg={weightReference}
         goal={profile.goal}
-        todayKey={todayKey}
+        todayKey={dayKey}
+        dayTitle={nutritionDayLabel(dayKey, todayKey).title}
         onClose={() => setWeightOpen(false)}
         onSave={saveWeight}
       />

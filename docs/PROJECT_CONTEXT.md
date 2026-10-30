@@ -53,7 +53,7 @@ Bu fikirler uygulanmış özellik değildir. Detay backlog için `FUTURE_PRODUCT
 ## Şimdilik Kapsam Dışı
 
 - Mobile auth, gerçek API, deep link ve design entegrasyonunu tek PR'da karıştırmak.
-- Finance ve health entegrasyonları.
+- Finance ve health entegrasyonları (istisna: sahip ve partneri için kalori takibi, `NUTRITION_PLAN.md`).
 - Marketplace, discount veya partner reward sistemleri.
 - Payment veya subscription sistemi.
 - Ağır automation veya autonomous AI actions.
