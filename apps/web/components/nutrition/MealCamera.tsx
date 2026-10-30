@@ -45,7 +45,7 @@ type Phase =
   | { status: "live" }
   | { status: "busy"; text: string }
   | { status: "result"; items: ComposeItem[]; notes: string | null; label: LabelParseResult | null; barcode: string | null }
-  | { status: "missing"; barcode: string; incomplete: boolean }
+  | { status: "missing"; barcode: string; incomplete: boolean; name: string | null }
   | { status: "error"; error: string };
 
 const MODES: { mode: CameraMode; label: string }[] = [
@@ -88,6 +88,8 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
   const lastScanRef = useRef<{ code: string; at: number } | null>(null);
   // Bulunamayan ya da yanlış eşleşen barkod etiket moduna taşınır; okunan etiket bu barkodla kütüphaneye yazılır.
   const labelBarcodeRef = useRef<string | null>(null);
+  // OFF ürünü tanıyıp değerleri eksikse ürün adı: etiketten ad okunamazsa bu kullanılır.
+  const labelNameRef = useRef<string | null>(null);
 
   const nextKey = () => `c${(keyRef.current += 1)}`;
 
@@ -99,7 +101,10 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
 
   // Açılış ve mod değişimi canlı görüntüye döner; kapanışta istekler iptal edilir.
   useEffect(() => {
-    if (!open || mode !== "label") labelBarcodeRef.current = null;
+    if (!open || mode !== "label") {
+      labelBarcodeRef.current = null;
+      labelNameRef.current = null;
+    }
     if (!open) {
       abortRef.current?.abort();
       return;
@@ -124,7 +129,12 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
         return;
       }
       if (result.data.status !== "found") {
-        setPhase({ status: "missing", barcode: code, incomplete: result.data.status === "incomplete" });
+        setPhase({
+          status: "missing",
+          barcode: code,
+          incomplete: result.data.status === "incomplete",
+          name: result.data.status === "incomplete" ? result.data.name : null,
+        });
         return;
       }
       setPhase({ status: "result", items: [fromBarcodeProduct(result.data.product, nextKey())], notes: null, label: null, barcode: code });
@@ -193,13 +203,14 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
       }
       const result = await requestLabelParse({ media_type: image.media_type, data: image.data }, controller.signal);
       if (controller.signal.aborted) return;
-      const name = result.ok ? (result.data.product_name ?? "") : "";
+      const name = result.ok ? (result.data.product_name ?? labelNameRef.current ?? "") : "";
       const item = result.ok ? fromLabel(result.data, nextKey(), name, labelBarcodeRef.current) : null;
       if (!result.ok || !item) {
         setPhase({ status: "error", error: result.ok ? "Etikette kalori değeri okunamadı. Daha net bir fotoğrafla dene." : result.error });
         return;
       }
       labelBarcodeRef.current = null;
+      labelNameRef.current = null;
       setLabelName(name);
       setPhase({ status: "result", items: [item], notes: result.data.notes, label: result.data, barcode: null });
     } catch (error) {
@@ -208,8 +219,9 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
     }
   };
 
-  const readLabelFor = (barcode: string | null) => {
+  const readLabelFor = (barcode: string | null, name: string | null = null) => {
     labelBarcodeRef.current = barcode;
+    labelNameRef.current = name;
     onModeChange("label");
   };
 
@@ -461,10 +473,19 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
                 <Button variant="tint" className="h-[52px] flex-1 rounded-[18px] font-[650]" onClick={reset}>
                   Tekrar okut
                 </Button>
-                <Button className="flex-1" onClick={() => readLabelFor(phase.barcode)}>
+                <Button className="flex-1" onClick={() => readLabelFor(phase.barcode, phase.name)}>
                   Etiketi çek
                 </Button>
               </div>
+              {/* Ücretsiz ortak veritabanı büyüsün: ürün Open Food Facts'e eklenebilir (OFF hesabıyla, OFF sitesinde). */}
+              <a
+                href={`https://world.openfoodfacts.org/cgi/product.pl?type=search_or_add&action=process&code=${phase.barcode}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="lm-link mt-1 flex min-h-11 w-full items-center justify-center"
+              >
+                {phase.incomplete ? "Değerleri Open Food Facts'e ekle" : "Bu ürünü Open Food Facts'e ekle"}
+              </a>
             </div>
           ) : null}
 
