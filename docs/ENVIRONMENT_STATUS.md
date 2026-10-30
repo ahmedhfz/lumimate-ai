@@ -8,7 +8,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 
 | Alan | Durum |
 | --- | --- |
-| Production domain | 2026-10-30: uygulama `app.lumimateai.com` üzerinde; `lumimateai.com` aynı Vercel projesinde kalıcı `308` ile yolu koruyarak `app.`'a yönlenir (`www` projeye bağlı değil). Supabase Auth `site_url` `https://app.lumimateai.com`; eski kök dönüş adresleri geçiş için izin listesinde tutulur |
+| Production domain | 2026-10-30: uygulama `app.lumimateai.com` üzerinde; `lumimateai.com` aynı Vercel projesinde kalıcı `308` ile yolu koruyarak `app.`'a yönlenir (`www` projeye bağlı değil; Vercel varsayılanıyla köke, oradan `app.`'a gider). Supabase Auth `site_url` `https://app.lumimateai.com`; eski kök dönüş adresleri geçiş için izin listesinde tutulur |
 | GitHub repository | `ahmedhfz/lumimate-ai` canonical repository adı |
 | Vercel project | `lumimate-ai`; `app.lumimateai.com` ve yönlendiren `lumimateai.com` aynı project üzerinde |
 | Production auth smoke | 2026-06-14: unauthenticated root/dashboard redirect, login, authenticated redirects, signup/verify-email sayfaları, forgot-password request ve Google OAuth başlatma doğrulandı |
