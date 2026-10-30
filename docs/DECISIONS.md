@@ -5,7 +5,8 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 ## Ürün
 
 - Kullanıcıya görünen canonical marka `LumiMate AI`, repository ve hosted project slug'ı `lumimate-ai` olarak kullanılır.
-- Mevcut `lumimateai.com` domaini, `@lumimate/*` workspace package scope'u, `lumimate:*` browser storage anahtarları ve `lumimate://` mobile deep-link scheme'i geriye dönük uyumluluk için korunur.
+- 2026-10-30: Uygulama `app.lumimateai.com` alt alan adında çalışır; kök `lumimateai.com` şimdilik kalıcı `308` ile uygulamaya yönlenir (ileride tanıtım sayfası için ayrılır).
+- `@lumimate/*` workspace package scope'u, `lumimate:*` browser storage anahtarları ve `lumimate://` mobile deep-link scheme'i geriye dönük uyumluluk için korunur.
 - Today ana günlük akıştır.
 - Mevcut app public demo değildir; dashboard auth gerektirir.
 - MVP stabilitesi yeni feature sayısından önemlidir.

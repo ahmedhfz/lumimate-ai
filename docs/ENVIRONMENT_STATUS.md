@@ -8,9 +8,9 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 
 | Alan | Durum |
 | --- | --- |
-| Production domain | `lumimateai.com` Vercel üzerinden cevap veriyor; root auth-first `/login` akışı 2026-06-14 canlı smoke ile doğrulandı |
+| Production domain | 2026-10-30: uygulama `app.lumimateai.com` üzerinde; `lumimateai.com` aynı Vercel projesinde kalıcı `308` ile yolu koruyarak `app.`'a yönlenir (`www` projeye bağlı değil). Supabase Auth `site_url` `https://app.lumimateai.com`; eski kök dönüş adresleri geçiş için izin listesinde tutulur |
 | GitHub repository | `ahmedhfz/lumimate-ai` canonical repository adı |
-| Vercel project | `lumimate-ai`; production domain `lumimateai.com` aynı project üzerinde korunur |
+| Vercel project | `lumimate-ai`; `app.lumimateai.com` ve yönlendiren `lumimateai.com` aynı project üzerinde |
 | Production auth smoke | 2026-06-14: unauthenticated root/dashboard redirect, login, authenticated redirects, signup/verify-email sayfaları, forgot-password request ve Google OAuth başlatma doğrulandı |
 | Task smoke | 2026-06-14: hosted Supabase üzerinde task create/update/complete/undo/delete RPC akışı E2E kullanıcıyla doğrulandı ve test kaydı temizlendi |
 | AI QA | Playwright E2E 19/19 geçti; AI limit `429` targeted production smoke 2026-06-14 geçti |
@@ -49,7 +49,7 @@ Bu smoke mailbox link takibi, gerçek şifre reset tamamlama ve gerçek Google h
 
 ## PWA Kurulumu
 
-Kurulum HTTPS ister (`lumimateai.com`); manifest ve ikonlar girişsiz erişilebilir. Service worker olmadığı için kurulu uygulama çevrimdışı açılmaz.
+Kurulum HTTPS ister (`app.lumimateai.com`); manifest ve ikonlar girişsiz erişilebilir. Kökten (`lumimateai.com`) eklenmiş eski kısayol yönlendirmeyle açılır ama çerez ve `localStorage` adrese bağlı olduğu için bir kez yeniden giriş ister ve görünüm ayarları varsayılana döner; kısayolu `app.` adresinden yeniden eklemek önerilir. Service worker olmadığı için kurulu uygulama çevrimdışı açılmaz.
 
 - Android: Chrome'da site açılır, menüden "Uygulamayı yükle" / "Ana ekrana ekle" seçilir. Chrome WebAPK oluşturur; launcher ikonu maskable varyanttır.
 - Xiaomi HyperOS/MIUI: Chrome'un uygulama bilgisi > Diğer izinler > "Ana ekran kısayolları" izni açık olmalıdır. İzin kapalıysa kurulum hata vermeden başarısız olur ve ikon ana ekranda görünmez.

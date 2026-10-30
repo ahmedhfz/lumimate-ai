@@ -19,7 +19,7 @@ Bu dosya kalıcı teknik mimariyi özetler. Canlı/env durumu `ENVIRONMENT_STATU
 
 - Kullanıcıya görünen ürün adı `LumiMate AI`.
 - GitHub ve Vercel project slug'ı `lumimate-ai`.
-- Production domain `lumimateai.com` olarak kalır.
+- Production uygulama adresi `app.lumimateai.com`; kök `lumimateai.com` oraya `308` ile yönlenir.
 - Workspace package scope'u `@lumimate/*`, browser storage prefix'i `lumimate:*` ve mobile deep-link scheme'i `lumimate://` olarak korunur.
 - Supabase project ref ve bu ref'ten türeyen API URL'leri yeniden adlandırılmaz.
 - GitHub Actions credential'sız PR quality/schema gate'i ve ayrı hosted release smoke.
