@@ -1,7 +1,10 @@
 import { TASK_TIME_ZONE, isTaskDateKey, parseTaskDateKey } from "@lumimate/shared";
 import { priorityLabel } from "@/lib/features/tasks/constants";
 import type { AppTask } from "@/lib/features/tasks/types";
-import { toMinutes } from "@/components/tasks/task-visuals";
+import { taskEndTime, timeRangeLabel, toMinutes } from "@/components/tasks/task-visuals";
+
+// Bitiş saati yardımcıları görev detay paneliyle ortaktır (task-visuals); Bugün/Gün Akışı buradan da alır.
+export { taskEndTime, timeRangeLabel };
 
 // Bugün ve Gün Akışı ekranlarının saf hesapları (prototip P2/P3 renderVals karşılıkları).
 
@@ -29,20 +32,6 @@ export function datePillLabel(dateKey: string): string {
   const weekday = new Intl.DateTimeFormat("tr-TR", { weekday: "long", timeZone: "UTC" }).format(date);
   const dayMonth = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", timeZone: "UTC" }).format(date);
   return `${weekday}, ${dayMonth}`;
-}
-
-/**
- * Görevin gerçek bitiş saati; kayıtta bitiş yoksa (end_time null → mapper varsayılanı) ya da boşsa null.
- * Aralık, süre ve kalan süre yalnız buna göre yazılır ("13:30–10:00" gibi yanlış aralık çıkmaz).
- */
-export function taskEndTime(task: Pick<AppTask, "endTime" | "hasEndTime">): string | null {
-  return task.hasEndTime === false || !task.endTime ? null : task.endTime;
-}
-
-/** "11:30 – 12:30"; bitiş saati yoksa yalnız "11:30". */
-export function timeRangeLabel(task: AppTask, separator = " – "): string {
-  const end = taskEndTime(task);
-  return end ? `${task.startTime}${separator}${end}` : task.startTime;
 }
 
 /**

@@ -126,6 +126,8 @@ function ForgotPasswordFlow() {
         ...forgotMessages.code_failed,
         description: getSafeAuthErrorMessage(error),
       });
+      // Yeniden gönder butonu istek sürerken pasifti; odak body'ye düşmüş olabilir, kod alanına döner (uyarı role="alert").
+      if (action === "resend") codeRef.current?.focus();
       return;
     }
 

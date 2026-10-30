@@ -1,4 +1,4 @@
-// PWA ikonlarını apps/web/public/assets/logo-icon.svg kaynağından üretir.
+// PWA ikonlarını ve uygulama içi raster logoları apps/web/public/assets/logo-icon.svg kaynağından üretir.
 // Çalıştırma: node scripts/generate-pwa-icons.mjs
 // sharp, Next'in optional dependency'si olarak node_modules'ta bulunur; ayrı bağımlılık eklenmez.
 import { mkdir } from "node:fs/promises";
@@ -16,6 +16,8 @@ try {
 
 const source = fileURLToPath(new URL("../apps/web/public/assets/logo-icon.svg", import.meta.url));
 const outputDir = fileURLToPath(new URL("../apps/web/public/icons/", import.meta.url));
+// Statik import edilen raster logolar (içerik hash'li URL): kenar sidebar/auth, favicon.
+const componentIconDir = fileURLToPath(new URL("../apps/web/components/icons/", import.meta.url));
 
 // globals.css --color-lilac (243 237 255): opak ikonların düz marka arka planı.
 const BRAND_BACKGROUND = "#f3edff";
@@ -74,6 +76,26 @@ for (const icon of ICONS) {
     .toFile(`${outputDir}${icon.file}`);
 
   console.log(`${icon.file} ${icon.size}x${icon.size} (logo ${width}x${height})`);
+}
+
+// Uygulama içi logolar SVG'nin tamamını (kırpmadan) saydam kare içinde gösterir: 1024 px master, lanczos3.
+const RASTER_LOGOS = [
+  // Sidebar ve auth: 3x'e kadar keskin.
+  { file: "logo-icon-128.webp", size: 128, format: (image) => image.webp({ quality: 90, alphaQuality: 100 }) },
+  // Favicon (app/layout.tsx).
+  { file: "logo-icon-48.png", size: 48, format: (image) => image.png({ compressionLevel: 9, adaptiveFiltering: true }) },
+];
+const rasterMaster = await sharp(source, { density: 1200 })
+  .resize(1024, 1024, { fit: "contain", background: TRANSPARENT })
+  .png()
+  .toBuffer();
+
+for (const logo of RASTER_LOGOS) {
+  await logo
+    .format(sharp(rasterMaster).resize(logo.size, logo.size, { kernel: "lanczos3" }))
+    .toFile(`${componentIconDir}${logo.file}`);
+
+  console.log(`${logo.file} ${logo.size}x${logo.size}`);
 }
 
 // Kırpılmış logonun merkezinden en uzak görünür piksele uzaklık (maskable daire sığdırması için).

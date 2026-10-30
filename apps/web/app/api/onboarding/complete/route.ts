@@ -9,6 +9,7 @@ import {
   type OnboardingPreview,
 } from "@lumimate/shared";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session-user";
 
 function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
@@ -90,10 +91,7 @@ export async function POST(request: Request) {
   const { draft } = validation;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
+  const { user, error: userError } = await getSessionUser(supabase);
 
   if (userError || !user) {
     return errorResponse("Oturum bulunamadi.", 401);

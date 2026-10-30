@@ -33,6 +33,15 @@ function getErrorMessage(error: RpcError | null, fallback: string) {
   return error?.message || fallback;
 }
 
+/**
+ * Yazma hatası: veri katmanının ham mesajı (İngilizce RPC hatası, check kısıtı, "Failed to fetch") kullanıcıya
+ * gösterilmez; teşhis için konsola yazılır (yalnız kod ve mesaj) ve sabit Türkçe metin döner.
+ */
+function mutationFailure(scope: string, error: RpcError | null, message: string): { ok: false; error: string } {
+  if (error) console.error(`[tasks] ${scope}_failed`, error.code ?? "", error.message);
+  return { ok: false, error: message };
+}
+
 export async function fetchTaskBundle(
   supabase: SupabaseAppClient,
   range: TaskQueryRange,
@@ -92,7 +101,7 @@ export async function createTask(
     p_end_time: values.endTime || null,
   });
 
-  if (error || !data) return { ok: false, error: getErrorMessage(error, "Görev oluşturulamadı.") };
+  if (error || !data) return mutationFailure("create", error, "Görev kaydedilemedi.");
   return { ok: true, data };
 }
 
@@ -115,7 +124,7 @@ export async function updateTask(
     p_end_time: values.endTime || null,
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return mutationFailure("update", error, "Görev kaydedilemedi.");
   return { ok: true, data: undefined };
 }
 
@@ -128,7 +137,7 @@ export async function toggleTaskStatus(
     p_completed: task.status !== "done",
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return mutationFailure("completion", error, "Görev güncellenemedi.");
   return { ok: true, data: undefined };
 }
 
@@ -138,7 +147,7 @@ export async function deleteTask(
 ): Promise<MutationResult<string>> {
   const { data, error } = await supabase.rpc("archive_task_with_progress", { p_task_id: taskId });
 
-  if (error || !data) return { ok: false, error: getErrorMessage(error, "Görev silinemedi.") };
+  if (error || !data) return mutationFailure("delete", error, "Görev silinemedi.");
   return { ok: true, data };
 }
 
@@ -148,6 +157,6 @@ export async function restoreTask(
 ): Promise<MutationResult<string>> {
   const { data, error } = await supabase.rpc("restore_task_with_progress", { p_task_id: task.id });
 
-  if (error || !data) return { ok: false, error: getErrorMessage(error, "Görev geri alınamadı.") };
+  if (error || !data) return mutationFailure("restore", error, "Görev geri alınamadı.");
   return { ok: true, data };
 }

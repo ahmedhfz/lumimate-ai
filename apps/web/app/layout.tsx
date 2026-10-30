@@ -1,5 +1,6 @@
 ﻿import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import favicon from "@/components/icons/logo-icon-48.png";
 import "./globals.css";
 
 // Inter: next/font ile derleme anında indirilip kendi barındırılır (CSP font-src 'self').
@@ -11,15 +12,16 @@ const inter = Inter({
   variable: "--font-inter",
 });
 
-// Sayfa başlığı ve açıklaması: tarayıcı sekmesi/SEO bilgisi.
+// Sayfa başlığı ve açıklaması: tarayıcı sekmesi/SEO bilgisi. Her route kendi adını verir ("Plan · LumiMate AI"); başlık
+// değiştiği için Next'in route duyurucusu istemci tarafı geçişleri ekran okuyucuya okur.
 export const metadata: Metadata = {
-  title: "LumiMate AI",
+  title: { default: "LumiMate AI", template: "%s · LumiMate AI" },
   applicationName: "LumiMate AI",
   description:
     "AI destekli kişisel gün arkadaşı, görev planlama, alışkanlık ve rank takip arayüzü.",
   icons: {
-    icon: "/assets/logo-full.svg",
-    shortcut: "/assets/logo-full.svg",
+    // 48 px PNG (~4 KB; statik import: içerik hash'li, uzun önbellekli URL). Kaynak public/assets/logo-icon.svg.
+    icon: { url: favicon.src, sizes: "48x48", type: "image/png" },
     // iOS apple-touch-icon olarak SVG kabul etmez; opak 180x180 PNG gerekir.
     apple: { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
   },

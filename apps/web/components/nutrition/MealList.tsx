@@ -16,7 +16,8 @@ type MealAddMethodsProps = { voiceAvailable: boolean; onOpen: (method: MealAddMe
 
 const METHODS: { method: MealAddMethod; label: string; ariaLabel: string; icon: SolarIconName }[] = [
   { method: "camera", label: "Kamera", ariaLabel: "Kamerayla ekle: tabak, barkod ya da etiket", icon: "camera" },
-  { method: "voice", label: "Söyle", ariaLabel: "Sesle ekle", icon: "microphone" },
+  // Erişilebilir ad görünür kelimeyle başlar (sesli komutla "Söyle"ye basılabilsin).
+  { method: "voice", label: "Söyle", ariaLabel: "Söyle: sesle ekle", icon: "microphone" },
   { method: "type", label: "Yaz", ariaLabel: "Yazarak ekle", icon: "pen" },
   { method: "saved", label: "Kayıtlı", ariaLabel: "Kayıtlı öğünlerden ekle", icon: "bookmark" },
 ];
@@ -66,6 +67,8 @@ export function MealAddMethods({ voiceAvailable, onOpen }: MealAddMethodsProps) 
 }
 
 type MealRowsProps = {
+  /** Satırların günü: öğün saati yalnız o gün girilen kayıtlardan okunur. */
+  dayKey: string;
   entries: MealEntry[];
   meals: NutritionDaySummary["meals"];
   onOpenMeal: (meal: NutritionMeal) => void;
@@ -78,7 +81,7 @@ function MealIcon({ meal }: { meal: NutritionMeal }) {
 }
 
 // Dört öğün satırı: dolu satır öğün detayını açar; boş satırda yalnız ikon, öğün adı ve "+" (o öğüne ekleme paneli).
-export function MealRows({ entries, meals, onOpenMeal, onAddToMeal }: MealRowsProps) {
+export function MealRows({ dayKey, entries, meals, onOpenMeal, onAddToMeal }: MealRowsProps) {
   return (
     <section aria-label="Öğünler" className="flex flex-col gap-d-10 md:gap-d-12">
       {MEAL_DISPLAY_ORDER.map((meal, index) => {
@@ -105,7 +108,7 @@ export function MealRows({ entries, meals, onOpenMeal, onAddToMeal }: MealRowsPr
         }
 
         const kcal = meals.find((total) => total.meal === meal)?.kcal ?? list.reduce((sum, entry) => sum + entry.kcal, 0);
-        const time = mealStartTime(list);
+        const time = mealStartTime(list, dayKey);
 
         return (
           <button

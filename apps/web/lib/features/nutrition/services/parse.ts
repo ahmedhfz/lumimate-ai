@@ -6,13 +6,20 @@ import type { GroundedMealParseResult } from "@/lib/ai/nutrition/grounding";
 
 type MealParseResponse = Partial<GroundedMealParseResult> & { kind?: string; error?: string };
 
-/** Kalemlerin değerleri sunucuda besin referansına bağlanmış döner (value_source, reference, alternatives). */
-export async function requestMealParse(text: string, signal?: AbortSignal): Promise<MutationResult<GroundedMealParseResult>> {
+/**
+ * Kalemlerin değerleri sunucuda besin referansına bağlanmış döner (value_source, reference, alternatives).
+ * `day` seçili gündür (YYYY-MM-DD): AI bağlamı o günün kayıtlarından okunur; sunucu bugüne göre sınırlar.
+ */
+export async function requestMealParse(
+  text: string,
+  day: string,
+  signal?: AbortSignal,
+): Promise<MutationResult<GroundedMealParseResult>> {
   try {
     const response = await fetch("/api/nutrition/parse", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "meal", text }),
+      body: JSON.stringify({ kind: "meal", text, day }),
       signal,
     });
     const data = (await response.json().catch(() => ({}))) as MealParseResponse;

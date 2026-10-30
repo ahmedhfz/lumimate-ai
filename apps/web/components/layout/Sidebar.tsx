@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { SolarIcon } from "@/components/icons/solar";
+import logoIcon from "@/components/icons/logo-icon-128.webp";
 import { Avatar } from "@/components/ui/glass";
 import { isPath, settingsHref } from "@/lib/navigation";
 import { useDashboardAnalytics, useDashboardProfile } from "@/lib/use-dashboard-data";
@@ -27,7 +28,7 @@ export function Sidebar({ pathname, activeIndex, inert }: { pathname: string; ac
     <aside aria-label="Kenar menüsü" className={cn("glass-card lm-rise", styles.side)} inert={inert}>
       <div className="flex min-w-0 items-center gap-[10px] px-[6px] py-[2px]">
         <img
-          src="/assets/logo-icon.svg"
+          src={logoIcon.src}
           alt=""
           width={38}
           height={38}

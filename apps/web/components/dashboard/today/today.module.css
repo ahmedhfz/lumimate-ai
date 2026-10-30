@@ -43,6 +43,11 @@
   animation: lmBreath 6s ease-in-out infinite;
 }
 
+/* Doğum günü kartının hediye ikonu (BirthdayCard). */
+.birthdayBreath {
+  animation: lmBreath 3.6s ease-in-out infinite;
+}
+
 .orbWaveBack {
   opacity: 0.6;
   animation: lmWave 7s linear infinite reverse;
@@ -199,7 +204,8 @@
 @media (hover: none), (pointer: coarse) {
   .orbBreath,
   .orbWaveBack,
-  .orbWaveFront {
+  .orbWaveFront,
+  .birthdayBreath {
     animation-iteration-count: 2;
   }
 

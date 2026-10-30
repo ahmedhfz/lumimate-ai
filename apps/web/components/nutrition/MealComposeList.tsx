@@ -101,7 +101,7 @@ export function MealComposeList({
               {item.per100 ? (
                 <label
                   htmlFor={inputId}
-                  className="glass-control flex h-[42px] w-[86px] flex-none items-center gap-[3px] rounded-[12px] px-[10px] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]"
+                  className="glass-control flex h-[42px] w-[86px] flex-none items-center gap-[3px] rounded-[12px] px-[10px] focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]"
                 >
                   <span className="sr-only">{`${item.name} miktarı (${item.unit})`}</span>
                   <input

@@ -3,7 +3,8 @@ import { registerHooks } from "node:module";
 import test from "node:test";
 
 // Route'u gerçek haliyle çalıştırmak için Next'in çözdüğü iki modül yönlendirilir: Supabase sunucu istemcisi sahteyle
-// değişir (ağa ve veritabanına gidilmez), "next/server" ise Node ESM'in istediği uzantılı yola çevrilir.
+// değişir (ağa ve veritabanına gidilmez), "next/server" ise Node ESM'in istediği uzantılı yola çevrilir. Diğer "@/..."
+// yolları (ör. oturum yardımcısı) gerçek .ts dosyasına çözülür.
 const supabaseStub = `data:text/javascript,${encodeURIComponent(
   "export async function createClient() { return globalThis.__productEventsSupabase(); }",
 )}`;
@@ -11,6 +12,7 @@ registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === "@/lib/supabase/server") return { url: supabaseStub, shortCircuit: true };
     if (specifier === "next/server") return nextResolve("next/server.js", context);
+    if (specifier.startsWith("@/")) return nextResolve(new URL(`../../${specifier.slice(2)}.ts`, import.meta.url).href, context);
     return nextResolve(specifier, context);
   },
 });
@@ -22,7 +24,7 @@ function fakeSupabase() {
   globalThis.__productEventsSupabase = () => {
     calls.push({ kind: "client" });
     return {
-      auth: { getUser: async () => ({ data: { user: { id: "user-1" } }, error: null }) },
+      auth: { getClaims: async () => ({ data: { claims: { sub: "user-1" } }, error: null }) },
       rpc: async (name, args) => {
         calls.push({ kind: "rpc", name, args });
         return { data: "event-1", error: null };

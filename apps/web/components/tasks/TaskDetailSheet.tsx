@@ -20,6 +20,7 @@ import {
   taskDurationMinutes,
   taskHex,
   taskToFormValues,
+  timeRangeLabel,
 } from "./task-visuals";
 
 type TaskView = "detail" | "edit";
@@ -151,9 +152,9 @@ function TaskDetailPanel({
   const hex = taskHex(shown);
   const isEdit = current.view === "edit";
 
-  // "Geri al" sunucuda başarısız olursa sessiz kalınmaz (kullanıcı geri alındı sanmasın). Metin sabit: veri katmanının
-  // ham hatası gösterilmez (Plan'daki silme geri al hatasıyla aynı dil). Arayüz sunucu durumunda kalır: toggleTask
-  // hatada listeyi yeniden okur, kaydetme hatasında değişiklik zaten uygulanmamıştır.
+  // "Geri al" sunucuda başarısız olursa sessiz kalınmaz (kullanıcı geri alındı sanmasın). Metin sabit (Plan'daki silme
+  // geri al hatasıyla aynı dil); servis zaten ham veritabanı/ağ hatası yerine sabit Türkçe metin döndürür. Arayüz sunucu
+  // durumunda kalır: toggleTask hatada listeyi yeniden okur, kaydetme hatasında değişiklik zaten uygulanmamıştır.
   const undoWith = (undo: () => Promise<MutationResult<void>>) => () =>
     void undo().then((result) => {
       if (!result.ok) showToast({ text: "Görev geri alınamadı.", kind: "info" });
@@ -186,7 +187,7 @@ function TaskDetailPanel({
     const result = await onSave({ ...taskToFormValues(target), dueDate: nextDate }, target.id);
     setBusy(null);
     if (!result.ok) {
-      showToast({ text: result.error || "Görev ertelenemedi.", kind: "info" });
+      showToast({ text: "Görev ertelenemedi.", kind: "info" });
       return;
     }
     onClose();
@@ -257,15 +258,13 @@ function TaskDetailPanel({
             {/* Tarih tek biçimde: Bugün / Yarın / Dün ya da uzun tarih (ikisi birlikte değil). */}
             <p className="lm-sub -mt-[10px] pl-6 lg:hidden">{relative ?? dateLabel}</p>
             <p className="lm-cap -mt-[8px] hidden lg:block">
-              {relative ?? dateLabel} · {shown.startTime}
-              {shown.endTime ? `–${shown.endTime}` : ""}
+              {relative ?? dateLabel} · {timeRangeLabel(shown, "–")}
             </p>
 
             {/* Mobil (P2): satırlı bilgi kartı */}
             <div className="glass-tint mt-[14px] rounded-[18px] px-[14px] py-[2px] lg:hidden">
               <InfoRow icon="clock-circle" label="Saat">
-                {shown.startTime}
-                {shown.endTime ? ` – ${shown.endTime}` : ""}
+                {timeRangeLabel(shown)}
                 {duration > 0 ? ` · ${duration} dk` : ""}
               </InfoRow>
               <InfoRow icon="tag" label="Kategori" bordered>

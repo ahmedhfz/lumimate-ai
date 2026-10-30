@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session-user";
 
 export const dynamic = "force-dynamic";
 
@@ -7,9 +8,7 @@ export const dynamic = "force-dynamic";
 // Oturumlu ziyaret Bugün'e (tanışma orada açılır), oturumsuz ziyaret kayda gider.
 export default async function OnboardingPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user } = await getSessionUser(supabase);
 
   redirect(user ? "/dashboard/today" : "/signup");
 }

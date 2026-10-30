@@ -1,6 +1,6 @@
 # Dependency Audit Plan
 
-Son guncelleme: 2026-10-19
+Son guncelleme: 2026-10-30
 
 Bu dokuman public beta oncesi dependency audit temizligini ve uygulanan risk kararlarini kaydeder.
 
@@ -18,16 +18,31 @@ Dogru yol: Ayrilmis dependency branch'i, resmi uyumluluk surumleri ve her adimda
 
 ## Mevcut Audit Snapshot
 
-2026-10-19 patch turu sonrasi `npm.cmd audit --json` sonucu:
+2026-10-30 patch turu sonrasi `npm audit --json` sonucu:
 
-- Toplam: 30 zincir bulgusu (once 39)
-- Critical: 0 (once 2)
-- High: 22 (once 29); hepsi asagidaki uc patch'siz kok advisory'nin transitive etkisidir
-- Moderate: 8 (Expo SDK zincirindeki `uuid`/`xcode` ve dev-only `postcss-selector-parser`)
+- Toplam: 12 zincir bulgusu (tur oncesi 14)
+- Critical: 0
+- High: 4 (`expo`, `@expo/cli`, `image-size`, `zod`); hepsi asagidaki uc patch'siz kok advisory'nin (`image-size` x2, `zod@3`) etkisidir
+- Moderate: 3 (`@expo/config-plugins` -> `xcode` -> `uuid@7`, GHSA-w5hq-g745-h8pq; Expo SDK zinciri)
+- Low: 5 (`@expo/config` ve ilgili Expo paketleri -> `deepmerge@4.3.1`, GHSA-gcqx-w48m-w2h4; Expo SDK zinciri)
 
-`npm.cmd run audit:ci` yesildir: kalan high bulgular yalnizca asagidaki "Gecici Audit Istisnasi" bolumundeki patch'siz, build/CLI-only advisory'lerdir.
+Kalan bulgularin tamami mobil/Expo arac zincirindedir; web bundle'ina giren audit bulgusu yoktur. `npm run audit:ci` yesildir: kalan high bulgular yalnizca asagidaki "Gecici Audit Istisnasi" bolumundeki patch'siz, build/CLI-only advisory'lerdir.
+
+### 2026-10-30 Patch Turu
+
+`overrides` eklenmedi; yamalar mevcut semver araliklari icinde lockfile guncellemesiyle uygulandi. Expo SDK ve `apps/mobile/package.json` degismedi.
+
+| Paket | Once | Sonra | Sonuc |
+| --- | --- | --- | --- |
+| `node-forge` (Expo CLI zinciri) | 1.4.0 | 1.4.2 | GHSA-86w9-cpqp-85rv (high) kapandi; istisna allowlist'ten kaldirildi |
+| `postcss-selector-parser` (tailwindcss@3, web dev) | 6.1.2 | 6.1.5 | GHSA-rj75-hqrm-r3gf (moderate) ve GHSA-w9m9-85wc-3x92 (low) kapandi; Tailwind CSS ciktisi byte bazinda ayni |
+| `@playwright/test` (direct, web dev) | 1.60.0 | 1.64.1 | Advisory degil; Ubuntu 26.04 destegi icin (Release Smoke `ubuntu-latest`e dondu) |
+
+`braces@3.0.3` (GHSA-vfj7-8cjw-p6xm) surum degismeden `npm audit` ciktisindan cikti; istisna allowlist'ten kaldirildi. Advisory yeniden gorunurse `audit:ci` CI'i durdurur ve yeniden degerlendirilir.
 
 ### 2026-10-19 Patch Turu
+
+Tur sonrasi snapshot: 30 zincir bulgusu (once 39), critical 0 (once 2), high 22 (once 29), moderate 8.
 
 `overrides` eklenmedi; tum transitive yamalar mevcut semver araliklari icinde lockfile guncellemesiyle uygulandi. Expo SDK ve `apps/mobile/package.json` degismedi.
 
@@ -64,16 +79,17 @@ Ana kumeler:
 
 ## Gecici Audit Istisnasi
 
-Sadece su dort advisory CI allowlist'indedir (`scripts/audit-ci.mjs`). Hepsi upstream'de patched surumu olmayan, yalnizca build/CLI arac zincirinde kalan bulgulardir. `audit:ci` bu kimlikler disindaki her yeni high/critical advisory'de CI'i durdurur. Patched surum yayinlandiginda ilgili istisna allowlist'ten kaldirilir ve paket guncellenir.
+Sadece su uc advisory CI allowlist'indedir (`scripts/audit-ci.mjs`). Hepsi kullanilan surum hattinda upstream patched surumu olmayan, yalnizca build/CLI arac zincirinde kalan bulgulardir. `audit:ci` bu kimlikler disindaki her yeni high/critical advisory'de CI'i durdurur. Patched surum yayinlandiginda ilgili istisna allowlist'ten kaldirilir ve paket guncellenir.
 
 | Advisory | Paket | Eklenme | Yeniden kontrol | Gerekce |
 | --- | --- | --- | --- | --- |
-| `GHSA-w3rx-r6r6-pgpr` | `image-size@1.2.1` | 2026-08-19 | 2026-11-19 | ICNS sonsuz dongu DoS. Yalnizca Metro'nun yerel/CI bundle asamasinda repo icindeki guvenilir asset'leri inceler; runtime'da kullanici girdisi parse etmez. |
-| `GHSA-5p2g-fcmc-qvqq` | `image-size@1.2.1` | 2026-08-19 | 2026-11-19 | JXL/HEIF sonsuz dongu DoS; ayni Metro build-only gerekce. |
-| `GHSA-vfj7-8cjw-p6xm` | `braces@3.0.3` | 2026-10-19 | 2026-11-19 | Derin ic ice glob ile stack-exhaustion DoS (`<= 3.0.3`, patch yok). Yalnizca `tailwindcss@3` -> `chokidar`/`micromatch` ve Metro `metro-file-map` build zincirinde, repo icindeki guvenilir glob pattern'leriyle calisir; web/mobil runtime'ina girmez. |
-| `GHSA-86w9-cpqp-85rv` | `node-forge@1.4.0` | 2026-10-19 | 2026-11-19 | RSA PKCS#1 v1.5 imza dogrulama bypass'i (`<= 1.4.0`, patch yok). Yalnizca `expo` -> `@expo/cli` ve `@expo/code-signing-certificates` CLI/dev arac zincirinde; app bundle'ina girmez, `expo-updates` code signing kullanilmiyor. `expo@57.0.30` de `node-forge ^1.4.0` kullaniyor. |
+| `GHSA-w3rx-r6r6-pgpr` | `image-size@1.2.1` | 2026-08-19 | 2026-11-19 | ICNS sonsuz dongu DoS. Yama yalnizca 2.0.3+'da; `metro` `image-size ^1.0.2` istedigi icin 1.x hattinda patch yok. Yalnizca Metro'nun yerel/CI bundle asamasinda repo icindeki guvenilir asset'leri inceler; runtime'da kullanici girdisi parse etmez. |
+| `GHSA-5p2g-fcmc-qvqq` | `image-size@1.2.1` | 2026-08-19 | 2026-11-19 | JXL/HEIF sonsuz dongu DoS; ayni 1.x patch'siz, Metro build-only gerekce. |
+| `GHSA-mrhx-c7xc-m3w5` | `zod@3.25.76` | 2026-10-24 | 2026-11-24 | Buyuk kisitli koleksiyon dogrulamasinda bellek tuketimi (`< 4.6.6`). `@expo/cli` `zod ^3.25.76` istiyor ve 3.x icin patch yok. Etkilenen tek kopya `@expo/cli/node_modules/zod`; CLI/dev arac zincirindedir, app bundle'ina girmez. Web `zod@4.6.7` kullanir. |
 
-Yeniden kontrol tarihinde `npm.cmd audit --json` ile patched surum aranir; yoksa tarih bir ay ileri alinir, varsa istisna kaldirilir.
+Kapanan istisnalar (2026-10-30): `GHSA-vfj7-8cjw-p6xm` (`braces`, `npm audit` artik raporlamiyor) ve `GHSA-86w9-cpqp-85rv` (`node-forge` 1.4.2'ye guncellendi).
+
+Yeniden kontrol tarihinde `npm.cmd audit --json` ile patched surum aranir; yoksa tarih bir ay ileri alinir, varsa istisna kaldirilir. `audit:ci`, artik raporlanmayan allowlist girdilerini uyari olarak yazar; boyle bir girdi hem script'ten hem bu tablodan kaldirilir.
 
 ## Scope
 
@@ -162,8 +178,8 @@ Expo/RN major upgrade varsa ek olarak:
 
 Merge edilebilir:
 
-- Yeni veya runtime-etkili critical/high audit bulgusu kalmadiysa; patched surumu olmayan ve build/CLI-only oldugu dogrulanan `image-size`, `braces` ve `node-forge` advisory'leri "Gecici Audit Istisnasi" bolumunde yazili istisnadir.
-- Moderate bulgular ya kapandiysa ya da Expo/RN major upgrade gerektirdigi icin yazili deferred risk olarak ayrildiysa.
+- Yeni veya runtime-etkili critical/high audit bulgusu kalmadiysa; patched surumu olmayan ve build/CLI-only oldugu dogrulanan `image-size` ve `zod@3` advisory'leri "Gecici Audit Istisnasi" bolumunde yazili istisnadir.
+- Moderate/low bulgular ya kapandiysa ya da Expo/RN major upgrade gerektirdigi icin yazili deferred risk olarak ayrildiysa.
 - Mobile ve web validation geciyorsa.
 
 Merge edilmez:

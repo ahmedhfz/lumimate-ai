@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SolarIcon, type SolarIconName } from "@/components/icons/solar";
-import { longDateLabel, relativeDayLabel } from "@/components/tasks/task-visuals";
+import { longDateLabel, relativeDayLabel, taskEndTime } from "@/components/tasks/task-visuals";
 import { lockPageScroll, unlockPageScroll } from "@/components/ui/glass/scroll-lock";
 import { dashboardPageResults } from "@/lib/navigation";
 import { getTodayDateKey, sortTasksByTime, type AppTask } from "@/lib/task-data";
@@ -30,8 +30,10 @@ function dayLabel(dateKey: string, todayKey: string) {
   return relativeDayLabel(dateKey, todayKey) ?? longDateLabel(dateKey, todayKey);
 }
 
+/** Bitiş saati yoksa (ya da başlangıçla aynıysa) yalnız başlangıç: bitişsiz görevin ham endTime'ı gösterilmez. */
 function taskTime(task: AppTask) {
-  return task.endTime && task.endTime !== task.startTime ? `${task.startTime}–${task.endTime}` : task.startTime;
+  const end = taskEndTime(task);
+  return end && end !== task.startTime ? `${task.startTime}–${end}` : task.startTime;
 }
 
 function normalize(value: string) {

@@ -5,6 +5,7 @@ import { isTaskDateKey } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
 import { useUserMeta } from "@/components/onboarding/OnboardingContext";
 import { IconButton } from "@/components/ui/glass";
+import styles from "./today.module.css";
 
 const DISMISS_KEY = "lumimate:birthday-dismissed";
 
@@ -90,11 +91,10 @@ export function BirthdayCard({ firstName, todayKey }: { firstName: string; today
       </span>
       <span
         aria-hidden="true"
-        className="relative grid h-[46px] w-[46px] flex-none place-items-center rounded-full text-[var(--on-pri)] lg:h-[48px] lg:w-[48px]"
+        className={`relative grid h-[46px] w-[46px] flex-none place-items-center rounded-full text-[var(--on-pri)] lg:h-[48px] lg:w-[48px] ${styles.birthdayBreath}`}
         style={{
           background: "linear-gradient(140deg, #F06AA6, #6D4AFF)",
           boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 10px 22px -10px rgba(240, 106, 166, 0.9)",
-          animation: "lmBreath 3.6s ease-in-out infinite",
         }}
       >
         <SolarIcon name="gift" size={24} />

@@ -19,10 +19,10 @@ import type { TaskFormValues } from "@/lib/features/tasks/types";
 import { cn } from "@/lib/utils";
 import {
   dayNumber,
-  fromMinutes,
   lastStepMinute,
   longDateLabel,
   shortDateLabel,
+  stepFormTime,
   taskColorHex,
   toMinutes,
   weekdayShort,
@@ -84,6 +84,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
     color: `${idPrefix}-color`,
   };
 
+  // Bitiş boşsa (bitişsiz görev) hata yok: kayıt bitişsiz kalır.
   const timeError = Boolean(values.startTime && values.endTime && toMinutes(values.endTime) < toMinutes(values.startTime));
   const canSubmit = values.title.trim().length > 0 && !timeError && isTaskDateKey(values.dueDate);
   const dateMode: DateMode = pickOpen
@@ -103,13 +104,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
   };
 
   const stepTime = (key: "startTime" | "endTime", delta: number) => {
-    setValues((current) => {
-      const now = toMinutes(current[key]);
-      // Üst sınır 23:45; daha geç kayıtlı bir saat (ör. 23:50) artırılınca geri düşmez.
-      const next = fromMinutes(Math.min(Math.max(lastStepMinute, now), Math.max(0, now + delta)));
-      // Sınırda değer değişmez: aynı nesne döner, form yeniden render olmaz.
-      return next === current[key] ? current : { ...current, [key]: next };
-    });
+    setValues((current) => stepFormTime(current, key, delta));
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -436,7 +431,9 @@ type TimeStepperProps = {
 };
 
 // Saat kutusu: −/+ 15 dk (basılı tutunca tekrarlar). P2: 56px, şeffaf mor ikonlar; P3: yuvarlak çerçeveli butonlar.
+// Boş değer (bitişsiz görev) "Yok" yazar; "+" bitiş saati ekler (stepFormTime), "−" pasiftir.
 function TimeStepper({ label, value, invalid, describedBy, onStep }: TimeStepperProps) {
+  const empty = !value;
   const minutes = toMinutes(value);
   return (
     <div
@@ -448,16 +445,18 @@ function TimeStepper({ label, value, invalid, describedBy, onStep }: TimeStepper
       <StepButton
         label={`${label} saatini 15 dakika geri al`}
         icon="minus"
-        disabled={minutes <= 0}
+        disabled={empty || minutes <= 0}
         describedBy={describedBy}
         onStep={() => onStep(-stepMinutes)}
       />
       <span aria-live="polite" className="flex min-w-0 flex-col items-center">
         <span className="text-lm-caption font-medium text-lm-ink2">{label}</span>
-        <span className="text-lm-headline font-semibold lg:text-lm-title3">{value}</span>
+        <span className={cn("text-lm-headline font-semibold lg:text-lm-title3", empty && "text-lm-ink2")}>
+          {empty ? "Yok" : value}
+        </span>
       </span>
       <StepButton
-        label={`${label} saatini 15 dakika ileri al`}
+        label={empty ? `${label} saati ekle` : `${label} saatini 15 dakika ileri al`}
         icon="add"
         disabled={minutes >= lastStepMinute}
         describedBy={describedBy}
@@ -489,8 +488,7 @@ function StepButton({ label, icon, disabled, describedBy, onStep }: StepButtonPr
 
   useEffect(() => stop, [stop]);
 
-  // Basılı tutarken sınıra (00:00 / 23:45) gelinince buton disabled olur; disabled butona pointerup/pointerleave
-  // gelmeyen tarayıcıda tekrar sürmesin diye zamanlayıcı burada da durur.
+  // Basılı tutarken sınıra (00:00 / 23:45) gelinince buton pasifleşir; tekrar orada durur.
   useEffect(() => {
     if (disabled) stop();
   }, [disabled, stop]);
@@ -506,12 +504,14 @@ function StepButton({ label, icon, disabled, describedBy, onStep }: StepButtonPr
     }, repeatDelayMs);
   };
 
+  // Sınırda native disabled yerine aria-disabled: klavyeyle sınıra gelince odak butonda kalır (disabled olunca odak
+  // body'ye düşer, Sheet sonraki Tab'da paneli baştan başlatırdı). Pasifken tıklama ve basılı tutma adım atmaz.
   return (
     <button
       type="button"
       aria-label={label}
       aria-describedby={describedBy}
-      disabled={disabled}
+      aria-disabled={disabled || undefined}
       onPointerDown={handlePointerDown}
       onPointerUp={stop}
       onPointerLeave={stop}
@@ -523,9 +523,9 @@ function StepButton({ label, icon, disabled, describedBy, onStep }: StepButtonPr
           repeated.current = false;
           return;
         }
-        onStep();
+        if (!disabled) onStep();
       }}
-      className="lm-ib touch-manipulation select-none border-0 bg-transparent text-lm-pri-text [-webkit-touch-callout:none] lm-hv lg:border lg:border-solid lg:border-lm-glass-border lg:bg-lm-light lg:text-lm-ink"
+      className="lm-ib touch-manipulation select-none border-0 bg-transparent text-lm-pri-text [-webkit-touch-callout:none] lm-hv aria-disabled:cursor-default aria-disabled:opacity-50 lg:border lg:border-solid lg:border-lm-glass-border lg:bg-lm-light lg:text-lm-ink"
     >
       <SolarIcon name={icon} size={18} className="lg:h-4 lg:w-4" />
     </button>

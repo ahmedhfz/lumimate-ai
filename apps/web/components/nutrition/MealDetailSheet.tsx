@@ -21,6 +21,8 @@ type MealEntry = NutritionDaySummary["entries"][number];
 type MealDetailSheetProps = {
   open: boolean;
   meal: NutritionMeal | null;
+  /** Öğünün günü: saat yalnız o gün girilen kayıtlardan okunur. */
+  dayKey: string;
   entries: MealEntry[];
   onClose: () => void;
   onAddToMeal: (meal: NutritionMeal) => void;
@@ -31,7 +33,7 @@ type MealDetailSheetProps = {
 
 // Öğün detayı (P2 "Öğün detayı", P3 p12): kalemler (dokununca düzenle, çöp kutusu sil + geri al), makro özeti ve
 // "Bu öğüne ekle". Kapanış animasyonu sürerken son açık öğün gösterilir (içerik boşalmaz).
-export function MealDetailSheet({ open, meal, entries, onClose, onAddToMeal, onUpdate, onDelete }: MealDetailSheetProps) {
+export function MealDetailSheet({ open, meal, dayKey, entries, onClose, onAddToMeal, onUpdate, onDelete }: MealDetailSheetProps) {
   const [shownMeal, setShownMeal] = useState<NutritionMeal | null>(meal);
   // Düzenleme oturumu açılıştaki kayıt değerlerini tutar: gram değişince kcal/makrolar ona oranla güncellenir.
   const [editing, setEditing] = useState<{ id: string; edit: MealDraftEdit } | null>(null);
@@ -55,7 +57,7 @@ export function MealDetailSheet({ open, meal, entries, onClose, onAddToMeal, onU
   const label = MEAL_LABELS[current];
   const sum = (key: "kcal" | "protein_g" | "carbs_g" | "fat_g") => list.reduce((total, entry) => total + Number(entry[key]), 0);
   const totalKcal = sum("kcal");
-  const time = mealStartTime(list);
+  const time = mealStartTime(list, dayKey);
   const activeEditing = editing && list.some((entry) => entry.id === editing.id) ? editing : null;
 
   const save = async (entry: MealEntry) => {
@@ -147,12 +149,15 @@ export function MealDetailSheet({ open, meal, entries, onClose, onAddToMeal, onU
                   <span className="sr-only">{isEditing ? ", düzenlemeyi kapat" : ", düzenle"}</span>
                 </button>
                 <span className="flex-none whitespace-nowrap text-lm-body font-semibold">{formatInteger(entry.kcal)} kcal</span>
+                {/* disabled yerine aria-disabled: silme sürerken ya da hata dönünce odak düğmede kalır (body'ye düşmez);
+                    ikinci basışı remove() içindeki busyId koruması yutar. */}
                 <IconButton
                   variant="plain"
                   label={`${entry.name} kalemini sil`}
                   onClick={() => remove(entry)}
-                  disabled={busyId !== null}
-                  className="text-lm-rose-text"
+                  aria-disabled={busyId !== null || undefined}
+                  aria-busy={(busyId === entry.id && !isEditing) || undefined}
+                  className="text-lm-rose-text aria-disabled:cursor-default aria-disabled:opacity-50"
                 >
                   {busyId === entry.id && !isEditing ? <span aria-hidden="true" className="lm-spin h-4 w-4" /> : <SolarIcon name="trash-bin-minimalistic" size={19} />}
                 </IconButton>

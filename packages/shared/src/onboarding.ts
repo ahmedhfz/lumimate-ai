@@ -79,8 +79,6 @@ export type OnboardingDraft = {
   expiresAt: string;
 };
 
-export type CompleteOnboardingPayload = OnboardingDraft;
-
 export type OnboardingValidationResult =
   | { ok: true; answers: OnboardingAnswers }
   | { ok: false; errors: string[] };

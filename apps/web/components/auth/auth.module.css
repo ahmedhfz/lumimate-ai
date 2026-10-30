@@ -801,3 +801,12 @@
     color: var(--pri-text);
   }
 }
+
+/* Dokunmatik cihaz (geniş ekranda görünen sol kolon, ör. yatay tablet): kürenin nefesi ve dalgaları iki tur oynayıp durur
+   (DESIGN_SYSTEM "Dokunmatikte boşta animasyon döngüsü bırakılmaz"). AuthBrand'in satır içi animasyonları
+   var(--lm-loop, infinite) okur. */
+@media (hover: none), (pointer: coarse) {
+  .orb {
+    --lm-loop: 2;
+  }
+}

@@ -8,6 +8,10 @@ import { MAX_MEAL_TEXT_LENGTH } from "./limits.ts";
 export const MAX_NUTRITION_REQUEST_BYTES = 4_500_000;
 export const MAX_LABEL_IMAGE_BASE64_LENGTH = 4_000_000;
 export const MAX_PRODUCT_NAME_LENGTH = 120;
+/** Öğün ayrıştırmasının hedef günü en çok bu kadar geri gidebilir (Beslenme gün seçicisinin sınırıyla aynı). */
+export const MEAL_PARSE_PAST_DAYS = 30;
+const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
 
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 // Bildirilen media_type ile dosya imzası uyuşmazsa sağlayıcı 400 döner; kota yanmadan erken ve anlaşılır hata verilir.
@@ -28,6 +32,8 @@ export type NutritionParseRequest =
   | {
       kind: "meal";
       text: string;
+      /** İstemcinin seçili günü (YYYY-MM-DD); yoksa null. Route bugüne göre `resolveMealParseDay` ile sınırlar. */
+      day: string | null;
     }
   | {
       kind: "label";
@@ -47,6 +53,32 @@ function invalid(errorType: string, message: string, status: 400 | 413 = 400): N
   return { ok: false, status, errorType, message };
 }
 
+function dayKeyToUtc(dayKey: string) {
+  if (!DAY_KEY_PATTERN.test(dayKey)) return null;
+  const [year, month, day] = dayKey.split("-").map(Number);
+  const time = Date.UTC(year, month - 1, day);
+  const date = new Date(time);
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? time : null;
+}
+
+function utcToDayKey(time: number) {
+  return new Date(time).toISOString().slice(0, 10);
+}
+
+/**
+ * Ayrıştırma bağlamının günü: istemcinin seçili günü bugüne göre sınırlanır. Gün yoksa ya da ileriyse bugün,
+ * 30 günden eskiyse 30 gün öncesi (istemcideki `clampNutritionDay` ile aynı kural).
+ */
+export function resolveMealParseDay(day: string | null, todayKey: string) {
+  const today = dayKeyToUtc(todayKey);
+  const requested = day === null ? null : dayKeyToUtc(day);
+
+  if (today === null) throw new Error("Geçersiz bugün tarihi.");
+  if (requested === null || requested >= today) return todayKey;
+
+  return utcToDayKey(Math.max(requested, today - MEAL_PARSE_PAST_DAYS * DAY_MS));
+}
+
 function validateMealRequest(body: Record<string, unknown>): NutritionRequestValidation {
   if (typeof body.text !== "string" || !body.text.trim()) {
     return invalid("empty_meal_text", "Öğün metni boş olamaz.");
@@ -58,8 +90,15 @@ function validateMealRequest(body: Record<string, unknown>): NutritionRequestVal
     return invalid("meal_text_too_long", `Öğün metni en fazla ${MAX_MEAL_TEXT_LENGTH} karakter olabilir.`);
   }
 
-  // Bugünkü kayıtlar ve kütüphane route'ta sunucudan okunur; gövdede gelen bağlam alanları yok sayılır.
-  return { ok: true, request: { kind: "meal", text } };
+  // Gün isteğe bağlıdır (yoksa bugün); gönderildiyse geçerli bir takvim günü olmalı.
+  const day = body.day ?? null;
+
+  if (day !== null && (typeof day !== "string" || dayKeyToUtc(day) === null)) {
+    return invalid("invalid_meal_day", "Öğün günü geçersiz.");
+  }
+
+  // Seçili günün kayıtları ve kütüphane route'ta sunucudan okunur; gövdede gelen bağlam alanları yok sayılır.
+  return { ok: true, request: { kind: "meal", text, day } };
 }
 
 type ImageRead = { ok: true; image: { media_type: LabelImageMediaType; data: string } } | { ok: false; failure: NutritionRequestValidation };

@@ -395,7 +395,7 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
                       ))}
                     </div>
                   ) : null}
-                  <label className="glass-tint mt-3 flex h-14 items-center gap-[10px] rounded-[18px] px-4 focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]">
+                  <label className="glass-tint mt-3 flex h-14 items-center gap-[10px] rounded-[18px] px-4 focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]">
                     <span className="flex-none text-lm-footnote font-medium text-lm-ink2">Ürün adı</span>
                     <input
                       value={labelName}

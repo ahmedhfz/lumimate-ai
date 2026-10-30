@@ -168,7 +168,8 @@ test("parse: öğün metni bağlam ve kişisel porsiyonla ayrıştırılır, de�
   assert.equal(body.items[0].kcal, 155);
 
   const context = requests[0].messages[0].content[0].text;
-  assert.match(context, /TODAY_ENTRIES: \[\{"meal":"breakfast","name":"Simit","kcal":280\}\]/);
+  assert.match(context, /DAY_ENTRIES: \[\{"meal":"breakfast","name":"Simit","kcal":280\}\]/);
+  assert.match(context, /\(bugün\)/);
   assert.match(context, /USER_PORTIONS: \[\{"name":"Pirinç pilavı","grams":230,"unit":null\}\]/);
   const portionQuery = calls.find((call) => call.table === "meal_entries");
   assert.deepEqual(portionQuery.ops.find(([op]) => op === "eq"), ["eq", "user_id", USER.id]);
@@ -178,6 +179,42 @@ test("parse: öğün metni bağlam ve kişisel porsiyonla ayrıştırılır, de�
   assert.equal(log.success, true);
   assert.equal(log.prompt_version, "nutrition-meal-v2");
   assert.equal(log.input_tokens, 100);
+});
+
+test("parse: seçili geçmiş günün kayıtları okunur ve hedef gün bağlama girer; gün yoksa bugün", async () => {
+  const istanbulDay = (offset) => {
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date());
+    const [year, month, day] = today.split("-").map(Number);
+    return new Date(Date.UTC(year, month - 1, day + offset)).toISOString().slice(0, 10);
+  };
+  const dayArgs = (calls) => calls.filter((call) => call.name === "get_nutrition_day").map((call) => call.args);
+
+  let calls = parseSupabase();
+  let requests = claude({ items: [mealItem()], notes: null });
+  let response = await post({ kind: "meal", text: "aynısından bir tane daha", day: istanbulDay(-1) });
+  assert.equal(response.status, 200);
+  assert.deepEqual(dayArgs(calls), [{ p_day: istanbulDay(-1) }]);
+  assert.match(requests[0].messages[0].content[0].text, new RegExp(`^TARGET_DAY: ${istanbulDay(-1)} \\S+ \\(geçmiş gün\\)$`, "m"));
+
+  // Gün gönderilmezse bugün; 30 günden eskisi sınıra oturur.
+  calls = parseSupabase();
+  claude({ items: [mealItem()], notes: null });
+  await post({ kind: "meal", text: "yumurta" });
+  assert.deepEqual(dayArgs(calls), [{ p_day: istanbulDay(0) }]);
+
+  calls = parseSupabase();
+  claude({ items: [mealItem()], notes: null });
+  await post({ kind: "meal", text: "yumurta", day: istanbulDay(-90) });
+  assert.deepEqual(dayArgs(calls), [{ p_day: istanbulDay(-30) }]);
+
+  // Geçersiz gün kota ve AI'a gitmeden 400 döner.
+  calls = parseSupabase();
+  requests = claude({ items: [], notes: null });
+  response = await post({ kind: "meal", text: "yumurta", day: "dün" });
+  assert.equal(response.status, 400);
+  assert.deepEqual(rpcNames(calls), []);
+  assert.equal(requests.length, 0);
+  assert.equal(logs(calls)[0].error_type, "invalid_meal_day");
 });
 
 test("parse: porsiyon geçmişi okunamazsa ayrıştırma boş listeyle sürer", async () => {

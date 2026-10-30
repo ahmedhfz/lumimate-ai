@@ -12,6 +12,7 @@ import {
   fromParsedItem,
   fromRecentFood,
   fromReferenceHit,
+  homeSuggestionsView,
   itemTotals,
   looksLikeMealSentence,
   parseGrams,
@@ -301,4 +302,15 @@ test("looksLikeMealSentence cümleyi tek sözcükten ayırır", () => {
   for (const text of ["yumurta", "beyaz peynir", "mercimek çorbası", "  ", ""]) {
     assert.equal(looksLikeMealSentence(text), false, text);
   }
+});
+
+test("homeSuggestionsView: \"Kayıtlı\" kartıyla açılan panelde korunmuş taslak kayıtlı öğünleri gizlemez", () => {
+  // Taslak boş: örnek, son yenenler ve kayıtlı öğünler; ayrıştırma sürerken öneri yok.
+  assert.equal(homeSuggestionsView(0, false, false), "all");
+  assert.equal(homeSuggestionsView(0, false, true), "all");
+  assert.equal(homeSuggestionsView(0, true, true), null);
+  // Taslak dolu: düz açılışta taslak ekranı kaplar; "Kayıtlı" ile açılışta kayıtlı öğünler taslağın altında kalır.
+  assert.equal(homeSuggestionsView(2, false, false), null);
+  assert.equal(homeSuggestionsView(2, false, true), "saved");
+  assert.equal(homeSuggestionsView(2, true, true), "saved");
 });

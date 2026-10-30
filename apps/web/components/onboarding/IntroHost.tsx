@@ -1,13 +1,21 @@
 "use client";
 
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import { lockPageScroll, unlockPageScroll, useLmReducedMotion } from "@/components/ui/glass";
+import { openToastFocusables } from "@/components/ui/glass/focus-trap";
 import { flowAriaLabel } from "@/lib/onboarding/intro-copy";
 import { cn } from "@/lib/utils";
 import { IntroControllerContext, flowId, type ActiveFlow, type IntroController } from "./intro-controller";
-import { IntroFlow } from "./IntroFlow";
 import styles from "./onboarding.module.css";
+
+// Akış içeriği (adımlar, görseller, avatar) yalnız katman açılınca yüklenir: tanıtımları biten hesapta hiç indirilmez ve
+// dashboard sayfalarının ilk JS'ine girmez. Yüklenirken katmanın zemini ve aurorası görünür (açılış solması bunu örter).
+const IntroFlow = dynamic(() => import("./IntroFlow").then((mod) => mod.IntroFlow), {
+  ssr: false,
+  loading: () => null,
+});
 
 // Tam ekran onboarding katmanı (tanışma + sayfa tanıtımları + profil bilgisi). Kabukta toast sağlayıcısının içinde bağlıdır;
 // katman body'ye portal edilir (kabuğun içerik katmanı isolation: isolate). role="dialog" + aria-modal, odak tuzağı,
@@ -96,9 +104,13 @@ function IntroLayer({ controller }: { controller: IntroController }) {
       if (event.key !== "Tab") return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      const focusables = Array.from(layer.querySelectorAll<HTMLElement>(focusableSelector)).filter(
-        (element) => element.getClientRects().length > 0 && !element.closest("[inert]"),
-      );
+      // Sekme sırası: katmanın öğeleri, sonra açık toast'ınkiler ("Geri al" katman açıkken de klavyeyle erişilebilir).
+      const focusables = [
+        ...Array.from(layer.querySelectorAll<HTMLElement>(focusableSelector)).filter(
+          (element) => element.getClientRects().length > 0 && !element.closest("[inert]"),
+        ),
+        ...openToastFocusables(),
+      ];
       if (focusables.length === 0) return;
       const active = document.activeElement as HTMLElement | null;
       const position = active ? focusables.indexOf(active) : -1;
@@ -141,11 +153,12 @@ function IntroLayer({ controller }: { controller: IntroController }) {
       data-intro-layer=""
       style={{ animation: "lmFade 420ms ease backwards" }}
     >
-      {/* Aurora kaydırılan alanın dışındadır: kısa ekranda içerik kayarken lekeler ekrana sabit kalır. */}
+      {/* Aurora kaydırılan alanın dışındadır: kısa ekranda içerik kayarken lekeler ekrana sabit kalır. Dokunmatikte
+          lekeler durur (--lm-drift: none, onboarding.module.css). */}
       <span aria-hidden="true" className={styles.blobs}>
-        <span className={cn(styles.blob, styles.blob1)} style={{ animation: "lmDriftA 20s ease-in-out infinite alternate" }} />
-        <span className={cn(styles.blob, styles.blob2)} style={{ animation: "lmDriftB 24s ease-in-out infinite alternate" }} />
-        <span className={cn(styles.blob, styles.blob3)} style={{ animation: "lmDriftC 26s ease-in-out infinite alternate" }} />
+        <span className={cn(styles.blob, styles.blob1)} style={{ animation: "var(--lm-drift, lmDriftA) 20s ease-in-out infinite alternate" }} />
+        <span className={cn(styles.blob, styles.blob2)} style={{ animation: "var(--lm-drift, lmDriftB) 24s ease-in-out infinite alternate" }} />
+        <span className={cn(styles.blob, styles.blob3)} style={{ animation: "var(--lm-drift, lmDriftC) 26s ease-in-out infinite alternate" }} />
       </span>
       <div className={styles.scroller}>
         <IntroFlow

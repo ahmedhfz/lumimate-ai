@@ -34,8 +34,9 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  // Supabase SSR cookie refresh proxy'de yapılır; layout sadece auth kararını verir.
-  await supabase.auth.getUser();
+  // Supabase SSR cookie refresh proxy'de yapılır; layout sadece auth kararını verir. getClaims süresi dolmuş token'ı
+  // yeniler (setAll ile çerez yazar) ve ES256 token'ı JWKS ile yerelde doğrular; getUser gibi her istekte Auth'a gitmez.
+  await supabase.auth.getClaims();
 
   return response;
 }

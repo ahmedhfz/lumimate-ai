@@ -15,8 +15,7 @@ concurrency:
 jobs:
   hosted:
     name: Hosted Auth and AI
-    # Playwright 1.60 ubuntu-latest'in (26.04) tarayıcı bağımlılıklarını kuramıyor; Playwright yükseltilince kaldırılabilir.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}

@@ -116,7 +116,8 @@ function EmptyState({ onSetup }: { onSetup: () => void }) {
 
 // Beslenme ekranı (SPEC §4, P2 Mobil-10, P3 Web-10). Veri: useNutritionDay (seçili gün + bugüne göre 7 gün); bütün
 // yazmalar RPC ile runMutation üzerinden seçili güne yapılır ve sonrasında veri yeniden okunur. Başlıktaki gezinmeyle
-// bugün ya da en çok 30 gün öncesi seçilir (unutulan öğün sonradan girilir); haftalık grafik bugüne göre kalır.
+// bugün ya da en çok 30 gün öncesi seçilir (unutulan öğün sonradan girilir); haftalık grafiğin penceresi bugüne göre
+// kalır, seçili gün penceredeyse grafikte vurgulanır.
 // Profil yoksa hedef kurulumu Beslenme tanıtımına (onboarding katmanı) bırakılır; tanıtım kaydedince veri yenilenir.
 export function NutritionScreen() {
   const {
@@ -272,6 +273,7 @@ export function NutritionScreen() {
     <MealAddSheet
       key="meal-add"
       request={addRequest}
+      dayKey={dayKey}
       dayHint={dayKey === todayKey ? null : `${nutritionDayLabel(dayKey, todayKey).title} için ekleniyor`}
       voiceAvailable={voiceAvailable}
       onClose={() => setAddRequest((current) => ({ ...current, open: false }))}
@@ -334,6 +336,7 @@ export function NutritionScreen() {
         <div className={cn(styles.col, "mt-d-14 flex flex-col gap-d-16 md:mt-0 md:gap-d-12")}>
           <MealAddMethods voiceAvailable={voiceAvailable} onOpen={(method) => openMealAdd(undefined, method)} />
           <MealRows
+            dayKey={dayKey}
             entries={day.entries}
             meals={day.meals}
             onOpenMeal={(meal) => setDetail({ open: true, meal })}
@@ -360,7 +363,13 @@ export function NutritionScreen() {
         </div>
 
         <div className={cn(styles.week, "mt-d-16 md:mt-0")}>
-          <WeeklyKcalCard week={week} kcalTarget={profile.kcal_target} todayKey={todayKey} onRetry={() => void reload()} />
+          <WeeklyKcalCard
+            week={week}
+            kcalTarget={profile.kcal_target}
+            todayKey={todayKey}
+            selectedKey={dayKey}
+            onRetry={() => void reload()}
+          />
         </div>
       </div>
 
@@ -368,6 +377,7 @@ export function NutritionScreen() {
       <MealDetailSheet
         open={detail.open}
         meal={detail.meal}
+        dayKey={dayKey}
         entries={day.entries}
         onClose={() => setDetail((current) => ({ ...current, open: false }))}
         onAddToMeal={(meal) => openMealAdd(meal)}

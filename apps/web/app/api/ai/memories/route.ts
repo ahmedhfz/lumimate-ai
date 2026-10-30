@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createUserMemory, listUserMemories, softDeleteUserMemory } from "@/lib/ai/memory-service";
 import type { UserMemoryType } from "@/lib/ai/memory-builder";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session-user";
 
 const MEMORY_TYPES = new Set<UserMemoryType>([
   "preference",
@@ -29,13 +30,10 @@ function normalizeMemoryType(value: unknown): UserMemoryType | undefined {
 
 async function getAuthenticatedUser() {
   const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  const { user, error } = await getSessionUser(supabase);
 
   if (error && !isAuthSessionMissingError(error)) {
-    console.error("[api/ai/memories] auth.getUser", error);
+    console.error("[api/ai/memories] auth.getClaims", error);
   }
 
   return { supabase, user };

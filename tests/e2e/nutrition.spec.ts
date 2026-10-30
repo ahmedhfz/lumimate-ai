@@ -51,8 +51,10 @@ const parsedItem = (overrides: Record<string, unknown>) => ({
 test("öğün ekle: arama ve ayrıştırma aynı taslakta birleşir, kalemler kendi öğünlerine kaydedilir", async ({ page }) => {
   test.skip(!hasE2ECredentials, "E2E_USER_EMAIL ve E2E_USER_PASSWORD olmadan authenticated E2E testleri skip edilir.");
   const writes = await shieldSupabaseWrites(page);
-  await page.route("**/api/nutrition/parse", (route) =>
-    route.fulfill({
+  let parseBody: unknown = null;
+  await page.route("**/api/nutrition/parse", (route) => {
+    parseBody = route.request().postDataJSON();
+    return route.fulfill({
       json: {
         kind: "meal",
         notes: null,
@@ -61,8 +63,8 @@ test("öğün ekle: arama ve ayrıştırma aynı taslakta birleşir, kalemler ke
           parsedItem({ meal: "lunch", name: "Lahmacun", grams: 180, kcal: 380, protein_g: 15, carbs_g: 50, fat_g: 13 }),
         ],
       },
-    }),
-  );
+    });
+  });
 
   await loginWithE2EUser(page);
   await page.goto("/dashboard/nutrition");
@@ -89,6 +91,8 @@ test("öğün ekle: arama ve ayrıştırma aynı taslakta birleşir, kalemler ke
   await box.fill("sabah 2 yumurta, öğlen lahmacun");
   await sheet.getByRole("button", { name: /Lumi ile ayrıştır/ }).click();
   await expect(sheet.getByText("Lahmacun", { exact: true })).toBeVisible();
+  // AI bağlamı seçili günün kayıtlarından okunsun diye istek seçili günü taşır (varsayılan bugün).
+  expect(parseBody).toMatchObject({ kind: "meal", text: "sabah 2 yumurta, öğlen lahmacun", day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
 
   const confirm = sheet.getByRole("button", { name: /^Öğünlerine ekle · / });
   await expect(confirm).toBeVisible();

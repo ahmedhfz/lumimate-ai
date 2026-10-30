@@ -12,6 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import { SolarIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
+import { handleTrapTab } from "./focus-trap";
 import { useLmReducedMotion } from "./reduced-motion";
 import { lockPageScroll, unlockPageScroll } from "./scroll-lock";
 
@@ -61,8 +62,8 @@ function unlockPage(id: string) {
 
 /**
  * Panel olmayan tam ekran katman (ör. öğün kamerası) açık panel yığınına katılır: Esc yalnız en üstteki katmanı
- * kapatır, alttaki panelin Tab tuzağı devre dışı kalır ve odak katmanın içinde döner. Bu katmanın üstünde açılan panel
- * `elevated` verilir.
+ * kapatır, alttaki panelin Tab tuzağı devre dışı kalır ve odak katmanın içinde (ve açık toast'ın "Geri al"ında) döner.
+ * Bu katmanın üstünde açılan panel `elevated` verilir.
  */
 export function useOverlayLayer(open: boolean, onEscape: () => void, containerRef: RefObject<HTMLElement | null>) {
   const layerId = useId();
@@ -84,15 +85,7 @@ export function useOverlayLayer(open: boolean, onEscape: () => void, containerRe
       }
       const container = containerRef.current;
       if (event.key !== "Tab" || !container) return;
-      const focusables = focusableIn(container);
-      if (focusables.length === 0) return;
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement;
-      if (!container.contains(active) || (event.shiftKey && active === first) || (!event.shiftKey && active === last)) {
-        event.preventDefault();
-        (event.shiftKey ? last : first).focus();
-      }
+      handleTrapTab(event, container);
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => {
@@ -114,23 +107,9 @@ function focusFallback(fallbackRef: RefObject<HTMLElement | null> | undefined) {
   target.focus({ preventScroll: true });
 }
 
-const focusableSelector = [
-  "a[href]",
-  "button:not([disabled])",
-  "input:not([disabled]):not([type='hidden'])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  "[tabindex]:not([tabindex='-1'])",
-].join(",");
-
-function focusableIn(container: HTMLElement) {
-  return Array.from(container.querySelectorAll<HTMLElement>(focusableSelector)).filter(
-    (element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden",
-  );
-}
-
 // Panel: <1024 alttan cam panel (tutamaç + scrim, aşağı sürükleyince kapanır), ≥1024 ortalı cam diyalog.
-// body'ye portal, role="dialog" + aria-modal, odak tuzağı, Esc kapatır, kapanınca odak geri döner.
+// body'ye portal, role="dialog" + aria-modal, odak tuzağı (açık toast'ın "Geri al"ı dahil), Esc kapatır, kapanınca odak
+// geri döner.
 export function Sheet({
   open,
   onClose,
@@ -203,24 +182,10 @@ export function Sheet({
         return;
       }
       if (event.key !== "Tab") return;
-      const focusables = focusableIn(panel);
-      if (focusables.length === 0) {
+      // Sekme sırası: panelin öğeleri, sonra açık toast (panelde silinen öğenin "Geri al"ı); sondan başa sarar.
+      if (!handleTrapTab(event, panel)) {
         event.preventDefault();
         panel.focus();
-        return;
-      }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement;
-      if (!panel.contains(active)) {
-        event.preventDefault();
-        first.focus();
-      } else if (event.shiftKey && (active === first || active === panel)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
       }
     };
 

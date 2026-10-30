@@ -76,13 +76,15 @@ const CONFETTI: [string, number, number, number, number, number, number, number]
   ["#6D4AFF", 8, 12, 150, -23, 641, 1850, 360],
 ];
 
+// Boşta döngüler `var(--lm-loop, infinite)` tur oynar: dokunmatikte katman --lm-loop: 2 verir (onboarding.module.css),
+// döngü iki turda başlangıç pozunda durur.
 export function IntroOrb({ confetti }: { confetti: boolean }) {
   return (
     <div className={styles.orb} aria-hidden="true">
-      <span className={styles.orbGlow} style={{ animation: "lmBreath 4.2s ease-in-out infinite" }} />
-      <span className={styles.orbBall} style={{ animation: "lmBreath 6s ease-in-out infinite" }}>
-        <span className={styles.orbSpin} style={{ animation: "lmSpin 9s linear infinite" }} />
-        <span className={styles.orbDrift} style={{ animation: "lmDriftB 7s ease-in-out infinite alternate" }} />
+      <span className={styles.orbGlow} style={{ animation: "lmBreath 4.2s ease-in-out var(--lm-loop, infinite)" }} />
+      <span className={styles.orbBall} style={{ animation: "lmBreath 6s ease-in-out var(--lm-loop, infinite)" }}>
+        <span className={styles.orbSpin} style={{ animation: "lmSpin 9s linear var(--lm-loop, infinite)" }} />
+        <span className={styles.orbDrift} style={{ animation: "lmDriftB 7s ease-in-out var(--lm-loop, infinite) alternate" }} />
         <span className={styles.orbShine} />
         <span className={styles.orbRim} />
       </span>
@@ -129,17 +131,18 @@ export function IntroSummaryTick() {
    Boştayken bakınır ve göz kırpar; fareli cihazda imleci izler, 2,5 sn hareketsizlikte boşta davranışa döner.
    --------------------------------------------------------------------------------------------- */
 
+// Bakınma ve göz kırpma dokunmatikte iki tur oynar (--lm-loop, IntroOrb ile aynı); son kareler nötr pozdur.
 const LOOK: Record<FaceKind, string> = {
-  female: "lmLookA 9s ease-in-out infinite",
-  male: "lmLookB 10.4s ease-in-out -3.1s infinite",
+  female: "lmLookA 9s ease-in-out var(--lm-loop, infinite)",
+  male: "lmLookB 10.4s ease-in-out -3.1s var(--lm-loop, infinite)",
 };
 const BLINK: Record<FaceKind, string> = {
-  female: "lmBlinkA 4.6s ease-in-out 0.6s infinite",
-  male: "lmBlinkB 5.4s ease-in-out -1.9s infinite",
+  female: "lmBlinkA 4.6s ease-in-out 0.6s var(--lm-loop, infinite)",
+  male: "lmBlinkB 5.4s ease-in-out -1.9s var(--lm-loop, infinite)",
 };
 const BLINK_AFTER_HAPPY: Record<FaceKind, string> = {
-  female: "lmBlinkA 4.6s ease-in-out 1.4s infinite",
-  male: "lmBlinkB 5.4s ease-in-out 1.4s infinite",
+  female: "lmBlinkA 4.6s ease-in-out 1.4s var(--lm-loop, infinite)",
+  male: "lmBlinkB 5.4s ease-in-out 1.4s var(--lm-loop, infinite)",
 };
 const PUPIL_SPRING = "transform 420ms var(--ease-spring)";
 
@@ -803,7 +806,14 @@ export function NutritionGoalEditor({ value, onChange }: { value: GoalTargets; o
         const field = GOAL_FIELDS[key];
         const limit = GOAL_STEPS[key];
         // Adımın katına oturur (2.676 → 2.700 ya da 2.650), Beslenme hedef panelindeki gibi.
-        const set = (direction: 1 | -1) => onChange({ ...value, [key]: stepGoalValue(key, value[key], direction) });
+        // Sınırda düğme disabled değil aria-disabled olur: odaktaki düğme disabled olunca odak body'ye düşer ve katmanın
+        // Tab tuzağı kullanıcıyı ilk öğeye atar. Sınırdaki basış etkisizdir.
+        const atMin = value[key] <= limit.min;
+        const atMax = value[key] >= limit.max;
+        const set = (direction: 1 | -1) => {
+          if (direction < 0 ? atMin : atMax) return;
+          onChange({ ...value, [key]: stepGoalValue(key, value[key], direction) });
+        };
         return (
           <div key={key} className={styles.goalRow}>
             <span className={styles.goalName}>{field.name}</span>
@@ -811,7 +821,7 @@ export function NutritionGoalEditor({ value, onChange }: { value: GoalTargets; o
               type="button"
               className={cn("lm-ib", styles.stepBtn)}
               aria-label={`${field.name} hedefini azalt`}
-              disabled={value[key] <= limit.min}
+              aria-disabled={atMin || undefined}
               onClick={() => set(-1)}
             >
               <SolarIcon name="minus-circle" size={24} />
@@ -823,7 +833,7 @@ export function NutritionGoalEditor({ value, onChange }: { value: GoalTargets; o
               type="button"
               className={cn("lm-ib", styles.stepBtn)}
               aria-label={`${field.name} hedefini artır`}
-              disabled={value[key] >= limit.max}
+              aria-disabled={atMax || undefined}
               onClick={() => set(1)}
             >
               <SolarIcon name="add-circle" size={24} />

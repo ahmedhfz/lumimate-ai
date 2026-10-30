@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { BARCODE_PATTERN, OPEN_FOOD_FACTS_FIELDS, toBarcodeProduct, type BarcodeProduct } from "@/lib/nutrition-reference/open-food-facts";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session-user";
 
 // Barkod: önce oturum sahibinin kütüphanesi (aynı barkodlu kalem), sonra Open Food Facts. AI çağırmaz, kayıt yapmaz.
 // OFF ürün okumada IP başına dakikada ~15 istek sınırı uygular ve tanımlayıcı User-Agent ister.
@@ -52,9 +53,7 @@ export async function GET(request: Request) {
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user } = await getSessionUser(supabase);
 
   if (!user) {
     return NextResponse.json({ error: "Oturum bulunamadi." }, { status: 401 });

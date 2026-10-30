@@ -5,17 +5,45 @@ import type { DashboardProfile } from "@/lib/features/profile/types";
 
 type SupabaseAnyClient = SupabaseClient;
 
-export async function fetchDashboardProfile(supabase: SupabaseAnyClient): Promise<DashboardProfile> {
+// Rank tablosu herkes için aynı sabit referans verisidir: oturum boyunca bir kez okunur. Hata ya da boş sonuç
+// önbelleğe alınmaz; sonraki profil okuması yeniden dener.
+let ranksRequest: Promise<RankRow[] | null> | null = null;
+
+function loadRanks(supabase: SupabaseAnyClient) {
+  if (!ranksRequest) {
+    const request: Promise<RankRow[] | null> = Promise.resolve(
+      supabase.from("ranks").select("id,name,level,min_xp").order("min_xp", { ascending: true }),
+    )
+      .then(({ data, error }) => (error || !data?.length ? null : (data as RankRow[])))
+      .catch(() => null)
+      .then((ranks) => {
+        if (!ranks && ranksRequest === request) ranksRequest = null;
+        return ranks;
+      });
+    ranksRequest = request;
+  }
+
+  return ranksRequest;
+}
+
+/** Oturumdaki kullanıcı: yerel oturumdan okunur (getUser gibi Auth sunucusuna tur atmaz); veri erişimini RLS sınırlar. */
+async function getSessionAuthUser(supabase: SupabaseAnyClient) {
   const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
+    data: { session },
+    error,
+  } = await supabase.auth.getSession();
 
-  if (userError || !user) return fallbackProfile;
+  return error ? null : (session?.user ?? null);
+}
 
-  const [{ data: profile, error: profileError }, { data: ranks, error: ranksError }] = await Promise.all([
+export async function fetchDashboardProfile(supabase: SupabaseAnyClient): Promise<DashboardProfile> {
+  const user = await getSessionAuthUser(supabase);
+
+  if (!user) return fallbackProfile;
+
+  const [{ data: profile, error: profileError }, ranks] = await Promise.all([
     supabase.from("profiles").select("display_name,avatar_url,total_xp,current_rank_id").eq("id", user.id).maybeSingle(),
-    supabase.from("ranks").select("id,name,level,min_xp").order("min_xp", { ascending: true }),
+    loadRanks(supabase),
   ]);
 
   const authDisplayName = getAuthDisplayName(user.user_metadata);
@@ -29,13 +57,13 @@ export async function fetchDashboardProfile(supabase: SupabaseAnyClient): Promis
 
   const mapped = mapDashboardProfile({
     profile,
-    ranks: (ranks ?? []) as RankRow[],
+    ranks: ranks ?? [],
     authDisplayName,
     email,
   });
   // Okuma hatasında XP 0 / "Rank 1" / "En yüksek rank" gibi varsayılanlar gerçek değer sanılmasın. Rank tablosu hiç
-  // boş olmaz (20 seviye); boş liste de okunamamış sayılır, yoksa her XP "en yüksek rank" görünür.
-  return profileError || ranksError || !ranks?.length ? { ...mapped, incomplete: true } : mapped;
+  // boş olmaz (20 seviye); boş liste de okunamamış sayılır (loadRanks null döner), yoksa her XP "en yüksek rank" görünür.
+  return profileError || !ranks ? { ...mapped, incomplete: true } : mapped;
 }
 
 /**
@@ -46,12 +74,9 @@ export async function updateProfileDisplayName(
   supabase: SupabaseAnyClient,
   displayName: string,
 ): Promise<MutationResult<void>> {
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
+  const user = await getSessionAuthUser(supabase);
 
-  if (userError || !user) return { ok: false, error: "Oturum bulunamadı. Yeniden giriş yapıp tekrar dene." };
+  if (!user) return { ok: false, error: "Oturum bulunamadı. Yeniden giriş yapıp tekrar dene." };
 
   const { error } = await supabase.from("profiles").update({ display_name: displayName }).eq("id", user.id);
   if (error) return { ok: false, error: "Ad kaydedilemedi. Bağlantını kontrol edip tekrar dene." };

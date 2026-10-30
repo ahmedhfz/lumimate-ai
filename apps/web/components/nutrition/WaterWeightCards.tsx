@@ -28,7 +28,10 @@ type WaterCardProps = {
 };
 
 // Su (P2/P3): başlık, dalgalı bardak, "1,5 L / 2,5 L", son eklemeyi geri al (−) ve "+ 250 ml". Yüzde yalnız bardağın
-// doluluğu ve ekran okuyucu metnidir; litreyle aynı bilgiyi ikinci kez yazmaz.
+// doluluğu ve ekran okuyucu metnidir; litreyle aynı bilgiyi ikinci kez yazmaz. Düğmeler istek sürerken `disabled`
+// olmaz (odaktaki düğme disabled olunca odak body'ye düşer, art arda Enter boşa gider): "+" yükleniyor gösterir ve
+// tıklamayı yutar, "−" aria-disabled olur; çift isteği sayfadaki busy koruması engeller. Yeni toplam canlı bölgeden
+// duyurulur.
 export function WaterGlassCard({ waterMl, targetMl, canUndo, busy, onAdd, onUndo }: WaterCardProps) {
   const percent = Math.round(getProgressPercent(waterMl, targetMl));
   const ready = useAfterFirstFrame();
@@ -51,21 +54,27 @@ export function WaterGlassCard({ waterMl, targetMl, canUndo, busy, onAdd, onUndo
         </span>
         <span className={styles.glassShine} />
       </span>
-      <p className="text-lm-headline font-semibold">
+      <p aria-live="polite" aria-atomic="true" className="text-lm-headline font-semibold">
         <span className="sr-only">İçilen su: </span>
         {formatLitres(waterMl)} <span className="lm-mut text-lm-footnote font-medium">/ {formatLitres(targetMl)}</span>
         {/* Ekran okuyucu: "İçilen su: 1,5 L / 2,5 L, hedefin yüzde 60". */}
         <span className="sr-only">{`, hedefin yüzde ${percent}`}</span>
       </p>
       <div className="flex gap-[6px] self-stretch md:gap-2">
-        <IconButton variant="tint" label="Son eklenen suyu geri al" onClick={onUndo} disabled={!canUndo || busy}>
+        <IconButton
+          variant="tint"
+          label="Son eklenen suyu geri al"
+          onClick={onUndo}
+          aria-disabled={!canUndo || busy || undefined}
+          className="aria-disabled:cursor-default aria-disabled:opacity-50"
+        >
           <SolarIcon name="minus-circle" size={20} className="md:hidden" />
           <SolarIcon name="minus" size={20} className="hidden md:block" />
         </IconButton>
         <Button
           variant="tint"
           onClick={onAdd}
-          disabled={busy}
+          loading={busy}
           aria-label={`+ ${WATER_STEP_ML} ml su ekle`}
           className="min-w-0 flex-1 px-2"
         >

@@ -5,7 +5,7 @@ import type { ChatMemoryAction, ChatThread, GreetingKind, ThreadDateGroup } from
 
 export const DEFAULT_THREAD_LABEL = "Yeni sohbet";
 
-/** Sunucunun kabul ettiği en uzun mesaj (app/api/ai/chat/route.ts MAX_MESSAGE_LENGTH; fazlası sessizce kesilir). */
+/** Sunucunun kabul ettiği en uzun mesaj (lib/ai/today-assistant.ts MAX_USER_MESSAGE_LENGTH; fazlası sessizce kesilir). */
 export const CHAT_MESSAGE_MAX_LENGTH = 1200;
 
 export function threadLabel(thread: Pick<ChatThread, "title"> | null | undefined) {

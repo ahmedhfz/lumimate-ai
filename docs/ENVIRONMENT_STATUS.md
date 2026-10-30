@@ -1,6 +1,6 @@
 # Environment Status
 
-Son güncelleme: 2026-10-19
+Son güncelleme: 2026-10-30
 
 Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerleri hiçbir zaman yazılmaz.
 
@@ -11,6 +11,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | Production domain | 2026-10-30: uygulama `app.lumimateai.com` üzerinde; `lumimateai.com` aynı Vercel projesinde kalıcı `308` ile yolu koruyarak `app.`'a yönlenir (`www` projeye bağlı değil; Vercel varsayılanıyla köke, oradan `app.`'a gider). Supabase Auth `site_url` `https://app.lumimateai.com`; eski kök dönüş adresleri geçiş için izin listesinde tutulur |
 | GitHub repository | `ahmedhfz/lumimate-ai` canonical repository adı |
 | Vercel project | `lumimate-ai`; `app.lumimateai.com` ve yönlendiren `lumimateai.com` aynı project üzerinde |
+| Vercel function bölgesi | 2026-10-30 kararı: `lhr1` (Londra), `apps/web/vercel.json` içinde `regions: ["lhr1"]`. Gerekçe: Supabase `eu-west-2` (Londra); o güne kadar varsayılan `iad1` (Washington) kullanılıyordu (`X-Vercel-Id: fra1::iad1::…`), bu yüzden `proxy.ts` `getUser`, dashboard bootstrap ve API sorgularının her biri Atlantik'i geçiyordu. `/api/ai/chat` ve beslenme ayrıştırmadaki Claude çağrısı ABD'ye tek uzun tur olarak kalır. Deploy sonrası `X-Vercel-Id` içinde `::lhr1::` görülmeli |
 | Production auth smoke | 2026-06-14: unauthenticated root/dashboard redirect, login, authenticated redirects, signup/verify-email sayfaları, forgot-password request ve Google OAuth başlatma doğrulandı |
 | Task smoke | 2026-06-14: hosted Supabase üzerinde task create/update/complete/undo/delete RPC akışı E2E kullanıcıyla doğrulandı ve test kaydı temizlendi |
 | AI QA | Playwright E2E 19/19 geçti; AI limit `429` targeted production smoke 2026-06-14 geçti |
@@ -18,18 +19,17 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | AI usage migration | `20260614165445_harden_ai_usage_and_memory_limits` hosted migration history içinde |
 | Onboarding migration | `20260616120000_add_onboarding_preferences` hosted migration history içinde; MCP post-apply smoke 2026-06-25 geçti |
 | Vercel env | Production ve preview için Supabase/Sentry key adları mevcut; AI sağlayıcısı 2026-10-19'da Gemini'den Anthropic'e taşındı; `ANTHROPIC_API_KEY` 2026-10-19'da production'a eklendi (preview'da yok), `ANTHROPIC_MODEL` tanımsız (chat varsayılanı `claude-sonnet-5-5`) |
-| Supabase migration alignment | 2026-07-14: 20 local migration ile hosted history birebir eşleşti; linked schema lint error vermedi |
+| Supabase migration alignment | 2026-10-30: `list_migrations` ile hosted history'de 24 migration var, sonuncusu `20261020130000_allow_nutrition_ai_log_routes`; o tarihte repodaki 24 migration ile birebir eşleşti. 2026-07-14: 20 local migration eşleşti; linked schema lint error vermedi |
 | PR 1 local route smoke | 2026-07-14: login `200`, unauthenticated dashboard `307 -> /login`, AI route `401`; security header'ları ve report-only CSP üç response'ta da mevcut |
 | PR 1 preview smoke | 2026-07-14: korumalı Vercel preview'da Playwright 24 geçti, provider kotasına bağlı 2 kontrollü skip oldu; login/dashboard, task create-update-complete-delete, reports ve authenticated AI doğrulandı; test görevi temizlendi |
 | PR 2 local DB | 2026-07-14: forward migration fresh izole PostgreSQL'de uygulandı; 34 assertion ile bağımsız session lock, rollback, same-ID restore, 1.205 kayıt pagination, analytics ve label conflict doğrulandı. 2026-10-19: review düzeltmeleri sonrası Supabase CLI 2.109.1 ile `db reset`, `db lint` hatasız ve 38 assertion geçti (canlı streak decay ve case-variant label merge dahil) |
-| Dependency audit | 2026-10-19: 8 moderate, 22 high, 0 critical; high'ların tamamı patch'siz build/CLI-only `image-size`, `braces`, `node-forge` istisnaları; `audit:ci` geçiyor (`DEPENDENCY_AUDIT_PLAN.md`) |
+| Dependency audit | 2026-10-30: 5 low, 3 moderate, 4 high, 0 critical; tamamı mobil/Expo araç zincirinde. High'ların tamamı patch'siz build/CLI-only `image-size` ve `zod@3` istisnaları; `audit:ci` geçiyor (`DEPENDENCY_AUDIT_PLAN.md`) |
 | PWA local smoke | 2026-10-19: `VERCEL_ENV=production` build + `next start` ile girişsiz `/manifest.webmanifest` yönlendirmesiz `200 application/manifest+json`, 4 ikon `200 image/png`; `/login` head'inde manifest, apple-touch-icon ve theme-color var; enforce CSP altında tarayıcıda ihlal yok. Telefonda kurulum henüz doğrulanmadı |
 
 Monorepo sonrası deploy notu:
 
-- Vercel root directory/app root `apps/web` olarak doğrulanmalı.
-- Install command root'ta `npm install` çalışacak şekilde kalabilir.
-- Build command proje kararına göre root `npm run build` veya `npm --workspace apps/web run build` olarak doğrulanmalı.
+- Vercel root directory `apps/web` (2026-10-30 production build log'uyla doğrulandı); proje düzeyindeki Vercel ayarları (`vercel.json`) bu yüzden `apps/web` altında durur.
+- Install ve build komutları Vercel'in Turbo varsayılanıdır: install `npm install --prefix=../..` (repo kökü), build `turbo run build` (scope `@lumimate/web`).
 - Env variable key isimleri değişmemeli.
 
 ## Canlı Smoke Notları
@@ -108,13 +108,13 @@ Project ref:
 rvxruspxuqgcdtsqfigh
 ```
 
-Hosted migration history içinde bilinen son migration:
+Hosted migration history içinde bilinen son migration (2026-10-30 `list_migrations` ile doğrulandı):
 
 ```txt
-20260714173000_harden_task_integrity_and_queries
+20261020130000_allow_nutrition_ai_log_routes
 ```
 
-`20260714173000_harden_task_integrity_and_queries` 2026-10-19'da PR #33 merge'ünden önce Supabase MCP `apply_migration` ile hosted ortama uygulandı; MCP'nin atadığı version history'de repo version'ına (`20260714173000`) eşitlendi. Post-apply kontrol: legacy `Is` label kalmadı, orphan link yok, task sayısı korundu, yeni RPC'ler yalnız `authenticated` için açık, security advisor'da yeni bulgu yok.
+Tarihsel not: `20260714173000_harden_task_integrity_and_queries` 2026-10-19'da PR #33 merge'ünden önce Supabase MCP `apply_migration` ile hosted ortama uygulandı; MCP'nin atadığı version history'de repo version'ına (`20260714173000`) eşitlendi. Post-apply kontrol: legacy `Is` label kalmadı, orphan link yok, task sayısı korundu, yeni RPC'ler yalnız `authenticated` için açık, security advisor'da yeni bulgu yok.
 
 Notlar:
 
@@ -127,7 +127,7 @@ Notlar:
 
 Repo env dosyasında tutulmayan ama public beta için kontrol edilmesi gerekenler:
 
-- Supabase leaked password protection: kod/migration yüzeyi değildir; public beta kapsamında accepted external platform limitation.
+- Supabase leaked password protection: kod/migration yüzeyi değildir; Free planda açılamadığı için accepted external platform limitation (aşağıdaki not).
 - Supabase Auth SMTP / Resend ayarları.
 - Google OAuth Client ID/Secret.
 - Production Site URL.
@@ -136,6 +136,8 @@ Repo env dosyasında tutulmayan ama public beta için kontrol edilmesi gerekenle
 Leaked password protection notu:
 
 - Bu repo veya migration yüzeyiyle kapatılamayan accepted external platform limitation olarak tutulur; aktif roadmap/gate aksiyonu değildir.
+- 2026-10-30: security advisor `auth_leaked_password_protection` WARN veriyor. HaveIBeenPwned kontrolü Supabase Pro ve üstü planlarda var; organizasyon `free` planda olduğu için WARN bilinçli kabul edilir. Plan Pro'ya geçerse Dashboard > Authentication > Password security'den açılmalı.
+- Minimum şifre uzunluğu bilinçli olarak 6'dır. Değişirse `supabase/config.toml` `minimum_password_length`, canlı Auth ayarı ve `apps/web/components/auth/auth-validation.ts` `MIN_PASSWORD_LENGTH` birlikte güncellenir.
 
 ## Public Beta Kalan Gate
 
@@ -145,7 +147,7 @@ Critical:
 
 Important:
 
-- Kalan audit bulguları (Expo SDK zinciri moderate'leri ve patch'siz `braces`/`node-forge` high'ları) `DEPENDENCY_AUDIT_PLAN.md` içinde izlenir.
+- Kalan audit bulguları (Expo SDK zinciri low/moderate'leri ve patch'siz `image-size`/`zod@3` high'ları) `DEPENDENCY_AUDIT_PLAN.md` içinde izlenir.
 - Fresh Supabase bootstrap öncesi hosted/local migration baseline kontrol edilmeli.
 
 ## .env.local.example

@@ -180,6 +180,16 @@ export function fromRecentFood(recent: RecentFood, key: string): ComposeItem {
   };
 }
 
+/**
+ * Kutu boşken (ana görünüm) hangi öneriler görünür: taslak boşsa (ayrıştırma sürmüyorsa) örnek, son yenenler ve kayıtlı
+ * öğünler ("all"); panel "Kayıtlı" kartıyla açıldıysa taslak doluyken de yalnız kayıtlı öğünler, taslağın altında
+ * ("saved": birden çok seçilir, korunmuş taslak listeyi gizlemez). Diğer durumda öneri yok (taslak ekranı kaplar).
+ */
+export function homeSuggestionsView(draftCount: number, parsing: boolean, savedRequested: boolean): "all" | "saved" | null {
+  if (draftCount === 0) return parsing ? null : "all";
+  return savedRequested ? "saved" : null;
+}
+
 /** Kutudaki metin bir cümle mi (Lumi ayrıştırır), yoksa tek bir arama mı: rakam, virgül, "ve" ya da 4+ sözcük cümledir. */
 export function looksLikeMealSentence(text: string) {
   const clean = text.trim().toLocaleLowerCase("tr-TR");

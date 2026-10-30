@@ -1,5 +1,6 @@
 /* Tam ekran onboarding katmanı (prototip P2 "ONBOARDING: tam ekran" ve P3 .lm-ob / .lm-obcol / .lm-ob350 / .lm-obw).
-   Animasyon adları (lmFade, lmBreath, lmLookA …) global keyframe'lerdir; bu yüzden animasyonlar satır içi stilde verilir. */
+   Animasyon adları (lmFade, lmBreath, lmLookA …) global keyframe'lerdir; bu yüzden animasyonlar satır içi stilde verilir.
+   Boşta döngülerin dokunmatik sınırı dosyanın sonundaki değişkenlerle verilir (--lm-drift, --lm-loop). */
 
 .layer {
   position: fixed;
@@ -1125,6 +1126,16 @@
   color: var(--pri-text);
 }
 
+/* Sınırdaki ± düğmesi odakta kalır (disabled değil aria-disabled); görünümü .lm-ib:disabled ile aynı. */
+.stepBtn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.stepBtn[aria-disabled="true"]:active {
+  transform: none;
+}
+
 /* --- Kısa ekran (intro-hooks.ts SHORT_SCREEN_QUERY / VERY_SHORT_SCREEN_QUERY ile aynı kırılımlar) ------------------
    Ör. 375×667, 360×640, 320×568 ve yatay pencereler: başlık bloğu, alt butonlar ve görseller sıkışır; seçim satırları
    (ChoiceList), boy kutusu (HeightRuler) ve çark bileşende kısalır. Amaç: en uzun adımlar da (5 seçenekli etkinlik,
@@ -1202,5 +1213,20 @@
 
   .water {
     margin-top: 16px;
+  }
+}
+
+/* Dokunmatik cihaz (DESIGN_SYSTEM "Dokunmatikte boşta animasyon döngüsü bırakılmaz"): aurora lekeleri durur, küre ve
+   avatarın boşta döngüleri iki tur oynayıp başlangıç pozunda kalır. Satır içi animasyonlar bu değişkenleri okur
+   (IntroHost: var(--lm-drift, lmDriftA); IntroVisuals: var(--lm-loop, infinite)). Taban kurallardan sonra gelmeli:
+   kısaltma `animation` tur sayısını sıfırlar. */
+@media (hover: none), (pointer: coarse) {
+  .layer {
+    --lm-drift: none;
+    --lm-loop: 2;
+  }
+
+  .more[data-show="true"] {
+    animation-iteration-count: 2;
   }
 }

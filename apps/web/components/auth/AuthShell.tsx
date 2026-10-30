@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { SolarIcon } from "@/components/icons/solar";
+import logoIcon from "@/components/icons/logo-icon-128.webp";
 import { SettingsApplier } from "@/components/layout/SettingsApplier";
 import { AppBackground, Button, ToastProvider } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
@@ -56,7 +57,8 @@ export function AuthTop({ children }: { children: ReactNode }) {
 export function AuthLogo() {
   return (
     <div className={cn(styles.logo, "max-lg:animate-lm-rise")}>
-      <img src="/assets/logo-icon.svg" alt="" width={34} height={34} className={styles.logoImg} />
+      {/* 128 px raster (3x'e kadar keskin, ~6 KB, içerik hash'li uzun önbellekli URL); kaynak public/assets/logo-icon.svg. */}
+      <img src={logoIcon.src} alt="" width={34} height={34} className={styles.logoImg} />
       <span className={styles.logoText}>LumiMate</span>
     </div>
   );

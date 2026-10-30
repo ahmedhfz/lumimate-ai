@@ -17,9 +17,10 @@ import { groundMealParseResult } from "@/lib/ai/nutrition/grounding";
 import { NUTRITION_LABEL_PROMPT_VERSION, parseNutritionLabel, type LabelParseResult } from "@/lib/ai/nutrition/label-parser";
 import { NUTRITION_MEAL_PROMPT_VERSION, parseMealText, type MealParseResult } from "@/lib/ai/nutrition/meal-parser";
 import { NUTRITION_PLATE_PROMPT_VERSION, parsePlatePhoto } from "@/lib/ai/nutrition/plate-parser";
-import { MAX_NUTRITION_REQUEST_BYTES, validateNutritionParseBody } from "@/lib/ai/nutrition/request-body";
+import { MAX_NUTRITION_REQUEST_BYTES, resolveMealParseDay, validateNutritionParseBody } from "@/lib/ai/nutrition/request-body";
 import { getReferenceIndex } from "@/lib/nutrition-reference/dataset";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session-user";
 
 const NUTRITION_PARSE_ROUTE = "/api/nutrition/parse";
 // Opus ayrıştırması tipik olarak 3-13 sn sürer (2026-10-30 ölçümü); istemci zaman aşımı 60 sn ve bir yeniden deneme.
@@ -77,14 +78,11 @@ function captureNutritionException({ errorType, kind, status }: { errorType: str
 
 async function getAuthenticatedUser() {
   const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
+  const { user, error: userError } = await getSessionUser(supabase);
 
   if (userError || !user) {
     if (userError && !isAuthSessionMissingError(userError)) {
-      logNutritionError("auth.getUser", userError);
+      logNutritionError("auth.getClaims", userError);
     }
 
     return { supabase, user: null };
@@ -96,9 +94,10 @@ async function getAuthenticatedUser() {
 type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
 // Bağlam oturum sahibinin verisinden okunur (RLS + user_id filtresi); istemci gövdesindeki bağlama güvenilmez.
-async function readMealParseContext(supabase: ServerSupabaseClient, userId: string) {
+// Gün kayıtları, kalemlerin ekleneceği seçili günden okunur ("bir tane daha" o günün kayıtlarına göre çözülür).
+async function readMealParseContext(supabase: ServerSupabaseClient, userId: string, day: string) {
   const [dayResult, foodsResult] = await Promise.all([
-    supabase.rpc("get_nutrition_day", { p_day: getIstanbulDateKey() }),
+    supabase.rpc("get_nutrition_day", { p_day: day }),
     supabase
       .from("foods")
       .select("id, name, aliases, serving_description, serving_grams, kcal, protein_g, carbs_g, fat_g")
@@ -115,7 +114,7 @@ async function readMealParseContext(supabase: ServerSupabaseClient, userId: stri
 
   return {
     ok: true as const,
-    todaySummary: toTodaySummary(Array.isArray(entries) ? entries : []),
+    dayEntries: toTodaySummary(Array.isArray(entries) ? entries : []),
     library: toLibraryFoods(foodsResult.data ?? []),
   };
 }
@@ -193,6 +192,7 @@ export async function POST(request: Request) {
 
   const parseRequest = validation.request;
   const kind = parseRequest.kind;
+  const mealDay = parseRequest.kind === "meal" ? resolveMealParseDay(parseRequest.day, getIstanbulDateKey()) : null;
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
 
   // Yapılandırma eksikse kota tüketilmeden dönülür.
@@ -210,7 +210,7 @@ export async function POST(request: Request) {
 
   // Bağlam okunamazsa kota tüketilmeden dönülür.
   const [mealContext, portions] = await Promise.all([
-    kind === "meal" ? readMealParseContext(supabase, user.id) : null,
+    mealDay ? readMealParseContext(supabase, user.id, mealDay) : null,
     kind === "label" ? [] : readPortionHistory(supabase, user.id),
   ]);
 
@@ -258,7 +258,8 @@ export async function POST(request: Request) {
             model: NUTRITION_MODEL,
             text: parseRequest.text,
             now: new Date(),
-            todaySummary: mealContext?.ok ? mealContext.todaySummary : [],
+            day: mealDay ?? undefined,
+            dayEntries: mealContext?.ok ? mealContext.dayEntries : [],
             library: mealContext?.ok ? mealContext.library : [],
             portions,
             signal: request.signal,

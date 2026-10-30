@@ -132,6 +132,8 @@ function VerifyEmailForm({ initialEmail, codeJustSent }: VerifyEmailClientProps)
 
     if (error) {
       setAlert({ title: verifyMessages.resend_failed_title, description: getSafeAuthErrorMessage(error) });
+      // Buton istek sürerken pasifti; odak body'ye düşmüş olabilir, kod alanına döner (uyarı role="alert" ile okunur).
+      codeRef.current?.focus();
       return;
     }
 
