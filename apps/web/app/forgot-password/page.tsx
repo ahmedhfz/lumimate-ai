@@ -20,7 +20,6 @@ import {
   AuthLoginFooter,
   AuthLogo,
   AuthShell,
-  AuthStepChip,
   AuthSubmit,
   AuthTop,
   FormAlert,
@@ -232,38 +231,29 @@ function ForgotPasswordFlow() {
     router.replace("/login");
   }
 
-  const copy: Record<FlowStep, { title: string; sub: ReactNode; desktopSub?: ReactNode }> = {
+  const copy: Record<FlowStep, { title: string; sub?: ReactNode }> = {
     email: {
       title: "Şifreni yenile",
-      sub: "E-posta adresine 6 haneli şifre yenileme kodu göndereceğiz.",
+      sub: "E-postana 6 haneli bir kod göndereceğiz.",
     },
     code: {
       title: "Kodu gir",
-      // Telefon (P2) kısa metni, web (P3) açıklamalı metni kullanır.
       sub: (
         <>
-          <strong>{cleanEmail}</strong> adresine gelen 6 haneli kodu gir.
-        </>
-      ),
-      desktopSub: (
-        <>
-          <strong>{cleanEmail}</strong> adresine gelen 6 haneli kodu gir. Kod doğrulanınca yeni şifreni
-          belirleyebilirsin.
+          <strong>{cleanEmail}</strong> adresine gelen kodu gir.
         </>
       ),
     },
     password: {
       title: "Yeni şifre belirle",
-      sub: "Kod doğrulandı. Hesabın için yeni şifreni yaz.",
     },
   };
-  const { title, sub, desktopSub } = copy[step];
+  const { title, sub } = copy[step];
 
   return (
     <>
       <AuthTop>
         <AuthBackLink href="/login">Giriş</AuthBackLink>
-        <AuthStepChip step={stepIndex + 1} total={3} />
       </AuthTop>
       <AuthLogo />
       <ol
@@ -287,7 +277,7 @@ function ForgotPasswordFlow() {
       </ol>
 
       <div style={style}>
-        <AuthHeading title={title} sub={sub} desktopSub={desktopSub} delay={80} />
+        <AuthHeading title={title} sub={sub} delay={80} />
         <AuthCard delay={140}>
           {step === "email" ? (
             <form className={styles.form} onSubmit={handleEmailSubmit} noValidate aria-label="Şifreni yenile">

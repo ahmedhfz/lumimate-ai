@@ -17,6 +17,13 @@ export function formatInitials(initials: string): string {
   return initials.slice(0, 2).toLocaleUpperCase("tr-TR");
 }
 
+/** Baş harf puntosu punto skalasından (tailwind lm-body / lm-headline / lm-title2): çapın ~üçte biri. */
+function initialsFontSize(size: number) {
+  if (size >= 64) return 24;
+  if (size >= 52) return 17;
+  return 15;
+}
+
 // Baş harfli avatar. Dekoratiftir (aria-hidden); kullanıcı adı yanında metin olarak ya da
 // sarmalayan butonun aria-label'ında verilir.
 export function Avatar({ initials, size = 44, tone = "primary", className, style }: AvatarProps) {
@@ -33,8 +40,8 @@ export function Avatar({ initials, size = 44, tone = "primary", className, style
       style={{
         width: size,
         height: size,
-        fontSize: Math.round(size * 0.325),
-        fontWeight: tone === "primary" ? 700 : 650,
+        fontSize: initialsFontSize(size),
+        fontWeight: 600,
         ...style,
       }}
     >

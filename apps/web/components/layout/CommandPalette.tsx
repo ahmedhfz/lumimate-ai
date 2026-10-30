@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import styles from "./shell.module.css";
 
 // Komut paleti (P3 "KOMUT PALETİ"): sayfalar ve görevler, filtre, ↑/↓ seçim, Enter açar, Esc kapatır.
+// Kısayol ipuçları satırın ve arama alanının içindedir (seçili satırda ↵, alanda esc); ayrı ipucu şeridi yok.
 // Erişilebilirlik: combobox + listbox deseni (odak arama alanında kalır, seçili satır aria-activedescendant ile okunur).
 // Görev seçimi Plan'da görev detayını açar: /dashboard/plan?task=&date=.
 
@@ -259,8 +260,8 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                         <SolarIcon name={item.icon} size={18} />
                       </span>
                       <span className="flex min-w-0 flex-1 flex-col gap-px">
-                        <span className="truncate text-[15px] font-[650] leading-[20px]">{item.label}</span>
-                        <span className="truncate text-[12px] font-medium leading-[17px] text-[var(--ink2)]">{item.sub}</span>
+                        <span className="truncate text-lm-body font-medium">{item.label}</span>
+                        <span className="truncate text-lm-footnote font-medium text-[var(--ink2)]">{item.sub}</span>
                       </span>
                       <span className="lm-kbd" aria-hidden="true" style={{ opacity: isActive ? 1 : 0 }}>
                         ↵
@@ -280,21 +281,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             Sonuç bulunamadı.
           </p>
         ) : null}
-        <div className={styles.paletteFoot} aria-hidden="true">
-          <span>
-            <span className="lm-kbd">↑</span>
-            <span className="lm-kbd">↓</span>
-            seç
-          </span>
-          <span>
-            <span className="lm-kbd">↵</span>
-            aç
-          </span>
-          <span>
-            <span className="lm-kbd">esc</span>
-            kapat
-          </span>
-        </div>
       </section>
     </>
   );

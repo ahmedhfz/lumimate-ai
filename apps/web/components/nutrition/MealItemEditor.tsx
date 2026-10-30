@@ -35,11 +35,11 @@ export function MealSlotPicker({ value, onChange, className }: MealSlotPickerPro
             aria-pressed={on}
             onClick={() => onChange(meal)}
             className={cn(
-              "h-11 min-w-0 whitespace-nowrap rounded-full border px-1 text-[13px] font-[650] transition-[background-color,color] duration-200 lg:text-[14px]",
+              "h-11 min-w-0 whitespace-nowrap rounded-full border px-1 font-medium transition-[background-color,color] duration-200",
               on ? "border-transparent bg-[var(--pri)] text-[var(--on-pri)]" : "glass-tint lm-hv text-lm-ink",
             )}
           >
-            {MEAL_LABELS[meal]}
+            <span className="text-lm-footnote lg:text-lm-body">{MEAL_LABELS[meal]}</span>
           </button>
         );
       })}

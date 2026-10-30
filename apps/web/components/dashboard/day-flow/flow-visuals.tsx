@@ -156,7 +156,7 @@ export function FlowLegend({ className, currentLive }: { className?: string; cur
   return (
     <ul aria-label="Renkler" className={cn("m-0 flex list-none flex-wrap p-0", className)}>
       {items.map((item) => (
-        <li key={item.label} className="lm-mut inline-flex items-center gap-[6px] text-[13px] font-medium lg:gap-[7px]">
+        <li key={item.label} className="lm-mut inline-flex items-center gap-[6px] text-lm-footnote font-medium lg:gap-[7px]">
           <span
             aria-hidden="true"
             className="box-border h-[9px] w-[9px] rounded-[3px] lg:h-[10px] lg:w-[10px] lg:rounded-[4px]"
@@ -184,7 +184,7 @@ export function FlowProgress({
 }) {
   return (
     <div className={cn("glass-tint flex items-center gap-[12px] rounded-[16px] px-[14px] py-[10px]", className)}>
-      <span className="lm-mut text-[13px] font-medium">İlerleme</span>
+      <span className="lm-mut text-lm-footnote font-medium">İlerleme</span>
       <span
         role="progressbar"
         aria-label="Günün ilerlemesi"
@@ -202,7 +202,7 @@ export function FlowProgress({
           }}
         />
       </span>
-      <span aria-hidden="true" className="text-[13px] font-bold text-[var(--pri-text)]">
+      <span aria-hidden="true" className="text-lm-footnote font-semibold text-[var(--pri-text)]">
         %<CountUp value={ready ? percent : 0} duration={1100} />
       </span>
     </div>

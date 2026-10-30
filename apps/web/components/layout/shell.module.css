@@ -166,7 +166,7 @@
   border-radius: 16px;
   background: transparent;
   font-size: 15px;
-  letter-spacing: -0.005em;
+  line-height: 21px;
   color: var(--ink);
   transition: background-color 200ms ease;
 }
@@ -202,12 +202,14 @@
   --goo-t2: var(--help);
 }
 
+/* Hesap satırı gezinmeden ayrı bir grup: aradaki boşluk kenar çubuğunun 18 px aralığından biraz fazla. */
 .profile {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
   min-height: 62px;
+  margin-top: 6px;
   box-sizing: border-box;
   padding: 8px 12px 8px 8px;
   border-radius: 20px;
@@ -237,8 +239,9 @@
   padding: 0 8px 0 14px;
   border-radius: 999px;
   color: var(--ink2);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 400;
   text-align: left;
   cursor: pointer;
 }
@@ -301,8 +304,9 @@
 }
 
 .avatarLink {
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
 }
 
 /* Ayarlar'dayken dolu birincil (P2 avatarBg). Bu durumda glass-control sınıfı verilmez (Topbar): "Şeffaflığı azalt"
@@ -317,14 +321,13 @@
     var(--glass-shadow);
 }
 
+/* Yazı lm-btn2'den gelir (15/500). */
 .backLink {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 0 13px 0 7px;
   color: var(--pri-text);
-  font-size: 14px;
-  font-weight: 650;
 }
 
 /* Gooey alt nav (P2 "NAV: GOOEY"). Tablette telefon genişliğinde ortalı kalır. */
@@ -359,9 +362,8 @@
   align-items: center;
   color: var(--on-pri);
   font-size: 13px;
-  line-height: 16px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  line-height: 18px;
+  font-weight: 600;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
@@ -529,8 +531,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  line-height: 21px;
+  font-weight: 500;
 }
 
 .islandHint {
@@ -538,7 +540,8 @@
   margin-left: auto;
   padding-left: 4px;
   font-size: 13px;
-  font-weight: 600;
+  line-height: 18px;
+  font-weight: 500;
   color: var(--ink2);
   transition: opacity 300ms ease;
 }
@@ -650,6 +653,8 @@
   background: transparent;
   font-family: inherit;
   font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.005em;
   color: var(--ink);
 }
 
@@ -704,23 +709,6 @@
   place-items: center;
   background: var(--pri-soft);
   color: var(--pri-text);
-}
-
-.paletteFoot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  padding: 10px 18px;
-  border-top: 1px solid var(--track);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink2);
-}
-
-.paletteFoot > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 /* Dar ekranda palet en üstte: çentik/Dynamic Island payı (güvenli alan) eklenir. */

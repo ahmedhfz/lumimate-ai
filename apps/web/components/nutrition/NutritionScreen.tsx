@@ -32,9 +32,9 @@ import {
 import { cn } from "@/lib/utils";
 import { GoalsSheet } from "./GoalsSheet";
 import { KcalSummaryCard } from "./KcalSummaryCard";
-import { MealAddSheet, type MealAddRequest } from "./MealAddSheet";
+import { MealAddSheet, type MealAddMethod, type MealAddRequest } from "./MealAddSheet";
 import { MealDetailSheet } from "./MealDetailSheet";
-import { MealAddButton, MealRows } from "./MealList";
+import { MealAddMethods, MealRows } from "./MealList";
 import { NutritionDayNav } from "./NutritionDayNav";
 import { useDeferredMealDelete } from "./use-deferred-meal-delete";
 import { useVoiceInputAvailable } from "./use-voice-input";
@@ -49,7 +49,7 @@ const titleId = "nutrition-title";
 
 // Başlık ve gün gezinmesi; bütün durumlarda (yükleniyor, hata, veri) aynı yerde render edilir: gün değişirken
 // gezinme düğmeleri DOM'da kalır, odak kaybolmaz.
-function Header({ subtitle, nav }: { subtitle: string; nav: ReactNode }) {
+function Header({ subtitle, nav }: { subtitle?: string; nav: ReactNode }) {
   return (
     <div className={cn(styles.header, "lm-rise")}>
       <PageTitle id={titleId} title="Beslenme" subtitle={subtitle} />
@@ -103,13 +103,10 @@ function EmptyState({ onSetup }: { onSetup: () => void }) {
           <SolarIcon name="chef-hat-minimalistic" variant="duotone" size={34} />
         </span>
       </span>
-      <h2 id="nutrition-empty-title" className="mt-4 text-[22px] font-[650] leading-7 tracking-[-0.02em]">
+      <h2 id="nutrition-empty-title" className="mt-4 text-lm-title3 font-semibold">
         Günlük hedeflerin henüz yok
       </h2>
-      <p className="lm-sub mt-2 max-w-[420px] text-[15px] leading-[22px]">
-        Boyuna, kilona, hedefine ve hareketine göre günlük kalori ve makrolarını hesaplayalım. Sonra öğünlerini, suyunu
-        ve kilonu buradan takip edersin.
-      </p>
+      <p className="lm-sub mt-2 max-w-[420px]">Boyuna, kilona, hedefine ve hareketine göre hesaplayalım.</p>
       <Button className="mt-5 w-full max-w-[320px]" onClick={onSetup}>
         Hedeflerini kuralım
       </Button>
@@ -174,9 +171,9 @@ export function NutritionScreen() {
     if (flow === "nutrition" || flow === "personal") void reload();
   });
 
-  const openMealAdd = useCallback((meal?: NutritionMeal) => {
+  const openMealAdd = useCallback((meal?: NutritionMeal, method?: MealAddMethod) => {
     setDetail((current) => ({ ...current, open: false }));
-    setAddRequest({ open: true, meal: meal ?? defaultMealForTime(), explicit: Boolean(meal) });
+    setAddRequest({ open: true, meal: meal ?? defaultMealForTime(), explicit: Boolean(meal), method });
   }, []);
 
   // Profil son okumadan: gün değişip yeni gün okunurken de "+" yerinde kalır (öğün ekleme paneli bağlı kalır).
@@ -259,12 +256,12 @@ export function NutritionScreen() {
     return result;
   };
 
-  // Profil son okumadan (günden bağımsız): gün değişip yeni gün okunurken başlık ve gezinme yerinde kalır.
+  // Günlük hedef sayfada yalnız burada yazar (halka kalanı, haftalık kart hedef üstü günleri gösterir). Profil son
+  // okumadan (günden bağımsız): gün değişip yeni gün okunurken başlık ve gezinme yerinde kalır. Profil yokken alt satır
+  // yoktur.
   const subtitle = knownProfile
     ? `Hedef ${formatInteger(knownProfile.kcal_target)} kcal · ${GOAL_LABELS[knownProfile.goal as keyof typeof GOAL_LABELS] ?? "Dengeli"}`
-    : day
-      ? "Kalori, makro, su ve kilo takibi"
-      : "Öğünler, su ve kilo";
+    : undefined;
 
   // Gün gezinmesi hedefler kuruluyken görünür (boş durumda gezilecek kayıt yok).
   const nav = knownProfile ? <NutritionDayNav dayKey={dayKey} todayKey={todayKey} onSelect={changeDay} /> : null;
@@ -331,12 +328,11 @@ export function NutritionScreen() {
           className={styles.kcal}
           totals={day.totals}
           profile={profile}
-          title={dayKey === todayKey ? undefined : `${nutritionDayLabel(dayKey, todayKey).title} kalorisi`}
           onEditGoals={() => setGoalsOpen(true)}
         />
 
         <div className={cn(styles.col, "mt-d-14 flex flex-col gap-d-16 md:mt-0 md:gap-d-12")}>
-          <MealAddButton voiceAvailable={voiceAvailable} onOpen={() => openMealAdd()} />
+          <MealAddMethods voiceAvailable={voiceAvailable} onOpen={(method) => openMealAdd(undefined, method)} />
           <MealRows
             entries={day.entries}
             meals={day.meals}

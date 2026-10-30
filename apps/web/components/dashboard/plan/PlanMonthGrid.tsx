@@ -16,8 +16,6 @@ type PlanMonthGridProps = {
   todayKey: string;
   /** "Ekim 2026" */
   title: string;
-  /** "16 gün planlı" (≥768 kart başlığında); veri yoksa null. */
-  summary: string | null;
   /** Kart başlığındaki dönem gezinmesi (≥768). */
   nav: ReactNode;
   onSelect: (dateKey: string, source: DaySelectSource) => void;
@@ -26,19 +24,16 @@ type PlanMonthGridProps = {
 
 // Ay takvimi. <768 P2: 44 px hücre, görev varsa tek nokta. ≥768 P3: 96 px hücre, görev renk noktaları ve
 // "N görev" / "Tamamlandı". Aynı DOM; görünüm CSS ile değişir.
-export function PlanMonthGrid({ cells, selectedKey, todayKey, title, summary, nav, onSelect, style }: PlanMonthGridProps) {
+export function PlanMonthGrid({ cells, selectedKey, todayKey, title, nav, onSelect, style }: PlanMonthGridProps) {
   const { containerRef, onKeyDown } = useDayRoving<HTMLDivElement>({ selectedKey, onSelect, mode: "month" });
 
   return (
     <section aria-label={`${title} takvimi`} className={cn("glass-card lm-rise", styles.month)} style={style}>
       <div className={cn(styles.cardHead, styles.monthHead)}>
-        <h2 className={styles.cardTitle} aria-live="polite">
+        <h2 className="lm-h2" aria-live="polite">
           {title}
         </h2>
-        <div className={styles.cardHeadEnd}>
-          {summary ? <span className={styles.cardHint}>{summary}</span> : null}
-          {nav}
-        </div>
+        {nav}
       </div>
       <div aria-hidden="true" className={styles.monthWeekdays}>
         {monthWeekdayLabels.map((label) => (

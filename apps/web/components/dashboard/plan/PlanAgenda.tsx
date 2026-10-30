@@ -2,11 +2,9 @@
 
 import type { CSSProperties, Ref } from "react";
 import { SolarIcon } from "@/components/icons/solar";
-import { SectionCaption } from "@/components/ui/glass";
-import { longDateLabel, relativeDayLabel, taskHex } from "@/components/tasks/task-visuals";
+import { longDateLabel, relativeDayLabel, shortDateLabel, taskHex } from "@/components/tasks/task-visuals";
 import type { AppTask } from "@/lib/features/tasks/types";
 import { cn } from "@/lib/utils";
-import { NBSP, weekdayAccusative, weekdayLong } from "./plan-dates";
 import styles from "./plan.module.css";
 
 type PlanAgendaProps = {
@@ -23,26 +21,21 @@ type PlanAgendaProps = {
 };
 
 function countLabel(tasks: AppTask[]) {
-  if (tasks.length === 0) return "Planlı görev yok";
   const allDone = tasks.every((task) => task.status === "done");
   return `${tasks.length} görev${allDone ? " · hepsi tamam" : ""}`;
 }
 
-function emptyText(dateKey: string, todayKey: string) {
-  if (dateKey < todayKey) return "Bu güne ait görev yok.";
+/** "Bugün, 30 Ekim" / "Yarın, 31 Ekim" / "2 Kasım Pazartesi": göreli gün başlığın içinde, üstte ayrı etiket yok. */
+function titleLabel(dateKey: string, todayKey: string) {
   const relative = relativeDayLabel(dateKey, todayKey);
-  const target = relative === "Bugün" ? "Bugünü" : relative === "Yarın" ? "Yarını" : weekdayAccusative(dateKey);
-  return `Bu gün henüz boş. Lumi'ye "${target} planla" diyebilir ya da görev ekleyebilirsin.`;
+  return relative ? `${relative}, ${shortDateLabel(dateKey, todayKey)}` : longDateLabel(dateKey, todayKey);
 }
 
 /**
- * Seçili gün ajandası (P2/P3 "Seçili gün"): başlık (Bugün / Yarın / gün adı), görev satırları (dokununca görev
- * detayı) ve bu güne görev ekleme. Kök odaklanabilir (tabIndex -1): silmeden sonra panelin odak dönüş yedeği.
+ * Seçili gün ajandası (P2/P3 "Seçili gün"): başlık, görev sayısı, görev satırları (dokununca görev detayı) ve bu
+ * güne görev ekleme. Kök odaklanabilir (tabIndex -1): silmeden sonra panelin odak dönüş yedeği.
  */
 export function PlanAgenda({ dateKey, todayKey, tasks, unavailable = false, onOpenTask, onAddTask, style, ref }: PlanAgendaProps) {
-  const caption = relativeDayLabel(dateKey, todayKey) ?? weekdayLong(dateKey);
-  const dateLabel = longDateLabel(dateKey, todayKey);
-
   return (
     <section
       ref={ref}
@@ -54,14 +47,11 @@ export function PlanAgenda({ dateKey, todayKey, tasks, unavailable = false, onOp
     >
       <div className={styles.agendaHead}>
         <div className="min-w-0">
-          <SectionCaption>{caption}</SectionCaption>
-          <h2 id="plan-agenda-title" className={styles.agendaTitle}>
-            {dateLabel}
-            {/* P2 başlığı sayıyı içerir ("20 Ekim Salı · 6 görev"); ≥768'de sayı alt satırda (P3). */}
-            {tasks ? <span className="md:hidden">{`${NBSP}· ${tasks.length}${NBSP}görev`}</span> : null}
+          <h2 id="plan-agenda-title" className="lm-h2">
+            {titleLabel(dateKey, todayKey)}
           </h2>
-          {/* Veri yokken (yükleniyor / yüklenemedi) sayı satırı yerine aşağıdaki not durumu anlatır. */}
-          {tasks ? <p className={styles.agendaCount}>{countLabel(tasks)}</p> : null}
+          {/* Sayı yalnız görev varken; boş, yükleniyor ve yüklenemedi durumunu aşağıdaki gövde anlatır. */}
+          {tasks && tasks.length > 0 ? <p className={styles.agendaCount}>{countLabel(tasks)}</p> : null}
         </div>
         <button
           type="button"
@@ -76,7 +66,7 @@ export function PlanAgenda({ dateKey, todayKey, tasks, unavailable = false, onOp
 
       {tasks === null && unavailable ? (
         <p role="status" className={styles.agendaNote}>
-          Görevler şu an yüklenemedi.
+          Görevler yüklenemedi.
         </p>
       ) : tasks === null ? (
         // Yükleniyor: diğer ekranlardaki iskelet kalıbı (satır yüksekliğinde soluk çubuklar).
@@ -87,7 +77,7 @@ export function PlanAgenda({ dateKey, todayKey, tasks, unavailable = false, onOp
           ))}
         </div>
       ) : tasks.length === 0 ? (
-        <p className={styles.agendaNote}>{emptyText(dateKey, todayKey)}</p>
+        <p className={styles.agendaNote}>Planlı görev yok.</p>
       ) : (
         <ul className={styles.agendaList}>
           {tasks.map((task) => {

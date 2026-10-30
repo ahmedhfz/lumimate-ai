@@ -10,21 +10,19 @@ import styles from "./plan.module.css";
 const FULL_AT = 7;
 
 type PlanWeekLoadProps = {
+  /** Yüklü hafta (sayfa kartı yalnız haftada görev varken gösterir). */
   days: PlanDay[];
   selectedKey: string;
   todayKey: string;
   /** "Bu hafta" (bugünün haftası) ya da "Seçili hafta". */
   title: string;
-  /** Veri yüklenemedi: sayılar yerine kısa çizgi. */
-  unavailable?: boolean;
   style?: CSSProperties;
 };
 
 // "Bu hafta" kartı: günlere göre planlı görev sayısı. Bugünün çubuğu koyu, diğerleri açık degrade; ≥768'de sayı
-// çubuğun üstünde ve seçili günün adı vurgulu (P3). Çubuklar ilk açılışta 0'dan yükselir.
-export function PlanWeekLoad({ days, selectedKey, todayKey, title, unavailable = false, style }: PlanWeekLoadProps) {
+// çubuğun üstünde (görevsiz günde boş) ve seçili günün adı vurgulu (P3). Çubuklar ilk açılışta 0'dan yükselir.
+export function PlanWeekLoad({ days, selectedKey, todayKey, title, style }: PlanWeekLoadProps) {
   const [grown, setGrown] = useState(false);
-  const known = days.every((day) => day.tasks !== null);
   const total = days.reduce((sum, day) => sum + (day.tasks?.length ?? 0), 0);
 
   useEffect(() => {
@@ -38,19 +36,19 @@ export function PlanWeekLoad({ days, selectedKey, todayKey, title, unavailable =
         <h2 id="plan-load-title" className="lm-h2">
           {title}
         </h2>
-        <span className={styles.loadTotal}>{known ? (total ? `${total} görev planlı` : "Planlı görev yok") : unavailable ? "Yüklenemedi" : "Yükleniyor"}</span>
+        <span className={styles.loadTotal}>{`${total} görev`}</span>
       </div>
       <ul aria-label="Günlere göre görev sayısı" className={styles.loadGrid}>
         {days.map((day, index) => {
           const count = day.tasks?.length ?? 0;
-          const height = grown && day.tasks ? Math.round((Math.min(FULL_AT, count) / FULL_AT) * 100) : 0;
+          const height = grown ? Math.round((Math.min(FULL_AT, count) / FULL_AT) * 100) : 0;
           return (
             <li key={day.key} className={styles.loadCol}>
               <span className="sr-only">
-                {weekdayLong(day.key)}: {day.tasks ? `${count} görev` : unavailable ? "bilinmiyor" : "yükleniyor"}
+                {weekdayLong(day.key)}: {count ? `${count} görev` : "görev yok"}
               </span>
-              <span aria-hidden="true" className={cn(styles.loadValue, count === 0 && styles.isZero)}>
-                {day.tasks ? count : "–"}
+              <span aria-hidden="true" className={styles.loadValue}>
+                {count > 0 ? count : null}
               </span>
               <span aria-hidden="true" className={cn("glass-tint", styles.bar)}>
                 <span

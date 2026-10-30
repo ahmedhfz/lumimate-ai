@@ -273,11 +273,12 @@
   min-width: 0;
 }
 
+/* Değer ve gün adı punto skalasının caption adımı (12/16, tailwind lm-caption). */
 .weekValue {
   height: 16px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -301,8 +302,15 @@
 
 .weekDay {
   height: 16px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
+}
+
+/* 360 px altında dört basamaklı değer ("1.234", 12 px) 7 kolona sığsın diye aralık daralır. */
+@media (max-width: 359px) {
+  .weekBars {
+    gap: 4px;
+  }
 }
 
 @media (min-width: 768px) {
@@ -481,13 +489,6 @@
 .voiceIdle > span {
   animation: none;
   transform: scaleY(0.3);
-}
-
-/* Dar telefonda (<360) öğün ekle kartının yöntem ikonları metni sıkıştırmasın. */
-@media (max-width: 359px) {
-  .methodIcons {
-    display: none;
-  }
 }
 
 /* Dokunmatik cihaz: su bardağı dalgası iki tur akıp durur (sürekli kare, sabit cam katmanlarını her karede yeniden

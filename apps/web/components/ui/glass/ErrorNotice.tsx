@@ -78,12 +78,12 @@ export function ErrorNotice({
         <p
           className={cn(
             "m-0 text-[var(--ink)]",
-            compact ? "text-[14px] font-[600] leading-[20px]" : "text-[15px] font-[650] leading-[20px]",
+            compact ? "text-lm-body font-[500]" : "text-lm-body font-[600]",
           )}
         >
           {title}
         </p>
-        {detail ? <p className={cn("lm-sub", compact && "mt-[2px] text-[13px] leading-[18px]")}>{detail}</p> : null}
+        {detail ? <p className={cn("lm-sub", compact && "mt-[2px] text-lm-footnote")}>{detail}</p> : null}
       </div>
       {onRetry ? (
         // Yüklenirken düğme DOM'da ve odakta kalır (disabled odağı düşürürdü); loading tıklamayı yutar.

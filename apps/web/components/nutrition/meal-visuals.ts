@@ -1,13 +1,13 @@
+// Beslenme ekranının prototip (P2/P3) renk eşlemeleri ve ortak görünüm sınıfları.
 import type { NutritionMeal } from "@lumimate/shared";
+import type { SolarIconName } from "@/components/icons/solar";
 
-// Beslenme ekranının prototip (P2/P3) renk eşlemeleri ve ortak görünüm sınıfları. Öğün kutusu zeminleri iki temada da
-// aynı yarı saydam tondur; harf rengi temaya göre değişen metin token'ıdır.
-
-export const MEAL_TONES: Record<NutritionMeal, { initial: string; background: string; color: string }> = {
-  breakfast: { initial: "K", background: "rgba(246, 162, 58, 0.18)", color: "var(--warn-text)" },
-  snack: { initial: "A", background: "var(--help-soft)", color: "var(--help-text)" },
-  lunch: { initial: "Ö", background: "rgba(55, 201, 120, 0.18)", color: "var(--ok-text)" },
-  dinner: { initial: "A", background: "var(--rose-soft)", color: "var(--rose-text)" },
+/** Öğün adının yanındaki ikon: günün saatine göre (Öğle'de sun-2; sun Bugün sekmesinin ikonu). */
+export const MEAL_ICONS: Record<NutritionMeal, SolarIconName> = {
+  breakfast: "sunrise",
+  snack: "cup-hot",
+  lunch: "sun-2",
+  dinner: "moon",
 };
 
 export const MACRO_TONES = {

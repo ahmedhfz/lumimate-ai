@@ -66,7 +66,7 @@ test("öğün ekle: arama ve ayrıştırma aynı taslakta birleşir, kalemler ke
 
   await loginWithE2EUser(page);
   await page.goto("/dashboard/nutrition");
-  const openButton = page.getByRole("button", { name: /Öğün ekle/ }).first();
+  const openButton = page.getByRole("button", { name: "Yazarak ekle" });
   const hasProfile = await openButton.waitFor({ state: "visible", timeout: 20_000 }).then(
     () => true,
     () => false,

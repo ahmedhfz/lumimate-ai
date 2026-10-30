@@ -62,14 +62,10 @@
   animation-delay: 1s;
 }
 
-/* Küre etiketi koyu temada: tint (%7 beyaz) sıvının açık morunu geçirir ve 12 px alt satır 4,5:1'in altına düşer.
-   Hap zemini koyulaşır, alt satır opak ink olur (sıvının en açık yerinde de ~6:1). Açık tema prototipteki gibi. */
+/* Küre etiketi koyu temada: tint (%7 beyaz) sıvının açık morunu geçirir; hap zemini koyulaşır ki yüzde sıvının en
+   açık yerinde de okunur kalsın. Açık tema prototipteki gibi. */
 :global(html[data-appearance="Karanlık"]) .orbLabel {
   background: rgba(14, 10, 38, 0.36);
-}
-
-:global(html[data-appearance="Karanlık"]) .orbSub {
-  color: var(--ink);
 }
 
 .orbLiquid {
@@ -87,7 +83,9 @@
   width: 100%;
   border: none;
   color: #ffffff;
+  /* Birincil buton: lm-body (15/21) ve 600. */
   font-size: 15px;
+  line-height: 21px;
   font-weight: 600;
   cursor: pointer;
   overflow: hidden;

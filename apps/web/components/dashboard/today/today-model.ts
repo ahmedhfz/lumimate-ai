@@ -1,7 +1,7 @@
 import { TASK_TIME_ZONE, isTaskDateKey, parseTaskDateKey } from "@lumimate/shared";
 import { priorityLabel } from "@/lib/features/tasks/constants";
 import type { AppTask } from "@/lib/features/tasks/types";
-import { taskDurationMinutes, toMinutes } from "@/components/tasks/task-visuals";
+import { toMinutes } from "@/components/tasks/task-visuals";
 
 // Bugün ve Gün Akışı ekranlarının saf hesapları (prototip P2/P3 renderVals karşılıkları).
 
@@ -39,19 +39,20 @@ export function taskEndTime(task: Pick<AppTask, "endTime" | "hasEndTime">): stri
   return task.hasEndTime === false || !task.endTime ? null : task.endTime;
 }
 
-/** "İş · 60 dk · Acil" (öncelik yalnız Yüksek/Acil iken; P2 metaOf). Bitiş saati yoksa süre yazılmaz. */
-export function focusMetaLabel(task: AppTask): string {
-  const parts: string[] = [task.category];
-  const duration = taskEndTime(task) ? taskDurationMinutes(task) : 0;
-  if (duration > 0) parts.push(`${duration} dk`);
-  if (task.priority === "urgent" || task.priority === "high") parts.push(priorityLabel[task.priority]);
-  return parts.join(" · ");
-}
-
 /** "11:30 – 12:30"; bitiş saati yoksa yalnız "11:30". */
 export function timeRangeLabel(task: AppTask, separator = " – "): string {
   const end = taskEndTime(task);
   return end ? `${task.startTime}${separator}${end}` : task.startTime;
+}
+
+/**
+ * "11:30 – 12:30 · İş · Acil" (Sıradaki kartının başlık altı satırı; öncelik yalnız Yüksek/Acil iken). Süre yazılmaz:
+ * saat aralığı aynı bilgiyi taşır.
+ */
+export function focusMetaLabel(task: AppTask): string {
+  const parts: string[] = [timeRangeLabel(task), task.category];
+  if (task.priority === "urgent" || task.priority === "high") parts.push(priorityLabel[task.priority]);
+  return parts.join(" · ");
 }
 
 // getSnapshot (useSyncExternalStore) her render'da çağrılır: biçimleyici bir kez kurulur.

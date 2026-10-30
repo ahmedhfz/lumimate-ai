@@ -221,12 +221,7 @@ function TaskDetailPanel({
         className="mt-2 h-3 w-3 flex-none rounded-full lg:hidden"
         style={{ background: hex, boxShadow: `0 0 12px ${hex}` }}
       />
-      <span
-        className={cn(
-          "min-w-0 break-words text-[21px] leading-[27px] lg:leading-7",
-          done && "line-through decoration-[1.5px] lg:no-underline",
-        )}
-      >
+      <span className={cn("min-w-0 break-words", done && "line-through decoration-[1.5px] lg:no-underline")}>
         {shown.title}
       </span>
     </span>
@@ -241,7 +236,7 @@ function TaskDetailPanel({
       size={isEdit ? "lg" : "md"}
       headerExtra={
         !isEdit && done ? (
-          <span className="glass-tint mt-[2px] flex-none self-start rounded-full px-[10px] py-[5px] text-[12px] font-[650] leading-4 text-lm-pri-text lg:hidden">
+          <span className="glass-tint mt-[2px] flex-none self-start rounded-full px-[10px] py-[5px] text-lm-caption font-medium text-lm-pri-text lg:hidden">
             Tamamlandı
           </span>
         ) : null
@@ -259,10 +254,8 @@ function TaskDetailPanel({
           />
         ) : (
           <>
-            <p className="lm-sub -mt-[10px] pl-6 lg:hidden">
-              {relative ? `${relative} · ` : ""}
-              {dateLabel}
-            </p>
+            {/* Tarih tek biçimde: Bugün / Yarın / Dün ya da uzun tarih (ikisi birlikte değil). */}
+            <p className="lm-sub -mt-[10px] pl-6 lg:hidden">{relative ?? dateLabel}</p>
             <p className="lm-cap -mt-[8px] hidden lg:block">
               {relative ?? dateLabel} · {shown.startTime}
               {shown.endTime ? `–${shown.endTime}` : ""}
@@ -280,26 +273,24 @@ function TaskDetailPanel({
               </InfoRow>
               <InfoRow icon="flag" label="Öncelik" bordered>
                 <span
-                  className={cn(
-                    "inline-block rounded-full px-[10px] py-1 text-[13px] font-[650] leading-4",
-                    priorityPillClass[shown.priority],
-                  )}
+                  className={
+                    "inline-block rounded-full px-[10px] py-[3px] text-lm-footnote font-medium " +
+                    priorityPillClass[shown.priority]
+                  }
                 >
                   {priorityLabel[shown.priority]}
                 </span>
               </InfoRow>
-              <div className="flex items-start gap-[10px] border-t border-lm-track py-[13px]">
-                <SolarIcon name="document-text" size={18} className="mt-px text-lm-pri-text" />
-                <p
-                  className={cn(
-                    "m-0 min-w-0 flex-1 whitespace-pre-line break-words text-[14px] font-medium leading-5",
-                    shown.description ? "text-lm-ink" : "text-lm-ink2",
-                  )}
-                >
-                  <span className="sr-only">Açıklama: </span>
-                  {shown.description || "Açıklama yok"}
-                </p>
-              </div>
+              {/* Açıklama yoksa satır gösterilmez ("Açıklama yok" yazılmaz). */}
+              {shown.description ? (
+                <div className="flex items-start gap-[10px] border-t border-lm-track py-[13px]">
+                  <SolarIcon name="document-text" size={18} className="mt-[2px] text-lm-pri-text" />
+                  <p className="m-0 min-w-0 flex-1 whitespace-pre-line break-words text-lm-body text-lm-ink">
+                    <span className="sr-only">Açıklama: </span>
+                    {shown.description}
+                  </p>
+                </div>
+              ) : null}
             </div>
 
             {/* Web (P3): chip satırı + açıklama kutusu */}
@@ -326,17 +317,12 @@ function TaskDetailPanel({
                   </DetailChip>
                 ) : null}
               </ul>
-              <div className="glass-tint mt-[14px] rounded-[18px] px-4 pb-[14px] pt-3">
-                <p className="lm-cap">Açıklama</p>
-                <p
-                  className={cn(
-                    "mt-[6px] whitespace-pre-line break-words text-[15px] font-medium leading-[22px]",
-                    !shown.description && "text-lm-ink2",
-                  )}
-                >
-                  {shown.description || "Açıklama yok"}
+              {shown.description ? (
+                <p className="glass-tint m-0 mt-[14px] whitespace-pre-line break-words rounded-[18px] px-4 py-3 text-lm-body">
+                  <span className="sr-only">Açıklama: </span>
+                  {shown.description}
                 </p>
-              </div>
+              ) : null}
             </div>
 
             <Button fullWidth className="mt-[14px] gap-2 lg:mt-4" onClick={handleToggle}>
@@ -376,20 +362,18 @@ function InfoRow({
   return (
     <div className={cn("flex min-h-[46px] items-center gap-[10px]", bordered && "border-t border-lm-track")}>
       <SolarIcon name={icon} size={18} className="text-lm-pri-text" />
-      <span className="flex-1 text-[14px] font-semibold text-lm-ink2">{label}</span>
-      <span className="text-right text-[14px] font-[650]">{children}</span>
+      <span className="flex-1 text-lm-body font-medium text-lm-ink2">{label}</span>
+      <span className="text-right text-lm-body font-semibold">{children}</span>
     </div>
   );
 }
 
+const chipText = " text-lm-footnote font-medium";
+const actionText = " text-lm-footnote font-medium lg:text-lm-body";
+
 function DetailChip({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <li
-      className={cn(
-        "glass-tint inline-flex h-8 items-center gap-[6px] rounded-full px-3 text-[13px] font-[650] text-lm-ink",
-        className,
-      )}
-    >
+    <li className={cn("glass-tint inline-flex h-8 items-center gap-[6px] rounded-full px-3 text-lm-ink", className) + chipText}>
       {children}
     </li>
   );
@@ -420,9 +404,9 @@ function ActionButton({
       aria-busy={busy || undefined}
       onClick={busy ? undefined : onClick}
       className={cn(
-        "glass-tint lm-press lm-hv flex h-16 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-[18px] px-1 text-[13px] font-[650] disabled:cursor-default disabled:opacity-50 lg:h-[52px] lg:flex-row lg:gap-[7px] lg:rounded-[16px] lg:px-[10px] lg:text-[14px] lg:font-semibold",
+        "glass-tint lm-press lm-hv flex h-16 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-[18px] px-1 disabled:cursor-default disabled:opacity-50 lg:h-[52px] lg:flex-row lg:gap-[7px] lg:rounded-[16px] lg:px-[10px]",
         danger ? "text-lm-rose-text" : "text-lm-ink",
-      )}
+      ) + actionText}
     >
       {busy ? (
         <span aria-hidden="true" className="lm-spin h-[18px] w-[18px]" />
@@ -432,7 +416,7 @@ function ActionButton({
           {webIcon ? <SolarIcon name={webIcon} size={17} className={cn(iconClass, "hidden lg:block")} /> : null}
         </>
       )}
-      <span className="max-w-full text-center leading-4 lg:truncate lg:leading-5">{label}</span>
+      <span className="max-w-full text-center lg:truncate">{label}</span>
     </button>
   );
 }

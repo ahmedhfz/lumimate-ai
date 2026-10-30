@@ -1,5 +1,7 @@
 /* İlerleme ekranı (Liquid Glass). <1024: P2 mobil ölçüleri; ≥1024: P3 web ölçüleri; >1100: P3 .lm-prow iki kolon.
-   Boşluklar yoğunluğa göre ölçeklenir (--dS). Cam kurallar: kartlar glass-card, içteki yüzeyler glass-tint. */
+   Boşluklar yoğunluğa göre ölçeklenir (--dS). Cam kurallar: kartlar glass-card, içteki yüzeyler glass-tint.
+   Punto ve harf aralığı tailwind.config.ts fontSize skalasıyla aynıdır (caption 12/16, footnote 13/18, body 15/21,
+   headline 17/22, title3 20/26, title2 24/30, title1 32/38, display 44/48); kalınlık 400/500/600. */
 
 .page {
   display: flex;
@@ -111,16 +113,13 @@
   min-width: 0;
 }
 
-.streakCap {
-  display: none;
-}
-
+/* title2: kart başlığı sayfa başlığının (lm-h1) bir adım altında kalır. */
 .streakTitle {
   margin: 0;
-  font-size: 30px;
-  line-height: 34px;
-  font-weight: 650;
-  letter-spacing: -0.03em;
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
@@ -173,20 +172,20 @@
 }
 
 .dotLabel {
-  font-size: 10px;
-  line-height: 12px;
-  font-weight: 650;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
   color: var(--ink2);
   white-space: nowrap;
 }
 
 .dotLabel[data-today="true"] {
   color: var(--ink);
-  font-weight: 750;
+  font-weight: 600;
 }
 
-/* Çok dar telefonlar (≤359): "12 günlük seri" tek satıra sığsın diye alev ve başlık biraz küçülür. 10 gün sütunu
-   ~20 px'e iner; nokta 20 px olur ki komşular (ve bugünün 2 px halkası) birbirine değmesin. */
+/* Çok dar telefonlar (≤359): başlığa yer kalsın diye alev biraz küçülür. 10 gün sütunu ~20 px'e iner; nokta 20 px
+   olur ki komşular (ve bugünün 2 px halkası) birbirine değmesin. */
 @media (max-width: 359px) {
   .streakHead {
     gap: 12px;
@@ -206,11 +205,6 @@
     width: 64px;
     height: 64px;
   }
-
-  .streakTitle {
-    font-size: 26px;
-    line-height: 30px;
-  }
 }
 
 @media (min-width: 1024px) {
@@ -228,23 +222,8 @@
     filter: drop-shadow(0 14px 20px rgba(109, 74, 255, 0.35));
   }
 
-  .streakCap {
-    display: block;
-  }
-
-  .streakTitle {
-    margin-top: 6px;
-    font-size: 32px;
-    line-height: 38px;
-  }
-
   .dots {
     margin-top: auto;
-  }
-
-  .dotLabel {
-    font-size: 11px;
-    line-height: 13px;
   }
 }
 
@@ -258,34 +237,36 @@
 }
 
 .rankBadge {
-  padding: 5px 12px;
+  padding: 4px 12px;
   border-radius: 999px;
   background: var(--pri);
   color: var(--on-pri);
   font-size: 13px;
-  line-height: 16px;
-  font-weight: 700;
+  line-height: 18px;
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .rankNext {
   font-size: 13px;
-  font-weight: 600;
+  line-height: 18px;
+  font-weight: 500;
   color: var(--ink2);
 }
 
+/* Sayı title1 (≥1024 display); birim body (≥1024 headline). */
 .xpValue {
   margin: 12px 0 0;
-  font-size: 34px;
+  font-size: 32px;
   line-height: 38px;
-  font-weight: 650;
-  letter-spacing: -0.04em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   color: var(--ink);
 }
 
 .xpUnit {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 500;
   letter-spacing: 0;
   color: var(--ink2);
 }
@@ -310,36 +291,6 @@
   transition: width 1300ms var(--ease-premium);
 }
 
-.rankEnds {
-  margin-top: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 10px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink2);
-}
-
-.reward {
-  margin: 14px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--track);
-  font-size: 12px;
-  line-height: 18px;
-  font-weight: 600;
-  color: var(--ink2);
-}
-
-.rewardItem {
-  white-space: nowrap;
-}
-
-.reward strong {
-  font-weight: 700;
-  color: var(--ink);
-}
-
 @media (min-width: 1024px) {
   /* İki kolonda kart seri kartının boyuna esner; çubuk alta yaslanır (margin-top: auto). Tek kolonda çubuk sayının
      hemen altındadır (P3 ile aynı). */
@@ -347,21 +298,17 @@
     margin: 18px 0 0;
     font-size: 44px;
     line-height: 48px;
+    letter-spacing: -0.02em;
   }
 
   .xpUnit {
     font-size: 17px;
+    letter-spacing: -0.005em;
   }
 
   .xpTrack {
     margin-top: auto;
     height: 18px;
-  }
-
-  .reward {
-    margin-top: 14px;
-    padding-top: 0;
-    border-top: none;
   }
 }
 
@@ -385,7 +332,8 @@
   margin: 0;
   font-size: 20px;
   line-height: 26px;
-  font-weight: 650;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--ink);
   white-space: nowrap;
 }
@@ -394,7 +342,16 @@
   margin: 0;
   font-size: 12px;
   line-height: 16px;
-  font-weight: 600;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+/* Hiç görev tamamlanmayan hafta: sayı kutuları yerine tek satır. */
+.weekEmpty {
+  margin: 4px 0 0;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 400;
   color: var(--ink2);
 }
 
@@ -416,10 +373,12 @@
   min-width: 0;
 }
 
+/* Boş günde sayı yazılmaz; yükseklik sabit kalır ki izler hizalı dursun. */
 .barValue {
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 700;
+  height: 16px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
   color: var(--ink);
 }
 
@@ -447,14 +406,14 @@
 }
 
 .barLabel {
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 600;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
   color: var(--ink2);
 }
 
 .barLabel[data-today="true"] {
-  font-weight: 750;
+  font-weight: 600;
   color: var(--ink);
 }
 
@@ -473,10 +432,6 @@
 
   .stat {
     padding: 8px;
-  }
-
-  .statLabel {
-    font-size: 11px;
   }
 
   .bars {
@@ -498,16 +453,11 @@
   .statValue {
     font-size: 24px;
     line-height: 30px;
+    letter-spacing: -0.015em;
   }
 
   .bars {
     margin-top: 20px;
-  }
-
-  .barValue,
-  .barLabel {
-    font-size: 12px;
-    line-height: 15px;
   }
 
   .barTrack {
@@ -557,7 +507,7 @@
   margin: 0;
   padding: 12px 0;
   font-size: 15px;
-  line-height: 22px;
+  line-height: 21px;
   font-weight: 400;
   color: var(--ink);
   border-bottom: 1px solid var(--track);
@@ -569,7 +519,7 @@
 }
 
 .insRow strong {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .insEmpty {
@@ -579,8 +529,10 @@
   color: var(--ink2);
 }
 
+/* Kart içi alt başlık: altındaki ink2 not ve chip'lerden ayrılsın diye ana metin renginde (punto lm-cap 13/500). */
 .memCap {
   margin-top: 14px;
+  color: var(--ink);
 }
 
 .chips {
@@ -609,7 +561,7 @@
   border-radius: 999px;
   font-size: 13px;
   line-height: 18px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
@@ -639,13 +591,13 @@
 
 .memRetry {
   font-size: 13px;
+  line-height: 18px;
 }
 
 .memBtn {
   align-self: flex-start;
   margin-top: 14px;
   color: var(--pri-text);
-  font-weight: 650;
   text-decoration: none;
 }
 
@@ -686,29 +638,4 @@
   /* Seri kartının boyuna uzayan (XP yuvasındaki) hata kartında içerik dikeyde ortalanır. */
   align-content: center;
   gap: 12px 16px;
-}
-
-.errorIcon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 16px;
-  background: var(--rose-soft);
-  color: var(--rose-text);
-}
-
-.errorText {
-  /* 320 px'te de simge ile metin aynı satırda kalsın (iç genişlik ~248 px). */
-  flex: 1 1 160px;
-  min-width: 0;
-}
-
-.errorTitle {
-  margin: 0;
-  font-size: 15px;
-  line-height: 20px;
-  font-weight: 650;
-  color: var(--ink);
 }

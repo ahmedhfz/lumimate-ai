@@ -117,24 +117,13 @@ export default function PlanPage() {
   const selectedDay = dayOf(selectedDate);
 
   const isCurrentWeek = weekKeys.includes(todayKey);
-  const weekKnown = weekDays.every((day) => day.tasks !== null);
-  const weekTotal = weekDays.reduce((sum, day) => sum + (day.tasks?.length ?? 0), 0);
-  const monthDays = monthCells.filter((day): day is PlanDay => day !== null);
-  const monthKnown = monthDays.every((day) => day.tasks !== null);
-  const plannedDays = monthDays.filter((day) => (day.tasks?.length ?? 0) > 0).length;
+  // "Bu hafta" kartı yalnız haftada görev varken görünür: boş haftada sıfır çubuklar bilgi taşımaz (ajanda zaten boş
+  // durumu söyler); yüklenirken ya da yüklenemediyse de gösterilmez.
+  const weekHasTasks = weekDays.some((day) => (day.tasks?.length ?? 0) > 0);
 
   const monthYear = monthYearLabel(selectedDate);
   const weekLabel = weekRangeLabel(weekKeys);
   const periodHasToday = viewMode === "week" ? isCurrentWeek : sameMonth(selectedDate, todayKey);
-  const weekScope = isCurrentWeek ? "bu hafta" : "seçili hafta";
-  const webSubtitle = weekKnown
-    ? `${monthYear} · ${weekTotal ? `${weekScope} ${weekTotal} görev planlı` : `${weekScope} planlı görev yok`}`
-    : loadFailed
-      ? monthYear
-      : `${monthYear} · plan yükleniyor`;
-  const monthSummary = monthKnown ? (plannedDays ? `${plannedDays} gün planlı` : "Planlı gün yok") : null;
-  const mobileSubtitle =
-    viewMode === "week" ? monthYear : (monthSummary ?? (loadFailed ? monthYear : "Plan yükleniyor"));
 
   // Derin bağlantı (?task=&date=, ör. komut paletinden): tarih seçilir, görev yüklenince detayı bir kez açılır.
   useEffect(() => {
@@ -236,13 +225,8 @@ export default function PlanPage() {
   return (
     <main ref={mainRef} className={styles.page} aria-busy={loading || undefined}>
       <header className={cn("lm-rise", styles.header)}>
-        <div className="min-w-0">
-          <h1 className="lm-h1">Plan</h1>
-          <p className="lm-sub">
-            <span className="md:hidden">{mobileSubtitle}</span>
-            <span className="hidden md:inline">{webSubtitle}</span>
-          </p>
-        </div>
+        {/* Dönem (hafta aralığı / ay) takvim başlığında, sayılar "Bu hafta" kartında; başlık tek başına durur. */}
+        <h1 className="lm-h1 min-w-0">Plan</h1>
         <div className={styles.headerActions}>
           <SegmentedControl
             label="Plan görünümü"
@@ -306,7 +290,6 @@ export default function PlanPage() {
               selectedKey={selectedDate}
               todayKey={todayKey}
               title={monthYear}
-              summary={monthSummary}
               nav={periodNav("tint")}
               onSelect={selectDay}
               style={{ animationDelay: "60ms" }}
@@ -325,14 +308,15 @@ export default function PlanPage() {
             onAddTask={() => openCreate(selectedDate)}
             style={{ animationDelay: "120ms" }}
           />
-          <PlanWeekLoad
-            days={weekDays}
-            selectedKey={selectedDate}
-            todayKey={todayKey}
-            title={isCurrentWeek ? "Bu hafta" : "Seçili hafta"}
-            unavailable={loadFailed}
-            style={{ animationDelay: "180ms" }}
-          />
+          {weekHasTasks ? (
+            <PlanWeekLoad
+              days={weekDays}
+              selectedKey={selectedDate}
+              todayKey={todayKey}
+              title={isCurrentWeek ? "Bu hafta" : "Seçili hafta"}
+              style={{ animationDelay: "180ms" }}
+            />
+          ) : null}
         </div>
       </div>
 

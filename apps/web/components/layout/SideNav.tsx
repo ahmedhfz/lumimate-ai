@@ -182,7 +182,7 @@ export function SideNav({ activeIndex }: { activeIndex: number }) {
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={styles.navRow}
-              style={{ fontWeight: active ? 650 : 550 }}
+              style={{ fontWeight: active ? 600 : 500 }}
               onClick={(event) => select(i, event)}
               onPointerMove={(event) => {
                 if (event.pointerType === "mouse" && canHover()) engineRef.current?.hover(i);

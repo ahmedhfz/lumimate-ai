@@ -72,51 +72,13 @@ export function AuthBackLink({ href, children }: { href: string; children: React
   );
 }
 
-export function AuthStepChip({ step, total }: { step: number; total: number }) {
-  return (
-    <span className={cn("glass-card", styles.stepChip)} aria-hidden="true">
-      Adım {step}/{total}
-    </span>
-  );
-}
-
-/** Telefon (P2) ve web (P3) metni farklıysa ikisini de yazar; görünmeyen display:none olduğu için ekran okuyucu yalnız görüneni okur. */
-function ResponsiveText({ mobile, desktop }: { mobile: ReactNode; desktop?: ReactNode }) {
-  if (desktop === undefined) return <>{mobile}</>;
-  return (
-    <>
-      <span className={styles.textMobile}>{mobile}</span>
-      <span className={styles.textDesktop}>{desktop}</span>
-    </>
-  );
-}
-
-export function AuthHeading({
-  title,
-  sub,
-  desktopTitle,
-  desktopSub,
-  delay = 60,
-}: {
-  title: ReactNode;
-  sub?: ReactNode;
-  /** Webde (≥1024) farklı başlık (P3 metni). */
-  desktopTitle?: ReactNode;
-  /** Webde (≥1024) farklı alt metin (P3 metni). */
-  desktopSub?: ReactNode;
-  delay?: number;
-}) {
+/** Başlık (telefonda sayfa başlığı 32 px, webde kart başlığı 24 px) ve gerekiyorsa tek kısa alt cümle. */
+export function AuthHeading({ title, sub, delay = 60 }: { title: ReactNode; sub?: ReactNode; delay?: number }) {
   const motion = rise(delay);
   return (
     <div className={cn(styles.head, motion.className)} style={motion.style}>
-      <h1 className="lm-h1">
-        <ResponsiveText mobile={title} desktop={desktopTitle} />
-      </h1>
-      {sub ? (
-        <p className={cn("lm-sub", styles.sub)}>
-          <ResponsiveText mobile={sub} desktop={desktopSub} />
-        </p>
-      ) : null}
+      <h1 className={cn("lm-h1", styles.title)}>{title}</h1>
+      {sub ? <p className={cn("lm-sub", styles.sub)}>{sub}</p> : null}
     </div>
   );
 }

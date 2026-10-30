@@ -46,6 +46,11 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Business logic, AI veya backend işlerinde ilgisiz UI polish yapılmaz.
 - Büyük redesign açıkça istenmedikçe başlatılmaz. 2026-10 liquid glass redesign'ı kullanıcı açıkça istediği için yapıldı.
 - Rank görsel asset kullanmaz (CSS rozet, "Rank N"); eski rank SVG seti gereksinimi kalktı.
+- 2026-10-30: Polish (redesign değil). Kullanıcı daha premium ve sade görünüm istedi:
+  - Font Inter kalır; büyük puntoda opsz ekseniyle display kesimi kullanılır (Geist ve serif başlık seçenekleri reddedildi).
+  - Tek punto skalası ve 400/500/600 ağırlık geldi.
+  - Metin belirgin biçimde sadeleşti. Büyük harfli etiketler kalktı. Masaüstü kenar çubuğundaki "Lumi önerisi" kartı kalktı. Öğün satırlarındaki harf rozetleri kalktı. Yüzde ve boş değer gösterimi sakinleşti.
+  - Kurallar `DESIGN_SYSTEM.md` > Token'lar, Tipografi ve İkonlar.
 
 ## Auth
 

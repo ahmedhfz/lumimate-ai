@@ -14,7 +14,8 @@ import { FlowNodeButton, flowCardFrame, flowCardLabel, flowLabelColor } from "./
 const CARD_H = 68;
 const PITCH = 132;
 const NODE_INSET = 30;
-// Etiket satırı tahmini (11 px, büyük harf, 0,07em aralık: ölçülen ~7,3 px/karakter) ve tam saat aralığı ("10:00–12:00").
+// Etiket satırı tahmini (12 px, cümle düzeni; Inter'de ~6,5 px/karakter, bilerek geniş pay: etiket kırpılmasın) ve tam
+// saat aralığı ("10:00–12:00").
 const LABEL_CHAR_PX = 7.6;
 const RANGE_PX = 76;
 
@@ -149,7 +150,7 @@ export function FlowSnake({ tasks, ready, nowMinutes, onOpenTask, onToggleTask }
               <Fragment key={task.id}>
                 <button
                   type="button"
-                  className="lm-press absolute box-border flex flex-col items-stretch justify-center gap-[5px] rounded-[16px] bg-lm-tint px-[14px] text-left text-lm-ink"
+                  className="lm-press absolute box-border flex flex-col items-stretch justify-center gap-[4px] rounded-[16px] bg-lm-tint px-[14px] text-left text-lm-ink"
                   aria-label={`${task.title}, ${flowCardLabel(task, state, goal, live)}, ${timeRangeLabel(task, "–")}${done ? ", tamamlandı" : ""}. Ayrıntıları aç`}
                   onClick={() => onOpenTask(task)}
                   style={{
@@ -161,25 +162,23 @@ export function FlowSnake({ tasks, ready, nowMinutes, onOpenTask, onToggleTask }
                     ...flowCardFrame(goal ? "target" : state),
                   }}
                 >
-                  <span className="flex items-center gap-[10px]">
-                    <span
-                      className="min-w-0 flex-1 truncate text-[11px] font-[650] uppercase leading-4 tracking-[0.07em]"
-                      style={{ color: flowLabelColor[state] }}
-                    >
-                      {label}
-                    </span>
-                    <span
-                      className="flex-none whitespace-nowrap text-[12px] leading-4"
-                      style={{ fontWeight: current ? 650 : 500, color: current ? "var(--ink)" : "var(--ink2)" }}
-                    >
-                      {startOnly ? task.startTime : timeRangeLabel(task, "–")}
-                    </span>
-                  </span>
+                  {/* Başlık önde, durum etiketi ve saat altında (başlığın üstünde etiket yok). */}
                   <span
-                    className="block truncate text-[14px] font-semibold leading-[18px]"
+                    className="block truncate text-lm-body font-semibold"
                     style={{ textDecoration: done ? "line-through" : "none" }}
                   >
                     {task.title}
+                  </span>
+                  <span className="flex items-center gap-[10px] text-lm-caption">
+                    <span className="min-w-0 flex-1 truncate font-medium" style={{ color: flowLabelColor[state] }}>
+                      {label}
+                    </span>
+                    <span
+                      className="flex-none whitespace-nowrap"
+                      style={{ fontWeight: current ? 600 : 500, color: current ? "var(--ink)" : "var(--ink2)" }}
+                    >
+                      {startOnly ? task.startTime : timeRangeLabel(task, "–")}
+                    </span>
                   </span>
                 </button>
                 <FlowNodeButton

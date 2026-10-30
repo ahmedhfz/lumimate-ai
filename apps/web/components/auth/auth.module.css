@@ -49,7 +49,7 @@
   display: contents;
 }
 
-/* Üst satır: "‹ Giriş" hapı ve (şifre adımlarında) "Adım n/3". */
+/* Üst satır: "‹ Giriş" hapı (adım ilerlemesini altındaki çubuk gösterir). */
 .top {
   display: flex;
   align-items: center;
@@ -61,16 +61,6 @@
   gap: 2px;
   padding: 0 14px 0 8px;
   color: var(--pri-text);
-  font-weight: 650;
-}
-
-.stepChip {
-  padding: 7px 12px;
-  border-radius: 999px;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Logo: telefonda yalnız girişte (ortalı, 44 px); webde her kartın başında (34 px). */
@@ -88,10 +78,12 @@
   filter: drop-shadow(0 6px 10px rgba(109, 74, 255, 0.35));
 }
 
+/* Kelime işareti: headline 17/22 (girişte telefonda title3 20/26). */
 .logoText {
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
 }
 
 .main[data-screen="login"] .logo {
@@ -106,9 +98,9 @@
 }
 
 .main[data-screen="login"] .logoText {
-  font-size: 22px;
-  line-height: 28px;
-  letter-spacing: -0.02em;
+  font-size: 20px;
+  line-height: 26px;
+  letter-spacing: -0.01em;
 }
 
 /* E-posta doğrulama: kalkan rozeti (yalnız telefonda). */
@@ -140,7 +132,7 @@
   min-width: 0;
   font-size: 12px;
   line-height: 16px;
-  font-weight: 650;
+  font-weight: 500;
   color: var(--ink2);
   transition: color 300ms ease;
 }
@@ -200,10 +192,6 @@
   margin-top: 28px;
 }
 
-.main[data-screen="login"] .sub {
-  margin-top: 8px;
-}
-
 .main[data-screen="verify"] .head {
   margin-top: 16px;
 }
@@ -211,27 +199,16 @@
 .main[data-screen="verify"] .sub {
   max-width: 320px;
   margin-top: 8px;
-  line-height: 21px;
 }
 
 .main[data-screen="forgot"] .head {
   margin-top: 22px;
 }
 
-.main[data-screen="forgot"] .sub,
-.main[data-screen="reset"] .sub {
-  line-height: 21px;
-}
-
 .sub strong {
-  font-weight: 650;
+  font-weight: 500;
   color: var(--ink);
   overflow-wrap: anywhere;
-}
-
-/* Telefon ve web metni farklıysa (ör. giriş alt metni): yalnız biri görünür. */
-.textDesktop {
-  display: none;
 }
 
 /* Form kartı: telefonda cam kart; webde görünmez (içerik doğrudan panel kartında). */
@@ -287,7 +264,6 @@
   border-radius: 16px;
   gap: 8px;
   color: var(--pri-text);
-  font-weight: 650;
 }
 
 .form .resend:disabled {
@@ -312,16 +288,16 @@
 
 .alertTitle {
   margin: 0;
-  font-size: 14px;
-  line-height: 19px;
-  font-weight: 650;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
 }
 
 .alertText {
   margin: 2px 0 0;
   font-size: 13px;
   line-height: 18px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ink2);
 }
 
@@ -354,14 +330,14 @@
   text-align: right;
   font-size: 12px;
   line-height: 16px;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .hint {
   margin: -4px 4px 0;
   font-size: 12px;
   line-height: 16px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ink2);
 }
 
@@ -442,7 +418,8 @@
   color: var(--ink);
   font-size: 24px;
   line-height: 30px;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   font-feature-settings: "tnum" 1;
   transition:
     border-color 220ms ease,
@@ -520,7 +497,7 @@
   margin: 20px 0 0;
   font-size: 13px;
   line-height: 18px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink2);
 }
 
@@ -537,7 +514,6 @@
   height: 52px;
   margin-top: 20px;
   gap: 10px;
-  font-weight: 650;
 }
 
 .foot {
@@ -547,9 +523,9 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 500;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 400;
   color: var(--ink2);
   text-align: center;
 }
@@ -576,14 +552,6 @@
     align-items: center;
     justify-content: center;
     gap: 40px 72px;
-  }
-
-  .textMobile {
-    display: none;
-  }
-
-  .textDesktop {
-    display: inline;
   }
 
   .brand {
@@ -624,9 +592,9 @@
   }
 
   .main[data-screen="login"] .logoText {
-    font-size: 18px;
-    line-height: normal;
-    letter-spacing: -0.025em;
+    font-size: 17px;
+    line-height: 22px;
+    letter-spacing: -0.005em;
   }
 
   .shield {
@@ -664,17 +632,17 @@
     text-align: left;
   }
 
-  .sub,
-  .main[data-screen="login"] .sub,
-  .main[data-screen="verify"] .sub {
-    max-width: none;
-    margin-top: 4px;
+  /* Webde sayfanın başlığı sol kolondadır; kart başlığı title2 (24/30) ile bir adım geride durur. */
+  .title {
+    font-size: 24px;
+    line-height: 30px;
+    letter-spacing: -0.015em;
   }
 
-  .main[data-screen="verify"] .sub,
-  .main[data-screen="forgot"] .sub,
-  .main[data-screen="reset"] .sub {
-    line-height: 22px;
+  .sub,
+  .main[data-screen="verify"] .sub {
+    max-width: none;
+    margin-top: 6px;
   }
 
   .formCard {
@@ -711,7 +679,6 @@
     border-radius: 12px;
     background: transparent;
     box-shadow: none;
-    font-size: 14px;
   }
 
   .form .resend:disabled {
@@ -746,7 +713,6 @@
   .otpBox {
     border-color: var(--glass-border);
     background: var(--tint);
-    font-weight: 650;
   }
 
   .otpBox[data-filled] {
@@ -773,7 +739,6 @@
     margin-top: 14px;
     border-radius: 18px;
     gap: 12px;
-    font-size: 15px;
     background: var(--tint);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -796,33 +761,20 @@
     margin: 0 0 6px -12px;
   }
 
-  /* "LUMIMATE AI" etiketi en doygun aurora lekesinin üstünde: --pri-text orada 4,5:1'in altına düşüyor,
-     mürekkeple koyulaştırılır (koyu temada mürekkep açık olduğu için ton açılır, kontrast yine artar). */
-  .brandCap {
-    color: color-mix(in srgb, var(--pri-text) 55%, var(--ink));
-  }
-
+  /* display 44/48. */
   .brandTitle {
     margin: 0;
-    font-size: 44px;
-    line-height: 50px;
-    font-weight: 650;
-    letter-spacing: -0.035em;
-    color: var(--ink);
-  }
-
-  .brandSub {
-    margin: 0;
     max-width: 440px;
-    font-size: 17px;
-    line-height: 26px;
-    font-weight: 500;
-    color: var(--ink2);
+    font-size: 44px;
+    line-height: 48px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink);
   }
 
   .features {
     list-style: none;
-    margin: 10px 0 0;
+    margin: 18px 0 0;
     padding: 0;
     display: flex;
     flex-direction: column;
@@ -833,6 +785,10 @@
     display: flex;
     align-items: center;
     gap: 14px;
+    font-size: 15px;
+    line-height: 21px;
+    font-weight: 500;
+    color: var(--ink);
   }
 
   .featureIcon {
@@ -843,24 +799,5 @@
     display: grid;
     place-items: center;
     color: var(--pri-text);
-  }
-
-  .featureText {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-  }
-
-  .featureTitle {
-    font-size: 15px;
-    font-weight: 650;
-  }
-
-  .featureSub {
-    font-size: 13px;
-    line-height: 18px;
-    font-weight: 500;
-    color: var(--ink2);
   }
 }

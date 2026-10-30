@@ -109,7 +109,7 @@ export function ProgressScreen() {
 
   return (
     <main aria-labelledby="progress-title" aria-busy={busy} className={styles.page}>
-      <PageTitle id="progress-title" title="İlerleme" subtitle="Seri, XP ve haftalık rapor" className="lm-rise" />
+      <PageTitle id="progress-title" title="İlerleme" className="lm-rise" />
       {/* Canlı bölge hep DOM'da durur, yalnız metni değişir (sonradan eklenen bölge çoğu ekran okuyucuda duyurulmaz). */}
       <p role="status" className="sr-only">
         {notice}

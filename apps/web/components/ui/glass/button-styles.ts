@@ -25,11 +25,12 @@ const variantClass: Record<ButtonVariant, string> = {
   danger: "lm-btn lm-danger lm-hv",
 };
 
+// Boyut yalnız yükseklik ve dolguyu değiştirir; yazı her boyutta aynıdır (lm-btn 15/600, lm-btn2 15/500).
 const sizeClass: Record<ButtonVariant, Record<ButtonSize, string>> = {
-  primary: { lg: "", md: "h-[44px] rounded-[16px] px-[16px] text-[14px]" },
-  danger: { lg: "", md: "h-[44px] rounded-[16px] px-[16px] text-[14px]" },
-  secondary: { md: "", lg: "h-[52px] px-[20px] text-[15px] font-[650]" },
-  tint: { md: "", lg: "h-[52px] px-[20px] text-[15px] font-[650]" },
+  primary: { lg: "", md: "h-[44px] rounded-[16px] px-[16px]" },
+  danger: { lg: "", md: "h-[44px] rounded-[16px] px-[16px]" },
+  secondary: { md: "", lg: "h-[52px] px-[20px]" },
+  tint: { md: "", lg: "h-[52px] px-[20px]" },
   ghost: { md: "", lg: "" },
 };
 

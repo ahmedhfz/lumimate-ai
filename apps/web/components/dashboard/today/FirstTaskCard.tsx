@@ -8,7 +8,10 @@ type FirstTaskCardProps = {
   onDismiss: () => void;
 };
 
-/** Onboarding taslağından gelen ilk küçük adım önerisi (first_task_cta_* ürün olayları sayfada). */
+/**
+ * Onboarding taslağından gelen ilk küçük adım önerisi (first_task_cta_* ürün olayları sayfada). Başlığın üstünde
+ * etiket yok: öneri kendi başına durur, ne olduğunu "Görev olarak ekle" ve bölümün erişilebilir adı söyler.
+ */
 export function FirstTaskCard({ title, onAdd, onDismiss }: FirstTaskCardProps) {
   return (
     <section
@@ -16,10 +19,7 @@ export function FirstTaskCard({ title, onAdd, onDismiss }: FirstTaskCardProps) {
       data-testid="first-task-cta"
       className="glass-card lm-rise mt-[12px] flex flex-col gap-[12px] rounded-[24px] p-d-16 md:mt-0 sm:flex-row sm:items-center sm:justify-between"
     >
-      <div className="min-w-0">
-        <p className="lm-cap">İlk küçük adım</p>
-        <p className="mt-[6px] break-words text-[15px] font-semibold leading-[21px]">{title}</p>
-      </div>
+      <p className="m-0 min-w-0 break-words text-lm-headline font-semibold">{title}</p>
       <div className="flex flex-none flex-wrap gap-[8px]">
         <Button variant="tint" onClick={onDismiss}>
           Şimdilik geç

@@ -6,7 +6,6 @@ import { SolarIcon } from "@/components/icons/solar";
 import { Button, Sheet } from "@/components/ui/glass";
 import { formatDateKey } from "@/lib/features/nutrition/labels";
 import { formatKg, formatSignedKg, weightDiffTone } from "@/lib/features/nutrition/view-model";
-import { cn } from "@/lib/utils";
 import { HoldStepButton } from "./HoldStepButton";
 import { WEIGHT_TONE_CLASS } from "./meal-visuals";
 import styles from "./nutrition.module.css";
@@ -33,8 +32,7 @@ const stepClass = "lg:!h-11 lg:!w-11 lg:border lg:border-lm-glass-border lg:!bg-
 // Kilo ekle (P2 57, P3 p11): 0,1 kg adımlı ± (basılı tutunca hızlanır) ve kaydırıcı; bugünün kilosu olarak kaydedilir
 // (aynı gün yeniden kaydedilirse güncellenir). Haftalık fark canlı hesaplanır.
 export function WeightSheet({ open, initialKg, referenceKg, goal, todayKey, dayTitle = "Bugün", onClose, onSave }: WeightSheetProps) {
-  // "Bugünkü", "Dünkü"; daha eski günde tarih ("28 Ekim").
-  const dayAdjective = dayTitle === "Bugün" ? "Bugünkü" : dayTitle === "Dün" ? "Dünkü" : formatDateKey(todayKey);
+  // Panel alt satırı yalnız ölçümün günü: "Bugün, 30 Ekim", "Dün, 29 Ekim" ya da "28 Ekim Salı".
   const dayLine = dayTitle === "Bugün" || dayTitle === "Dün" ? `${dayTitle}, ${formatDateKey(todayKey)}` : dayTitle;
   const toTenths = (kg: number | null) => Math.min(maxTenths, Math.max(minTenths, Math.round((kg ?? 70) * 10)));
   const [tenths, setTenths] = useState(() => toTenths(initialKg));
@@ -81,15 +79,9 @@ export function WeightSheet({ open, initialKg, referenceKg, goal, todayKey, dayT
       open={open}
       onClose={onClose}
       title="Kilo ekle"
-      description={
-        <>
-          <span className="lg:hidden">{`${dayLine} · 0,1 kg adımla`}</span>
-          <span className="hidden lg:inline">{`${dayAdjective} ölçümünü gir (${formatDateKey(todayKey)}); haftalık fark ve grafik güncellenir.`}</span>
-        </>
-      }
+      description={dayLine}
     >
       <div className="glass-tint rounded-[22px] px-3 pb-[6px] pt-[14px] lg:px-4 lg:pb-3">
-        <p className="lm-mut mb-1 hidden px-1 text-[13px] font-[650] lg:block">{`${dayAdjective} kilo`}</p>
         <div className="flex items-center justify-between gap-2">
           <HoldStepButton
             variant="primary"
@@ -102,14 +94,11 @@ export function WeightSheet({ open, initialKg, referenceKg, goal, todayKey, dayT
             <SolarIcon name="minus" size={22} />
           </HoldStepButton>
           <div className="flex min-w-0 flex-col items-center">
-            <output
-              aria-live="polite"
-              className="text-[46px] font-[650] leading-[54px] tracking-[-0.04em] max-[359px]:text-[40px]"
-            >
+            <output aria-live="polite" className="text-lm-display font-semibold max-[359px]:text-lm-title1">
               {formatKg(kg)}
-              <span className="lm-mut text-[18px] font-semibold tracking-normal"> kg</span>
+              <span className="lm-mut text-lm-headline font-medium"> kg</span>
             </output>
-            <span className={cn("min-h-[18px] text-[13px] font-[650] leading-[18px]", WEIGHT_TONE_CLASS[tone])}>
+            <span className={`min-h-[18px] text-lm-footnote font-medium ${WEIGHT_TONE_CLASS[tone]}`}>
               {diff === null ? "" : diff === 0 ? "Bu hafta değişmedi" : `${formatSignedKg(diff)} kg bu hafta`}
             </span>
           </div>
@@ -148,7 +137,7 @@ export function WeightSheet({ open, initialKg, referenceKg, goal, todayKey, dayT
         </p>
       ) : null}
       <div className="mt-4 flex gap-2">
-        <Button variant="tint" onClick={onClose} className="hidden h-[52px] flex-1 rounded-[18px] font-[650] lg:inline-flex">
+        <Button variant="tint" onClick={onClose} className="hidden h-[52px] flex-1 rounded-[18px] lg:inline-flex">
           Vazgeç
         </Button>
         <Button className="flex-1 lg:flex-[1.3]" onClick={save} loading={saving}>

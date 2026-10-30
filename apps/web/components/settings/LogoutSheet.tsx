@@ -35,11 +35,10 @@ function LogoutSheetBody({ onClose }: { onClose: () => void }) {
         <span className="glass-tint grid size-[56px] place-items-center rounded-full text-[var(--pri-text)]">
           <SolarIcon name="logout-2" size={26} />
         </span>
-        <span className="mt-[14px] text-[20px] font-[650] leading-[26px] tracking-[-0.02em]">Çıkış yapılsın mı?</span>
+        <span className="mt-[14px] text-lm-title3 font-semibold">Çıkış yapılsın mı?</span>
       </div>
-      <p className="lm-sub mx-auto mt-[6px] max-w-[300px] text-center leading-[20px] lg:mx-0 lg:-mt-[6px] lg:max-w-none lg:text-left lg:text-[15px] lg:leading-[22px]">
-        <span className="lg:hidden">Görevlerin ve ayarların hesabında kalır; tekrar giriş yaptığında kaldığın yerden devam edersin.</span>
-        <span className="hidden lg:inline">Oturumun kapanır; görevlerin ve ayarların hesabında kalır.</span>
+      <p className="lm-sub mx-auto mt-[6px] max-w-[300px] text-center lg:mx-0 lg:-mt-[6px] lg:max-w-none lg:text-left">
+        Görevlerin ve ayarların hesabında kalır.
       </p>
       {error ? (
         <p role="alert" className="lm-err text-center lg:text-left">

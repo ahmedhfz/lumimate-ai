@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import type { AppTask } from "@/lib/features/tasks/types";
 import { cn } from "@/lib/utils";
-import { etaLabel, focusMetaLabel, timeRangeLabel, type FocusPhase } from "./today-model";
+import { etaLabel, focusMetaLabel, type FocusPhase } from "./today-model";
 import styles from "./today.module.css";
 
 const HOLD_MS = 850;
@@ -26,6 +26,9 @@ const phaseStyle: Record<FocusPhase, CSSProperties> = {
   in: { opacity: 0, transform: "translateX(28px)", filter: "blur(8px)", transition: "none" },
 };
 
+/** Kartın tek başlık stili (görev adı ya da durum): sayfa başlığının bir basamak altında. */
+const titleClass = "m-0 text-lm-title2 font-semibold";
+
 const sparkColors = ["#6D4AFF", "#4E8DF7", "#F06AA6", "#F6A23A", "#37C978", "#8670FF", "#6D4AFF", "#4E8DF7"];
 
 type FocusCardProps = {
@@ -37,7 +40,6 @@ type FocusCardProps = {
   loading: boolean;
   /** Görev listesi okunamadı: "görev yok" yerine dürüst bir yüklenemedi durumu (yeniden deneme sayfadaki uyarıda). */
   error?: boolean;
-  doneCount: number;
   taskCount: number;
   nowMinutes: number | null;
   onComplete: (task: AppTask) => void;
@@ -45,9 +47,9 @@ type FocusCardProps = {
 };
 
 /**
- * "Sıradaki" odak kartı (P2 mobil / P3 web): saat aralığı, kalan süre, başlık, kategori · süre · öncelik ve
+ * "Sıradaki" odak kartı (P2 mobil / P3 web): başlık, altında saat aralığı · kategori · öncelik ve kalan süre hapı,
  * "Tamamlamak için basılı tut" butonu. Basılı tutma 850 ms; klavyede Enter/Boşluk doğrudan tamamlar.
- * Görev kalmadıysa "Bugünü tamamladın", hiç görev yoksa ilk görevi ekleme çağrısı.
+ * Görev kalmadıysa "Bugünü tamamladın", hiç görev yoksa ilk görevi ekleme çağrısı (başlık + buton, açıklama yok).
  */
 export function FocusCard({
   task,
@@ -55,7 +57,6 @@ export function FocusCard({
   burst,
   loading,
   error = false,
-  doneCount,
   taskCount,
   nowMinutes,
   onComplete,
@@ -113,50 +114,31 @@ export function FocusCard({
       {loading ? (
         <FocusSkeleton />
       ) : error ? (
-        <div className="relative flex flex-col gap-d-6">
-          <p className="lm-cap">Sıradaki</p>
-          <h2 className="m-0 text-[23px] font-[650] leading-7 tracking-[-0.025em] md:text-[28px] md:leading-[34px] md:tracking-[-0.03em]">
-            Görevlerin yüklenemedi
-          </h2>
-          <p className="lm-sub m-0">Bağlantı düzelince sıradaki görevin burada görünür.</p>
-        </div>
+        // Yeniden deneme sayfanın üstündeki uyarıda; burada yalnız durum.
+        <h2 className={cn(titleClass, "relative")}>Görevlerin yüklenemedi</h2>
       ) : task ? (
         <FocusTask task={task} phase={phase} burst={burst} nowMinutes={nowMinutes} onComplete={onComplete} />
       ) : taskCount > 0 ? (
-        <div className="lm-rise relative flex flex-col gap-d-6">
-          <p className="lm-cap">Gün tamam</p>
-          <h2
-            ref={endHeadingRef}
-            tabIndex={-1}
-            className="m-0 text-[23px] font-[650] leading-7 tracking-[-0.025em] outline-none md:text-[28px] md:leading-[34px] md:tracking-[-0.03em]"
-          >
+        <div className="lm-rise relative flex flex-col">
+          <h2 ref={endHeadingRef} tabIndex={-1} className={cn(titleClass, "outline-none")}>
             Bugünü tamamladın
           </h2>
-          <p className="lm-sub m-0">
-            {doneCount} / {taskCount} görev · seri devam ediyor
-          </p>
           <button
             type="button"
-            className="lm-btn2 glass-tint lm-hv mt-[10px] h-[48px] rounded-[16px] md:mt-3 md:self-start md:px-5"
+            className="lm-btn2 glass-tint lm-hv mt-[16px] h-[48px] rounded-[16px] md:mt-[18px] md:self-start md:px-5"
             onClick={onAddTask}
           >
             Görev ekle
           </button>
         </div>
       ) : (
-        <div className="lm-rise relative flex flex-col gap-d-6">
-          <p className="lm-cap">Bugün</p>
-          <h2
-            ref={endHeadingRef}
-            tabIndex={-1}
-            className="m-0 text-[23px] font-[650] leading-7 tracking-[-0.025em] outline-none md:text-[28px] md:leading-[34px] md:tracking-[-0.03em]"
-          >
+        <div className="lm-rise relative flex flex-col">
+          <h2 ref={endHeadingRef} tabIndex={-1} className={cn(titleClass, "outline-none")}>
             Bugün için görev yok
           </h2>
-          <p className="lm-sub m-0">İlk görevini ekle; günün akışı burada başlasın.</p>
           <button
             type="button"
-            className="lm-btn lm-hv mt-[10px] h-[52px] md:mt-3 md:self-start"
+            className="lm-btn lm-hv mt-[16px] h-[52px] md:mt-[18px] md:self-start"
             onClick={onAddTask}
           >
             Görev ekle
@@ -172,9 +154,8 @@ function FocusSkeleton() {
     <div role="status" className="relative">
       <span className="sr-only">Görevler yükleniyor…</span>
       <div aria-hidden="true" className="flex flex-col gap-[12px]">
+        <span className="h-[24px] w-[72%] rounded-full bg-lm-track motion-safe:animate-pulse" />
         <span className="h-[14px] w-[46%] rounded-full bg-lm-track motion-safe:animate-pulse" />
-        <span className="h-[26px] w-[72%] rounded-full bg-lm-track motion-safe:animate-pulse" />
-        <span className="h-[14px] w-[38%] rounded-full bg-lm-track motion-safe:animate-pulse" />
         <span className="mt-[4px] h-[56px] w-full rounded-[20px] bg-lm-track motion-safe:animate-pulse md:h-[58px]" />
       </div>
     </div>
@@ -233,26 +214,21 @@ function FocusTask({
   return (
     <>
       <div className="relative" style={phaseStyle[phase]}>
+        <h2 className={cn(titleClass, "break-words")}>{task.title}</h2>
         {/* Dar ekranda (320) saat aralığı kırpılmaz: kalan süre hapı alt satıra geçer. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-[10px] gap-y-[6px]">
-          <p className="lm-cap min-w-0">Sıradaki · {timeRangeLabel(task)}</p>
+        <div className="mt-[6px] flex flex-wrap items-center justify-between gap-x-[10px] gap-y-[6px]">
+          <p className="m-0 min-w-0 text-lm-body text-lm-ink2">{focusMetaLabel(task)}</p>
           {eta ? (
-            <span className="glass-tint flex-none rounded-full px-[9px] py-[4px] text-[12px] font-semibold leading-4 md:px-[10px]">
-              {eta}
-            </span>
+            <span className="glass-tint flex-none rounded-full px-[10px] py-[4px] text-lm-caption font-medium">{eta}</span>
           ) : null}
         </div>
-        <h2 className="m-0 mt-[12px] break-words text-[23px] font-[650] leading-7 tracking-[-0.025em] md:mt-[14px] md:text-[28px] md:leading-[34px] md:tracking-[-0.03em]">
-          {task.title}
-        </h2>
-        <p className="lm-sub md:text-[15px]">{focusMetaLabel(task)}</p>
       </div>
       <div className="relative mt-[16px] md:mt-[20px]">
         {success ? (
           <>
             <span
               aria-hidden="true"
-              className="absolute right-[18px] top-[-10px] z-[2] text-[15px] font-bold text-[var(--pri-text)]"
+              className="absolute right-[18px] top-[-10px] z-[2] text-lm-body font-semibold text-[var(--pri-text)]"
               style={{ animation: "lmFloat 1200ms var(--ease-premium) both" }}
             >
               +{task.xpReward} XP

@@ -146,7 +146,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
         <SolarIcon name="document-text" size={18} className="mt-[16px] lg:hidden" />
         <textarea
           rows={1}
-          className="lm-in h-auto max-h-[152px] min-h-[50px] resize-none py-[13px] leading-6 [field-sizing:content] lg:min-h-[72px] lg:py-3 lg:leading-[22px]"
+          className="lm-in h-auto max-h-[152px] min-h-[50px] resize-none py-[13px] text-lm-input [field-sizing:content] lg:min-h-[72px] lg:py-3"
           placeholder="Açıklama (opsiyonel)"
           value={values.description}
           onChange={(event) => update("description", event.target.value)}
@@ -159,7 +159,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
       <div role="group" aria-labelledby={ids.date} className="mt-2 grid grid-cols-3 gap-2 lg:gap-[6px]">
         <Chip
           selected={dateMode === "today"}
-          className="h-11 text-[14px] font-[650]"
+          className="h-11"
           onClick={() => {
             setPickOpen(false);
             update("dueDate", todayKey);
@@ -169,7 +169,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
         </Chip>
         <Chip
           selected={dateMode === "tomorrow"}
-          className="h-11 text-[14px] font-[650]"
+          className="h-11"
           onClick={() => {
             setPickOpen(false);
             update("dueDate", tomorrowKey);
@@ -177,7 +177,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
         >
           Yarın
         </Chip>
-        <Chip selected={dateMode === "pick"} className="h-11 text-[14px] font-[650]" onClick={() => setPickOpen(true)}>
+        <Chip selected={dateMode === "pick"} className="h-11" onClick={() => setPickOpen(true)}>
           <span className="lg:hidden">{dateMode === "pick" ? shortDateLabel(values.dueDate, todayKey) : "Seç"}</span>
           <span className="hidden lg:inline">Seç</span>
         </Chip>
@@ -245,7 +245,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
           <Chip
             key={priority.value}
             selected={values.priority === priority.value}
-            className="h-11 px-1 text-[13px] font-[650] lg:text-[14px]"
+            className="h-11 px-1"
             onClick={() => update("priority", priority.value)}
           >
             {priority.label}
@@ -271,7 +271,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
               aria-pressed={selected}
               aria-label={color.label}
               onClick={() => update("color", color.value)}
-              className="lm-press grid h-11 w-11 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-lm-ink lm-hv lg:flex lg:w-auto lg:min-w-0 lg:items-center lg:justify-center lg:gap-[6px] lg:rounded-[14px] lg:border-[1.5px] lg:border-solid lg:border-lm-glass-border lg:bg-lm-tint lg:px-[6px] lg:text-[13px] lg:font-[650] lg:aria-pressed:border-lm-pri lg:aria-pressed:bg-lm-pri-soft"
+              className="lm-press grid h-11 w-11 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-lm-ink lm-hv lg:flex lg:w-auto lg:min-w-0 lg:items-center lg:justify-center lg:gap-[6px] lg:rounded-[14px] lg:border-[1.5px] lg:border-solid lg:border-lm-glass-border lg:bg-lm-tint lg:px-[6px] lg:text-lm-footnote lg:font-medium lg:aria-pressed:border-lm-pri lg:aria-pressed:bg-lm-pri-soft"
             >
               <span
                 aria-hidden="true"
@@ -393,10 +393,10 @@ function DateStrip({ value, todayKey, onChange }: DateStripProps) {
               "glass-tint lm-press cursor-pointer text-lm-ink transition-colors duration-[260ms] aria-pressed:border-transparent aria-pressed:bg-lm-pri aria-pressed:text-lm-on-pri",
             )}
           >
-            <span aria-hidden="true" className="text-[11px] font-[650] leading-[14px] opacity-[0.85]">
+            <span aria-hidden="true" className="text-lm-caption font-medium opacity-[0.85]">
               {dateKey === todayKey ? "Bugün" : weekdayShort(dateKey)}
             </span>
-            <span aria-hidden="true" className="text-[17px] font-bold leading-5 lg:leading-[22px]">
+            <span aria-hidden="true" className="text-lm-headline font-semibold">
               {dayNumber(dateKey)}
             </span>
           </button>
@@ -404,7 +404,7 @@ function DateStrip({ value, todayKey, onChange }: DateStripProps) {
       })}
       <label className={cn(tileClass, "glass-tint relative cursor-pointer text-lm-ink focus-within:border-lm-pri")}>
         <SolarIcon name="calendar" size={18} className="text-lm-pri-text" />
-        <span className="text-[11px] font-[650] leading-[14px]">Diğer</span>
+        <span className="text-lm-caption font-medium">Diğer</span>
         <input
           type="date"
           aria-label="Başka bir tarih seç"
@@ -453,10 +453,8 @@ function TimeStepper({ label, value, invalid, describedBy, onStep }: TimeStepper
         onStep={() => onStep(-stepMinutes)}
       />
       <span aria-live="polite" className="flex min-w-0 flex-col items-center">
-        <span className="text-[11px] font-[650] leading-[14px] text-lm-ink2 lg:text-[12px] lg:leading-4">{label}</span>
-        <span className="text-[17px] font-bold leading-[22px] lg:text-[20px] lg:font-[650] lg:leading-[26px] lg:tracking-[-0.01em]">
-          {value}
-        </span>
+        <span className="text-lm-caption font-medium text-lm-ink2">{label}</span>
+        <span className="text-lm-headline font-semibold lg:text-lm-title3">{value}</span>
       </span>
       <StepButton
         label={`${label} saatini 15 dakika ileri al`}

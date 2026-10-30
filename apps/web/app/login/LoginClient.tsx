@@ -29,7 +29,7 @@ type AlertMessage = { title: string; description: string };
 const loginMessages = {
   invalid_credentials: {
     title: "Giriş bilgileri hatalı",
-    description: "E-posta veya şifre doğru değil. Bilgilerini kontrol edip tekrar dene.",
+    description: "E-posta veya şifreyi kontrol edip tekrar dene.",
   },
   email_not_confirmed: {
     title: "E-posta doğrulanmamış",
@@ -37,7 +37,7 @@ const loginMessages = {
   },
   oauth_failed: {
     title: "Google girişi başlatılamadı",
-    description: "Google ile giriş başlatılamadı. Biraz sonra tekrar dene.",
+    description: "Biraz sonra tekrar dene.",
   },
   unexpected: {
     title: "Giriş yapılamadı",
@@ -211,11 +211,7 @@ function LoginForm() {
   return (
     <>
       <AuthLogo />
-      <AuthHeading
-        title="Tekrar hoş geldin"
-        sub="Giriş yap, günün kaldığı yerden devam etsin."
-        desktopSub="Hesabına giriş yap; günün kaldığın yerden devam etsin."
-      />
+      <AuthHeading title="Tekrar hoş geldin" />
       <AuthCard>
         <form className={styles.form} onSubmit={handleSubmit} noValidate aria-label="Giriş formu">
           <TextField

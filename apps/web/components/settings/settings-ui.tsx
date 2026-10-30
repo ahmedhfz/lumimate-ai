@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { SolarIcon } from "@/components/icons/solar";
-import { LumiOrb, lumiOrbLarge } from "@/components/layout/LumiIsland";
+import { LumiOrb } from "@/components/layout/LumiIsland";
 import { SectionCaption } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import styles from "./settings.module.css";
@@ -21,7 +21,7 @@ type SettingsSectionProps = {
   children: ReactNode;
 };
 
-/** Büyük harfli başlık (h2) + cam kart. P2: 24 px köşe; P3 (≥768): 26 px köşe. */
+/** Sakin bölüm başlığı (h2, cümle düzeni) + cam kart. P2: 24 px köşe; P3 (≥768): 26 px köşe. */
 export function SettingsSection({ id, title, delay = 0, className, cardClassName, children }: SettingsSectionProps) {
   const rise: CSSProperties = { animationDelay: `${delay}ms` };
   return (
@@ -44,14 +44,13 @@ export function RowChevron({ size = 16 }: { size?: number }) {
 }
 
 /**
- * Lumi küresi (dekoratif; kabuğun LumiOrb'u). Prototip: AI kartında 48 px büyük küre (16×8 parlama), tercih panelindeki
- * örnek cevapta 30 px parlamasız küre (ince gölge, 5 px taşma, 5 sn dönüş).
+ * Lumi küresi (dekoratif; kabuğun LumiOrb'u). Tercih panelindeki örnek cevapta 30 px küre (ince gölge, 5 px taşma,
+ * 5 sn dönüş); highlight false iken parlamasız.
  */
 export function SettingsOrb({ size, highlight = true, className }: { size: number; highlight?: boolean; className?: string }) {
   const glare = highlight
     ? { left: Math.round(size * 0.21), top: Math.round(size * 0.17), width: Math.round(size * 0.33), height: Math.round(size * 0.17) }
     : false;
-  if (size >= 40) return <LumiOrb size={size} glare={glare} {...lumiOrbLarge} className={className} />;
   return (
     <LumiOrb
       size={size}

@@ -5,12 +5,13 @@ import type { DashboardProfile } from "@/lib/features/profile/types";
 import { useAnimatedNumber } from "@/lib/use-animated-number";
 import { cn } from "@/lib/utils";
 import { ProgressCard } from "./ProgressCard";
-import { buildRankView, formatNumber, nextRankLabel, rankDative, XP_REWARDS } from "./progress-model";
+import { buildRankView, formatNumber, nextRankLabel, rankDative } from "./progress-model";
 import { useEntryReady } from "./use-entry-ready";
 import styles from "./progress.module.css";
 
-// Rank ve XP kartı (P2/P3 "XP ve rank"): rank rozeti, sonraki rank'e kalan, toplam XP, rank aralığı çubuğu,
-// görev ödülleri (önceliğe göre 10/20/30).
+// Rank ve XP kartı (P2/P3 "XP ve rank"): rank rozeti, sonraki rank'e kalan, toplam XP ve rank aralığı çubuğu.
+// Aralık eşikleri ("Rank 1 · 0 / Rank 2 · 100") kalan XP'yi tekrar ettiği, görev ödülü de görev tamamlanınca "+N XP"
+// olarak göründüğü için kartta yazılmaz.
 export function RankCard({
   profile,
   className,
@@ -56,33 +57,6 @@ export function RankCard({
       >
         <span className={styles.xpFill} style={{ width: `${ready ? view.percent : 0}%` }} />
       </div>
-
-      <div className={styles.rankEnds}>
-        <span>
-          {view.rankName} · {formatNumber(view.currentMinXp)}
-        </span>
-        {view.nextRankName && view.nextMinXp !== null ? (
-          <span>
-            {view.nextRankName} · {formatNumber(view.nextMinXp)}
-          </span>
-        ) : null}
-      </div>
-
-      <p className={styles.reward}>
-        Görev ödülü:{" "}
-        {XP_REWARDS.map((reward, index) => (
-          <span key={reward.label} className={styles.rewardItem}>
-            {index > 0 ? (
-              <>
-                <span aria-hidden="true"> · </span>
-                <span className="sr-only">, </span>
-              </>
-            ) : null}
-            {reward.label} <strong>{reward.xp}</strong>
-          </span>
-        ))}{" "}
-        XP
-      </p>
     </ProgressCard>
   );
 }

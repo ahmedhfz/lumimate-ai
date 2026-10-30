@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { onboardingLabels } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
 import { firstNameOf, useDayGreeting } from "@/components/layout/LumiIsland";
 import { useOnboarding } from "@/components/onboarding/OnboardingContext";
@@ -23,7 +22,7 @@ import { useAssistantChat } from "./use-assistant-chat";
 import { useAssistantContext } from "./use-assistant-context";
 import { useIsDesktop } from "./use-is-desktop";
 
-// Asistan ("Gün Arkadaşım"): Lumi ile sohbet. Mobil (<1024) P2: başlıkta sohbet adı + ton, mesajlar sayfada akar,
+// Asistan ("Gün Arkadaşım"): Lumi ile sohbet. Mobil (<1024) P2: başlıkta sohbet adı, mesajlar sayfada akar,
 // yazma alanı alt nav'ın üstünde sabit, geçmiş alttan panel. Web (≥1024) P3: "Sohbetler" kartı + cam sohbet kartı.
 
 const quickPrompts = [
@@ -63,8 +62,6 @@ export function AssistantScreen() {
   const groups = useMemo(() => groupThreadsByDate(chat.threads, dayLabel), [chat.threads, dayLabel]);
   // Geçmiş okunmadan sohbet adı bilinmez: "Yeni sohbet" yazıp sonra değişmesin diye ekran adı gösterilir.
   const chatTitle = chat.historyLoaded ? threadLabel(chat.activeThread) : null;
-  const chatDay = dayLabel(chat.activeThread?.threadDate ?? chat.selectedDate);
-  const toneLabel = tone.status === "ready" ? onboardingLabels.aiTone[tone.tone] : null;
 
   // Karşılamadaki görev özeti: yalnız bugünün listesi hazırken (aksi halde özetsiz karşılama).
   const greetingTasks = useMemo<GreetingTasks | null>(() => {
@@ -233,14 +230,14 @@ export function AssistantScreen() {
         {announcement}
       </p>
 
-      {/* Mobil başlık (P2): sohbet adı ve ton, yeni sohbet ve geçmiş. */}
+      {/* Mobil başlık (P2): sohbet adı, yeni sohbet ve geçmiş. */}
       <header className="lm-rise flex min-h-[44px] items-center gap-d-14 lg:hidden">
         {/* <360 px'te dekoratif küre gizlenir: sohbet adına yer kalır (320'de 114 → 172 px). */}
         <AssistantOrb className="max-[359px]:hidden" />
         <div className="min-w-0 flex-1">
           {/* Sohbet adları ilk mesajdan 48 karaktere kadar üretilir; tek satırda telefonda okunmaz: en fazla iki satır
-              (P2'deki tek satır kısa örnek başlık içindi). <360 px'te 17 px. */}
-          <h1 className="m-0 line-clamp-2 text-[19px] font-[650] leading-[24px] tracking-[-0.02em] text-[var(--ink)] [overflow-wrap:anywhere] max-[359px]:text-[17px] max-[359px]:leading-[21px]">
+              (P2'deki tek satır kısa örnek başlık içindi). */}
+          <h1 className="m-0 line-clamp-2 text-lm-headline font-semibold text-[var(--ink)] [overflow-wrap:anywhere]">
             {chatTitle ? (
               <>
                 <span className="sr-only">Gün Arkadaşım: </span>
@@ -250,9 +247,6 @@ export function AssistantScreen() {
               "Gün Arkadaşım"
             )}
           </h1>
-          <p className="lm-mut m-0 mt-[2px] truncate text-[13px] font-medium leading-[18px]">
-            {toneLabel ? `Ton: ${toneLabel}` : " "}
-          </p>
         </div>
         <IconButton label="Yeni sohbet" data-chat-new-thread="icon" disabled={busy} onClick={handleNewChatFromPage}>
           <SolarIcon name="pen-new-square" size={19} />
@@ -267,31 +261,22 @@ export function AssistantScreen() {
         </IconButton>
       </header>
 
-      {/* Web başlık (P3). */}
-      <header className="lm-rise hidden flex-wrap items-end justify-between gap-x-[20px] gap-y-[16px] lg:flex">
+      {/* Web başlık (P3). Bellek bağlantısı ve kayıt sayısı burada tekrar edilmez; kenar kartındaki "Senden öğrenilenler"dedir. */}
+      <header className="lm-rise hidden flex-wrap items-center justify-between gap-x-[20px] gap-y-[16px] lg:flex">
         <div className="flex min-w-0 items-center gap-[16px]">
           <AssistantOrb />
-          <div className="min-w-0">
-            <h1 className="lm-h1">Gün Arkadaşım</h1>
-            <p className="lm-sub">Görevlerini, serini ve belleğini bilir.</p>
-          </div>
+          <h1 className="lm-h1 min-w-0">Gün Arkadaşım</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-[10px]">
-          {/* Durum iddiası yok: "belleği kullan" anahtarı olmadığı için (SPEC §8) yalnız gerçek kayıt sayısı yazılır. */}
-          <Link href={memorySettingsHref} className={buttonClassName({ variant: "secondary" })}>
-            {memoryCount ? `${memoryCount} kayıtlı bilgi · Yönet` : "Bellek · Yönet"}
-          </Link>
-          <Button
-            size="md"
-            data-chat-new-thread="primary"
-            disabled={busy}
-            onClick={handleNewChatFromPage}
-            className="gap-[6px] rounded-full pl-[14px] pr-[18px]"
-          >
-            <SolarIcon name="pen-new-square" size={18} />
-            Yeni sohbet
-          </Button>
-        </div>
+        <Button
+          size="md"
+          data-chat-new-thread="primary"
+          disabled={busy}
+          onClick={handleNewChatFromPage}
+          className="gap-[6px] rounded-full pl-[14px] pr-[18px]"
+        >
+          <SolarIcon name="pen-new-square" size={18} />
+          Yeni sohbet
+        </Button>
       </header>
 
       <div className="flex flex-col lg:grid lg:min-h-0 lg:max-h-[700px] lg:flex-[1_1_0px] lg:grid-cols-[244px_minmax(0,1fr)] lg:gap-d-20 min-[1101px]:grid-cols-[280px_minmax(0,1fr)]">
@@ -329,31 +314,40 @@ export function AssistantScreen() {
             />
           </div>
           <div className="glass-tint mt-[12px] flex flex-none flex-col gap-[10px] rounded-[22px] p-[14px]">
-            <p className="lm-cap">Senden öğrenilenler</p>
+            {/* Kayıt sayısı yalnız gerçek sayıdır (SPEC §8: "belleği kullan" anahtarı yok, durum iddiası yazılmaz). */}
+            <div className="flex items-baseline justify-between gap-[8px]">
+              <p className="lm-cap">Senden öğrenilenler</p>
+              {memoryCount ? (
+                <span className="lm-cap">
+                  {memoryCount}
+                  <span className="sr-only"> kayıtlı bilgi</span>
+                </span>
+              ) : null}
+            </div>
             {memoryItems.length ? (
               <ul className="m-0 flex list-none flex-wrap gap-[6px] p-0">
                 {memoryItems.map((memory) => (
                   <li
                     key={memory.id}
                     title={memory.content}
-                    className="max-w-full truncate rounded-full border border-[var(--glass-border)] bg-[var(--track)] px-[10px] py-[6px] text-[12px] font-semibold leading-[16px] text-[var(--ink)]"
+                    className="max-w-full truncate rounded-full border border-[var(--glass-border)] bg-[var(--track)] px-[10px] py-[6px] text-lm-footnote font-medium text-[var(--ink)]"
                   >
                     {memory.content}
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="lm-mut m-0 text-[12px] font-semibold leading-[17px]">
+              <p className="lm-mut m-0 text-lm-footnote">
                 {memories.status === "loading"
-                  ? "Kayıtlı bilgiler yükleniyor…"
+                  ? "Yükleniyor…"
                   : memories.status === "error"
-                    ? "Kayıtlı bilgiler okunamadı."
-                    : "Henüz kayıtlı bilgi yok. “Bunu hatırla: …” yazarak ekleyebilirsin."}
+                    ? "Okunamadı."
+                    : "“Bunu hatırla: …” yazarak ekleyebilirsin."}
               </p>
             )}
             <Link
               href={memorySettingsHref}
-              className="lm-hv inline-flex h-[44px] items-center self-start rounded-[14px] bg-[var(--pri-soft)] px-[14px] text-[13px] font-[650] text-[var(--pri-text)]"
+              className="lm-hv inline-flex h-[44px] items-center self-start rounded-[14px] bg-[var(--pri-soft)] px-[14px] text-lm-footnote font-medium text-[var(--pri-text)]"
             >
               Belleği yönet
             </Link>
@@ -363,9 +357,9 @@ export function AssistantScreen() {
         {/* Sohbet: webde cam kart (zemin katmanı yalnız ≥1024), mobilde sayfa akışı. */}
         <section aria-label="Sohbet" className="relative mt-[26px] flex min-w-0 flex-col lg:mt-0 lg:min-h-0 lg:overflow-hidden lg:rounded-[30px]">
           <div aria-hidden="true" className="glass-card pointer-events-none absolute inset-0 hidden rounded-[30px] lg:block" />
-          <div className="relative hidden min-h-[58px] items-center gap-[10px] border-b border-[var(--track)] px-[20px] py-[10px] lg:flex">
-            <h2 className="m-0 min-w-0 flex-1 truncate text-[15px] font-[650] text-[var(--ink)]">{chatTitle ?? "Sohbet"}</h2>
-            {chatTitle ? <span className="lm-mut flex-none text-[12px] font-semibold">{chatDay}</span> : null}
+          {/* Sohbetin günü kenar listesinde (etkin satırın tarih grubu) görünür; başlıkta tekrar edilmez. */}
+          <div className="relative hidden min-h-[58px] items-center border-b border-[var(--track)] px-[20px] py-[10px] lg:flex">
+            <h2 className="lm-h2 min-w-0 flex-1 truncate">{chatTitle ?? "Sohbet"}</h2>
           </div>
 
           <div
@@ -422,7 +416,7 @@ export function AssistantScreen() {
             className={cn(
               buttonClassName({ variant: "tint" }),
               styles.sheetNewChat,
-              "relative z-[2] flex-none gap-[6px] pl-[12px] pr-[14px] font-[650] aria-disabled:cursor-default aria-disabled:opacity-50 max-[359px]:w-[44px] max-[359px]:px-0 lg:hidden",
+              "relative z-[2] flex-none gap-[6px] pl-[12px] pr-[14px] aria-disabled:cursor-default aria-disabled:opacity-50 max-[359px]:w-[44px] max-[359px]:px-0 lg:hidden",
             )}
           >
             <SolarIcon name="pen-new-square" size={17} color="var(--pri-text)" />

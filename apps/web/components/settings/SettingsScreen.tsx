@@ -24,11 +24,6 @@ const tabOptions = [
   { value: "ai", label: "AI" },
 ] as const satisfies readonly { value: SettingsTab; label: string }[];
 
-const subtitles: Record<SettingsTab, string> = {
-  general: "Profil, görünüm ve hesap tercihlerin",
-  ai: "Lumi’nin tonu, belleği ve tercihlerin",
-};
-
 export function SettingsScreen() {
   const searchParams = useSearchParams();
   const tab = normalizeSettingsTab(searchParams.get("tab"));
@@ -106,12 +101,9 @@ export function SettingsScreen() {
   return (
     <main aria-labelledby="settings-title" className="flex min-w-0 flex-col">
       <header className="lm-rise flex flex-wrap items-end justify-between gap-x-[20px] gap-y-[12px]">
-        <div className="min-w-0">
-          <h1 id="settings-title" className="lm-h1">
-            Ayarlar
-          </h1>
-          <p className="lm-sub hidden md:block">{subtitles[tab]}</p>
-        </div>
+        <h1 id="settings-title" className="lm-h1 min-w-0">
+          Ayarlar
+        </h1>
         <SegmentedControl<SettingsTab>
           label="Ayar bölümü"
           surface="glass"

@@ -29,6 +29,21 @@ const config: Config = {
           "sans-serif",
         ],
       },
+      // Punto skalası: arayüz yalnız bu adımları kullanır (text-lm-body vb.); keyfi text-[Npx] yazılmaz.
+      // Kalınlık 400 (gövde), 500 (etiket, ikincil buton), 600 (başlık, rakam, birincil buton). Büyük
+      // adımlarda Inter'in opsz ekseni display kesimini kendiliğinden seçer; harf aralığı ona göre hafiftir.
+      fontSize: {
+        "lm-caption": ["12px", { lineHeight: "16px" }],
+        "lm-footnote": ["13px", { lineHeight: "18px" }],
+        "lm-body": ["15px", { lineHeight: "21px" }],
+        "lm-input": ["16px", { lineHeight: "22px" }],
+        "lm-headline": ["17px", { lineHeight: "22px", letterSpacing: "-0.005em" }],
+        "lm-title3": ["20px", { lineHeight: "26px", letterSpacing: "-0.01em" }],
+        "lm-title2": ["24px", { lineHeight: "30px", letterSpacing: "-0.015em" }],
+        "lm-title1": ["32px", { lineHeight: "38px", letterSpacing: "-0.02em" }],
+        "lm-display": ["44px", { lineHeight: "48px", letterSpacing: "-0.02em" }],
+        "lm-hero": ["56px", { lineHeight: "60px", letterSpacing: "-0.025em" }],
+      },
       colors: {
         // Liquid Glass: text-lm-ink, bg-lm-pri, text-lm-pri-text, border-lm-glass-border ...
         lm: {

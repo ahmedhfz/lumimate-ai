@@ -66,6 +66,11 @@ const ICONS = {
   camera: ["linear", "bold", "bold-duotone"],
   barcode: ["linear", "bold-duotone"],
   waterdrop: ["linear", "bold-duotone"],
+  // Öğünler (günün saati: kahvaltı, ara öğün, öğle, akşam)
+  sunrise: ["linear"],
+  "cup-hot": ["linear"],
+  "sun-2": ["linear"],
+  moon: ["linear"],
   // Hesap ve ayarlar
   "user-rounded": ["linear"],
   letter: ["linear"],

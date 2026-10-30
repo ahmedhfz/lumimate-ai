@@ -329,7 +329,7 @@ export function Sheet({
           </button>
         </div>
         {description ? (
-          <p id={descriptionId} className="lm-sub mt-[6px] leading-[20px]">
+          <p id={descriptionId} className="lm-sub mt-[6px]">
             {description}
           </p>
         ) : null}

@@ -3,7 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 
 // Inter: next/font ile derleme anında indirilip kendi barındırılır (CSP font-src 'self').
-// Değişken font (wght 100–900 + opsz); arayüz 400–700 aralığını kullanır.
+// Değişken font (wght 100–900 + opsz); arayüz yalnız 400 / 500 / 600 kullanır (punto skalası: tailwind.config.ts).
 const inter = Inter({
   subsets: ["latin", "latin-ext"],
   axes: ["opsz"],

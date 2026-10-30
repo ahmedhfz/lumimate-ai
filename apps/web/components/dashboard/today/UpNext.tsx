@@ -23,7 +23,7 @@ const LIST_LIMIT = 3;
 /**
  * "Sonra · N" ve "Tümünü gör" (→ Gün Akışı). Mobilde (P2) önde sıradaki görev, arkasında en fazla iki dekoratif
  * plaka (deste); 768 px ve üstünde (P3) ilk üç açık görev liste, kalanlar "N görev daha" ile Gün Akışı'nda.
- * Başlıktaki sayı her zaman toplamdır. Satıra dokununca görev detayı açılır.
+ * Başlıktaki sayı her zaman toplamdır; sıfırsa altına ayrıca "görev yok" yazılmaz. Satıra dokununca görev detayı açılır.
  */
 export function UpNext({ tasks, nowMinutes, loading, onOpenTask }: UpNextProps) {
   const next = tasks[0];
@@ -39,12 +39,12 @@ export function UpNext({ tasks, nowMinutes, loading, onOpenTask }: UpNextProps) 
       style={{ animationDelay: "240ms" }}
     >
       <div className="flex items-center justify-between gap-[10px]">
-        <h2 className="glass-card m-0 rounded-full px-[12px] py-[6px] text-[15px] font-[650]">
+        <h2 className="glass-card m-0 rounded-full px-[12px] py-[6px] text-lm-body font-semibold">
           Sonra <span className="lm-mut font-medium">· {loading ? "…" : tasks.length}</span>
         </h2>
         <Link
           href={dayFlowHref}
-          className="lm-btn2 glass-control lm-hv gap-[2px] pl-[16px] pr-[12px] font-[650] text-[var(--pri-text)] md:gap-[4px]"
+          className="lm-btn2 glass-control lm-hv gap-[2px] pl-[16px] pr-[12px] text-[var(--pri-text)] md:gap-[4px]"
         >
           Tümünü gör
           <SolarIcon name="alt-arrow-right" size={16} />
@@ -98,7 +98,7 @@ export function UpNext({ tasks, nowMinutes, loading, onOpenTask }: UpNextProps) 
                 <Link
                   href={dayFlowHref}
                   aria-label={`${moreCount} görev daha: Gün Akışı'nda gör`}
-                  className="lm-btn2 glass-control lm-hv gap-[4px] pl-[16px] pr-[12px] font-[650] text-[var(--pri-text)]"
+                  className="lm-btn2 glass-control lm-hv gap-[4px] pl-[16px] pr-[12px] text-[var(--pri-text)]"
                 >
                   {moreCount} görev daha
                   <SolarIcon name="alt-arrow-right" size={16} />
@@ -107,11 +107,7 @@ export function UpNext({ tasks, nowMinutes, loading, onOpenTask }: UpNextProps) 
             ) : null}
           </ul>
         </>
-      ) : (
-        <p className="glass-card lm-mut m-0 rounded-[22px] px-[calc(16px*var(--dS))] py-[calc(15px*var(--dS))] text-[14px] font-medium leading-5">
-          Sırada başka görev yok.
-        </p>
-      )}
+      ) : null}
     </section>
   );
 }
@@ -150,23 +146,21 @@ function UpNextRow({
       {wide ? (
         <>
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[15px] font-semibold leading-5">{task.title}</span>
-            <span className="lm-mut mt-[2px] truncate text-[13px] font-medium leading-[18px]">
+            <span className="truncate text-lm-body font-semibold">{task.title}</span>
+            <span className="lm-mut mt-[2px] truncate text-lm-footnote font-medium">
               {task.startTime} · {task.category}
             </span>
           </span>
-          {eta ? <span className="lm-mut flex-none text-[12px] font-semibold">{eta}</span> : null}
+          {eta ? <span className="lm-mut flex-none text-lm-footnote font-medium">{eta}</span> : null}
         </>
       ) : (
         <span className="block min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold leading-5">{task.title}</span>
-          <span className="mt-[2px] flex items-baseline gap-[10px]">
-            <span className="lm-mut min-w-0 flex-1 truncate text-[13px] font-medium leading-[18px]">
+          <span className="block truncate text-lm-body font-semibold">{task.title}</span>
+          <span className="mt-[2px] flex items-baseline gap-[10px] text-lm-footnote font-medium">
+            <span className="lm-mut min-w-0 flex-1 truncate">
               {task.startTime} · {task.category}
             </span>
-            {eta ? (
-              <span className="lm-mut flex-none whitespace-nowrap text-[12px] font-semibold leading-[18px]">{eta}</span>
-            ) : null}
+            {eta ? <span className="lm-mut flex-none whitespace-nowrap">{eta}</span> : null}
           </span>
         </span>
       )}

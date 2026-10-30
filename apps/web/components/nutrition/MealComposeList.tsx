@@ -20,7 +20,7 @@ type MealComposeListProps = {
   onGrams: (key: string, text: string) => void;
   onRemove: (key: string) => void;
   onAlternative: (key: string, option: ReferenceOption) => void;
-  /** "Eksik bir şey var mı? Ekle": kutuya odaklanır. */
+  /** "Yiyecek ekle": kutuya odaklanır. */
   onAddMore: () => void;
   /** Kalemler farklı öğünlere yazılacaksa satırda öğün adı. */
   mealLabel?: (item: ComposeItem) => string | null;
@@ -84,16 +84,16 @@ export function MealComposeList({
                       setAltOpen(true);
                     }}
                     aria-label={`${item.name}. Başka bir eşleşme seç`}
-                    className="flex max-w-full items-center gap-1 text-left text-[15px] font-[650] leading-5 text-lm-ink"
+                    className="flex max-w-full items-center gap-1 text-left text-lm-body font-medium text-lm-ink"
                   >
                     <span className="line-clamp-3 [overflow-wrap:anywhere]">{item.name}</span>
                     <SolarIcon name="alt-arrow-down" size={14} className="flex-none text-lm-ink2" />
                   </button>
                 ) : (
-                  <p className="line-clamp-3 text-[15px] font-[650] leading-5 [overflow-wrap:anywhere]">{item.name}</p>
+                  <p className="line-clamp-3 text-lm-body font-medium [overflow-wrap:anywhere]">{item.name}</p>
                 )}
                 {sub ? (
-                  <p className={cn("mt-[2px] text-[12px] font-semibold leading-4", estimated ? "text-lm-warn-text" : "text-lm-ink2")}>
+                  <p className={`mt-[2px] text-lm-caption font-medium ${estimated ? "text-lm-warn-text" : "text-lm-ink2"}`}>
                     {sub}
                   </p>
                 ) : null}
@@ -112,16 +112,16 @@ export function MealComposeList({
                     value={text}
                     onChange={(event) => onGrams(item.key, event.target.value)}
                     aria-invalid={parseGrams(text) === null || undefined}
-                    className="w-full min-w-0 bg-transparent text-right text-[16px] font-bold text-lm-ink outline-none focus-visible:outline-none"
+                    className="w-full min-w-0 bg-transparent text-right text-lm-input font-semibold text-lm-ink outline-none focus-visible:outline-none"
                   />
-                  <span className="flex-none text-[13px] font-semibold text-lm-ink2">{item.unit}</span>
+                  <span className="flex-none text-lm-caption font-medium text-lm-ink2">{item.unit}</span>
                 </label>
               ) : (
-                <span className="flex-none text-[13px] font-semibold text-lm-ink2">{count || "1 porsiyon"}</span>
+                <span className="flex-none text-lm-footnote font-medium text-lm-ink2">{count || "1 porsiyon"}</span>
               )}
               <span className="w-[50px] flex-none text-right">
-                <span className="block text-[15px] font-bold leading-[19px]">{formatInteger(totals.kcal)}</span>
-                <span className="lm-mut block text-[11px] font-semibold leading-[14px]">kcal</span>
+                <span className="block text-lm-body font-semibold">{formatInteger(totals.kcal)}</span>
+                <span className="lm-mut block text-lm-caption font-medium">kcal</span>
               </span>
               <button
                 type="button"
@@ -141,10 +141,10 @@ export function MealComposeList({
         ref={addMoreRef}
         type="button"
         onClick={onAddMore}
-        className="lm-press mt-2 flex h-[52px] w-full items-center justify-center gap-[6px] rounded-[18px] border-[1.5px] border-dashed border-[var(--glass-border)] text-[14px] font-[650] text-lm-pri-text"
+        className="lm-press mt-2 flex h-[52px] w-full items-center justify-center gap-[6px] rounded-[18px] border-[1.5px] border-dashed border-[var(--glass-border)] text-lm-body font-medium text-lm-pri-text"
       >
         <SolarIcon name="add" size={18} />
-        Eksik bir şey var mı? Ekle
+        Yiyecek ekle
       </button>
 
       <Sheet open={altOpen} onClose={() => setAltOpen(false)} title="Bunu mu demek istedin?" elevated={elevated}>
@@ -165,8 +165,8 @@ export function MealComposeList({
                     on ? "border-[var(--pri)]" : "border-[var(--glass-border)]",
                   )}
                 >
-                  <span className="min-w-0 flex-1 text-[15px] font-[650] [overflow-wrap:anywhere]">{option.name}</span>
-                  <span className="lm-mut flex-none text-[13px] font-[650]">{`100 g · ${formatInteger(option.per100.kcal)} kcal`}</span>
+                  <span className="min-w-0 flex-1 text-lm-body font-medium [overflow-wrap:anywhere]">{option.name}</span>
+                  <span className="lm-mut flex-none text-lm-footnote font-medium">{`100 g · ${formatInteger(option.per100.kcal)} kcal`}</span>
                   <span
                     aria-hidden="true"
                     className={cn("grid h-[22px] w-[22px] flex-none place-items-center rounded-full border-2", on ? "border-[var(--pri)]" : "border-lm-ink2")}

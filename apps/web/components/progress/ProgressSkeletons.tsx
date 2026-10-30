@@ -16,7 +16,7 @@ export function StreakSkeleton({ className }: { className?: string }) {
       <div className={styles.streakHead}>
         <Block className={styles.flame} style={{ borderRadius: 999, filter: "none" }} />
         <div className={styles.streakText} style={{ flex: 1 }}>
-          <Block style={{ height: 28, width: "70%", maxWidth: 240 }} />
+          <Block style={{ height: 30, width: "70%", maxWidth: 240 }} />
           <Block style={{ height: 14, width: "85%", maxWidth: 260, marginTop: 10 }} />
         </div>
       </div>
@@ -39,12 +39,8 @@ export function RankSkeleton({ className }: { className?: string }) {
         <Block style={{ width: 72, height: 26, borderRadius: 999 }} />
         <Block style={{ width: 110, height: 14 }} />
       </div>
-      <Block className={styles.xpValue} style={{ width: 150, height: 36 }} />
+      <Block className={styles.xpValue} style={{ width: 150, height: 38 }} />
       <Block className={styles.xpTrack} style={{ borderRadius: 999 }} />
-      <div className={styles.rankEnds}>
-        <Block style={{ width: 90, height: 12 }} />
-        <Block style={{ width: 90, height: 12 }} />
-      </div>
     </ProgressCard>
   );
 }

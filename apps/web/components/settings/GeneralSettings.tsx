@@ -55,14 +55,14 @@ function ProfileCard({ onOpen, cardRef }: { onOpen: () => void; cardRef: RefObje
     >
       <span
         aria-hidden="true"
-        className="grid size-[56px] flex-none place-items-center rounded-full bg-[var(--pri)] text-[18px] font-[700] text-[var(--on-pri)] shadow-[0_12px_24px_-10px_rgba(109,74,255,0.8)] md:size-[64px] md:text-[20px] md:shadow-[0_12px_24px_-10px_rgba(109,74,255,0.8),inset_0_1px_0_rgba(255,255,255,0.4)]"
+        className="grid size-[56px] flex-none place-items-center rounded-full bg-[var(--pri)] text-lm-headline font-semibold text-[var(--on-pri)] shadow-[0_12px_24px_-10px_rgba(109,74,255,0.8)] md:size-[64px] md:text-lm-title3 md:shadow-[0_12px_24px_-10px_rgba(109,74,255,0.8),inset_0_1px_0_rgba(255,255,255,0.4)]"
       >
         {profile ? formatInitials(profile.initials) : <SolarIcon name="user-rounded" size={22} />}
       </span>
       <span className="block min-w-0 flex-1">
         {profile ? (
           <>
-            <span className="block truncate text-[17px] font-[650] leading-[22px] md:text-[19px] md:leading-[24px] md:tracking-[-0.01em]">
+            <span className="block truncate text-lm-headline font-semibold">
               {profile.displayName}
             </span>
             {meta ? <span className="lm-sub mt-[2px] block">{meta}</span> : null}
@@ -75,7 +75,7 @@ function ProfileCard({ onOpen, cardRef }: { onOpen: () => void; cardRef: RefObje
         )}
       </span>
       {profile ? (
-        <span className="glass-tint hidden flex-none rounded-full px-[12px] py-[6px] text-[13px] font-[650] min-[1101px]:inline-flex">
+        <span className="glass-tint hidden flex-none rounded-full px-[12px] py-[6px] text-lm-footnote font-medium min-[1101px]:inline-flex">
           {profile.totalXp.toLocaleString("tr-TR")} XP
         </span>
       ) : null}
@@ -88,7 +88,7 @@ function SwitchRow({ label, checked, onChange }: { label: string; checked: boole
   const id = useId();
   return (
     <div className="flex min-h-[48px] items-center gap-[12px] border-t border-[var(--track)] md:min-h-[52px]">
-      <span id={id} className="flex-1 text-[15px] font-[600]">
+      <span id={id} className="flex-1 text-lm-body font-medium">
         {label}
       </span>
       <Switch aria-labelledby={id} checked={checked} onCheckedChange={onChange} />
@@ -133,14 +133,14 @@ export function GeneralSettings({
             !settled && styles.settling,
           )}
         >
-          <span className="text-[15px] font-[600]">Görünüm</span>
+          <span className="text-lm-body font-medium">Görünüm</span>
           <SegmentedControl<AppearanceMode>
             label="Görünüm"
             options={appearanceOptions}
             value={settings.appearanceMode}
             onChange={(appearanceMode) => writeAppSettings({ appearanceMode })}
           />
-          <span className="border-t border-[var(--track)] pt-[12px] text-[15px] font-[600] md:mt-[4px] md:border-t-0 md:pt-0">
+          <span className="border-t border-[var(--track)] pt-[12px] text-lm-body font-medium md:mt-[4px] md:border-t-0 md:pt-0">
             Yoğunluk
           </span>
           <SegmentedControl<DensityMode>
@@ -193,10 +193,7 @@ export function GeneralSettings({
             <span className={styles.tile} aria-hidden="true">
               <SolarIcon name="restart" size={18} />
             </span>
-            <span className={styles.rowLabel}>
-              <span>Ayarları temizle</span>
-              <span className={styles.rowSub}>Görünüm ayarları varsayılana döner</span>
-            </span>
+            <span className={styles.rowLabel}>Ayarları temizle</span>
           </button>
           <button
             type="button"
@@ -208,10 +205,7 @@ export function GeneralSettings({
             <span className={styles.tile} aria-hidden="true">
               <SolarIcon name="stars" size={18} />
             </span>
-            <span className={styles.rowLabel}>
-              <span>Tanıtımları yeniden göster</span>
-              <span className={styles.rowSub}>Her sayfadaki 1–3 soru yeniden sorulur</span>
-            </span>
+            <span className={styles.rowLabel}>Tanıtımları yeniden göster</span>
           </button>
         </SettingsSection>
 

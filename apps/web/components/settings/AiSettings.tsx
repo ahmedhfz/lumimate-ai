@@ -4,12 +4,14 @@ import { SolarIcon } from "@/components/icons/solar";
 import { Button, ErrorNotice, useRetry } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import { preferenceDefs, preferenceOptionLabel, type PreferenceKey } from "./settings-data";
-import { RowChevron, SettingsOrb, SettingsSection } from "./settings-ui";
+import { RowChevron, SettingsSection } from "./settings-ui";
 import type { useMemories, usePreferences } from "./use-settings-data";
 import styles from "./settings.module.css";
 
-// Ayarlar → AI: "Lumi'yi kişiselleştir" girişi, AI ve Bellek (kayıtlı bilgiler), AI tercihleri (6 satır → seçenek paneli).
-// "Belleği kullan" anahtarı backend'de olmadığı için yok (SPEC §8); bunun yerine Lumi'nin ne zaman kaydettiği yazılır.
+// Ayarlar → AI: AI ve Bellek (kayıtlı bilgiler), AI tercihleri (6 satır → seçenek paneli). Prototipteki "Lumi'yi
+// kişiselleştir" giriş kartı yalnız başlık ve açıklama taşıdığı için kaldırıldı (sekme ve sayfa başlığı aynı şeyi söyler).
+// "Belleği kullan" anahtarı backend'de olmadığı için yok (SPEC §8); bunun yerine Lumi'nin ne zaman kaydettiği tek
+// cümleyle yazılır (panelde tekrar edilmez).
 
 const visibleChipCount = 6;
 
@@ -53,9 +55,11 @@ function MemoryOverview({ memories, onOpenMemory }: Pick<AiSettingsProps, "memor
         onClick={() => onOpenMemory()}
       >
         <span className={styles.rowLabel}>Kayıtlı bilgiler</span>
-        <span className="lm-mut text-[14px] font-[500]" aria-hidden="true">
-          {ready ? items.length : "–"}
-        </span>
+        {ready ? (
+          <span className={styles.rowValue} aria-hidden="true">
+            {items.length}
+          </span>
+        ) : null}
         <RowChevron />
       </button>
 
@@ -64,15 +68,15 @@ function MemoryOverview({ memories, onOpenMemory }: Pick<AiSettingsProps, "memor
       ) : null}
 
       {status === "loading" && !retrying ? (
-        <p className="lm-mut m-0 hidden pb-[14px] pt-[2px] text-[13px] font-[500] md:block md:px-[10px]" aria-live="polite">
+        <p className="lm-mut m-0 hidden pb-[14px] pt-[2px] text-lm-footnote font-medium md:block md:px-[10px]" aria-live="polite">
           Kayıtlı bilgiler yükleniyor…
         </p>
       ) : null}
 
-      {/* Boş durum (≥768; kart tercihler kartıyla aynı boyda uzar): kısa açıklama + panele giden ekleme butonu. */}
+      {/* Boş durum (≥768; kart tercihler kartıyla aynı boyda uzar): satırdaki 0 sayısı durumu söyler; yalnız panele
+          giden ekleme butonu. */}
       {ready && items.length === 0 ? (
-        <div className="hidden flex-col items-start gap-[10px] pb-[14px] pt-[2px] md:flex md:px-[10px]">
-          <p className="lm-mut m-0 text-[13px] font-[500] leading-[18px]">Henüz kayıtlı bilgi yok.</p>
+        <div className="hidden flex-col items-start pb-[14px] pt-[2px] md:flex md:px-[10px]">
           <Button variant="tint" aria-haspopup="dialog" onClick={() => onOpenMemory(true)}>
             <SolarIcon name="add" size={18} />
             Bilgi ekle
@@ -88,13 +92,13 @@ function MemoryOverview({ memories, onOpenMemory }: Pick<AiSettingsProps, "memor
             </li>
           ))}
           {hidden > 0 ? (
-            <li className="lm-mut flex items-center px-[4px] text-[13px] font-[600]">+{hidden} daha</li>
+            <li className="lm-mut flex items-center px-[4px] text-lm-footnote font-medium">+{hidden} daha</li>
           ) : null}
         </ul>
       ) : null}
 
-      <p className="m-0 mb-[14px] mt-auto text-[13px] font-[500] leading-[18px] text-[var(--ink2)] md:mx-[10px]">
-        Lumi sohbette yalnız sen “Bunu hatırla” dediğinde yeni bilgi kaydeder; buradan da ekleyip silebilirsin.
+      <p className="m-0 mb-[14px] mt-auto text-lm-footnote text-[var(--ink2)] md:mx-[10px]">
+        Lumi yalnız sen “Bunu hatırla” dediğinde yeni bilgi kaydeder.
       </p>
     </>
   );
@@ -138,44 +142,26 @@ function PreferenceRows({ preferences, onOpenPreference }: Pick<AiSettingsProps,
 
 export function AiSettings({ memories, preferences, onOpenMemory, onOpenPreference }: AiSettingsProps) {
   return (
-    <>
-      <section
-        aria-labelledby="settings-lumi-title"
-        className="glass-card lm-rise mt-d-22 flex items-center gap-[14px] rounded-[26px] px-d-18 py-d-16 md:mt-d-20 md:gap-[16px] md:rounded-[30px] md:px-d-22 md:py-d-18"
-        style={{ animationDelay: "60ms" }}
+    <div className="grid grid-cols-1 md:mt-d-20 md:grid-cols-2 md:gap-x-d-20">
+      <SettingsSection
+        id="settings-ai-memory"
+        title="AI ve Bellek"
+        delay={60}
+        className="mt-d-22 md:mt-0"
+        cardClassName="flex flex-1 flex-col px-d-16 py-d-4 md:px-d-8"
       >
-        <SettingsOrb size={48} />
-        <div className="min-w-0 flex-1">
-          <h2 id="settings-lumi-title" className="m-0 text-[17px] font-[650] leading-[22px] tracking-[-0.01em]">
-            Lumi&apos;yi kişiselleştir
-          </h2>
-          <p className="lm-sub mt-[2px] md:mt-[3px] md:leading-[20px]">
-            Nasıl konuşacağını, ne kadar proaktif olacağını ve neyi hatırlayacağını buradan değiştir.
-          </p>
-        </div>
-      </section>
+        <MemoryOverview memories={memories} onOpenMemory={onOpenMemory} />
+      </SettingsSection>
 
-      <div className="grid grid-cols-1 md:mt-d-20 md:grid-cols-2 md:gap-x-d-20">
-        <SettingsSection
-          id="settings-ai-memory"
-          title="AI ve Bellek"
-          delay={100}
-          className="mt-d-22 md:mt-0"
-          cardClassName="flex flex-1 flex-col px-d-16 py-d-4 md:px-d-8"
-        >
-          <MemoryOverview memories={memories} onOpenMemory={onOpenMemory} />
-        </SettingsSection>
-
-        <SettingsSection
-          id="settings-ai-preferences"
-          title="AI tercihleri"
-          delay={120}
-          className="mt-d-22 md:mt-0"
-          cardClassName="flex-1 px-d-16 py-d-4 md:px-d-8"
-        >
-          <PreferenceRows preferences={preferences} onOpenPreference={onOpenPreference} />
-        </SettingsSection>
-      </div>
-    </>
+      <SettingsSection
+        id="settings-ai-preferences"
+        title="AI tercihleri"
+        delay={100}
+        className="mt-d-22 md:mt-0"
+        cardClassName="flex-1 px-d-16 py-d-4 md:px-d-8"
+      >
+        <PreferenceRows preferences={preferences} onOpenPreference={onOpenPreference} />
+      </SettingsSection>
+    </div>
   );
 }

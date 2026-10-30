@@ -100,11 +100,12 @@ export function BirthdayCard({ firstName, todayKey }: { firstName: string; today
         <SolarIcon name="gift" size={24} />
       </span>
       <span className="relative block min-w-0 flex-1">
-        <span className="block text-[16px] font-bold leading-[21px] lg:text-[17px] lg:leading-[22px]">
+        <span className="block text-lm-headline font-semibold">
           İyi ki doğdun{firstName ? `, ${firstName}` : ""}!
         </span>
-        <span className="lm-sub mt-[2px] block text-[13px] leading-[18px] lg:text-[14px] lg:leading-[19px]">
-          {age > 0 ? `${age}. yaşın kutlu olsun. ` : ""}Bugün kendine iyi bak.
+        {/* Tek kısa cümle: yaş biliniyorsa kutlama, bilinmiyorsa iyi dilek. */}
+        <span className="mt-[2px] block text-lm-footnote text-lm-ink2">
+          {age > 0 ? `${age}. yaşın kutlu olsun.` : "Bugün kendine iyi bak."}
         </span>
       </span>
       <IconButton label="Kutlamayı kapat" variant="plain" className="relative text-lm-ink2" onClick={dismiss}>

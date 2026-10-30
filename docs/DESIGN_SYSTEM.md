@@ -35,8 +35,10 @@ Kaçınılacaklar:
 - Renk ve malzeme token'ları `globals.css` içinde: açık tema `:root`, koyu tema `html[data-appearance="Karanlık"]`. Gruplar: zemin `--bg1/--bg2/--bg3`; metin `--ink/--ink2`; vurgu `--pri`, `--pri-text`, `--on-pri`, `--pri-mid`; durum `--ok`, `--warn`, `--help`, `--rose` (her biri `-text` ve `-soft` ile); cam `--glass-control`, `--glass-card`, `--glass-border`, `--glass-hi`, `--glass-shadow`; yüzey `--tint`, `--track`, `--light`, `--scrim`; aurora `--blob`; onboarding figürleri `--fig-*`; hareket `--ease-premium`, `--ease-spring`; yoğunluk `--dS`. Değerler prototipten aynen alınmıştır.
 - Tailwind (`tailwind.config.ts`): `lm-*` renkleri (`text-lm-ink`, `bg-lm-pri/12`; opaklık `color-mix` ile), yoğunlukla ölçeklenen boşluklar (`p-d-16` = `calc(16px * var(--dS))`), `shadow-glass`, `shadow-lm-pri`, `ease-premium`, `ease-spring`, `animate-lm-rise|lm-fade|lm-spin`. Eski renk adları (`ink`, `muted`, `primary`, `canvas` vb.) ve `.page-shell`, `.soft-card`, `.dashboard-density` gibi eski sınıflar kaldırıldı.
 - Yeni sabit renk yerine token kullanılır. Bilinçli istisna: prototipte iki temada da sabit olan parlama gölgeleri ve birkaç alfa değeri.
-- Font Inter; `next/font/google` ile derlemede indirilip kendi barındırılır (CSP `font-src 'self'`), değişken (`opsz`). Arayüz 400–700 ağırlığını kullanır; `tnum` ve `cv11` açıktır, form alanlarında `tnum` kapalıdır. Açık gerekçe olmadan yeni font eklenmez.
-- Tipografi sınıfları `.lm-h1` (32/38, ≥1024 34/40), `.lm-h2`, `.lm-sub`, `.lm-cap`; React karşılıkları `PageTitle`, `SectionCaption`.
+- Font Inter; `next/font/google` ile derlemede indirilip kendi barındırılır (CSP `font-src 'self'`), değişken (`opsz`). Arayüz yalnız 400 / 500 / 600 ağırlığını ve `tailwind.config.ts` içindeki punto skalasını (`text-lm-*`: 12, 13, 15, 16 yalnız form alanı, 17, 20, 24, 32, 44, 56) kullanır; `tnum` ve `cv11` açıktır, form alanlarında `tnum` kapalıdır. Açık gerekçe olmadan yeni font eklenmez.
+- Tipografi sınıfları `.lm-h1` (title1 32/38), `.lm-h2`, `.lm-sub`, `.lm-cap` (13/500 ink2, cümle düzeni); React karşılıkları `PageTitle`, `SectionCaption`. Keyfi `text-[Npx]`, 650+ ağırlık, ek `tracking-*` ve büyük harfli aralıklı etiket kullanılmaz; harf aralığı punto token'ının içindedir. Başlığın üstüne etiket (eyebrow) konmaz.
+- `cn()` (`lib/utils.ts`) tailwind-merge'e punto skalasını tanıtır; tanıtılmazsa `text-lm-body` gibi sınıflar renk sanılıp aynı çağrıdaki renk sınıfını siler. Skalaya adım eklenirse oraya da eklenir.
+- Metin sadeliği: aynı bilgi bir ekranda iki biçimde verilmez (ör. hem yüzde hem "x / y"); boş durumda en fazla tek kısa cümle ya da başlık + eylem; satır başına tekrarlanan boş durum yazısı ve açıklama alt başlığı konmaz. Görünür metin kalkınca kontrolün erişilebilir adı korunur.
 - İkonlar Solar (Iconify): `components/icons/solar.tsx` (`SolarIcon`). `solar-data.ts` üretilmiş dosyadır, elle düzenlenmez: ikon ya da stil `generate-solar-icons.mjs` listesine eklenir ve script `@iconify-json/solar` paketinin `icons.json` dosyasıyla yeniden çalıştırılır. Stil: Linear varsayılan, Bold Duotone aktif/vurgu, Bold dolu renkli yüzey. İkonlar dekoratiftir (`aria-hidden`); anlamı `aria-label` ya da yanındaki metin taşır.
 - Grafikler kütüphanesiz SVG/CSS ile çizilir. `lucide-react`, `recharts` ve `motion` bağımlılıkları kaldırıldı.
 
@@ -87,10 +89,10 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
   - Alt nav: React Bits GooeyNav uyarlaması. Aktif sekmede ikon ve ad sıvı hap içinde görünür; en fazla 480 px genişlikte ortalanır; çok dar ekranda yalnız ikon kalır.
   - İçerik bar ve nav altından kayar; üstte ve altta solma bandı vardır.
 - Web kabuğu (≥1024):
-  - Sol cam kenar çubuğu: logo, gooey gezinme, "Lumi önerisi" kartı, profil satırı ve ayarlar dişlisi. Yapışkandır; pencere 680 px'ten kısaysa normal akışa döner.
+  - Sol cam kenar çubuğu: logo, gooey gezinme, profil satırı ve ayarlar dişlisi. Yapışkandır; pencere 680 px'ten kısaysa normal akışa döner.
   - Sağ üstte "Ara ⌘K" (Apple dışında "Ctrl K"). İçerik en fazla 1200 px.
   - Prototipteki 880 px altı yatay sekme çubuğu yoktur; 1024 altında mobil kabuk kullanılır.
-- Lumi adası ve "Lumi önerisi" kartı kural tabanlı önerileri (`buildSuggestions`) bugünün görevlerinden (`todayRangeTasks`) gösterir. Ada Esc ya da dışarı dokunmayla kapanır. Dar ekranda selam kademeli kısalır, kırpılmış metin gösterilmez.
+- Lumi adası kural tabanlı önerileri (`buildSuggestions`) bugünün görevlerinden (`todayRangeTasks`) gösterir. Ada Esc ya da dışarı dokunmayla kapanır. Dar ekranda selam kademeli kısalır, kırpılmış metin gösterilmez.
 - Komut paleti ⌘K / Ctrl+K ile her genişlikte açılır; panel ya da onboarding açıkken kısayol çalışmaz.
   - Sayfaları ve görevleri arar; combobox + listbox desenidir. ↑/↓, Enter ve Esc document seviyesinde işlenir.
   - Görev seçimi Plan'da görevi açar (`/dashboard/plan?task=&date=`).
@@ -154,14 +156,14 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
 ## Ekran Kuralları
 
 - Bugün ana günlük akıştır ve kalabalıklaştırılmaz. İçeriği:
-  - Tarih ve tempo hapları, ilerleme küresi.
+  - Tarih hapı (tempo hapı yalnız açık görev varken), ilerleme küresi (yalnız yüzde).
   - Üç istatistik: seri ve XP/rank İlerleme'ye, kalan kcal Beslenme'ye gider.
   - "Sıradaki" odak kartı: basılı tutarak tamamlanır; klavyede Enter/Boşluk doğrudan tamamlar.
   - "Sonra" destesi ve "Tümünü gör".
   - Beslenme özeti.
   - Doğum günü kartı (yalnız o gün, Europe/Istanbul) ve ilk görev önerisi.
 - AI günü destekler, dashboard'un yerini almaz: sohbet Asistan sekmesindedir, Bugün'de sohbet kartı yoktur.
-- Öneriler read-only'dir (Lumi adası, kenar çubuğu kartı, İlerleme içgörüleri); veri mutate etmez.
+- Öneriler read-only'dir (Lumi adası, İlerleme içgörüleri); veri mutate etmez.
 - İlerleme seri, rank/XP, son 7 gün ve içgörü verisini task-derived aggregate'ten okur. XP ödülü önceliğe göre 10/20/30'dur; sabit "+10 XP" yazılmaz.
 - Rank görsel asset kullanmaz (CSS rozet, "Rank N").
 - Backend'i olmayan kontrol gösterilmez: bellek aç/kapa anahtarı, hesabı sil ve verilerimi indir yok. "Sesle söyle" tarayıcı desteklemiyorsa ya da mikrofon kapalıysa gizlenir.

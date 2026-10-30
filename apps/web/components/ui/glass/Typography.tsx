@@ -6,7 +6,7 @@ type SectionCaptionProps = HTMLAttributes<HTMLElement> & {
   as?: "p" | "h2" | "h3" | "span";
 };
 
-// Büyük harfli mor bölüm etiketi (prototip .lm-cap): 12px, 650, 0.08em.
+// Sakin bölüm başlığı (.lm-cap): 13px, 500, ink2, cümle düzeni. Bir başlığın üstüne etiket olarak konmaz.
 export function SectionCaption({ as: Tag = "p", className, ...props }: SectionCaptionProps) {
   return <Tag className={cn("lm-cap", className)} {...props} />;
 }
@@ -20,7 +20,7 @@ type PageTitleProps = {
   id?: string;
 };
 
-// Sayfa başlığı (prototip .lm-h1: 32/38, ≥1024 34/40) ve alt satır (.lm-sub).
+// Sayfa başlığı (.lm-h1: title1 32/38, her genişlikte) ve alt satır (.lm-sub).
 export function PageTitle({ title, subtitle, actions, className, id }: PageTitleProps) {
   return (
     <div className={cn("flex flex-wrap items-end justify-between gap-x-[20px] gap-y-[12px]", className)}>
