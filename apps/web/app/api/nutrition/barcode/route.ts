@@ -37,6 +37,13 @@ function fromLibrary(barcode: string, row: LibraryBarcodeRow): BarcodeProduct | 
   };
 }
 
+function offProductName(product: unknown) {
+  if (typeof product !== "object" || product === null) return null;
+  const record = product as Record<string, unknown>;
+  const name = [record.product_name_tr, record.product_name].find((value) => typeof value === "string" && value.trim());
+  return typeof name === "string" ? name.trim().slice(0, 120) : null;
+}
+
 export async function GET(request: Request) {
   const code = new URL(request.url).searchParams.get("code")?.trim() ?? "";
 
@@ -86,7 +93,13 @@ export async function GET(request: Request) {
     const offProduct = body?.status === 1 ? toBarcodeProduct(code, body.product) : null;
     // Porsiyonu olmayan kütüphane kalemi OFF değerleriyle gösterilir ama ona bağlanır; istemci kalemi ezmez.
     const product = offProduct && libraryRow ? { ...offProduct, libraryFoodId: libraryRow.id } : offProduct;
-    return NextResponse.json(product ? { status: "found", product } : { status: body?.status === 1 ? "incomplete" : "not_found" });
+    if (product) return NextResponse.json({ status: "found", product });
+    // "Listede yok" ile "değerleri eksik" ayrı loglanır (yalnız sonuç; hangisinin baskın olduğu görülsün). Ürün OFF'ta
+    // varsa adı döner: etiket okunurken ad ön dolu gelir.
+    const status = body?.status === 1 ? "incomplete" : "not_found";
+    console.info("[api/nutrition/barcode] miss", status);
+    const name = status === "incomplete" ? offProductName(body?.product) : null;
+    return NextResponse.json(name ? { status, name } : { status });
   } catch (fetchError) {
     console.error("[api/nutrition/barcode] open_food_facts fetch", fetchError instanceof Error ? fetchError.name : "unknown");
     return NextResponse.json({ error: "Ürün bilgisi alınamadı. Bağlantını kontrol edip tekrar dene." }, { status: 502 });
