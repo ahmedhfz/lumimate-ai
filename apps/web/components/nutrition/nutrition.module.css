@@ -397,48 +397,6 @@
   animation: lmShimmer 1.2s linear infinite;
 }
 
-/* Yazı alanı: cam iç yüzey, odakta mor halka (lm-field gibi); textarea'nın kendi halkası çizilmez. */
-.noteBox {
-  display: flex;
-  min-height: 96px;
-  padding: 14px 16px;
-  border-radius: 18px;
-  cursor: text;
-  transition:
-    border-color 240ms ease,
-    box-shadow 240ms ease;
-}
-
-.noteBox:focus-within {
-  border-color: var(--pri);
-  box-shadow: 0 0 0 3px rgba(109, 74, 255, 0.18);
-}
-
-.noteBox textarea {
-  flex: 1;
-  min-width: 0;
-  min-height: 66px;
-  padding: 0;
-  border: none;
-  outline: none;
-  resize: none;
-  background: transparent;
-  color: var(--ink);
-  font-family: inherit;
-  font-size: 16px;
-  line-height: 22px;
-  font-feature-settings: normal;
-}
-
-.noteBox textarea::placeholder {
-  color: var(--ink2);
-  opacity: 1;
-}
-
-.noteBox textarea:focus-visible {
-  outline: none;
-}
-
 .micWrap {
   position: relative;
   display: grid;
@@ -525,118 +483,11 @@
   transform: scaleY(0.3);
 }
 
-.frame {
-  position: relative;
-  height: 210px;
-  overflow: hidden;
-  border-radius: 22px;
-  background: radial-gradient(circle at 50% 45%, #3a2f7a 0%, #17133a 72%);
-}
-
-.frameCorner {
-  position: absolute;
-  width: 26px;
-  height: 26px;
-  border: 3px solid rgba(255, 255, 255, 0.9);
-}
-
-.frameCorner:nth-of-type(1) {
-  left: 28px;
-  top: 26px;
-  border-right: none;
-  border-bottom: none;
-  border-radius: 10px 0 0 0;
-}
-
-.frameCorner:nth-of-type(2) {
-  right: 28px;
-  top: 26px;
-  border-left: none;
-  border-bottom: none;
-  border-radius: 0 10px 0 0;
-}
-
-.frameCorner:nth-of-type(3) {
-  left: 28px;
-  bottom: 26px;
-  border-right: none;
-  border-top: none;
-  border-radius: 0 0 0 10px;
-}
-
-.frameCorner:nth-of-type(4) {
-  right: 28px;
-  bottom: 26px;
-  border-left: none;
-  border-top: none;
-  border-radius: 0 0 10px 0;
-}
-
-/* Besin değerleri tablosu çizimi (dekoratif): başlık şeridi ve satır çizgileri. */
-.labelSketch {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  width: 132px;
-  margin: -58px 0 0 -66px;
-  padding: 12px;
-  border: 2px solid rgba(255, 255, 255, 0.55);
-  border-radius: 8px;
-}
-
-.labelSketch > span {
-  display: block;
-  height: 2px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.5);
-}
-
-.labelSketch > span:first-child {
-  height: 8px;
-  width: 70%;
-  background: rgba(255, 255, 255, 0.75);
-}
-
-.labelSketch > span:nth-child(odd):not(:first-child) {
-  width: 82%;
-}
-
-.shutter {
-  display: grid;
-  width: 68px;
-  height: 68px;
-  place-items: center;
-  padding: 0;
-  border: 4px solid var(--glass-border);
-  border-radius: 999px;
-  background: var(--pri);
-  color: var(--on-pri);
-  cursor: pointer;
-  box-shadow:
-    0 0 0 3px rgba(109, 74, 255, 0.35),
-    0 14px 26px -10px rgba(109, 74, 255, 0.9);
-  transition: transform 220ms var(--ease-premium);
-}
-
-.shutter:active {
-  transform: scale(0.94);
-}
-
 /* Dar telefonda (<360) öğün ekle kartının yöntem ikonları metni sıkıştırmasın. */
 @media (max-width: 359px) {
   .methodIcons {
     display: none;
   }
-}
-
-/* Etiket miktarındaki "1 porsiyon (40 g)" chip'i: ortak .lm-chip::after (inset -4px) kenarlıklı cam chip'te dolgu
-   kutusuna göre konumlandığı için dokunma alanı 42 px kalıyor; 1 px kenarlık payıyla 44 px'e tamamlanır.
-   ≥1024'te chip zaten 44 px ve ::after kapalı (content: none). */
-.servingChip::after {
-  inset: -5px 0;
 }
 
 /* Dokunmatik cihaz: su bardağı dalgası iki tur akıp durur (sürekli kare, sabit cam katmanlarını her karede yeniden
@@ -685,5 +536,137 @@
   }
   to {
     transform: translateX(-64px);
+  }
+}
+
+/* ---------- Öğün kamerası (tabak, barkod, etiket) ---------- */
+.camera {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  overflow: hidden;
+  background: #0a0a12;
+  color: #ffffff;
+}
+
+.cameraVideo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.camGlass {
+  background: rgba(10, 10, 22, 0.55);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.camFrame {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.camFrame > span:not(.scanLine) {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border: 3px solid var(--cam-frame, #ffffff);
+}
+
+.camFrame > span:nth-child(1) {
+  left: 0;
+  top: 0;
+  border-right: none;
+  border-bottom: none;
+  border-radius: 14px 0 0 0;
+}
+
+.camFrame > span:nth-child(2) {
+  right: 0;
+  top: 0;
+  border-left: none;
+  border-bottom: none;
+  border-radius: 0 14px 0 0;
+}
+
+.camFrame > span:nth-child(3) {
+  left: 0;
+  bottom: 0;
+  border-right: none;
+  border-top: none;
+  border-radius: 0 0 0 14px;
+}
+
+.camFrame > span:nth-child(4) {
+  right: 0;
+  bottom: 0;
+  border-left: none;
+  border-top: none;
+  border-radius: 0 0 14px 0;
+}
+
+.scanLine {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 8px;
+  height: 2px;
+  border-radius: 999px;
+  background: #4e8df7;
+  box-shadow: 0 0 14px 3px rgba(78, 141, 247, 0.8);
+  animation: camScan 1.6s ease-in-out infinite;
+}
+
+.camShutter {
+  display: grid;
+  width: 78px;
+  height: 78px;
+  place-items: center;
+  border: 4px solid #ffffff;
+  border-radius: 999px;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 220ms var(--ease-premium);
+}
+
+.camShutter > span {
+  width: 62px;
+  height: 62px;
+  border-radius: 999px;
+  background: #ffffff;
+}
+
+.camShutter:active {
+  transform: scale(0.94);
+}
+
+.camShutter:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Kamera kısa süreli bir katmandır; tarama çizgisi yalnız barkod modunda ve hareket azaltılmadıysa döner. */
+@media (prefers-reduced-motion: reduce) {
+  .scanLine {
+    animation: none;
+    top: 50%;
+  }
+}
+
+@keyframes camScan {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(130px);
   }
 }

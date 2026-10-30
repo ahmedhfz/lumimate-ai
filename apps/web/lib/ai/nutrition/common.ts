@@ -15,7 +15,10 @@ export type NutritionMeal = (typeof NUTRITION_MEALS)[number];
 export type NutritionClient = {
   beta: {
     messages: {
-      create(params: Anthropic.Beta.MessageCreateParamsNonStreaming): PromiseLike<Anthropic.Beta.BetaMessage>;
+      create(
+        params: Anthropic.Beta.MessageCreateParamsNonStreaming,
+        options?: { signal?: AbortSignal },
+      ): PromiseLike<Anthropic.Beta.BetaMessage>;
     };
   };
 };
@@ -107,9 +110,11 @@ export async function runStructuredNutritionRequest<T>(
   client: NutritionClient,
   params: Anthropic.Beta.MessageCreateParamsNonStreaming,
   validate: (value: unknown) => ValidationResult<T>,
+  signal?: AbortSignal,
 ): Promise<NutritionParseOutcome<T>> {
-  // Provider hataları burada yakalanmaz; route describeProviderError ile log/Sentry yoluna bağlar.
-  const message = await client.beta.messages.create(params);
+  // Provider hataları burada yakalanmaz; route describeProviderError ile log/Sentry yoluna bağlar. İstemci bağlantıyı
+  // keserse (panel kapandı) çağrı da iptal edilir.
+  const message = await client.beta.messages.create(params, signal ? { signal } : undefined);
 
   return {
     ...resolveStructuredReply(message, validate),

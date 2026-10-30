@@ -5,27 +5,20 @@ import {
   addedMessage,
   buildWeeklyBars,
   buildWeightTrend,
-  clampLabelAmount,
-  confirmLabelFor,
   defaultMealForTime,
   describeAmount,
   entryToMealInput,
   formatKg,
   formatLitres,
   formatMacroLine,
-  formatMealTime,
   formatSignedKg,
   hideEntries,
-  labelToDraftSource,
-  libraryFoodToMealInput,
   mealStartTime,
-  planLabelAmount,
   sameMacroTargets,
   stepGoalValue,
   weightChartPoints,
   weightDiffTone,
 } from "../../lib/features/nutrition/view-model.ts";
-import { validateMealDraft, toMealDraft } from "../../lib/features/nutrition/meal-draft.ts";
 
 // İstanbul UTC+3 (yaz saati yok): 05:00 İstanbul = 02:00 UTC.
 const istanbul = (hhmm) => new Date(`2026-10-21T${hhmm}:00+03:00`);
@@ -43,10 +36,7 @@ test("defaultMealForTime AI ayrıştırıcısının saat kuralıyla aynı öğü
   assert.equal(defaultMealForTime(istanbul("00:30")), "snack");
 });
 
-test("onay etiketi ve başarı metni öğüne göre çekimlenir", () => {
-  assert.equal(confirmLabelFor(["lunch", "lunch"]), "Öğle yemeğine ekle");
-  assert.equal(confirmLabelFor(["breakfast"]), "Kahvaltıya ekle");
-  assert.equal(confirmLabelFor(["snack", "dinner"]), "Öğünlere ekle");
+test("başarı metni öğüne göre çekimlenir", () => {
   assert.equal(addedMessage(["Muz"], ["snack"]), "Muz ara öğüne eklendi");
   assert.equal(addedMessage(["A", "B", "C"], ["dinner", "dinner", "dinner"]), "3 kalem akşam yemeğine eklendi");
   assert.equal(addedMessage(["A", "B"], ["dinner", "lunch"]), "2 kalem eklendi");
@@ -61,9 +51,6 @@ test("biçimlendirme: kilo tek ondalık, işaretli fark tipografik eksi, litre, 
   assert.equal(formatLitres(1500), "1,5 L");
   assert.equal(formatLitres(2000), "2 L");
   assert.equal(formatLitres(1250), "1,25 L");
-  assert.equal(formatMealTime("2026-10-21T05:15:00Z"), "08:15");
-  assert.equal(formatMealTime("geçersiz"), null);
-  assert.equal(formatMealTime(null), null);
 });
 
 test("mealStartTime öğünün en erken kaydının saatini verir (liste sırasından bağımsız)", () => {
@@ -144,76 +131,6 @@ test("entryToMealInput silinen kaydı aynı değerlerle geri ekler, bilinmeyen k
   };
   assert.deepEqual(entryToMealInput(entry), { ...entry });
   assert.equal(entryToMealInput({ ...entry, source: "garip" }).source, "manual");
-});
-
-test("libraryFoodToMealInput kütüphane kalemini bir porsiyon olarak ekler", () => {
-  const food = {
-    id: "f2",
-    name: "Yulaflı kahvaltı kâsesi",
-    serving_description: "1 kâse (250 g)",
-    serving_grams: 250,
-    kcal: 390,
-    protein_g: 14.5,
-    carbs_g: 58,
-    fat_g: 10.2,
-  };
-  assert.deepEqual(libraryFoodToMealInput(food, "breakfast"), {
-    meal: "breakfast",
-    name: "Yulaflı kahvaltı kâsesi",
-    quantity: 1,
-    unit: "porsiyon",
-    grams: 250,
-    kcal: 390,
-    protein_g: 14.5,
-    carbs_g: 58,
-    fat_g: 10.2,
-    food_id: "f2",
-    source: "library",
-  });
-});
-
-const LABEL = {
-  product_name: "Kakaolu yulaf bar",
-  serving_grams: 40,
-  per_100_unit: "g",
-  per_100: { kcal: 412, protein_g: 9.5, carbs_g: 58.3, fat_g: 14.8 },
-  per_serving: { kcal: 165, protein_g: 3.8, carbs_g: 23.3, fat_g: 5.9 },
-  notes: null,
-};
-
-test("planLabelAmount 100 g değerini tercih eder, yalnız porsiyon varsa porsiyon sayar, kalori yoksa null", () => {
-  assert.deepEqual(planLabelAmount(LABEL), { mode: "grams", unit: "g", defaultAmount: 40, step: 10, min: 1, max: 5000 });
-  const servingOnly = { ...LABEL, per_100_unit: null, per_100: { kcal: null, protein_g: null, carbs_g: null, fat_g: null } };
-  assert.equal(planLabelAmount(servingOnly).mode, "servings");
-  const unreadable = { ...servingOnly, per_serving: { kcal: null, protein_g: 2, carbs_g: null, fat_g: null } };
-  assert.equal(planLabelAmount(unreadable), null);
-  assert.equal(planLabelAmount({ ...LABEL, serving_grams: null }).defaultAmount, 100);
-});
-
-test("labelToDraftSource miktarla ölçekler ve onay kartı doğrulamasından geçer", () => {
-  const plan = planLabelAmount(LABEL);
-  const source = labelToDraftSource(LABEL, plan, 60, "snack");
-  assert.deepEqual(source, {
-    meal: "snack",
-    name: "Kakaolu yulaf bar",
-    quantity: 60,
-    unit: "g",
-    grams: 60,
-    kcal: 247,
-    protein_g: 5.7,
-    carbs_g: 35,
-    fat_g: 8.9,
-  });
-  assert.equal(validateMealDraft(toMealDraft(source, "k")).ok, true);
-
-  const servingOnly = { ...LABEL, product_name: null, per_100_unit: null, per_100: { kcal: null, protein_g: null, carbs_g: null, fat_g: null } };
-  const servings = labelToDraftSource(servingOnly, planLabelAmount(servingOnly), 1.5, "lunch");
-  assert.equal(servings.name, "Paketli ürün");
-  assert.equal(servings.unit, "porsiyon");
-  assert.equal(servings.grams, 60);
-  assert.equal(servings.kcal, 248);
-  assert.equal(clampLabelAmount(plan, 0), 1);
-  assert.equal(clampLabelAmount(plan, Number.NaN), 40);
 });
 
 test("stepGoalValue adımın katına oturur ve sınırda kalır", () => {

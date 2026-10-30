@@ -34,6 +34,8 @@ type SheetProps = {
    * Verilmezse ya da o da bağlı değilse sayfanın <main> öğesi odaklanır.
    */
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
+  /** Tam ekran bir katmanın (useOverlayLayer, ör. öğün kamerası) üstünde açılan panel. */
+  elevated?: boolean;
   className?: string;
   children: ReactNode;
 };
@@ -55,6 +57,49 @@ function unlockPage(id: string) {
   openStack.splice(index, 1);
   if (openStack.length === 0) delete document.documentElement.dataset.sheetOpen;
   unlockPageScroll(id);
+}
+
+/**
+ * Panel olmayan tam ekran katman (ör. öğün kamerası) açık panel yığınına katılır: Esc yalnız en üstteki katmanı
+ * kapatır, alttaki panelin Tab tuzağı devre dışı kalır ve odak katmanın içinde döner. Bu katmanın üstünde açılan panel
+ * `elevated` verilir.
+ */
+export function useOverlayLayer(open: boolean, onEscape: () => void, containerRef: RefObject<HTMLElement | null>) {
+  const layerId = useId();
+  const onEscapeRef = useRef(onEscape);
+
+  useEffect(() => {
+    onEscapeRef.current = onEscape;
+  }, [onEscape]);
+
+  useEffect(() => {
+    if (!open) return;
+    lockPage(layerId);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (openStack[openStack.length - 1] !== layerId) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onEscapeRef.current();
+        return;
+      }
+      const container = containerRef.current;
+      if (event.key !== "Tab" || !container) return;
+      const focusables = focusableIn(container);
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (!container.contains(active) || (event.shiftKey && active === first) || (!event.shiftKey && active === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      unlockPage(layerId);
+    };
+  }, [open, layerId, containerRef]);
 }
 
 /**
@@ -96,6 +141,7 @@ export function Sheet({
   size = "md",
   initialFocusRef,
   returnFocusFallbackRef,
+  elevated = false,
   className,
   children,
 }: SheetProps) {
@@ -143,7 +189,9 @@ export function Sheet({
     const panel = panelRef.current;
     if (!panel) return;
 
-    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // body odak dönüş hedefi sayılmaz; kapanışta yedek hedefe (sayfanın <main>'i) gidilir.
+    const active = document.activeElement;
+    returnFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
     lockPage(stackId);
     (initialFocusRef?.current ?? panel).focus({ preventScroll: true });
 
@@ -227,7 +275,7 @@ export function Sheet({
 
   return createPortal(
     // Kapanış geçişi sürerken (open=false, ~600 ms) panel inert: odak alamaz, tıklanamaz, ekran okuyucu atlar.
-    <div className="lm-root" inert={!open}>
+    <div className={cn("lm-root", elevated && "lm-root-elevated")} inert={!open}>
       <button
         type="button"
         tabIndex={-1}

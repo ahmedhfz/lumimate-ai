@@ -5,7 +5,14 @@ import type { MutationResult, NutritionDaySummary, NutritionMeal } from "@lumima
 import { SolarIcon } from "@/components/icons/solar";
 import { Button, IconButton, Sheet } from "@/components/ui/glass";
 import { MEAL_LABELS } from "@/lib/features/nutrition/labels";
-import { entryToMealDraft, validateMealDraft, type MealDraft, type MealDraftValues } from "@/lib/features/nutrition/meal-draft";
+import {
+  editMealDraft,
+  entryToMealDraft,
+  startMealDraftEdit,
+  validateMealDraft,
+  type MealDraftEdit,
+  type MealDraftValues,
+} from "@/lib/features/nutrition/meal-draft";
 import { describeAmount, formatInteger, formatMacroLine, mealStartTime } from "@/lib/features/nutrition/view-model";
 import { cn } from "@/lib/utils";
 import { MealItemEditor } from "./MealItemEditor";
@@ -28,7 +35,8 @@ type MealDetailSheetProps = {
 // "Bu öğüne ekle". Kapanış animasyonu sürerken son açık öğün gösterilir (içerik boşalmaz).
 export function MealDetailSheet({ open, meal, entries, onClose, onAddToMeal, onUpdate, onDelete }: MealDetailSheetProps) {
   const [shownMeal, setShownMeal] = useState<NutritionMeal | null>(meal);
-  const [editing, setEditing] = useState<{ id: string; draft: MealDraft } | null>(null);
+  // Düzenleme oturumu açılıştaki kayıt değerlerini tutar: gram değişince kcal/makrolar ona oranla güncellenir.
+  const [editing, setEditing] = useState<{ id: string; edit: MealDraftEdit } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const listRef = useRef<HTMLUListElement>(null);
@@ -55,7 +63,7 @@ export function MealDetailSheet({ open, meal, entries, onClose, onAddToMeal, onU
 
   const save = async (entry: MealEntry) => {
     if (!activeEditing || busyId) return;
-    const validated = validateMealDraft(activeEditing.draft);
+    const validated = validateMealDraft(activeEditing.edit.draft);
     if (!validated.ok) {
       setError(validated.error);
       return;
@@ -134,7 +142,7 @@ export function MealDetailSheet({ open, meal, entries, onClose, onAddToMeal, onU
                   aria-controls={isEditing ? editorId : undefined}
                   onClick={() => {
                     setError("");
-                    setEditing(isEditing ? null : { id: entry.id, draft: entryToMealDraft(entry) });
+                    setEditing(isEditing ? null : { id: entry.id, edit: startMealDraftEdit(entryToMealDraft(entry)) });
                   }}
                   disabled={busyId !== null}
                   className="-my-[6px] -ml-[14px] flex min-h-14 min-w-0 flex-1 flex-col justify-center rounded-[16px] py-[6px] pl-[14px] text-left disabled:cursor-default"
@@ -157,9 +165,11 @@ export function MealDetailSheet({ open, meal, entries, onClose, onAddToMeal, onU
               {isEditing && activeEditing ? (
                 <div id={editorId} className="border-t border-lm-track px-[14px] pb-[14px] pt-3">
                   <MealItemEditor
-                    draft={activeEditing.draft}
+                    draft={activeEditing.edit.draft}
                     idPrefix={`entry-${entry.id}`}
-                    onChange={(draft) => setEditing({ id: entry.id, draft })}
+                    onChange={(key, value) =>
+                      setEditing((prev) => (prev?.id === entry.id ? { ...prev, edit: editMealDraft(prev.edit, key, value) } : prev))
+                    }
                   />
                   <div className="mt-3 flex gap-2">
                     <Button variant="tint" className="flex-1" onClick={() => setEditing(null)} disabled={busyId !== null}>

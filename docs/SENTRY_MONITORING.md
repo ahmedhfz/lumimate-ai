@@ -10,7 +10,7 @@ Sentry şu runtime hata alanları için kullanılır:
 - Server/App Router request hataları.
 - Edge runtime hataları.
 - API route exception sinyalleri.
-- `/api/ai/chat` içindeki yakalanan provider/persistence hata sinyallerinin güvenli özeti.
+- `/api/ai/chat` ve `/api/nutrition/parse` içindeki yakalanan provider/persistence hata sinyallerinin güvenli özeti (beslenmede `kind` ve hata tipi etiketiyle; öğün metni ve görsel gönderilmez).
 
 ## `ai_logs` ile Farkı
 

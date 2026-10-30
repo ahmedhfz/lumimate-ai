@@ -33,6 +33,10 @@ export type NutritionParseRequest =
       kind: "label";
       image: { media_type: LabelImageMediaType; data: string };
       productName: string | null;
+    }
+  | {
+      kind: "plate";
+      image: { media_type: LabelImageMediaType; data: string };
     };
 
 export type NutritionRequestValidation =
@@ -58,21 +62,25 @@ function validateMealRequest(body: Record<string, unknown>): NutritionRequestVal
   return { ok: true, request: { kind: "meal", text } };
 }
 
-function validateLabelRequest(body: Record<string, unknown>): NutritionRequestValidation {
+type ImageRead = { ok: true; image: { media_type: LabelImageMediaType; data: string } } | { ok: false; failure: NutritionRequestValidation };
+
+// Etiket ve tabak fotoğrafının ortak görsel doğrulaması (tür, boyut, base64 ve dosya imzası). Hata tipleri türün
+// adını taşır (`missing_label_image`, `missing_plate_image`); ai_logs'ta tabak hatası etiket hatası gibi görünmez.
+function readImage(body: Record<string, unknown>, kind: "label" | "plate", missingMessage: string): ImageRead {
   const image = body.image;
 
   if (!isRecord(image) || typeof image.data !== "string" || !image.data) {
-    return invalid("missing_label_image", "Etiket fotoğrafı gerekli.");
+    return { ok: false, failure: invalid(`missing_${kind}_image`, missingMessage) };
   }
 
   const mediaType = image.media_type;
 
   if (typeof mediaType !== "string" || !(LABEL_IMAGE_MEDIA_TYPES as readonly string[]).includes(mediaType)) {
-    return invalid("unsupported_image_type", "Fotoğraf JPEG, PNG, WebP veya GIF olmalı.");
+    return { ok: false, failure: invalid("unsupported_image_type", "Fotoğraf JPEG, PNG, WebP veya GIF olmalı.") };
   }
 
   if (image.data.length > MAX_LABEL_IMAGE_BASE64_LENGTH) {
-    return invalid("label_image_too_large", "Fotoğraf çok büyük. Daha küçük bir fotoğrafla tekrar dene.", 413);
+    return { ok: false, failure: invalid(`${kind}_image_too_large`, "Fotoğraf çok büyük. Daha küçük bir fotoğrafla tekrar dene.", 413) };
   }
 
   const typedMediaType = mediaType as LabelImageMediaType;
@@ -82,7 +90,17 @@ function validateLabelRequest(body: Record<string, unknown>): NutritionRequestVa
     !BASE64_PATTERN.test(image.data) ||
     !hasImageSignature(image.data, typedMediaType)
   ) {
-    return invalid("invalid_label_image", "Fotoğraf okunamadı.");
+    return { ok: false, failure: invalid(`invalid_${kind}_image`, "Fotoğraf okunamadı.") };
+  }
+
+  return { ok: true, image: { media_type: typedMediaType, data: image.data } };
+}
+
+function validateLabelRequest(body: Record<string, unknown>): NutritionRequestValidation {
+  const image = readImage(body, "label", "Etiket fotoğrafı gerekli.");
+
+  if (!image.ok) {
+    return image.failure;
   }
 
   const productName = readNullableString(body.productName ?? null, "productName", MAX_PRODUCT_NAME_LENGTH);
@@ -93,12 +111,13 @@ function validateLabelRequest(body: Record<string, unknown>): NutritionRequestVa
 
   return {
     ok: true,
-    request: {
-      kind: "label",
-      image: { media_type: typedMediaType, data: image.data },
-      productName: productName.value,
-    },
+    request: { kind: "label", image: image.image, productName: productName.value },
   };
+}
+
+function validatePlateRequest(body: Record<string, unknown>): NutritionRequestValidation {
+  const image = readImage(body, "plate", "Tabak fotoğrafı gerekli.");
+  return image.ok ? { ok: true, request: { kind: "plate", image: image.image } } : image.failure;
 }
 
 export function validateNutritionParseBody(body: unknown): NutritionRequestValidation {
@@ -112,6 +131,10 @@ export function validateNutritionParseBody(body: unknown): NutritionRequestValid
 
   if (body.kind === "label") {
     return validateLabelRequest(body);
+  }
+
+  if (body.kind === "plate") {
+    return validatePlateRequest(body);
   }
 
   return invalid("invalid_parse_kind", "Geçersiz ayrıştırma türü.");

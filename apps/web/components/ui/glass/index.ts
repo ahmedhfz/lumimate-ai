@@ -11,7 +11,7 @@ export { IconButton, type IconButtonVariant } from "./IconButton";
 export { useLmReducedMotion } from "./reduced-motion";
 export { lockPageScroll, unlockPageScroll } from "./scroll-lock";
 export { SegmentedControl, type SegmentedOption } from "./SegmentedControl";
-export { Sheet } from "./Sheet";
+export { Sheet, useOverlayLayer } from "./Sheet";
 export { Switch } from "./Switch";
 export { TextField } from "./TextField";
 export { ToastProvider, useToast, type ToastKind, type ToastOptions } from "./Toast";

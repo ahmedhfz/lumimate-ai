@@ -1,12 +1,13 @@
 import type { MutationResult } from "@lumimate/shared";
 import type { LabelImageMediaType, LabelParseResult } from "@/lib/ai/nutrition/label-parser";
-import type { MealParseResult } from "@/lib/ai/nutrition/meal-parser";
+import type { GroundedMealParseResult } from "@/lib/ai/nutrition/grounding";
 
 // POST /api/nutrition/parse istemcisi. Route kayıt yapmaz; dönen kalemler onay kartında gösterilir.
 
-type MealParseResponse = Partial<MealParseResult> & { kind?: string; error?: string };
+type MealParseResponse = Partial<GroundedMealParseResult> & { kind?: string; error?: string };
 
-export async function requestMealParse(text: string, signal?: AbortSignal): Promise<MutationResult<MealParseResult>> {
+/** Kalemlerin değerleri sunucuda besin referansına bağlanmış döner (value_source, reference, alternatives). */
+export async function requestMealParse(text: string, signal?: AbortSignal): Promise<MutationResult<GroundedMealParseResult>> {
   try {
     const response = await fetch("/api/nutrition/parse", {
       method: "POST",
@@ -18,6 +19,31 @@ export async function requestMealParse(text: string, signal?: AbortSignal): Prom
 
     if (!response.ok || data.kind !== "meal" || !Array.isArray(data.items)) {
       return { ok: false, error: data.error || "Öğün ayrıştırılamadı. Tekrar dene." };
+    }
+
+    return { ok: true, data: { items: data.items, notes: data.notes ?? null } };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    return { ok: false, error: "Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene." };
+  }
+}
+
+/** Tabak fotoğrafı (kind "plate"): görseldeki yiyecekler ayrı kalem, gramlar tahmini; değerler referansa bağlı döner. */
+export async function requestPlateParse(
+  image: { media_type: LabelImageMediaType; data: string },
+  signal?: AbortSignal,
+): Promise<MutationResult<GroundedMealParseResult>> {
+  try {
+    const response = await fetch("/api/nutrition/parse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "plate", image }),
+      signal,
+    });
+    const data = (await response.json().catch(() => ({}))) as MealParseResponse;
+
+    if (!response.ok || data.kind !== "plate" || !Array.isArray(data.items)) {
+      return { ok: false, error: data.error || "Fotoğraf ayrıştırılamadı. Tekrar dene." };
     }
 
     return { ok: true, data: { items: data.items, notes: data.notes ?? null } };

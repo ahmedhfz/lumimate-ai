@@ -15,7 +15,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - 2026-10-22: Onboarding kayıttan sonra başlar: tanışma dashboard'da tam ekran katmanda açılır, sayfa tanıtımları her sayfaya ilk girişte gelir. Misafir onboarding'i ve signup öncesi deterministic preview kaldırıldı; `/onboarding` yalnız yönlendirir (oturumlu → `/dashboard/today`, oturumsuz → `/signup`). Onboarding'de LLM çağrısı yoktur.
 - İlk görev otomatik oluşturulmaz; Bugün tanıtımındaki ana zorlanma cevabından öneri üretilir ve Bugün ekranında kullanıcı onaylı CTA ile mevcut task create akışı kullanılır.
 - Habit, goal, daily planning, finance, health, subscription, partner rewards ve native mobile gelecek alanlarıdır; otomatik scope'a alınmaz. İstisna: beslenme takibi.
-- 2026-10-19: AI destekli beslenme (kalori) takibi sahip ve partneri için kapsama alındı (`NUTRITION_PLAN.md`). Bu sağlık verisidir: satırlar yalnız sahibine RLS ile okunur, yazmalar kontrollü RPC'lerle yapılır, başka kullanıcıyla paylaşılmaz. Özellik bu iki hesap dışındaki kullanıcılara açılırsa önce açık rıza ve aydınlatma metni (KVKK özel nitelikli veri) eklenir. Diğer health entegrasyonları (giyilebilir cihaz, sağlık uygulaması senkronu vb.) kapsam dışıdır.
+- 2026-10-19: AI destekli beslenme (kalori) takibi sahip ve partneri için kapsama alındı (`NUTRITION_PLAN.md`). Bu sağlık verisidir: satırlar yalnız sahibine RLS ile okunur, yazmalar kontrollü RPC'lerle yapılır, başka kullanıcıyla paylaşılmaz. 2026-10-30: Proje kişisel kullanımda olduğu için erişim iki hesapla kısıtlanmaz ve KVKK açık rıza/aydınlatma metni şimdilik eklenmez (iki başka hesapta beslenme profili var); ürün dışa açılırsa yeniden ele alınır. Diğer health entegrasyonları (giyilebilir cihaz, sağlık uygulaması senkronu vb.) kapsam dışıdır.
 
 ## UX/UI
 
@@ -31,9 +31,14 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Sayfa tanıtımlarının cevapları `user_preferences`'a yazılır.
   - Doğum günü kartı bu tarihten okunur; tanışma kutlamadan bahsetmez.
 - 2026-10-22: Bellek için aç/kapa anahtarı yoktur; backend'de böyle bir ayar olmadığı için işlevsiz kontrol konmadı. Lumi yalnız açık "Bunu hatırla" komutuyla kaydeder (Explicit Memory v1).
-- 2026-10-22: Öğün ekleme yöntemleri Yaz, Sesle söyle, Etiket fotoğrafı ve Kayıtlı öğünler'dir.
+- 2026-10-22: Öğün ekleme yöntemleri Yaz, Sesle söyle, Etiket fotoğrafı ve Kayıtlı öğünler'dir (2026-10-29'da yerini aşağıdaki karar aldı).
   - Sesle söyle tarayıcının Web Speech API'siyle metne çevirir; tarayıcı desteklemiyorsa gizlenir.
-  - Barkod okuma ve tabak fotoğrafı backend olmadığı için yoktur.
+- 2026-10-29: Öğün ekleme tek kutuda yaz, ara, söyle ve tam ekran kamerada tabak fotoğrafı, barkod ve etiket olarak yeniden yazıldı (`NUTRITION_PLAN.md` "Arayüz").
+  - Besin değerleri uygulamaya gömülü USDA FoodData Central referansından gramla hesaplanır; AI kalemi ayırır ve gramı tahmin eder. TürKomp API ya da toplu indirme sunmadığı için kullanılmadı.
+  - Barkod sunucu üzerinden Open Food Facts'te (ücretsiz, anahtarsız) aranır; bulunamazsa etiket okunur ve ürün barkoduyla kütüphaneye yazılır.
+  - "Düzeltmeyi kütüphaneme kaydet" sadeleştirmede kaldırıldı; kütüphaneye yalnız barkodlu ürünler yazılır.
+  - Kamera izni `Permissions-Policy: camera=(self)` ile açıldı. Ses için ücretli STT yok; iPhone'da klavye diktesi kullanılır. Ayrıştırma modeli Opus'ta kalır.
+- 2026-10-30: Öğün ve tabak ayrıştırması kullanıcının son 90 günlük kayıtlarından kişisel porsiyon alır (tartılmış tabaklarla ölçümde gram hatası ~%21 → ~%15).
 - Backend'i olmayan kontrol gösterilmez (hesabı sil, verilerimi indir dahil) ve demo veri üretilmez.
 - Responsive davranış `DESIGN_SYSTEM.md` "Responsive sözleşmesi"ne uyar: 1024 kabuğu telefon ve web düzeni arasında değiştirir, 768 sayfa içi tablet düzenlerini açar, dokunma hedefi ≥44 px'tir.
 - 2026-10-22: Tema ve erişilebilirlik ayarları (`data-appearance`, `data-density`, şeffaflığı azalt, hareketi azalt) dashboard ve auth sayfalarında uygulanır ve ilk boyamadan önce yazılır. Eski "public/auth sayfaları light kalır" kararının yerine geçti; `/` ve `/onboarding` yalnız yönlendirir. Görünüm ayarları tarayıcıda (`localStorage`) kalır.
@@ -100,7 +105,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - `user`: 5/gün
   - `tester`: 20/gün
   - `admin`: 100/gün
-- Sahip hesaplar (sahip ve partneri) kullanıcı bazlı override ile 1000/gün alır. Override rol limitinin yerine geçer ve `app_private.ai_usage_overrides` içinde yalnız admin SQL ile yönetilir; kullanıcı ID'leri migration'a veya repoya yazılmaz. Kullanıcı override okuyamaz, yazamaz ve kendi limitini yükseltemez.
+- Sahip hesaplar (sahip ve partneri) ve E2E test hesabı (2026-10-30, AI uçtan uca testleri için) kullanıcı bazlı override ile 1000/gün alır. Override rol limitinin yerine geçer ve `app_private.ai_usage_overrides` içinde yalnız admin SQL ile yönetilir; kullanıcı ID'leri migration'a veya repoya yazılmaz. Kullanıcı override okuyamaz, yazamaz ve kendi limitini yükseltemez.
 - Günlük limit server-side RPC ile uygulanır; frontend role bilgisine güvenilmez.
 - Explicit memory komutları AI sağlayıcısına gitmediği için günlük AI kotası tüketmez.
 - Normal chat için günlük limit provider çağrısından önce uygulanır; consume sonrası provider veya persistence hatasında kullanım sayacı geri alınmaz. Public beta için basit ve güvenli karar budur.

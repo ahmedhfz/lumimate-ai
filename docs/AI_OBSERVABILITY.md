@@ -38,10 +38,10 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - `provider_error`
 - `validation_error`
 - `auth_error`
-- `nutrition_parse` (`/api/nutrition/parse`, öğün metni)
+- `nutrition_parse` (`/api/nutrition/parse`, öğün metni ve tabak fotoğrafı)
 - `nutrition_label` (`/api/nutrition/parse`, besin tablosu fotoğrafı)
 
-Beslenme route'u bütün sonuçlarını kendi route type'ıyla yazar (`route = '/api/nutrition/parse'`); başarı/başarısızlık `success` ve `error_type` ile ayrılır. Yalnız `kind` belirlenemeyen geçersiz istekler `validation_error` olur. `prompt_version` `nutrition-meal-v1` veya `nutrition-label-v1`'dir. Ek hata tipleri: istek doğrulama kodları (`meal_text_too_long`, `label_image_too_large`, `invalid_parse_kind` vb.), `nutrition_context_read_failed` (bugünkü kayıtlar veya kütüphane sunucuda okunamadı; kota tüketilmez) ve `invalid_provider_output` (model çıktısı JSON değil ya da uygulama sınırlarını aşıyor; `error_message` yalnız alan yolu ve kural adını içerir).
+Beslenme route'u bütün sonuçlarını kendi route type'ıyla yazar (`route = '/api/nutrition/parse'`); başarı/başarısızlık `success` ve `error_type` ile ayrılır. Yalnız `kind` belirlenemeyen geçersiz istekler `validation_error` olur. `prompt_version` `nutrition-meal-v2`, `nutrition-plate-v1` (tabak fotoğrafı) veya `nutrition-label-v1`'dir. Ek hata tipleri: istek doğrulama kodları (`meal_text_too_long`, `label_image_too_large`, tabakta `plate_image_too_large`/`invalid_plate_image`/`missing_plate_image`, `invalid_parse_kind` vb.), `nutrition_context_read_failed` (bugünkü kayıtlar veya kütüphane sunucuda okunamadı; kota tüketilmez) ve `invalid_provider_output` (model çıktısı JSON değil ya da uygulama sınırlarını aşıyor; `error_message` yalnız alan yolu ve kural adını içerir).
 
 Provider kaynaklı hata tipleri (chat'te `provider_error` route type ile; beslenme route'unda kendi route type'ıyla):
 
@@ -68,7 +68,7 @@ Loglanmaz:
 - API key, token, secret, private key.
 - Raw provider payload.
 - Raw onboarding answers, preview veya draft id.
-- Beslenme route'unda öğün metni, etiket fotoğrafı, ürün adı, bugünkü kayıtlar ve yemek kütüphanesi.
+- Beslenme route'unda öğün metni, tabak ve etiket fotoğrafı, ürün adı, bugünkü kayıtlar, yemek kütüphanesi ve kişisel porsiyonlar.
 
 RLS:
 

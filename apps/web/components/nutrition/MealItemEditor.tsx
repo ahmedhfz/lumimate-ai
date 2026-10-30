@@ -11,8 +11,9 @@ import { cn } from "@/lib/utils";
 type MealItemEditorProps = {
   draft: MealDraft;
   idPrefix: string;
-  onChange: (draft: MealDraft) => void;
-  /** Öğün seçimi (onay kartında kalemi başka öğüne taşımak, kayıtlı kalemi düzenlemek). */
+  /** Tek alan değişimi; türetilen alanları (gram → kcal/makro) çağıran hesaplar (meal-draft.ts editMealDraft). */
+  onChange: <K extends keyof MealDraft>(key: K, value: MealDraft[K]) => void;
+  /** Öğün seçimi (kayıtlı kalemi başka öğüne taşımak için). */
   showMeal?: boolean;
 };
 
@@ -53,11 +54,9 @@ const numberFields = [
   { key: "fat_g", label: "Yağ (g)", inputMode: "decimal" },
 ] as const;
 
-// Tek öğün kaleminin düzenlenebilir alanları (cam form): onay kartında AI önerisini düzeltmek ve kayıtlı kalemi
-// güncellemek için. Değerler metin tutulur; doğrulama meal-draft.ts validateMealDraft ile kayıtta yapılır.
-export function MealItemEditor({ draft, idPrefix, onChange, showMeal = true }: MealItemEditorProps) {
-  const update = <K extends keyof MealDraft>(key: K, value: MealDraft[K]) => onChange({ ...draft, [key]: value });
-
+// Kayıtlı öğün kaleminin düzenlenebilir alanları (cam form, öğün detayı). Değerler metin tutulur; doğrulama
+// meal-draft.ts validateMealDraft ile kayıtta yapılır.
+export function MealItemEditor({ draft, idPrefix, onChange: update, showMeal = true }: MealItemEditorProps) {
   return (
     <div className="grid gap-3">
       <TextField
