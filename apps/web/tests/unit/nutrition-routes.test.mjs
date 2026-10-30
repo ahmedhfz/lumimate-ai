@@ -283,7 +283,7 @@ test("barcode: Open Food Facts bulunamadı, eksik, yoğun ve zaman aşımı duru
   assert.deepEqual(await (await getBarcode("8690000000001")).json(), { status: "not_found" });
 
   stubFetch(() => Response.json({ status: 1, product: { product_name: "X", nutriments: {} } }));
-  assert.deepEqual(await (await getBarcode("8690000000001")).json(), { status: "incomplete" });
+  assert.deepEqual(await (await getBarcode("8690000000001")).json(), { status: "incomplete", name: "X" }, "ad etikete ön dolu geçer");
 
   stubFetch(() => new Response("", { status: 429 }));
   assert.equal((await getBarcode("8690000000001")).status, 503);

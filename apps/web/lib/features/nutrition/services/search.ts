@@ -21,16 +21,20 @@ export async function requestFoodSearch(query: string, signal?: AbortSignal): Pr
   }
 }
 
-export type BarcodeLookup = { status: "found"; product: BarcodeProduct } | { status: "not_found" | "incomplete" };
+export type BarcodeLookup =
+  | { status: "found"; product: BarcodeProduct }
+  | { status: "not_found" }
+  | { status: "incomplete"; name: string | null };
 
 export async function requestBarcodeLookup(code: string, signal?: AbortSignal): Promise<MutationResult<BarcodeLookup>> {
   try {
     const response = await fetch(`/api/nutrition/barcode?code=${encodeURIComponent(code)}`, { signal });
-    const data = (await response.json().catch(() => ({}))) as Partial<BarcodeLookup> & { product?: BarcodeProduct; error?: string };
+    const data = (await response.json().catch(() => ({}))) as { status?: string; product?: BarcodeProduct; name?: unknown; error?: string };
 
     if (!response.ok) return { ok: false, error: data.error || "Ürün bilgisi alınamadı. Tekrar dene." };
     if (data.status === "found" && data.product) return { ok: true, data: { status: "found", product: data.product } };
-    return { ok: true, data: { status: data.status === "incomplete" ? "incomplete" : "not_found" } };
+    if (data.status === "incomplete") return { ok: true, data: { status: "incomplete", name: typeof data.name === "string" ? data.name : null } };
+    return { ok: true, data: { status: "not_found" } };
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     return { ok: false, error: "Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene." };
