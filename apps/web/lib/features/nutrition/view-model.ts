@@ -131,13 +131,25 @@ export function weightSavedMessage(weightKg: number, dateKey: string, todayKey: 
 }
 
 const timeFormatter = new Intl.DateTimeFormat("tr-TR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: TIME_ZONE });
+const dateKeyFormatter = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: TIME_ZONE });
 
-/** Öğünün saati: öğündeki ilk kaydın saati (sıralamadan bağımsız, en erken created_at); kayıt yoksa null. */
-export function mealStartTime(entries: readonly { created_at?: string | null }[]) {
+/** Anın İstanbul takvim günü ("YYYY-MM-DD"). */
+function istanbulDateKey(time: number) {
+  const parts = Object.fromEntries(dateKeyFormatter.formatToParts(new Date(time)).map((part) => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+/**
+ * Öğünün saati: öğünün kendi gününde girilen ilk kaydının saati (sıralamadan bağımsız, en erken created_at). Yeme saati
+ * ayrıca tutulmaz; geçmiş güne sonradan girilen kayıt (created_at günü öğünün günü değil) saat sayılmaz. Uygun kayıt
+ * yoksa null (saat gösterilmez).
+ */
+export function mealStartTime(entries: readonly { created_at?: string | null }[], dayKey: string) {
   let earliest: number | null = null;
   for (const entry of entries) {
     const time = entry.created_at ? new Date(entry.created_at).getTime() : Number.NaN;
-    if (!Number.isNaN(time) && (earliest === null || time < earliest)) earliest = time;
+    if (Number.isNaN(time) || istanbulDateKey(time) !== dayKey) continue;
+    if (earliest === null || time < earliest) earliest = time;
   }
   return earliest === null ? null : timeFormatter.format(new Date(earliest));
 }
@@ -313,15 +325,28 @@ export function weightChartPoints(points: readonly { index: number; kg: number }
 
 type WeekKcal = Pick<NutritionWeekDay, "day" | "kcal" | "entry_count">;
 
-export type WeeklyBar = { day: string; kcal: number; logged: boolean; heightPct: number; over: boolean; isToday: boolean };
+export type WeeklyBar = {
+  day: string;
+  kcal: number;
+  logged: boolean;
+  heightPct: number;
+  over: boolean;
+  isToday: boolean;
+  /** Ekranda seçili gün (yalnız pencerede ise). */
+  isSelected: boolean;
+  /** Güçlü vurgu: seçili gün penceredeyse o, değilse bugün. */
+  highlighted: boolean;
+};
 
 /**
  * 7 günlük kalori çubukları; ölçek hedefin ve en yüksek günün %8 üstü. Ortalama yalnız kayıt girilen günlerden;
- * loggedDays kayıt girilen gün, overDays hedefi aşan gün sayısıdır.
+ * loggedDays kayıt girilen gün, overDays hedefi aşan gün sayısıdır. Pencere bugüne göredir; vurgu ekranda seçili güne
+ * (`selectedKey`, varsayılan bugün) gider, seçili gün pencere dışındaysa bugünde kalır.
  */
-export function buildWeeklyBars(week: readonly WeekKcal[], kcalTarget: number, todayKey: string) {
+export function buildWeeklyBars(week: readonly WeekKcal[], kcalTarget: number, todayKey: string, selectedKey: string = todayKey) {
   const maxKcal = Math.max(0, ...week.map((day) => day.kcal));
   const scale = Math.max(kcalTarget, maxKcal, 1) * 1.08;
+  const highlightKey = week.some((day) => day.day === selectedKey) ? selectedKey : todayKey;
   const bars: WeeklyBar[] = week.map((day) => ({
     day: day.day,
     kcal: day.kcal,
@@ -329,6 +354,8 @@ export function buildWeeklyBars(week: readonly WeekKcal[], kcalTarget: number, t
     heightPct: day.entry_count > 0 ? Math.max(4, Math.min(100, (day.kcal / scale) * 100)) : 0,
     over: kcalTarget > 0 && day.kcal > kcalTarget,
     isToday: day.day === todayKey,
+    isSelected: day.day === selectedKey,
+    highlighted: day.day === highlightKey,
   }));
   const logged = week.filter((day) => day.entry_count > 0);
   const average = logged.length ? Math.round(logged.reduce((sum, day) => sum + day.kcal, 0) / logged.length) : null;

@@ -9,6 +9,7 @@ import { buildUserMemoryContext } from "@/lib/ai/memory-builder";
 import { handleExplicitMemoryCommand, isExplicitMemoryCommand } from "@/lib/ai/memory-service";
 import {
   AiMessageRow,
+  MAX_USER_MESSAGE_LENGTH,
   TODAY_ASSISTANT_PROMPT_VERSION,
   buildTodayAssistantRequest,
   buildUserAIContextMessage,
@@ -21,6 +22,7 @@ import {
   toTokenUsage,
 } from "@/lib/ai/today-assistant";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session-user";
 import {
   cleanThreadId,
   createChatThread,
@@ -34,7 +36,6 @@ import {
 } from "@/lib/ai/chat-threads";
 
 const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL?.trim() || "claude-sonnet-5-5";
-const MAX_MESSAGE_LENGTH = 1200;
 const MAX_CONTEXT_MESSAGES = 10;
 const CHAT_HISTORY_PAGE_SIZE = 1000;
 type MemoryActionPayload = {
@@ -49,7 +50,7 @@ type ChatHistoryMessageRow = AiMessageRow & {
 };
 
 function cleanUserMessage(value: unknown) {
-  return typeof value === "string" ? value.trim().slice(0, MAX_MESSAGE_LENGTH) : "";
+  return typeof value === "string" ? value.trim().slice(0, MAX_USER_MESSAGE_LENGTH) : "";
 }
 
 function logAiChatError(scope: string, error: unknown) {
@@ -230,14 +231,11 @@ function captureAIChatException({
 
 async function getAuthenticatedUser() {
   const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
+  const { user, error: userError } = await getSessionUser(supabase);
 
   if (userError || !user) {
     if (userError && !isAuthSessionMissingError(userError)) {
-      logAiChatError("auth.getUser", userError);
+      logAiChatError("auth.getClaims", userError);
     }
 
     return { supabase, user: null };

@@ -88,16 +88,16 @@ function DateGroup({
                     "relative flex w-full min-w-0 items-center gap-[10px] border text-left text-[var(--ink)] transition-colors duration-200 disabled:cursor-default",
                     "[@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--tint)]",
                     aside
-                      ? "min-h-[46px] rounded-[14px] px-[12px] text-[14px]"
-                      : "min-h-[52px] rounded-[16px] px-[14px] text-[15px] leading-[20px] lg:min-h-[50px]",
+                      ? "min-h-[46px] rounded-[14px] px-[12px]"
+                      : "min-h-[52px] rounded-[16px] px-[14px] lg:min-h-[50px]",
                     active
-                      ? "border-[var(--glass-border)] bg-[var(--tint)] font-[650] text-[var(--pri-text)] shadow-[inset_0_1px_0_var(--glass-hi)]"
-                      : cn("border-transparent bg-transparent", aside ? "font-[550]" : "font-semibold"),
+                      ? "border-[var(--glass-border)] bg-[var(--tint)] font-semibold text-[var(--pri-text)] shadow-[inset_0_1px_0_var(--glass-hi)]"
+                      : "border-transparent bg-transparent font-medium",
                   )}
                 >
-                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                  <span className="min-w-0 flex-1 truncate text-lm-body">{label}</span>
                   {!aside && time ? (
-                    <span className="lm-mut flex-none text-[12px] font-semibold leading-[16px]">{time}</span>
+                    <span className="lm-mut flex-none text-lm-footnote font-medium">{time}</span>
                   ) : null}
                 </button>
               </li>
@@ -123,12 +123,8 @@ export const ThreadList = memo(function ThreadList({
 }: ThreadListProps) {
   if (!groups.length) {
     return (
-      <p className={cn("lm-mut m-0 text-[14px] font-medium leading-[20px]", variant === "aside" ? "px-[10px] py-[12px]" : "py-[8px]")}>
-        {status === "loading"
-          ? "Sohbetler yükleniyor…"
-          : status === "error"
-            ? "Sohbetler yüklenemedi."
-            : "Henüz sohbet yok. İlk mesajını yazdığında burada görünür."}
+      <p className={cn("lm-mut m-0 text-lm-footnote", variant === "aside" ? "px-[10px] py-[12px]" : "py-[8px]")}>
+        {status === "loading" ? "Yükleniyor…" : status === "error" ? "Sohbetler yüklenemedi." : "Henüz sohbet yok."}
       </p>
     );
   }

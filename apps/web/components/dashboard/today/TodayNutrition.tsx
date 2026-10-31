@@ -48,10 +48,14 @@ function nutritionView({ day, loading, error }: TodayNutritionProps) {
 
 const iconBox = "grid flex-none place-items-center bg-lm-ok-soft text-lm-ok-text";
 
-/** Mobil (P2): Bugün'ün altındaki "Beslenme · N kcal kaldı" satırı (→ Beslenme). */
+/**
+ * Mobil (P2): Bugün'ün altındaki beslenme satırı (→ Beslenme): başlık, kalan kcal ve günün kcal çubuğu (yüklenirken boş
+ * çubuk, hedef yoksa ya da okunamadıysa not).
+ */
 export function NutritionRow(props: TodayNutritionProps) {
   const view = nutritionView(props);
   const ready = view.kind === "ready";
+  const note = view.kind === "setup" ? "Hedeflerini kuralım" : view.kind === "error" ? "Yüklenemedi" : null;
 
   return (
     <Link
@@ -63,20 +67,20 @@ export function NutritionRow(props: TodayNutritionProps) {
         <SolarIcon name="chef-hat-minimalistic" size={20} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-[6px]">
-        <span className="break-words text-[15px] font-[650] leading-5">
-          Beslenme ·{" "}
-          <span className={cn("font-medium", ready && view.remaining.over ? "text-lm-rose-text" : "lm-mut")}>
-            {ready
-              ? `${formatCount(view.remaining.amount)} kcal ${view.remaining.over ? "fazla" : "kaldı"}`
-              : view.kind === "setup"
-                ? "Hedeflerini kuralım"
-                : view.kind === "error"
-                  ? "Yüklenemedi"
-                  : "Yükleniyor…"}
-          </span>
+        <span className="text-lm-body font-semibold">
+          Beslenme
+          {ready ? (
+            <span className={cn("font-normal", view.remaining.over ? "text-lm-rose-text" : "lm-mut")}>
+              {` · ${formatCount(view.remaining.amount)} kcal ${view.remaining.over ? "fazla" : "kaldı"}`}
+            </span>
+          ) : view.kind === "loading" ? (
+            <span className="sr-only"> yükleniyor…</span>
+          ) : null}
         </span>
-        {/* Hedef yokken ya da özet okunamadığında boş çubuk "0 kcal" gibi okunmasın diye çubuk gösterilmez. */}
-        {view.kind === "setup" || view.kind === "error" ? null : (
+        {/* Hedef yokken ya da özet okunamadığında boş çubuk "0 kcal" gibi okunmasın diye çubuk yerine kısa not. */}
+        {note ? (
+          <span className="lm-mut text-lm-footnote font-medium">{note}</span>
+        ) : (
           <span aria-hidden="true" className="block h-[6px] overflow-hidden rounded-full bg-lm-track">
             <span
               className="block h-[6px] rounded-full"
@@ -103,7 +107,7 @@ export function NutritionCard({ className, ...props }: TodayNutritionProps & { c
       href={nutritionHref}
       aria-label={
         view.kind === "ready"
-          ? `Beslenme: ${formatCount(view.remaining.amount)} kcal ${view.remaining.over ? "fazla" : "kaldı"}. Beslenme'yi aç`
+          ? `Beslenme: ${formatCount(view.remaining.amount)} kcal ${view.remaining.over ? "fazla" : "kaldı"}, ${formatCount(view.consumed)} / ${formatCount(view.target)} kcal. Beslenme'yi aç`
           : "Beslenme'yi aç"
       }
       className={cn("glass-card lm-rise lm-hv flex-col gap-[12px] rounded-[30px] p-[18px] text-left text-lm-ink", className)}
@@ -113,9 +117,9 @@ export function NutritionCard({ className, ...props }: TodayNutritionProps & { c
         <span aria-hidden="true" className={cn(iconBox, "h-[40px] w-[40px] rounded-[13px]")}>
           <SolarIcon name="chef-hat-minimalistic" size={19} />
         </span>
-        <span className="min-w-0 flex-1 text-[15px] font-[650]">Beslenme</span>
+        <span className="min-w-0 flex-1 text-lm-headline font-semibold">Beslenme</span>
         {view.kind === "ready" ? (
-          <span className="lm-mut inline-flex items-center gap-[5px] text-[13px] font-semibold">
+          <span className="lm-mut inline-flex items-center gap-[5px] text-lm-footnote font-medium">
             <SolarIcon name="waterdrop" size={14} color="#4E8DF7" />
             <span className="sr-only">Su: </span>
             {formatLiters(view.water)}
@@ -126,18 +130,12 @@ export function NutritionCard({ className, ...props }: TodayNutritionProps & { c
 
       {view.kind === "ready" ? (
         <>
+          {/* Kalan kcal tek biçimde: tüketilen / hedef ayrıca yazılmaz (çubuk oranı gösterir). */}
           <span className="flex flex-wrap items-baseline gap-x-[6px]">
-            <span
-              className={cn(
-                "text-[26px] font-[650] leading-[30px] tracking-[-0.03em]",
-                view.remaining.over && "text-lm-rose-text",
-              )}
-            >
+            <span className={view.remaining.over ? "text-lm-title2 font-semibold text-lm-rose-text" : "text-lm-title2 font-semibold"}>
               {formatCount(view.remaining.amount)}
             </span>
-            <span className="lm-mut text-[13px] font-semibold">
-              kcal {view.remaining.over ? "fazla" : "kaldı"} · {formatCount(view.consumed)} / {formatCount(view.target)}
-            </span>
+            <span className="lm-mut text-lm-footnote font-medium">kcal {view.remaining.over ? "fazla" : "kaldı"}</span>
           </span>
           <span aria-hidden="true" className="block h-[8px] w-full overflow-hidden rounded-full bg-lm-track">
             <span
@@ -152,8 +150,8 @@ export function NutritionCard({ className, ...props }: TodayNutritionProps & { c
           <span className="grid w-full grid-cols-3 gap-[8px]">
             {view.macros.map((macro) => (
               <span key={macro.name} className="flex min-w-0 flex-col gap-[3px]">
-                <span className="lm-mut text-[12px] font-semibold">{macro.name}</span>
-                <span className="truncate text-[13px] font-[650]">
+                <span className="lm-mut text-lm-footnote font-medium">{macro.name}</span>
+                <span className="truncate text-lm-footnote font-semibold">
                   {formatCount(macro.value)} <span className="lm-mut font-medium">/ {formatCount(macro.target)} g</span>
                 </span>
                 <span aria-hidden="true" className="mt-[2px] block h-[5px] overflow-hidden rounded-full bg-lm-track">
@@ -171,14 +169,9 @@ export function NutritionCard({ className, ...props }: TodayNutritionProps & { c
           </span>
         </>
       ) : view.kind === "setup" ? (
-        <span className="flex flex-col gap-[4px]">
-          <span className="text-[17px] font-[650] leading-[22px]">Hedeflerini kuralım</span>
-          <span className="lm-mut text-[13px] font-medium leading-[18px]">
-            Kalori ve makro hedeflerin Beslenme&apos;de birkaç soruyla hesaplanır.
-          </span>
-        </span>
+        <span className="text-lm-body font-medium">Hedeflerini kuralım</span>
       ) : view.kind === "error" ? (
-        <span className="lm-mut text-[13px] font-medium">Beslenme özeti yüklenemedi.</span>
+        <span className="lm-mut text-lm-footnote font-medium">Beslenme özeti yüklenemedi.</span>
       ) : (
         <span role="status" className="flex flex-col gap-[10px]">
           <span className="sr-only">Beslenme yükleniyor…</span>

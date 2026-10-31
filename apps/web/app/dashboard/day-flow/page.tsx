@@ -6,7 +6,6 @@ import { SolarIcon } from "@/components/icons/solar";
 import { TaskDetailSheet } from "@/components/tasks/TaskDetailSheet";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
-import { longDateLabel } from "@/components/tasks/task-visuals";
 import { Button, ErrorNotice, useRetry } from "@/components/ui/glass";
 import { FlowSnake } from "@/components/dashboard/day-flow/FlowSnake";
 import { FlowTaskGrid } from "@/components/dashboard/day-flow/FlowTaskGrid";
@@ -18,7 +17,7 @@ import {
   useToggleTaskWithToast,
   useUndoDeleteWithToast,
 } from "@/components/dashboard/today/today-hooks";
-import { isOpenTask, isTaskInProgress } from "@/components/dashboard/today/today-model";
+import { datePillLabel, isOpenTask, isTaskInProgress } from "@/components/dashboard/today/today-model";
 import { selectTasksForDate } from "@/lib/features/tasks/selectors";
 import { getTodayDateKey, type AppTask, type TaskFormValues } from "@/lib/task-data";
 import { useDashboardDefaultTaskRange, useDashboardTasks } from "@/lib/use-dashboard-data";
@@ -86,7 +85,7 @@ export default function DayFlowPage() {
           <Link
             href="/dashboard/today"
             aria-label="Bugün'e dön"
-            className="lm-btn2 glass-control lm-hv mb-[14px] hidden gap-[2px] pl-[8px] pr-[16px] font-[650] lg:inline-flex"
+            className="lm-btn2 glass-control lm-hv mb-[14px] hidden gap-[2px] pl-[8px] pr-[16px] lg:inline-flex"
           >
             <SolarIcon name="alt-arrow-left" size={17} />
             Bugün
@@ -94,7 +93,8 @@ export default function DayFlowPage() {
           <h1 id={titleId} className="lm-h1">
             Gün Akışı
           </h1>
-          <p className="lm-sub">{longDateLabel(todayKey, todayKey)} ritmini takip et.</p>
+          {/* Bugün'deki tarih hapıyla aynı biçim ("Cuma, 30 Ekim"). */}
+          <p className="lm-sub">{datePillLabel(todayKey)}</p>
         </div>
         <div className="flex flex-wrap gap-[8px] md:gap-[10px]">
           <button
@@ -105,7 +105,7 @@ export default function DayFlowPage() {
             <SolarIcon name="add-circle" size={16} />
             Görev
           </button>
-          <Link href="/dashboard/plan" className="lm-btn lm-hv h-[44px] gap-[6px] rounded-full px-[16px] text-[14px] lg:px-[18px]">
+          <Link href="/dashboard/plan" className="lm-btn lm-hv h-[44px] gap-[6px] rounded-full px-[16px] lg:px-[18px]">
             <SolarIcon name="pen" variant="bold" size={16} />
             Planı düzenle
           </Link>
@@ -137,8 +137,7 @@ export default function DayFlowPage() {
               <SolarIcon name="routing-2" size={24} />
             </span>
             <h2 className="lm-h2 mt-[14px]">Bugünün akışı boş</h2>
-            <p className="lm-sub max-w-[340px]">İlk görevi ekleyince gün akışın burada saat sırasıyla görünür.</p>
-            <Button className="mt-[18px]" size="md" onClick={() => setCreateOpen(true)}>
+            <Button className="mt-[16px]" size="md" onClick={() => setCreateOpen(true)}>
               Görev ekle
             </Button>
           </section>
@@ -181,12 +180,7 @@ export default function DayFlowPage() {
               </div>
             </section>
             <div className="hidden md:block">
-              <FlowTaskGrid
-                tasks={todayTasks}
-                shownCount={wave.tasks.length}
-                onOpenTask={openTask}
-                onToggleTask={toggle}
-              />
+              <FlowTaskGrid tasks={todayTasks} onOpenTask={openTask} onToggleTask={toggle} />
             </div>
           </>
         )}

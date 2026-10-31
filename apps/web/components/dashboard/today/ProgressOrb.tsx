@@ -15,7 +15,7 @@ type ProgressOrbProps = {
   taskCount: number;
   /** Giriş animasyonu: false iken sıvı boş başlar (P2 levelReady). */
   ready: boolean;
-  /** Görev listesinin durumu: yüklenirken ya da hata varken yüzde ve sayı yerine "—" gösterilir (yanıltıcı %0 yok). */
+  /** Görev listesinin durumu: yüklenirken ya da hata varken etiket gösterilmez, küre boş kalır (yanıltıcı %0 yok). */
   status?: "ready" | "loading" | "error";
   /** Tamamlama anında küre çevresinde halka atımı (P2 pulse). */
   pulse?: boolean;
@@ -24,6 +24,7 @@ type ProgressOrbProps = {
 };
 
 // P2/P3 sıvı küre: 224 px kutu, çevrede görev işaretleri, 176 px küre içinde iki dalga katmanı ve yüzde etiketi.
+// Görev sayısı çevredeki işaretlerde görünür; "x / y görev" yalnız ekran okuyucuya yazılır (aynı bilgi iki kez yok).
 export function ProgressOrb({
   ratio,
   percent,
@@ -114,34 +115,23 @@ export function ProgressOrb({
             style={{ background: "radial-gradient(ellipse, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 70%)" }}
           />
           <div className="absolute inset-0 grid place-items-center">
-            <p
-              className={cn(
-                "glass-tint m-0 flex flex-col items-center gap-[2px] rounded-[22px] px-[16px] pb-[9px] pt-[6px]",
-                styles.orbLabel,
-              )}
-              style={{ boxShadow: "inset 0 1px 0 var(--glass-hi), 0 8px 20px -8px rgba(65, 40, 130, 0.35)" }}
-            >
-              {status === "ready" ? (
-                <>
-                  <span className="text-[40px] font-[650] leading-[50px] tracking-[-0.04em]">
-                    %<CountUp value={ready ? percent : 0} />
-                  </span>
-                  <span className={cn("lm-mut text-[12px] font-semibold leading-4", styles.orbSub)}>
-                    {doneCount} / {taskCount} görev<span className="sr-only"> tamamlandı</span>
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span aria-hidden="true" className="text-[40px] font-[650] leading-[50px] tracking-[-0.04em]">
-                    —
-                  </span>
-                  <span className={cn("lm-mut text-[12px] font-semibold leading-4", styles.orbSub)}>
-                    <span className="sr-only">Görevler </span>
-                    {status === "error" ? "yüklenemedi" : "yükleniyor…"}
-                  </span>
-                </>
-              )}
-            </p>
+            {status === "ready" ? (
+              <p
+                className={cn("glass-tint m-0 rounded-[22px] px-[16px] py-[6px]", styles.orbLabel)}
+                style={{ boxShadow: "inset 0 1px 0 var(--glass-hi), 0 8px 20px -8px rgba(65, 40, 130, 0.35)" }}
+              >
+                <span aria-hidden="true" className="block text-lm-display font-semibold">
+                  %<CountUp value={ready ? percent : 0} />
+                </span>
+                <span className="sr-only">
+                  %{percent}, {doneCount} / {taskCount} görev tamamlandı
+                </span>
+              </p>
+            ) : (
+              <p className="sr-only">
+                Görevler {status === "error" ? "yüklenemedi" : "yükleniyor…"}
+              </p>
+            )}
           </div>
         </div>
       </div>

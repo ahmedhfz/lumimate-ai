@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getReferenceIndex } from "@/lib/nutrition-reference/dataset";
 import { normalizeSearchQuery, searchFoods } from "@/lib/nutrition-reference/food-search";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session-user";
 
 // "Ne yedin?" kutusunun araması: oturum sahibinin kütüphanesi (foods) ve besin referansı (USDA, Türkçe adlarla).
 // AI çağırmaz, kota tüketmez, kayıt yapmaz.
@@ -16,9 +17,7 @@ export async function GET(request: Request) {
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user } = await getSessionUser(supabase);
 
   if (!user) {
     return NextResponse.json({ error: "Oturum bulunamadi." }, { status: 401 });

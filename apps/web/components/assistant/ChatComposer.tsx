@@ -72,7 +72,7 @@ export function ChatComposer({ value, onChange, onSubmit, busy, surface }: ChatC
         enterKeyHint="send"
       />
       {showCounter ? (
-        <span id={counterId} className="lm-mut flex-none text-[12px] font-semibold tabular-nums">
+        <span id={counterId} className="lm-mut flex-none text-lm-caption font-medium tabular-nums">
           <span aria-hidden="true">
             {value.length}/{CHAT_MESSAGE_MAX_LENGTH}
           </span>

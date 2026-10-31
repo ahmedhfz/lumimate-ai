@@ -12,28 +12,33 @@ type WeeklyKcalCardProps = {
   week: NutritionWeekDay[] | null;
   kcalTarget: number;
   todayKey: string;
+  /** Ekranda seçili gün: penceredeyse vurgu ona gider (pencere bugüne göre kalır). */
+  selectedKey: string;
   onRetry: () => void;
 };
 
 const barFill = {
-  today: "linear-gradient(180deg, #4E8DF7, #6D4AFF)",
+  highlighted: "linear-gradient(180deg, #4E8DF7, #6D4AFF)",
   over: "linear-gradient(180deg, #FAB552, #F6A23A)",
   normal: "linear-gradient(180deg, rgba(134, 112, 255, 0.85), rgba(90, 49, 230, 0.85))",
 };
 
-// Son 7 günün kalorisi (İlerleme'deki "Son 7 gün" kartının dili: üç özet kutusu ve değerli çubuklar). Bugün mavi-mor,
-// hedefi aşan gün turuncu. Ortalama yalnız kayıt girilen günlerden. ≥768'de özet solda, çubuklar sağda.
-export function WeeklyKcalCard({ week, kcalTarget, todayKey, onRetry }: WeeklyKcalCardProps) {
+// Son 7 günün kalorisi (İlerleme'deki "Son 7 gün" kartının dili: üç özet kutusu ve değerli çubuklar). Seçili gün
+// (varsayılan bugün) mavi-mor ve kalın; geçmiş gün seçiliyken bugünün gün adının altında nokta kalır. Hedefi aşan gün
+// turuncu. Ortalama yalnız kayıt girilen günlerden. Hiç kayıt yoksa özet kutuları yerine tek satır; kayıtsız günün
+// çubuğunda değer yazılmaz. ≥768'de özet solda, çubuklar sağda.
+export function WeeklyKcalCard({ week, kcalTarget, todayKey, selectedKey, onRetry }: WeeklyKcalCardProps) {
   const ready = useAfterFirstFrame();
 
-  const result = week ? buildWeeklyBars(week, kcalTarget, todayKey) : null;
-  const stats = result
-    ? [
-        { label: "ort. kcal", value: result.average === null ? "–" : formatInteger(result.average) },
-        { label: "kayıtlı gün", value: `${result.loggedDays}/${result.bars.length}` },
-        { label: "hedef üstü", value: `${result.overDays} gün` },
-      ]
-    : [];
+  const result = week ? buildWeeklyBars(week, kcalTarget, todayKey, selectedKey) : null;
+  const stats =
+    result && result.average !== null
+      ? [
+          { label: "Ortalama", value: formatInteger(result.average), unit: " kcal" },
+          { label: "Kayıtlı gün", value: `${result.loggedDays}/${result.bars.length}`, unit: "" },
+          { label: "Hedef üstü", value: `${result.overDays} gün`, unit: "" },
+        ]
+      : [];
 
   return (
     <section
@@ -42,22 +47,24 @@ export function WeeklyKcalCard({ week, kcalTarget, todayKey, onRetry }: WeeklyKc
       style={{ animationDelay: "360ms" }}
     >
       <div className={styles.weekSummary}>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 md:flex-col md:items-start">
-          <h2 id="nutrition-week-title" className="lm-h2">
-            Son 7 gün
-          </h2>
-          <p className="lm-mut text-[13px] font-semibold">{`Hedef ${formatInteger(kcalTarget)} kcal`}</p>
-        </div>
+        <h2 id="nutrition-week-title" className="lm-h2">
+          Son 7 gün
+        </h2>
 
-        {result ? (
+        {stats.length > 0 ? (
           <dl className={cn("mt-3 grid grid-cols-3 gap-2", styles.weekStats)}>
             {stats.map((stat) => (
               <div key={stat.label} className="glass-tint flex min-w-0 flex-col-reverse justify-end rounded-[16px] px-[10px] py-[10px] min-[400px]:px-3">
-                <dt className="lm-mut text-[12px] font-semibold leading-4">{stat.label}</dt>
-                <dd className="whitespace-nowrap text-[20px] font-[650] leading-[26px] tracking-[-0.02em]">{stat.value}</dd>
+                <dt className="lm-mut text-lm-caption font-medium">{stat.label}</dt>
+                <dd className="whitespace-nowrap text-lm-title3 font-semibold">
+                  {stat.value}
+                  {stat.unit ? <span className="sr-only">{stat.unit}</span> : null}
+                </dd>
               </div>
             ))}
           </dl>
+        ) : result ? (
+          <p className="lm-mut mt-1 text-lm-footnote">Henüz kayıt yok</p>
         ) : null}
       </div>
 
@@ -67,36 +74,39 @@ export function WeeklyKcalCard({ week, kcalTarget, todayKey, onRetry }: WeeklyKc
             {result.bars.map((bar) => (
               <li key={bar.day} className={styles.weekCol}>
                 <span className="sr-only">
-                  {`${formatDateKey(bar.day)}: ${bar.logged ? `${formatInteger(bar.kcal)} kcal` : "kayıt yok"}${bar.over ? ", hedefin üstünde" : ""}`}
+                  {`${formatDateKey(bar.day)}: ${bar.logged ? `${formatInteger(bar.kcal)} kcal` : "kayıt yok"}${bar.over ? ", hedefin üstünde" : ""}${
+                    bar.isSelected && !bar.isToday ? ", seçili gün" : bar.isToday && !bar.isSelected ? ", bugün" : ""
+                  }`}
                 </span>
-                <span aria-hidden="true" className={cn(styles.weekValue, bar.isToday ? "text-lm-ink" : "text-lm-ink2")}>
-                  {bar.logged ? formatInteger(bar.kcal) : "–"}
+                <span aria-hidden="true" className={cn(styles.weekValue, bar.highlighted ? "text-lm-ink" : "text-lm-ink2")}>
+                  {bar.logged ? formatInteger(bar.kcal) : null}
                 </span>
                 <span aria-hidden="true" className={cn("glass-tint", styles.weekPill)}>
                   <span
                     className={styles.weekFill}
                     style={{
                       height: `${ready ? bar.heightPct : 0}%`,
-                      background: bar.over ? barFill.over : bar.isToday ? barFill.today : barFill.normal,
+                      background: bar.over ? barFill.over : bar.highlighted ? barFill.highlighted : barFill.normal,
                     }}
                   />
                 </span>
                 <span
                   aria-hidden="true"
-                  className={cn(styles.weekDay, bar.isToday ? "font-bold text-lm-ink" : "font-semibold text-lm-ink2")}
+                  className={cn(
+                    styles.weekDay,
+                    bar.highlighted ? "font-semibold text-lm-ink" : "font-medium text-lm-ink2",
+                    bar.isToday && !bar.highlighted && styles.weekToday,
+                  )}
                 >
                   {formatWeekdayKey(bar.day)}
                 </span>
               </li>
             ))}
           </ul>
-          {result.overDays > 0 ? (
-            <p className="lm-mut mt-3 text-[12px] font-medium leading-4">Hedefi aşan günler turuncu.</p>
-          ) : null}
         </div>
       ) : (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 md:mt-0 md:self-center">
-          <p className="lm-mut text-[14px] font-medium">Haftalık özet yüklenemedi.</p>
+          <p className="lm-mut text-lm-body">Haftalık özet yüklenemedi.</p>
           <Button variant="tint" onClick={onRetry}>
             Tekrar dene
           </Button>

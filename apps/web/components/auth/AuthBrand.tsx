@@ -4,13 +4,15 @@ import styles from "./auth.module.css";
 
 // Web (≥1024) sol kolonu (P3 .lm-abrand): sıvı küre, "Gününü sakin bir ritimle yönet" ve 3 madde. 1024 altında gizli.
 
-const features: { icon: SolarIconName; title: string; text: string }[] = [
-  { icon: "checklist-minimalistic", title: "Görev ve plan", text: "Gün Akışı, haftalık plan ve odak görevi" },
-  { icon: "chef-hat-minimalistic", title: "Beslenme", text: "Öğün, su ve kilo; hedefler sana göre hesaplanır" },
-  { icon: "stars", title: "Lumi asistanı", text: "Tonunu seçtiğin, seni zamanla tanıyan AI" },
+const features: { icon: SolarIconName; title: string }[] = [
+  { icon: "checklist-minimalistic", title: "Görev ve plan" },
+  { icon: "chef-hat-minimalistic", title: "Beslenme" },
+  { icon: "stars", title: "Lumi asistanı" },
 ];
 
-// Dekoratif küre: iki dalga katmanı yavaşça kayar, küre nefes alır ("Hareketi azalt"ta durur).
+// Dekoratif küre: iki dalga katmanı yavaşça kayar, küre nefes alır ("Hareketi azalt"ta durur). Döngüler
+// `var(--lm-loop, infinite)` tur oynar: dokunmatik geniş ekranda (yatay tablet) .orb --lm-loop: 2 verir (auth.module.css).
+// Dalga deseni 176 px'te tekrarlandığı için duruşta sıçrama olmaz.
 function AuthOrb() {
   return (
     <div className={styles.orb} aria-hidden="true">
@@ -18,7 +20,10 @@ function AuthOrb() {
         className="absolute left-[12px] top-[12px] h-[200px] w-[200px] rounded-full"
         style={{ background: "radial-gradient(circle, rgba(109, 74, 255, 0.34) 0%, rgba(109, 74, 255, 0) 70%)" }}
       />
-      <div className="absolute left-[24px] top-[24px] h-[176px] w-[176px] animate-[lmBreath_6s_ease-in-out_infinite]">
+      <div
+        className="absolute left-[24px] top-[24px] h-[176px] w-[176px]"
+        style={{ animation: "lmBreath 6s ease-in-out var(--lm-loop, infinite)" }}
+      >
         <div
           className="relative h-[176px] w-[176px] overflow-hidden rounded-full"
           style={{
@@ -34,7 +39,8 @@ function AuthOrb() {
               width="352"
               height="230"
               viewBox="0 0 352 230"
-              className="absolute left-0 top-0 max-w-none animate-[lmWave_7s_linear_infinite_reverse] opacity-60"
+              className="absolute left-0 top-0 max-w-none opacity-60"
+              style={{ animation: "lmWave 7s linear var(--lm-loop, infinite) reverse" }}
             >
               <defs>
                 <linearGradient id="lmAuthWaveBack" x1="0" y1="0" x2="0" y2="1">
@@ -48,7 +54,8 @@ function AuthOrb() {
               width="352"
               height="230"
               viewBox="0 0 352 230"
-              className="absolute left-0 top-[6px] max-w-none animate-[lmWave_4.6s_linear_infinite] opacity-[0.88]"
+              className="absolute left-0 top-[6px] max-w-none opacity-[0.88]"
+              style={{ animation: "lmWave 4.6s linear var(--lm-loop, infinite)" }}
             >
               <defs>
                 <linearGradient id="lmAuthWaveFront" x1="0" y1="0" x2="0" y2="1">
@@ -81,21 +88,14 @@ export function AuthBrand() {
   return (
     <section className={cn(styles.brand, "animate-lm-rise")} aria-label="LumiMate AI">
       <AuthOrb />
-      <p className={cn("lm-cap", styles.brandCap)} lang="en">
-        LumiMate AI
-      </p>
       <p className={styles.brandTitle}>Gününü sakin bir ritimle yönet</p>
-      <p className={styles.brandSub}>Görevlerin, planın, beslenmen ve seni tanıyan bir asistan tek yerde.</p>
       <ul className={styles.features}>
         {features.map((feature) => (
           <li key={feature.title} className={styles.feature}>
             <span className={cn("glass-control", styles.featureIcon)} aria-hidden="true">
               <SolarIcon name={feature.icon} size={20} />
             </span>
-            <span className={styles.featureText}>
-              <span className={styles.featureTitle}>{feature.title}</span>
-              <span className={styles.featureSub}>{feature.text}</span>
-            </span>
+            {feature.title}
           </li>
         ))}
       </ul>

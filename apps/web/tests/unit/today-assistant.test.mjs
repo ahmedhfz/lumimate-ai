@@ -4,6 +4,7 @@ import test from "node:test";
 import Anthropic from "@anthropic-ai/sdk";
 
 import {
+  MAX_USER_MESSAGE_LENGTH,
   buildTodayAssistantRequest,
   createClaudeClient,
   describeProviderError,
@@ -76,6 +77,48 @@ test("toClaudeMessages boş history'de context ve son mesajı tek user turu olar
   assert.equal(messages[0].role, "user");
   assert.equal(messages[0].content[0].text, USER_CONTEXT);
   assert.match(messages[0].content[1].text, /Bugün nasıl gidiyorum\?/);
+});
+
+test("toClaudeMessages geçmiş satırlarını rol sınırıyla keser", () => {
+  const messages = toClaudeMessages(
+    [row("user", "u".repeat(50_000)), row("assistant", "a".repeat(50_000))],
+    "Sonra?",
+    USER_CONTEXT,
+  );
+
+  assert.deepEqual(
+    messages.map((message) => message.role),
+    ["user", "assistant", "user"],
+  );
+  assert.equal(messages[0].content[0].text.length, MAX_USER_MESSAGE_LENGTH);
+  assert.equal(messages[1].content[0].text.length, 4000);
+  assert.equal(messages[2].content[0].text, USER_CONTEXT);
+});
+
+test("toClaudeMessages geçmişi en yeniden geriye toplam bütçeyle doldurur", () => {
+  const history = [];
+  for (let index = 0; index < 10; index += 1) {
+    history.push(row(index % 2 === 0 ? "user" : "assistant", `${index}:${"x".repeat(3990)}`));
+  }
+
+  const messages = toClaudeMessages(history, "Devam", USER_CONTEXT);
+  const historyTexts = messages.flatMap(textOf).filter((text) => text !== USER_CONTEXT && !text.startsWith("LATEST_USER_MESSAGE"));
+  const historyLength = historyTexts.reduce((total, text) => total + text.length, 0);
+
+  // Bütçe 16000 karakter: en yeni satırlar korunur, en eskiler düşer; geçmiş yine user ile başlar.
+  assert.ok(historyLength <= 16000);
+  assert.ok(historyTexts.some((text) => text.startsWith("9:")));
+  assert.equal(historyTexts.some((text) => text.startsWith("0:")), false);
+  assert.equal(messages[0].role, "user");
+});
+
+test("toClaudeMessages kesimde emoji surrogate çiftini bölmez", () => {
+  const content = `${"a".repeat(MAX_USER_MESSAGE_LENGTH - 1)}😀`;
+  const [message] = toClaudeMessages([row("user", content)], "Sonra?", USER_CONTEXT);
+  const text = message.content[0].text;
+
+  assert.equal(text.length, MAX_USER_MESSAGE_LENGTH - 1);
+  assert.equal(/[\uD800-\uDBFF]$/.test(text), false);
 });
 
 test("extractAssistantText thinking ve text dışı block'ları yok sayar", () => {

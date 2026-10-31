@@ -3,19 +3,11 @@ import { spawnSync } from "node:child_process";
 const ALLOWED_ADVISORIES = new Map([
   [
     "GHSA-w3rx-r6r6-pgpr",
-    "image-size ICNS DoS: patched release yok; paket yalnizca Metro bundle arac zincirinde kullaniliyor.",
+    "image-size ICNS DoS: 1.x icin patched release yok (yama 2.0.3+, metro ^1 istiyor); paket yalnizca Metro bundle arac zincirinde kullaniliyor.",
   ],
   [
     "GHSA-5p2g-fcmc-qvqq",
-    "image-size JXL/HEIF DoS: patched release yok; paket yalnizca Metro bundle arac zincirinde kullaniliyor.",
-  ],
-  [
-    "GHSA-vfj7-8cjw-p6xm",
-    "braces stack-exhaustion DoS: patched release yok; paket yalnizca tailwindcss/Metro build zincirinde guvenilir glob'larla kullaniliyor.",
-  ],
-  [
-    "GHSA-86w9-cpqp-85rv",
-    "node-forge RSA imza dogrulama bypass'i: patched release yok; paket yalnizca Expo CLI arac zincirinde, app bundle'inda yok.",
+    "image-size JXL/HEIF DoS: 1.x icin patched release yok (yama 2.0.3+, metro ^1 istiyor); paket yalnizca Metro bundle arac zincirinde kullaniliyor.",
   ],
   [
     "GHSA-mrhx-c7xc-m3w5",
@@ -82,6 +74,14 @@ for (const vulnerability of Object.values(report.vulnerabilities ?? {})) {
 for (const advisory of acceptedAdvisories) {
   console.warn(`Kabul edilen gecici audit istisnasi: ${advisory.advisoryId} (${advisory.name})`);
   console.warn(`Gerekce: ${advisory.reason}`);
+}
+
+// Artik raporlanmayan istisna allowlist'te kalirsa advisory geri geldiginde sessizce kabul edilir.
+const reportedAllowedIds = new Set(acceptedAdvisories.map((advisory) => advisory.advisoryId));
+for (const advisoryId of ALLOWED_ADVISORIES.keys()) {
+  if (!reportedAllowedIds.has(advisoryId)) {
+    console.warn(`Artik raporlanmayan audit istisnasi: ${advisoryId}; scripts/audit-ci.mjs ve DEPENDENCY_AUDIT_PLAN.md'den kaldirin.`);
+  }
 }
 
 if (blockingAdvisories.length > 0) {

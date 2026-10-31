@@ -62,7 +62,9 @@ Sentry event scrubber şu verileri drop/redact eder:
 - `Authorization`, `Cookie` ve `Set-Cookie` değerleri.
 - Recovery code ve email adresleri.
 
-Scrubber request, nested error, breadcrumb, span ve trace fixture'larıyla deterministic unit test altında doğrulanır. Redaction test sentinel'leri serialize edilmiş event içinde kalamaz.
+Scrubber client, server ve edge `Sentry.init` çağrılarında hem `beforeSend` (error) hem `beforeSendTransaction` (performans/transaction) yoluna bağlıdır; transaction event'leri `beforeSend`'den geçmediği için ikisi ayrı ayrı tanımlanır. Ek olarak `dataCollection: { urlQueryParams: false }` ile SDK URL query parametrelerini hiçbir event'e toplamaz.
+
+Scrubber request, nested error, breadcrumb, span ve trace fixture'larıyla deterministic unit test altında doğrulanır. Redaction test sentinel'leri serialize edilmiş event içinde kalamaz. Üç init dosyasında bu anahtarların varlığı da unit testle kontrol edilir.
 
 `sendDefaultPii: false` kullanılır. Session Replay veya Sentry Logs açılmadı.
 

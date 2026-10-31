@@ -6,7 +6,7 @@ import { SolarIcon } from "@/components/icons/solar";
 import { useOpenSession } from "@/components/tasks/task-hooks";
 import { Button, Sheet, useToast } from "@/components/ui/glass";
 import { AI_TONE_SAMPLES, CHOICES } from "@/lib/onboarding/intro-copy";
-import { preferenceDef, preferenceOptionLabel, type PreferenceKey } from "./settings-data";
+import { preferenceDef, type PreferenceKey } from "./settings-data";
 import { SettingsOrb } from "./settings-ui";
 import type { usePreferences } from "./use-settings-data";
 import styles from "./settings.module.css";
@@ -48,7 +48,7 @@ function PreferenceSheetBody({ prefKey, data, onClose }: { prefKey: PreferenceKe
 
   return (
     <>
-      <p className="lm-sub -mt-[8px] hidden text-[15px] lg:block">{choice.question}</p>
+      <p className="lm-sub -mt-[8px] hidden lg:block">{choice.question}</p>
       <div
         role="group"
         aria-label={def.label}
@@ -83,10 +83,8 @@ function PreferenceSheetBody({ prefKey, data, onClose }: { prefKey: PreferenceKe
         >
           <SettingsOrb size={30} highlight={false} className="mt-[2px] hidden lg:block" />
           <span className="flex min-w-0 flex-1 flex-col gap-[4px] lg:gap-[3px]">
-            <span className="lm-cap text-[11px]">
-              Örnek cevap<span className="hidden lg:inline"> · {preferenceOptionLabel("aiTone", tone)}</span>
-            </span>
-            <span className="text-[14px] font-[500] leading-[20px] lg:text-[15px] lg:leading-[22px]">{AI_TONE_SAMPLES[tone]}</span>
+            <span className="lm-cap text-lm-caption">Örnek cevap</span>
+            <span className="text-lm-body">{AI_TONE_SAMPLES[tone]}</span>
           </span>
         </div>
       ) : null}
@@ -135,7 +133,6 @@ export function PreferenceSheet({
       onClose={onClose}
       title={
         <>
-          <span className="lm-cap mb-[6px] block lg:hidden">{def.label}</span>
           <span className="lg:hidden">{CHOICES[prefKey].question}</span>
           <span className="hidden lg:inline">{def.label}</span>
         </>

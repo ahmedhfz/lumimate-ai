@@ -130,13 +130,7 @@ function ResetPasswordForm() {
       <AuthLogo />
       <AuthHeading
         title={invalid ? "Bağlantı geçerli değil" : "Yeni şifre belirle"}
-        sub={
-          invalid
-            ? "Şifre sıfırlama bağlantısı geçersiz ya da süresi dolmuş olabilir. Yeni bir kod isteyip şifreni yenileyebilirsin."
-            : sessionState === "ready"
-              ? "Bağlantı doğrulandı. Hesabın için yeni şifreni yaz."
-              : "Sıfırlama bağlantını kontrol ediyoruz."
-        }
+        sub={invalid ? "Bağlantının süresi dolmuş olabilir." : undefined}
       />
       <AuthCard>
         {invalid ? (

@@ -60,9 +60,20 @@ test("mealStartTime öğünün en erken kaydının saatini verir (liste sırası
     { created_at: "geçersiz" },
     { created_at: null },
   ];
-  assert.equal(mealStartTime(entries), "08:15");
-  assert.equal(mealStartTime([{ created_at: null }]), null);
-  assert.equal(mealStartTime([]), null);
+  assert.equal(mealStartTime(entries, "2026-10-21"), "08:15");
+  assert.equal(mealStartTime([{ created_at: null }], "2026-10-21"), null);
+  assert.equal(mealStartTime([], "2026-10-21"), null);
+});
+
+test("mealStartTime geçmiş güne sonradan girilen kaydın giriş saatini öğün saati saymaz (İstanbul günü)", () => {
+  // Dünün kahvaltısı bugün 21:40'ta girildi: dünün satırında saat yok.
+  assert.equal(mealStartTime([{ created_at: "2026-10-22T18:40:00Z" }], "2026-10-21"), null);
+  // Aynı öğünde o gün girilen kayıt varsa saat ondan gelir; sonradan girilen daha erken görünse de sayılmaz.
+  const mixed = [{ created_at: "2026-10-22T18:40:00Z" }, { created_at: "2026-10-21T06:05:00Z" }];
+  assert.equal(mealStartTime(mixed, "2026-10-21"), "09:05");
+  // Gün sınırı İstanbul saatine göre: 21:30Z = ertesi gün 00:30.
+  assert.equal(mealStartTime([{ created_at: "2026-10-21T21:30:00Z" }], "2026-10-21"), null);
+  assert.equal(mealStartTime([{ created_at: "2026-10-21T21:30:00Z" }], "2026-10-22"), "00:30");
 });
 
 test("buildWeightTrend penceredeki ilk ve son kayıttan fark çıkarır, boş günleri atlar", () => {
@@ -113,6 +124,31 @@ test("buildWeeklyBars kayıtlı günlerden ortalama alır, hedefi aşan ve bugü
   assert.equal(result.bars[2].isToday, true);
   assert.ok(Math.abs(result.bars[1].heightPct - 100 / 1.08) < 0.01);
   assert.equal(buildWeeklyBars([{ day: "2026-10-21", kcal: 0, entry_count: 0 }], 2000, "2026-10-21").average, null);
+});
+
+test("buildWeeklyBars vurguyu seçili güne taşır; seçili gün pencere dışındaysa bugün vurgulu kalır", () => {
+  const week = [
+    { day: "2026-10-19", kcal: 1800, entry_count: 3 },
+    { day: "2026-10-20", kcal: 2100, entry_count: 4 },
+    { day: "2026-10-21", kcal: 900, entry_count: 1 },
+  ];
+  const pick = (bars, key) => bars.filter((bar) => bar[key]).map((bar) => bar.day);
+
+  // Varsayılan (bugün seçili): görünüm değişmez.
+  const today = buildWeeklyBars(week, 2000, "2026-10-21").bars;
+  assert.deepEqual(pick(today, "highlighted"), ["2026-10-21"]);
+  assert.deepEqual(pick(today, "isSelected"), ["2026-10-21"]);
+
+  // Dün seçili: vurgu düne gider, bugün yalnız bugün olarak işaretli kalır.
+  const yesterday = buildWeeklyBars(week, 2000, "2026-10-21", "2026-10-20").bars;
+  assert.deepEqual(pick(yesterday, "highlighted"), ["2026-10-20"]);
+  assert.deepEqual(pick(yesterday, "isSelected"), ["2026-10-20"]);
+  assert.deepEqual(pick(yesterday, "isToday"), ["2026-10-21"]);
+
+  // 7 gün penceresinden eski gün seçili: hiçbir çubuk seçili değil, vurgu bugünde.
+  const old = buildWeeklyBars(week, 2000, "2026-10-21", "2026-10-01").bars;
+  assert.deepEqual(pick(old, "highlighted"), ["2026-10-21"]);
+  assert.deepEqual(pick(old, "isSelected"), []);
 });
 
 test("entryToMealInput silinen kaydı aynı değerlerle geri ekler, bilinmeyen kaynağı manual yapar", () => {

@@ -5,6 +5,7 @@ import { isTaskDateKey } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
 import { useUserMeta } from "@/components/onboarding/OnboardingContext";
 import { IconButton } from "@/components/ui/glass";
+import styles from "./today.module.css";
 
 const DISMISS_KEY = "lumimate:birthday-dismissed";
 
@@ -90,21 +91,21 @@ export function BirthdayCard({ firstName, todayKey }: { firstName: string; today
       </span>
       <span
         aria-hidden="true"
-        className="relative grid h-[46px] w-[46px] flex-none place-items-center rounded-full text-[var(--on-pri)] lg:h-[48px] lg:w-[48px]"
+        className={`relative grid h-[46px] w-[46px] flex-none place-items-center rounded-full text-[var(--on-pri)] lg:h-[48px] lg:w-[48px] ${styles.birthdayBreath}`}
         style={{
           background: "linear-gradient(140deg, #F06AA6, #6D4AFF)",
           boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 10px 22px -10px rgba(240, 106, 166, 0.9)",
-          animation: "lmBreath 3.6s ease-in-out infinite",
         }}
       >
         <SolarIcon name="gift" size={24} />
       </span>
       <span className="relative block min-w-0 flex-1">
-        <span className="block text-[16px] font-bold leading-[21px] lg:text-[17px] lg:leading-[22px]">
+        <span className="block text-lm-headline font-semibold">
           İyi ki doğdun{firstName ? `, ${firstName}` : ""}!
         </span>
-        <span className="lm-sub mt-[2px] block text-[13px] leading-[18px] lg:text-[14px] lg:leading-[19px]">
-          {age > 0 ? `${age}. yaşın kutlu olsun. ` : ""}Bugün kendine iyi bak.
+        {/* Tek kısa cümle: yaş biliniyorsa kutlama, bilinmiyorsa iyi dilek. */}
+        <span className="mt-[2px] block text-lm-footnote text-lm-ink2">
+          {age > 0 ? `${age}. yaşın kutlu olsun.` : "Bugün kendine iyi bak."}
         </span>
       </span>
       <IconButton label="Kutlamayı kapat" variant="plain" className="relative text-lm-ink2" onClick={dismiss}>

@@ -7,8 +7,8 @@ import { useDashboardProfile, useDashboardTasks } from "@/lib/use-dashboard-data
 import { cn } from "@/lib/utils";
 import styles from "./shell.module.css";
 
-// Lumi: kural tabanlı öneriler (buildSuggestions) için ortak parçalar. Mobil üst bardaki ada (P2), webde Bugün
-// başlığındaki hap (P3 .lm-pill; Bugün sayfası kullanır) ve kenar çubuğundaki "Lumi önerisi" kartı buradan beslenir.
+// Lumi: kural tabanlı öneriler (buildSuggestions) için ortak parçalar. Mobil üst bardaki ada (P2) ve webde Bugün
+// başlığındaki hap (P3 .lm-pill; Bugün sayfası kullanır) buradan beslenir.
 
 export const assistantHref = "/dashboard/companion";
 
@@ -39,8 +39,8 @@ export const lumiOrbLarge = {
 } satisfies Partial<LumiOrbProps>;
 
 /**
- * Lumi küresi: dönen konik gradyan + parlama (dekoratif). Varsayılanlar kabuğun 24 px küresidir (üst bar adası, kenar
- * çubuğu önerisi) ve boyuta oranlanır; prototipte ölçüleri farklı olan küreler glare / bleed / spinSeconds / style verir.
+ * Lumi küresi: dönen konik gradyan + parlama (dekoratif). Varsayılanlar kabuğun 24 px küresidir (üst bar adası, Bugün
+ * başlığındaki hap) ve boyuta oranlanır; prototipte ölçüleri farklı olan küreler glare / bleed / spinSeconds / style verir.
  */
 export function LumiOrb({ size = 24, glare, bleed, spinSeconds = 5, className, style }: LumiOrbProps) {
   const scale = size / 24;
@@ -130,16 +130,16 @@ function SuggestionList({
 }) {
   if (!ready) {
     return (
-      <p className="m-0 text-[15px] font-medium leading-[22px]">
-        {failed ? "Görevlerin okunamadığı için şu an önerim yok." : "Görevlerin yüklenince önerilerin burada görünecek."}
+      <p className="m-0 text-lm-body">
+        {failed ? "Görevlerin okunamadığı için şu an önerim yok." : "Önerilerin hazırlanıyor…"}
       </p>
     );
   }
   return (
     <ul className={cn("m-0 flex list-none flex-col p-0", compact ? "gap-[8px]" : "gap-[10px]")}>
       {suggestions.map((item) => (
-        <li key={item.title} className="text-[15px] font-medium leading-[22px] whitespace-normal">
-          <span className="font-[650]">{item.title}.</span> {item.description}
+        <li key={item.title} className="text-lm-body whitespace-normal">
+          <span className="font-semibold">{item.title}.</span> {item.description}
         </li>
       ))}
     </ul>
@@ -331,7 +331,7 @@ export function LumiIsland({
           <Link
             href={assistantHref}
             className="lm-btn lm-hv"
-            style={{ height: 44, borderRadius: 14, padding: "0 16px", fontSize: 14 }}
+            style={{ height: 44, borderRadius: 14, padding: "0 16px" }}
             onClick={() => setOpen(false)}
           >
             Lumi&apos;ye sor
@@ -358,51 +358,5 @@ export function LumiIsland({
     <div className={cn(styles.islandHeaderWrap, className)} style={geo ? { width: geo.closedW } : undefined}>
       {island}
     </div>
-  );
-}
-
-/** Kenar çubuğundaki "Lumi önerisi" kartı (P3 .lm-side-tip); cam kart içinde tint yüzey. */
-export function LumiTipCard({ showAsk }: { showAsk: boolean }) {
-  const { ready, failed, suggestions } = useLumiSuggestions();
-  const tip = suggestions[0];
-  return (
-    <section
-      aria-label="Lumi önerisi"
-      className="glass-tint flex flex-col gap-[10px] rounded-[22px] p-[14px]"
-      style={{ boxShadow: "inset 0 1px 0 var(--glass-hi)" }}
-    >
-      <div className="flex items-center gap-[8px]">
-        <LumiOrb />
-        <span className="text-[13px] font-[650]">Lumi önerisi</span>
-      </div>
-      <p className="m-0 text-[13px] font-medium leading-[19px]">
-        {ready
-          ? tip
-            ? tip.description
-            : "Bugün için yeni önerim yok; ritmini koru."
-          : failed
-            ? "Görevlerin okunamadığı için şu an önerim yok."
-            : "Önerilerin hazırlanıyor…"}
-      </p>
-      {showAsk ? (
-        <Link
-          href={assistantHref}
-          className="lm-hv inline-flex h-[44px] items-center gap-[6px] self-start rounded-[14px] px-[14px] text-[13px] font-[650] text-[var(--pri-text)]"
-          style={{ background: "var(--pri-soft)" }}
-        >
-          Lumi&apos;ye sor
-          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24">
-            <path
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.5"
-              d="M6 18L18 6M18 15V6H9"
-            />
-          </svg>
-        </Link>
-      ) : null}
-    </section>
   );
 }

@@ -44,7 +44,7 @@ import {
 // Sonra destesi, beslenme satırı). ≥768: P3 kartları (Günün ilerlemesi | Sıradaki + Sonra listesi | Lumi + Beslenme);
 // ≥1024 başlıkta selam, "Görev ekle" ve Lumi hapı (mobilde bunlar kabuğun üst barında).
 
-const pillClass = "glass-card rounded-full px-[12px] py-[7px] text-[13px] font-semibold leading-4";
+const pillClass = "glass-card rounded-full px-[12px] py-[7px] text-lm-footnote font-medium";
 
 export default function TodayPage() {
   const todayKey = getTodayDateKey();
@@ -102,7 +102,7 @@ export default function TodayPage() {
 
   const ready = levelReady && tasksReady;
 
-  // İstatistikler: yüklenirken ve okunamadığında "—" (yanıltıcı 0 XP / "Rank 1" yok). profiles ya da ranks okunamadıysa
+  // İstatistikler: yüklenirken ve okunamadığında değer yerine boş çubuk (yanıltıcı 0 XP / "Rank 1" yok). profiles ya da ranks okunamadıysa
   // profil `incomplete` gelir (fallbackProfile da öyle): XP/rank gösterilmez. Ad yalnız gerçek profilden alınır
   // (fallbackProfile'daki "Kullanıcı" selamda kullanılmaz).
   const profileReady = profile && !profile.incomplete ? profile : null;
@@ -143,15 +143,6 @@ export default function TodayPage() {
 
   const firstName = firstNameOf(displayName);
   const heading = greeting ? (firstName ? `${greeting}, ${firstName}` : greeting) : null;
-  const subtitle = tasksReady
-    ? taskCount === 0
-      ? "Bugün için planlanmış görev yok."
-      : remainingCount === 0
-        ? `Bugünkü ${taskCount} görevin hepsi tamam.`
-        : `${doneCount} / ${taskCount} görev tamam · ${remainingCount} görev kaldı`
-    : showError
-      ? "Görevler yüklenemedi."
-      : "Görevler yükleniyor…";
 
   // İlk görev önerisi localStorage'da (istemcide okunur): mount'ta ve öneri yazıldığında yeniden okunur. Bugün tanıtımı
   // bu sayfanın üstünde biter ve öneriyi yazar (intro-saved "today"); eski misafir taslağı yolu PROFILE_CHANGED yayınlar.
@@ -217,18 +208,18 @@ export default function TodayPage() {
         <div className="w-full min-w-0 lg:w-auto">
           <div className="flex items-center justify-between gap-[8px] lg:flex-wrap lg:justify-start">
             <span className={pillClass}>{datePillLabel(todayKey)}</span>
-            {/* Tempo görev sayılarından hesaplanır; liste okunmadan gösterilmez. */}
-            {tasksReady ? <span className={pillClass}>{tempo} tempo</span> : null}
+            {/* Tempo görev sayılarından hesaplanır: yalnız açık görev varken anlamlı (görevsiz ya da bitmiş günde
+                "Sakin" bir şey söylemez); liste okunmadan gösterilmez. */}
+            {tasksReady && remainingCount > 0 ? <span className={pillClass}>{tempo} tempo</span> : null}
           </div>
           <h1 id={titleId} className="lm-h1 sr-only lg:not-sr-only lg:mt-[14px]">
             {heading ?? "Bugün"}
           </h1>
-          <p className="lm-sub hidden lg:block">{subtitle}</p>
         </div>
         <div className="hidden flex-wrap items-center gap-[10px] lg:flex">
           <button
             type="button"
-            className="lm-btn lm-hv h-[44px] gap-[6px] rounded-full pl-[14px] pr-[18px] text-[14px]"
+            className="lm-btn lm-hv h-[44px] gap-[6px] rounded-full pl-[14px] pr-[18px]"
             onClick={() => openCreate()}
           >
             <SolarIcon name="add-circle" variant="bold" size={18} />
@@ -278,10 +269,8 @@ export default function TodayPage() {
           className="glass-card lm-rise hidden flex-col rounded-[32px] px-[calc(18px*var(--dS))] pb-[calc(18px*var(--dS))] pt-[calc(20px*var(--dS))] md:flex"
           style={{ animationDelay: "60ms" }}
         >
-          <div className="flex items-center justify-between gap-[8px]">
-            <h2 className="lm-h2">Günün ilerlemesi</h2>
-            {tasksReady ? <span className="lm-mut text-[13px] font-semibold">{tempo}</span> : null}
-          </div>
+          {/* Tempo başlıktaki hapta; burada tekrarlanmaz. */}
+          <h2 className="lm-h2">Günün ilerlemesi</h2>
           <div className="grid min-h-[248px] flex-1 place-items-center py-[8px]">
             <ProgressOrb
               ratio={ratio}
@@ -303,7 +292,6 @@ export default function TodayPage() {
             burst={burst}
             loading={tasksLoading}
             error={showError}
-            doneCount={doneCount}
             taskCount={taskCount}
             nowMinutes={nowMinutes}
             onComplete={complete}

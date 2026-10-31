@@ -532,42 +532,99 @@ function sanitizeMemoryContent(value: string | null) {
   return content;
 }
 
-function containsSensitiveMemoryContent(content: string) {
+// JS regex'inde kelime sınırı yalnız ASCII harflerini kelime karakteri sayar: "şifre", "ilaç", "üslup" gibi Türkçe
+// harfle başlayan ya da biten kelimeler kaçar. Sınır bu yüzden Unicode harf/rakam ile kurulur. allowSuffix yalnız kelime başını arar;
+// Türkçe ekli biçimler ("şifrem", "ilacımı", "kartım") de eşleşir.
+function matchesWord(normalized: string, roots: readonly string[], { allowSuffix = false } = {}) {
+  const start = "(?<![\\p{L}\\p{N}])";
+  const end = allowSuffix ? "" : "(?![\\p{L}\\p{N}])";
+  const pattern = new RegExp(`${start}(?:${roots.join("|")})${end}`, "u");
+  // tr-TR küçük harf ASCII "I"yı noktasız yapar ("IBAN" → "ıban", "API KEY" → "apı key", "SIFRE" → "sıfre"); metin ı → i
+  // katlanmış haliyle de denenir.
+  return pattern.test(normalized) || pattern.test(normalized.replace(/ı/g, "i"));
+}
+
+// Kök listeleri normalizeForComparison çıktısıyla (tr-TR küçük harf, noktalama → tek boşluk) eşleşir; " ?" bitişik
+// yazımı da kapsar ("api key" / "apikey").
+const SENSITIVE_PREFIXES = [
+  // Sırlar ve kimlik bilgileri.
+  "api ?key",
+  "token",
+  "password",
+  "passphrase",
+  "secret",
+  "private ?key",
+  "service ?role",
+  "bearer",
+  "jwt",
+  "access ?token",
+  "refresh ?token",
+  "şifre",
+  "sifre",
+  "parola",
+  "tc ?kimlik",
+  "kimlik ?numara",
+  // Finans.
+  "iban",
+  "kredi ?kart",
+  "banka",
+  "maaş",
+  "maas",
+  // Sağlık. "sağlık" kökü burada değil: "sağlıklı beslenmek" bir hedef, hassas bilgi değil.
+  "hastalık",
+  "hastalik",
+  "ilaç",
+  "ilac",
+  "depresyon",
+  "tansiyon",
+  "sağlığ",
+  "saglig",
+];
+const SENSITIVE_WORDS = ["sağlık", "saglik"];
+
+export function containsSensitiveMemoryContent(content: string) {
   const normalizedContent = normalizeForComparison(content);
   const compactContent = normalizedContent.replace(/\s+/g, "");
 
   // Guard konservatif kalır; belirsiz hassas içerik memory yerine reddedilir.
   return (
-    /\b(api\s*key|token|password|passphrase|secret|private\s*key|service\s*role|bearer|jwt|access\s*token|refresh\s*token)\b/i.test(
-      content,
-    ) ||
-    /\b(şifre|sifre|parola|tc\s*kimlik|kimlik\s*numarası|kimlik\s*numarasi|iban|kredi\s*kartı|kredi\s*karti)\b/i.test(
-      normalizedContent,
-    ) ||
-    /\b(sağlık|saglik|hastalık|hastalik|ilaç|ilac|depresyon|tansiyon|banka|maaş|maas)\b/i.test(
-      normalizedContent,
-    ) ||
+    matchesWord(normalizedContent, SENSITIVE_PREFIXES, { allowSuffix: true }) ||
+    matchesWord(normalizedContent, SENSITIVE_WORDS) ||
     /\d{11,}/.test(compactContent)
   );
 }
 
-function classifyMemoryType(content: string): UserMemoryType {
+export function classifyMemoryType(content: string): UserMemoryType {
   const normalizedContent = normalizeForComparison(content);
 
-  // Hafif rule-based sınıflandırma yeterli; LLM tabanlı extraction v1 kapsamı dışında.
-  if (/\b(cevap|direkt|kısa|kisa|uzun|detay|madde|ton|üslup|uslup)\b/i.test(normalizedContent)) {
+  // Hafif rule-based sınıflandırma yeterli; LLM tabanlı extraction v1 kapsamı dışında. Tam kelime eşleşir
+  // ("kullanma" kökü "kullanmak istiyorum"u kısıt saymasın).
+  if (matchesWord(normalizedContent, ["cevap", "direkt", "kısa", "kisa", "uzun", "detay", "madde", "ton", "üslup", "uslup"])) {
     return "communication_style";
   }
 
-  if (/\b(istemiyorum|sevmiyorum|kaçın|kacin|olmasın|olmasin|kullanma|tercih\s*etmiyorum)\b/i.test(normalizedContent)) {
+  if (
+    matchesWord(normalizedContent, [
+      "istemiyorum",
+      "sevmiyorum",
+      "kaçın",
+      "kacin",
+      "olmasın",
+      "olmasin",
+      "kullanma",
+      "tercih ?etmiyorum",
+    ])
+  ) {
     return "constraint";
   }
 
-  if (/\b(hedef|amaç|amac|öğrenmek|ogrenmek|bitirmek|kariyer|uzun\s*vadeli)\b/i.test(normalizedContent)) {
+  if (matchesWord(normalizedContent, ["hedef", "amaç", "amac", "öğrenmek", "ogrenmek", "bitirmek", "kariyer", "uzun ?vadeli"])) {
     return "long_term_goal";
   }
 
-  if (/\b(yoğun|yogun|odaklan|tek\s*görev|tek\s*gorev|rutin|alışkanlık|aliskanlik)\b/i.test(normalizedContent)) {
+  if (
+    matchesWord(normalizedContent, ["yoğun", "yogun", "odaklan", "tek ?görev", "tek ?gorev", "rutin", "alışkanlık", "aliskanlik"])
+  ) {
     return "behavior_pattern";
   }
 

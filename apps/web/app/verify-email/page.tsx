@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { VerifyEmailClient } from "./VerifyEmailClient";
+
+export const metadata: Metadata = { title: "E-posta doğrulama" };
 
 export default async function VerifyEmailPage({
   searchParams,

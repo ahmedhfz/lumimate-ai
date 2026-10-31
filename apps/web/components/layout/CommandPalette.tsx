@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SolarIcon, type SolarIconName } from "@/components/icons/solar";
-import { longDateLabel, relativeDayLabel } from "@/components/tasks/task-visuals";
+import { longDateLabel, relativeDayLabel, taskEndTime } from "@/components/tasks/task-visuals";
 import { lockPageScroll, unlockPageScroll } from "@/components/ui/glass/scroll-lock";
 import { dashboardPageResults } from "@/lib/navigation";
 import { getTodayDateKey, sortTasksByTime, type AppTask } from "@/lib/task-data";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import styles from "./shell.module.css";
 
 // Komut paleti (P3 "KOMUT PALETİ"): sayfalar ve görevler, filtre, ↑/↓ seçim, Enter açar, Esc kapatır.
+// Kısayol ipuçları satırın ve arama alanının içindedir (seçili satırda ↵, alanda esc); ayrı ipucu şeridi yok.
 // Erişilebilirlik: combobox + listbox deseni (odak arama alanında kalır, seçili satır aria-activedescendant ile okunur).
 // Görev seçimi Plan'da görev detayını açar: /dashboard/plan?task=&date=.
 
@@ -29,8 +30,10 @@ function dayLabel(dateKey: string, todayKey: string) {
   return relativeDayLabel(dateKey, todayKey) ?? longDateLabel(dateKey, todayKey);
 }
 
+/** Bitiş saati yoksa (ya da başlangıçla aynıysa) yalnız başlangıç: bitişsiz görevin ham endTime'ı gösterilmez. */
 function taskTime(task: AppTask) {
-  return task.endTime && task.endTime !== task.startTime ? `${task.startTime}–${task.endTime}` : task.startTime;
+  const end = taskEndTime(task);
+  return end && end !== task.startTime ? `${task.startTime}–${end}` : task.startTime;
 }
 
 function normalize(value: string) {
@@ -259,8 +262,8 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                         <SolarIcon name={item.icon} size={18} />
                       </span>
                       <span className="flex min-w-0 flex-1 flex-col gap-px">
-                        <span className="truncate text-[15px] font-[650] leading-[20px]">{item.label}</span>
-                        <span className="truncate text-[12px] font-medium leading-[17px] text-[var(--ink2)]">{item.sub}</span>
+                        <span className="truncate text-lm-body font-medium">{item.label}</span>
+                        <span className="truncate text-lm-footnote font-medium text-[var(--ink2)]">{item.sub}</span>
                       </span>
                       <span className="lm-kbd" aria-hidden="true" style={{ opacity: isActive ? 1 : 0 }}>
                         ↵
@@ -280,21 +283,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             Sonuç bulunamadı.
           </p>
         ) : null}
-        <div className={styles.paletteFoot} aria-hidden="true">
-          <span>
-            <span className="lm-kbd">↑</span>
-            <span className="lm-kbd">↓</span>
-            seç
-          </span>
-          <span>
-            <span className="lm-kbd">↵</span>
-            aç
-          </span>
-          <span>
-            <span className="lm-kbd">esc</span>
-            kapat
-          </span>
-        </div>
       </section>
     </>
   );

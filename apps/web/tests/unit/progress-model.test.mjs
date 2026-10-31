@@ -109,20 +109,24 @@ test("buildStreakDots bugünü bekleyen, geçmiş günleri kaçırılmış sayar
   assert.equal(dots[0].label, "12 Ekim Pazartesi: görev tamamlandı");
 });
 
-test("streakCopy rekoru ve yarınki hedefi söyler, sıfır seride durumu anlatır", () => {
+test("streakCopy alt satırda tek bilgi verir: rekor ya da bugünkü adım", () => {
   const active = streakCopy(12, 21, buildStreakDots(streakDays("dddddddddd")));
-  // "yarın N olsun" bölünmez boşluklarla tek parça kalır (dar ekranda satır ortadan kırılmasın).
-  assert.deepEqual(active, { title: "12 günlük seri", detail: "Rekorun 21 gün · yarın 13 olsun", active: true });
+  assert.deepEqual(active, { title: "12 günlük seri", detail: "Rekorun 21 gün", active: true });
 
-  assert.equal(streakCopy(5, 5, []).detail, "Bu senin rekorun · yarın 6 olsun");
-  assert.equal(streakCopy(1, 1, []).detail, "Seri başladı · yarın 2 olsun");
+  assert.equal(streakCopy(5, 5, []).detail, "Bu senin rekorun");
+  // Tek günlük seride alt satır başlığı tekrar ederdi; boş kalır.
+  assert.equal(streakCopy(1, 1, []).detail, "");
 
   const waiting = streakCopy(0, 21, buildStreakDots(streakDays("mmmmmmmmdm")));
   assert.equal(waiting.title, "Seri seni bekliyor");
-  assert.equal(waiting.detail, "Rekorun 21 gün · bugün bir görev bitir, seri sürsün");
+  assert.equal(waiting.detail, "Bugün bir görev bitir, seri sürsün");
   assert.equal(waiting.active, false);
 
-  assert.equal(streakCopy(0, 21, buildStreakDots(streakDays("mmmmmmmmmm"))).title, "Yeni seri zamanı");
+  assert.deepEqual(streakCopy(0, 21, buildStreakDots(streakDays("mmmmmmmmmm"))), {
+    title: "Yeni seri zamanı",
+    detail: "Rekorun 21 gün",
+    active: false,
+  });
   assert.deepEqual(streakCopy(0, 0, buildStreakDots(streakDays("mmmmmmmmmm"))), {
     title: "Henüz seri yok",
     detail: "Bugün bir görev bitir, ilk serin başlasın",
@@ -183,8 +187,8 @@ test("buildInsightRows veriyle içgörü, ardından önerileri sıralar", () => 
   const text = (row) => row.parts.map((part) => part.text).join("");
 
   assert.deepEqual(rows.map((row) => row.key), ["best-day", "rhythm", "xp-pace", "suggestion-simplify-today"]);
-  assert.equal(text(rows[0]), "En verimli günün Pazar: 3 görev tamamladın. Zor işleri pazarlara koymayı dene.");
-  assert.equal(text(rows[1]), "Son 7 günde tamamlama oranın %64. Güne daha az ama net görev koymak oranı yükseltir.");
+  assert.equal(text(rows[0]), "En verimli günün Pazar. Zor işleri pazarlara koymayı dene.");
+  assert.equal(text(rows[1]), "Son 7 günde tamamlama oranın %64. Güne daha az ama net görev koymayı dene.");
   // 90 XP / 7 gün ≈ 12,9 XP/gün → 160 XP için 12,4 → 13 gün.
   assert.equal(text(rows[2]), "Son 7 günde 90 XP kazandın. Bu tempoyla Rank 7'ye yaklaşık 13 günde ulaşırsın.");
   assert.equal(text(rows[3]), "Bugünü sadeleştir. Açık görev çok.");

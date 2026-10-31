@@ -1,5 +1,6 @@
 /* Ayarlar ekranına özgü stiller. Sayfa düzeni <768 P2 (mobil), ≥768 P3 (web; iki kolon); paneller <1024 P2, ≥1024 P3.
-   Cam malzemeleri ve primitive'ler globals.css'tedir (glass-*, lm-*); burada yalnız ekranın satır/seçenek kalıpları var. */
+   Cam malzemeleri ve primitive'ler globals.css'tedir (glass-*, lm-*); burada yalnız ekranın satır/seçenek kalıpları var.
+   Punto tailwind.config.ts skalasıyla aynıdır (caption 12/16, footnote 13/18, body 15/21); kalınlık 400/500/600. */
 
 /* --- Liste satırı ---------------------------------------------------------
    P2: kart içinde yatay boşluksuz, satırlar arası 1 px çizgi. P3 (.lm-srow): 56 px, 10 px iç boşluk, 16 px köşe,
@@ -21,8 +22,8 @@
   text-align: left;
   font-family: inherit;
   font-size: 15px;
-  line-height: 20px;
-  font-weight: 600;
+  line-height: 21px;
+  font-weight: 500;
   cursor: pointer;
   transition: background-color 200ms ease;
 }
@@ -47,16 +48,6 @@
 .rowLabel {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.rowSub {
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-  color: var(--ink2);
 }
 
 /* Değer sığmazsa (ör. 320 px) kırpılmaz, sağa yaslı ikinci satıra iner; geniş ekranda tek satırdır. */
@@ -67,7 +58,7 @@
   text-align: right;
   text-wrap: balance;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 18px;
   font-weight: 500;
   color: var(--ink2);
@@ -117,7 +108,6 @@
 
   .rowValue {
     max-width: 55%;
-    font-weight: 550;
   }
 }
 
@@ -139,7 +129,7 @@
   text-overflow: ellipsis;
   font-size: 13px;
   line-height: 18px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink);
 }
 
@@ -149,19 +139,15 @@
   flex: none;
   padding: 3px 8px;
   border-radius: 999px;
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
   white-space: nowrap;
 }
 
 @media (min-width: 1024px) {
   .tag {
     padding: 4px 9px;
-    font-size: 12px;
-    line-height: 16px;
-    letter-spacing: 0;
   }
 }
 
@@ -199,8 +185,8 @@
 .optLabel {
   display: block;
   font-size: 15px;
-  line-height: 20px;
-  font-weight: 650;
+  line-height: 21px;
+  font-weight: 500;
 }
 
 .optDesc {
@@ -208,7 +194,7 @@
   margin-top: 2px;
   font-size: 13px;
   line-height: 18px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ink2);
 }
 
@@ -261,7 +247,7 @@
 
   .optDesc {
     font-size: 12px;
-    line-height: 17px;
+    line-height: 16px;
   }
 
   .tick {

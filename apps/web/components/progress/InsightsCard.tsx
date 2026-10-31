@@ -14,7 +14,8 @@ export const memoryManageHref = "/dashboard/settings?tab=ai-memory";
 
 // İçgörüler kartı (P2/P3): son 7 günün içgörüleri + Lumi önerileri, "Senden öğrenilenler" bellek chip'leri ve
 // "Belleği yönet" (Ayarlar → AI). rows null iken satırlar yükleniyor gösterilir. analyticsFailed: seri ve haftalık
-// rapor yüklenemedi; satır yoksa "henüz veri yok" yerine yüklenemedi denir (boş durum gerçek durumla çelişmesin).
+// rapor yüklenemedi; satır yoksa "henüz veri yok" yerine yüklenemedi denir (boş durum gerçek durumla çelişmesin;
+// yeniden deneme üstteki hata kartında).
 export function InsightsCard({
   rows,
   analyticsFailed = false,
@@ -49,7 +50,7 @@ export function InsightsCard({
       ) : rows.length === 0 ? (
         <p className={cn(styles.insRow, styles.insEmpty)}>
           {analyticsFailed
-            ? "İçgörüler şu an yüklenemedi. Yukarıdaki “Tekrar dene” ile yeniden yükleyebilirsin."
+            ? "İçgörüler şu an yüklenemedi."
             : "Görev tamamladıkça içgörülerin burada görünecek."}
         </p>
       ) : (
@@ -127,7 +128,7 @@ function MemoryChips({ labelledBy, headingRef }: { labelledBy: string; headingRe
   if (state.items.length === 0) {
     return (
       <div className={styles.memNoteRow}>
-        <p className={styles.memNote}>Henüz kayıtlı bilgi yok. Asistana “Bunu hatırla: …” yazarak ekleyebilirsin.</p>
+        <p className={styles.memNote}>Henüz kayıtlı bilgi yok.</p>
       </div>
     );
   }

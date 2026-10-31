@@ -19,10 +19,10 @@ import type { TaskFormValues } from "@/lib/features/tasks/types";
 import { cn } from "@/lib/utils";
 import {
   dayNumber,
-  fromMinutes,
   lastStepMinute,
   longDateLabel,
   shortDateLabel,
+  stepFormTime,
   taskColorHex,
   toMinutes,
   weekdayShort,
@@ -84,6 +84,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
     color: `${idPrefix}-color`,
   };
 
+  // Bitiş boşsa (bitişsiz görev) hata yok: kayıt bitişsiz kalır.
   const timeError = Boolean(values.startTime && values.endTime && toMinutes(values.endTime) < toMinutes(values.startTime));
   const canSubmit = values.title.trim().length > 0 && !timeError && isTaskDateKey(values.dueDate);
   const dateMode: DateMode = pickOpen
@@ -103,13 +104,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
   };
 
   const stepTime = (key: "startTime" | "endTime", delta: number) => {
-    setValues((current) => {
-      const now = toMinutes(current[key]);
-      // Üst sınır 23:45; daha geç kayıtlı bir saat (ör. 23:50) artırılınca geri düşmez.
-      const next = fromMinutes(Math.min(Math.max(lastStepMinute, now), Math.max(0, now + delta)));
-      // Sınırda değer değişmez: aynı nesne döner, form yeniden render olmaz.
-      return next === current[key] ? current : { ...current, [key]: next };
-    });
+    setValues((current) => stepFormTime(current, key, delta));
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -146,7 +141,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
         <SolarIcon name="document-text" size={18} className="mt-[16px] lg:hidden" />
         <textarea
           rows={1}
-          className="lm-in h-auto max-h-[152px] min-h-[50px] resize-none py-[13px] leading-6 [field-sizing:content] lg:min-h-[72px] lg:py-3 lg:leading-[22px]"
+          className="lm-in h-auto max-h-[152px] min-h-[50px] resize-none py-[13px] text-lm-input [field-sizing:content] lg:min-h-[72px] lg:py-3"
           placeholder="Açıklama (opsiyonel)"
           value={values.description}
           onChange={(event) => update("description", event.target.value)}
@@ -159,7 +154,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
       <div role="group" aria-labelledby={ids.date} className="mt-2 grid grid-cols-3 gap-2 lg:gap-[6px]">
         <Chip
           selected={dateMode === "today"}
-          className="h-11 text-[14px] font-[650]"
+          className="h-11"
           onClick={() => {
             setPickOpen(false);
             update("dueDate", todayKey);
@@ -169,7 +164,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
         </Chip>
         <Chip
           selected={dateMode === "tomorrow"}
-          className="h-11 text-[14px] font-[650]"
+          className="h-11"
           onClick={() => {
             setPickOpen(false);
             update("dueDate", tomorrowKey);
@@ -177,7 +172,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
         >
           Yarın
         </Chip>
-        <Chip selected={dateMode === "pick"} className="h-11 text-[14px] font-[650]" onClick={() => setPickOpen(true)}>
+        <Chip selected={dateMode === "pick"} className="h-11" onClick={() => setPickOpen(true)}>
           <span className="lg:hidden">{dateMode === "pick" ? shortDateLabel(values.dueDate, todayKey) : "Seç"}</span>
           <span className="hidden lg:inline">Seç</span>
         </Chip>
@@ -245,7 +240,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
           <Chip
             key={priority.value}
             selected={values.priority === priority.value}
-            className="h-11 px-1 text-[13px] font-[650] lg:text-[14px]"
+            className="h-11 px-1"
             onClick={() => update("priority", priority.value)}
           >
             {priority.label}
@@ -271,7 +266,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
               aria-pressed={selected}
               aria-label={color.label}
               onClick={() => update("color", color.value)}
-              className="lm-press grid h-11 w-11 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-lm-ink lm-hv lg:flex lg:w-auto lg:min-w-0 lg:items-center lg:justify-center lg:gap-[6px] lg:rounded-[14px] lg:border-[1.5px] lg:border-solid lg:border-lm-glass-border lg:bg-lm-tint lg:px-[6px] lg:text-[13px] lg:font-[650] lg:aria-pressed:border-lm-pri lg:aria-pressed:bg-lm-pri-soft"
+              className="lm-press grid h-11 w-11 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-lm-ink lm-hv lg:flex lg:w-auto lg:min-w-0 lg:items-center lg:justify-center lg:gap-[6px] lg:rounded-[14px] lg:border-[1.5px] lg:border-solid lg:border-lm-glass-border lg:bg-lm-tint lg:px-[6px] lg:text-lm-footnote lg:font-medium lg:aria-pressed:border-lm-pri lg:aria-pressed:bg-lm-pri-soft"
             >
               <span
                 aria-hidden="true"
@@ -393,10 +388,10 @@ function DateStrip({ value, todayKey, onChange }: DateStripProps) {
               "glass-tint lm-press cursor-pointer text-lm-ink transition-colors duration-[260ms] aria-pressed:border-transparent aria-pressed:bg-lm-pri aria-pressed:text-lm-on-pri",
             )}
           >
-            <span aria-hidden="true" className="text-[11px] font-[650] leading-[14px] opacity-[0.85]">
+            <span aria-hidden="true" className="text-lm-caption font-medium opacity-[0.85]">
               {dateKey === todayKey ? "Bugün" : weekdayShort(dateKey)}
             </span>
-            <span aria-hidden="true" className="text-[17px] font-bold leading-5 lg:leading-[22px]">
+            <span aria-hidden="true" className="text-lm-headline font-semibold">
               {dayNumber(dateKey)}
             </span>
           </button>
@@ -404,7 +399,7 @@ function DateStrip({ value, todayKey, onChange }: DateStripProps) {
       })}
       <label className={cn(tileClass, "glass-tint relative cursor-pointer text-lm-ink focus-within:border-lm-pri")}>
         <SolarIcon name="calendar" size={18} className="text-lm-pri-text" />
-        <span className="text-[11px] font-[650] leading-[14px]">Diğer</span>
+        <span className="text-lm-caption font-medium">Diğer</span>
         <input
           type="date"
           aria-label="Başka bir tarih seç"
@@ -436,7 +431,9 @@ type TimeStepperProps = {
 };
 
 // Saat kutusu: −/+ 15 dk (basılı tutunca tekrarlar). P2: 56px, şeffaf mor ikonlar; P3: yuvarlak çerçeveli butonlar.
+// Boş değer (bitişsiz görev) "Yok" yazar; "+" bitiş saati ekler (stepFormTime), "−" pasiftir.
 function TimeStepper({ label, value, invalid, describedBy, onStep }: TimeStepperProps) {
+  const empty = !value;
   const minutes = toMinutes(value);
   return (
     <div
@@ -448,18 +445,18 @@ function TimeStepper({ label, value, invalid, describedBy, onStep }: TimeStepper
       <StepButton
         label={`${label} saatini 15 dakika geri al`}
         icon="minus"
-        disabled={minutes <= 0}
+        disabled={empty || minutes <= 0}
         describedBy={describedBy}
         onStep={() => onStep(-stepMinutes)}
       />
       <span aria-live="polite" className="flex min-w-0 flex-col items-center">
-        <span className="text-[11px] font-[650] leading-[14px] text-lm-ink2 lg:text-[12px] lg:leading-4">{label}</span>
-        <span className="text-[17px] font-bold leading-[22px] lg:text-[20px] lg:font-[650] lg:leading-[26px] lg:tracking-[-0.01em]">
-          {value}
+        <span className="text-lm-caption font-medium text-lm-ink2">{label}</span>
+        <span className={cn("text-lm-headline font-semibold lg:text-lm-title3", empty && "text-lm-ink2")}>
+          {empty ? "Yok" : value}
         </span>
       </span>
       <StepButton
-        label={`${label} saatini 15 dakika ileri al`}
+        label={empty ? `${label} saati ekle` : `${label} saatini 15 dakika ileri al`}
         icon="add"
         disabled={minutes >= lastStepMinute}
         describedBy={describedBy}
@@ -491,8 +488,7 @@ function StepButton({ label, icon, disabled, describedBy, onStep }: StepButtonPr
 
   useEffect(() => stop, [stop]);
 
-  // Basılı tutarken sınıra (00:00 / 23:45) gelinince buton disabled olur; disabled butona pointerup/pointerleave
-  // gelmeyen tarayıcıda tekrar sürmesin diye zamanlayıcı burada da durur.
+  // Basılı tutarken sınıra (00:00 / 23:45) gelinince buton pasifleşir; tekrar orada durur.
   useEffect(() => {
     if (disabled) stop();
   }, [disabled, stop]);
@@ -508,12 +504,14 @@ function StepButton({ label, icon, disabled, describedBy, onStep }: StepButtonPr
     }, repeatDelayMs);
   };
 
+  // Sınırda native disabled yerine aria-disabled: klavyeyle sınıra gelince odak butonda kalır (disabled olunca odak
+  // body'ye düşer, Sheet sonraki Tab'da paneli baştan başlatırdı). Pasifken tıklama ve basılı tutma adım atmaz.
   return (
     <button
       type="button"
       aria-label={label}
       aria-describedby={describedBy}
-      disabled={disabled}
+      aria-disabled={disabled || undefined}
       onPointerDown={handlePointerDown}
       onPointerUp={stop}
       onPointerLeave={stop}
@@ -525,9 +523,9 @@ function StepButton({ label, icon, disabled, describedBy, onStep }: StepButtonPr
           repeated.current = false;
           return;
         }
-        onStep();
+        if (!disabled) onStep();
       }}
-      className="lm-ib touch-manipulation select-none border-0 bg-transparent text-lm-pri-text [-webkit-touch-callout:none] lm-hv lg:border lg:border-solid lg:border-lm-glass-border lg:bg-lm-light lg:text-lm-ink"
+      className="lm-ib touch-manipulation select-none border-0 bg-transparent text-lm-pri-text [-webkit-touch-callout:none] lm-hv aria-disabled:cursor-default aria-disabled:opacity-50 lg:border lg:border-solid lg:border-lm-glass-border lg:bg-lm-light lg:text-lm-ink"
     >
       <SolarIcon name={icon} size={18} className="lg:h-4 lg:w-4" />
     </button>

@@ -78,19 +78,20 @@ function PersonalRow({
   divider?: boolean;
   onClick: () => void;
 }) {
-  const shown = loading ? "…" : (value ?? "Belirtilmedi");
+  // Yüklenirken ya da bilgi yokken değer yazılmaz ("…", "Belirtilmedi" yer tutucusu yok); erişilebilir ad durumu söyler.
+  const status = loading ? "yükleniyor" : (value ?? "belirtilmedi");
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={`${label}: ${loading ? "yükleniyor" : shown}. Değiştir`}
+      aria-label={`${label}: ${status}. Değiştir`}
       className={cn(
         "flex min-h-[52px] w-full items-center gap-[10px] border-0 bg-transparent p-0 text-left text-[var(--ink)] lg:min-h-[56px]",
         divider && "border-t border-solid border-[var(--track)]",
       )}
     >
-      <span className="min-w-0 flex-1 text-[15px] font-[600] leading-[20px]">{label}</span>
-      <span className="lm-mut whitespace-nowrap text-[14px] font-[600] leading-[20px]">{shown}</span>
+      <span className="min-w-0 flex-1 text-lm-body font-medium">{label}</span>
+      {!loading && value ? <span className="lm-mut whitespace-nowrap text-lm-footnote font-medium">{value}</span> : null}
       <SolarIcon name="alt-arrow-right" size={18} className="text-[var(--ink2)]" />
     </button>
   );
@@ -141,21 +142,21 @@ function ProfileSheetBody({ onClose, onEditPersonal }: { onClose: () => void; on
       <div className="flex items-center gap-[14px] lg:justify-center">
         <span
           aria-hidden="true"
-          className="grid size-[64px] flex-none place-items-center rounded-full bg-[var(--pri)] text-[21px] font-[700] text-[var(--on-pri)] shadow-[0_12px_24px_-10px_rgba(109,74,255,0.8)] lg:mb-[6px] lg:size-[72px] lg:text-[24px] lg:shadow-[0_14px_28px_-12px_rgba(109,74,255,0.8),inset_0_1px_0_rgba(255,255,255,0.4)]"
+          className="grid size-[64px] flex-none place-items-center rounded-full bg-[var(--pri)] text-lm-title3 font-semibold text-[var(--on-pri)] shadow-[0_12px_24px_-10px_rgba(109,74,255,0.8)] lg:mb-[6px] lg:size-[72px] lg:text-lm-title2 lg:shadow-[0_14px_28px_-12px_rgba(109,74,255,0.8),inset_0_1px_0_rgba(255,255,255,0.4)]"
         >
           {formatInitials(getInitials(name, email))}
         </span>
         <div className="min-w-0 flex-1 lg:hidden">
-          <p className="m-0 truncate text-[17px] font-[650] leading-[22px]">{name || "Ad Soyad"}</p>
+          <p className="m-0 truncate text-lm-headline font-semibold">{name || "Ad Soyad"}</p>
           {meta ? <p className="lm-sub mt-[2px] truncate">{meta}</p> : null}
         </div>
       </div>
 
-      {/* Tek etiket: <1024 alanın üstünde büyük harfli başlık (P2), ≥1024 kutunun içinde küçük etiket (P3 .lm-flbl). */}
+      {/* Tek etiket: <1024 alanın üstünde (P2), ≥1024 kutunun içinde küçük etiket (P3 .lm-flbl). */}
       <div className="relative mt-[16px] lg:mt-[10px]">
         <label
           htmlFor={nameId}
-          className="lm-cap block lg:pointer-events-none lg:absolute lg:left-[17px] lg:top-[9px] lg:z-[1] lg:text-[12px] lg:normal-case lg:leading-[16px] lg:tracking-normal lg:text-[var(--ink2)]"
+          className="lm-cap block lg:pointer-events-none lg:absolute lg:left-[17px] lg:top-[9px] lg:z-[1] lg:text-lm-caption"
         >
           Ad Soyad
         </label>
@@ -195,18 +196,15 @@ function ProfileSheetBody({ onClose, onEditPersonal }: { onClose: () => void; on
       {/* Uzun adres dar ekranda kırpılmaz, alan yükselir (salt okunur; tamamı görünmeli). */}
       <div className="lm-field glass-tint mt-[8px] h-auto min-h-[56px] py-[15px] lg:min-h-[58px] lg:flex-col lg:items-stretch lg:justify-center lg:gap-[2px] lg:rounded-[16px] lg:px-[16px] lg:py-[8px]">
         <SolarIcon name="letter" size={20} className="flex-none lg:hidden" />
-        <span className="sr-only lg:not-sr-only lg:text-[12px] lg:font-[650] lg:leading-[16px] lg:text-[var(--ink2)]">E-posta</span>
+        <span className="sr-only lg:not-sr-only lg:text-lm-caption lg:font-medium lg:text-[var(--ink2)]">E-posta</span>
         <span className="flex min-h-[26px] min-w-0 flex-1 items-center gap-[8px] lg:flex-none">
           <SolarIcon name="lock-keyhole" size={16} className="hidden flex-none text-[var(--ink2)] lg:block" />
-          <span className="min-w-0 text-[16px] leading-[22px] text-[var(--ink)] [overflow-wrap:anywhere] lg:text-[var(--ink2)]">
+          <span className="min-w-0 text-lm-input text-[var(--ink)] [overflow-wrap:anywhere] lg:text-[var(--ink2)]">
             {email || "…"}
           </span>
         </span>
         <SolarIcon name="lock-keyhole-minimalistic" size={18} className="mr-[10px] flex-none lg:hidden" />
       </div>
-      <p className="lm-mut mx-[4px] mt-[6px] text-[12px] font-[500] leading-[16px] lg:mt-[8px] lg:text-[13px] lg:leading-[18px]">
-        E-posta adresin girişte kullanılır; buradan değiştirilemez.
-      </p>
 
       <p className="lm-cap mt-[16px]">Kişisel bilgiler</p>
       <div className="glass-tint mt-[8px] rounded-[18px] pl-[16px] pr-[8px]">

@@ -9,7 +9,7 @@ import { buildStreakDots, streakCopy } from "./progress-model";
 import styles from "./progress.module.css";
 import flameImage from "./streak-flame.png";
 
-// Seri kartı (P2/P3 "Seri"): alev, seri başlığı, rekor ve son 10 günün çizelgesi.
+// Seri kartı (P2/P3 "Seri"): alev, seri başlığı, tek satır ayrıntı (rekor ya da bugünkü adım) ve son 10 günün çizelgesi.
 // Alev prototipin 3D alev görseli (320 px PNG, 46 KB). Eski SVG alev (606 KB, maske ve filtreli gömülü raster) ölçümde
 // önbellekten bile 4–12 sn'de çözülüyordu; kart bu sürede alevsiz görünüyordu.
 /** Kart analitik gelince takılır; ekran görseli sayfa açılırken önden yükler (preload) ki alev kartla birlikte görünsün. */
@@ -42,13 +42,10 @@ export function StreakCard({
           data-active={copy.active}
         />
         <div className={styles.streakText}>
-          <p aria-hidden="true" className={cn("lm-cap", styles.streakCap)}>
-            Seri
-          </p>
           <h2 id={titleId} ref={headingRef} tabIndex={-1} className={cn(styles.streakTitle, styles.focusTarget)}>
             {copy.title}
           </h2>
-          <p className="lm-sub">{copy.detail}</p>
+          {copy.detail ? <p className="lm-sub">{copy.detail}</p> : null}
         </div>
       </div>
 

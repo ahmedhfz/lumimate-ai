@@ -38,6 +38,8 @@ import {
 } from "../../lib/ai/nutrition/context.ts";
 import {
   MAX_LABEL_IMAGE_BASE64_LENGTH,
+  MEAL_PARSE_PAST_DAYS,
+  resolveMealParseDay,
   validateNutritionParseBody,
 } from "../../lib/ai/nutrition/request-body.ts";
 
@@ -177,7 +179,7 @@ test("saatten öğün tahmini kuralı system prompt'ta, İstanbul yerel saati ba
     assert.ok(MEAL_PARSE_SYSTEM_PROMPT.includes(rule), rule);
   }
 
-  assert.match(MEAL_PARSE_SYSTEM_PROMPT, /Öğün belirtilmemişse LOCAL_TIME saatine göre seç/);
+  assert.match(MEAL_PARSE_SYSTEM_PROMPT, /Öğün belirtilmemişse ve TARGET_DAY bugünse LOCAL_TIME saatine göre seç/);
   assert.match(MEAL_PARSE_SYSTEM_PROMPT, /FOOD_LIBRARY'deki bir ad veya takma adla eşleşiyorsa o kaydın değerlerini öncelikli kullan/);
 
   const noon = buildMealParseRequest({ model: "m", text: "lahmacun", now: new Date("2026-10-19T09:30:00Z") });
@@ -186,6 +188,26 @@ test("saatten öğün tahmini kuralı system prompt'ta, İstanbul yerel saati ba
   // UTC 21:15 İstanbul'da ertesi gün 00:15'tir; tarih de yerel güne geçer.
   const midnight = buildMealParseRequest({ model: "m", text: "çay", now: new Date("2026-10-19T21:15:00Z") });
   assert.match(midnight.messages[0].content[0].text, /^LOCAL_TIME: 2026-10-20 Salı 00:15$/m);
+});
+
+test("geçmiş gün seçiliyken hedef gün bağlamda işaretli, öğün saatten değil yiyecekten seçilir", () => {
+  const [contextBlock] = buildMealParseRequest({
+    model: "m",
+    text: "dün akşam lahmacun",
+    now: new Date("2026-10-30T18:00:00Z"),
+    day: "2026-10-29",
+    dayEntries: [{ meal: "dinner", name: "Lahmacun", kcal: 300 }],
+  }).messages[0].content;
+
+  assert.match(contextBlock.text, /^LOCAL_TIME: 2026-10-30 Cuma 21:00$/m);
+  assert.match(contextBlock.text, /^TARGET_DAY: 2026-10-29 Perşembe \(geçmiş gün\)$/m);
+  assert.match(contextBlock.text, /^DAY_ENTRIES: \[\{"meal":"dinner","name":"Lahmacun","kcal":300\}\]$/m);
+  assert.equal(contextBlock.text.includes("TODAY_ENTRIES"), false);
+
+  assert.match(MEAL_PARSE_SYSTEM_PROMPT, /DAY_ENTRIES: TARGET_DAY gününde zaten kaydedilmiş kalemler/);
+  assert.match(MEAL_PARSE_SYSTEM_PROMPT, /TARGET_DAY geçmiş günse saat bilinmez; LOCAL_TIME saatini kullanma/);
+  assert.match(MEAL_PARSE_SYSTEM_PROMPT, /kayıtların TARGET_DAY gününe ekleneceğini belirt/);
+  assert.equal(MEAL_PARSE_SYSTEM_PROMPT.includes("kayıtların bugüne ekleneceğini"), false);
 });
 
 test("buildMealParseRequest bağlamı ve kullanıcı metnini ayrı bloklarda gönderir", () => {
@@ -202,16 +224,17 @@ test("buildMealParseRequest bağlamı ve kullanıcı metnini ayrı bloklarda gö
       fat_g: 6,
     },
   ];
-  const todaySummary = [{ meal: "breakfast", name: "Simit", kcal: 280 }];
+  const dayEntries = [{ meal: "breakfast", name: "Simit", kcal: 280 }];
   const [contextBlock, textBlock] = buildMealParseRequest({
     model: "m",
     text: "bir kase yoğurt",
     now: new Date("2026-10-19T09:30:00Z"),
-    todaySummary,
+    dayEntries,
     library,
   }).messages[0].content;
 
-  assert.ok(contextBlock.text.includes(`TODAY_ENTRIES: ${JSON.stringify(todaySummary)}`));
+  assert.ok(contextBlock.text.includes(`DAY_ENTRIES: ${JSON.stringify(dayEntries)}`));
+  assert.match(contextBlock.text, /^TARGET_DAY: 2026-10-19 Pazartesi \(bugün\)$/m, "gün verilmezse hedef bugündür");
   assert.ok(contextBlock.text.includes(`FOOD_LIBRARY: ${JSON.stringify(library)}`));
   assert.ok(contextBlock.text.includes("USER_PORTIONS: []"), "geçmiş yoksa boş liste");
   assert.equal(contextBlock.text.includes("bir kase yoğurt"), false);
@@ -567,7 +590,7 @@ test("validateNutritionParseBody yanlış kind ve gövdeyi reddeder", () => {
 test("validateNutritionParseBody metin uzunluğunu doğrular, istemci bağlamını yok sayar", () => {
   assert.deepEqual(validateNutritionParseBody({ kind: "meal", text: "  2 lahmacun  " }), {
     ok: true,
-    request: { kind: "meal", text: "2 lahmacun" },
+    request: { kind: "meal", text: "2 lahmacun", day: null },
   });
   assert.equal(validateNutritionParseBody({ kind: "meal", text: "a".repeat(1000) }).ok, true);
 
@@ -585,7 +608,36 @@ test("validateNutritionParseBody metin uzunluğunu doğrular, istemci bağlamın
     todaySummary: [{ meal: "breakfast", name: "Simit", kcal: 280 }],
     library: [{ id: LIBRARY_ID, name: "Ev yoğurdu", kcal: 120 }],
   });
-  assert.deepEqual(withClientContext, { ok: true, request: { kind: "meal", text: "yoğurt" } });
+  assert.deepEqual(withClientContext, { ok: true, request: { kind: "meal", text: "yoğurt", day: null } });
+});
+
+test("validateNutritionParseBody öğün gününü isteğe bağlı alır, geçersiz günü reddeder", () => {
+  assert.deepEqual(validateNutritionParseBody({ kind: "meal", text: "çay", day: "2026-10-29" }).request, {
+    kind: "meal",
+    text: "çay",
+    day: "2026-10-29",
+  });
+  assert.equal(validateNutritionParseBody({ kind: "meal", text: "çay", day: null }).request.day, null);
+
+  for (const day of ["2026-02-30", "29.10.2026", "2026-1-5", 20261029, ""]) {
+    const result = validateNutritionParseBody({ kind: "meal", text: "çay", day });
+    assert.equal(result.ok, false, String(day));
+    assert.equal(result.status, 400);
+    assert.equal(result.errorType, "invalid_meal_day");
+  }
+});
+
+test("resolveMealParseDay seçili günü bugün ile 30 gün öncesi arasına oturtur", () => {
+  const today = "2026-10-30";
+
+  assert.equal(resolveMealParseDay(null, today), today);
+  assert.equal(resolveMealParseDay("2026-10-29", today), "2026-10-29");
+  assert.equal(resolveMealParseDay("2026-09-30", today), "2026-09-30", "tam 30 gün önce kabul");
+  assert.equal(resolveMealParseDay("2026-09-01", today), "2026-09-30", "daha eskisi sınıra oturur");
+  assert.equal(resolveMealParseDay("2026-10-31", today), today, "ileri tarih bugüne düşer");
+  assert.equal(resolveMealParseDay("2026-02-01", "2026-03-30"), "2026-02-28", "ay sonu ve şubat");
+  assert.equal(resolveMealParseDay("2026-03-01", "2026-03-30"), "2026-03-01");
+  assert.equal(MEAL_PARSE_PAST_DAYS, 30);
 });
 
 test("toPortionHistory kullanıcının kayıtlarından yiyecek başına tipik porsiyonu çıkarır", () => {

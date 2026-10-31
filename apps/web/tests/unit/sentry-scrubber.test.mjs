@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -114,4 +115,14 @@ test("breadcrumb tek başına da header ve URL metadata'sını temizler", () => 
     Authorization: "[Filtered]",
     message: "İletişim [Filtered]",
   });
+});
+
+test("üç Sentry.init de transaction event'lerini temizler ve URL query toplamaz", () => {
+  for (const file of ["instrumentation-client.ts", "sentry.server.config.ts", "sentry.edge.config.ts"]) {
+    const source = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+
+    assert.match(source, /beforeSend:\s*sanitizeSentryEvent/, `${file} beforeSend`);
+    assert.match(source, /beforeSendTransaction:\s*sanitizeSentryEvent/, `${file} beforeSendTransaction`);
+    assert.match(source, /dataCollection:\s*\{\s*urlQueryParams:\s*false\s*\}/, `${file} urlQueryParams`);
+  }
 });

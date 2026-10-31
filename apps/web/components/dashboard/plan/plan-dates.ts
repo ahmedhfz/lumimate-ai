@@ -71,7 +71,7 @@ export function monthYearLabel(dateKey: string): string {
 }
 
 // Tarih parçası içinde satır kırılmaz ("26 Ekim"); dar ekranda etiket yalnız tirenin yanından iki satıra iner.
-export const NBSP = String.fromCharCode(0xa0);
+const NBSP = String.fromCharCode(0xa0);
 const keepTogether = (text: string) => text.replace(/ /g, NBSP);
 
 /** "19 – 25 Ekim", "29 Eylül – 5 Ekim", yıl değişiyorsa "29 Aralık 2026 – 4 Ocak 2027". */
@@ -101,22 +101,6 @@ export function dayMonthLabel(dateKey: string): string {
 
 /** Ay ızgarası başlığı (prototip: Pt Sa Ça Pe Cu Ct Pz). Görseldir; gün düğmelerinin adı tam gün adını taşır. */
 export const monthWeekdayLabels = ["Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz"] as const;
-
-const accusativeWeekday: Record<string, string> = {
-  Pazartesi: "Pazartesiyi",
-  Salı: "Salıyı",
-  Çarşamba: "Çarşambayı",
-  Perşembe: "Perşembeyi",
-  Cuma: "Cumayı",
-  Cumartesi: "Cumartesiyi",
-  Pazar: "Pazarı",
-};
-
-/** "Perşembeyi" (boş gün metni: Lumi'ye "Perşembeyi planla" diyebilirsin). */
-export function weekdayAccusative(dateKey: string): string {
-  const name = weekdayLong(dateKey);
-  return accusativeWeekday[name] ?? name;
-}
 
 /** Ay kaydırma: aynı gün numarası korunur, kısa ayda ayın son gününe sıkıştırılır (31 Ocak → 28/29 Şubat). */
 export function shiftMonth(dateKey: string, amount: number): string {

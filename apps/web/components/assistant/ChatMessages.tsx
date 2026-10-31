@@ -44,7 +44,7 @@ function renderInline(text: string) {
     const bold = end === -1 ? text.slice(start + 2) : text.slice(start + 2, end);
     if (bold) {
       parts.push(
-        <strong key={`b-${index}`} className="font-[650]">
+        <strong key={`b-${index}`} className="font-semibold">
           {bold}
         </strong>,
       );
@@ -134,7 +134,7 @@ function MemoryNote({ action, onRevealEnd }: { action: ChatMemoryAction; onRevea
   return (
     <div className="flex max-w-full flex-col items-start gap-[6px]">
       {/* P2/P3 "Bellek güncellendi · Yönet": sol parça notu açar (ne kaydedildi), "Yönet" bellek ayarlarına gider. */}
-      <div className="inline-flex h-[32px] max-w-full items-center rounded-full border border-[rgba(55,201,120,0.5)] bg-[rgba(55,201,120,0.14)] text-[12px] font-semibold text-[var(--ink)] lg:h-[44px] lg:text-[13px]">
+      <div className="inline-flex h-[32px] max-w-full items-center rounded-full border border-[rgba(55,201,120,0.5)] bg-[rgba(55,201,120,0.14)] text-lm-footnote font-medium text-[var(--ink)] lg:h-[44px]">
         <button
           type="button"
           aria-expanded={open}
@@ -157,7 +157,7 @@ function MemoryNote({ action, onRevealEnd }: { action: ChatMemoryAction; onRevea
         <p
           ref={detailRef}
           id={detailId}
-          className="m-0 max-w-full scroll-mb-[12px] break-words rounded-[14px] border border-[rgba(55,201,120,0.5)] bg-[rgba(55,201,120,0.14)] px-[12px] py-[8px] text-[13px] font-medium leading-[18px] text-[var(--ink)]"
+          className="m-0 max-w-full scroll-mb-[12px] break-words rounded-[14px] border border-[rgba(55,201,120,0.5)] bg-[rgba(55,201,120,0.14)] px-[12px] py-[8px] text-lm-footnote font-medium text-[var(--ink)]"
         >
           {prefix}: {action.content}
         </p>
@@ -170,12 +170,12 @@ function LumiBubble({ children, className }: { children: ReactNode; className?: 
   return (
     <div
       className={cn(
-        "relative m-0 rounded-[20px_20px_20px_6px] px-[calc(15px*var(--dS))] py-d-12 text-[15px] leading-[22px] text-[var(--ink)] lg:px-[16px] lg:py-[12px]",
+        "relative m-0 rounded-[20px_20px_20px_6px] px-[calc(15px*var(--dS))] py-d-12 text-[var(--ink)] lg:px-[16px] lg:py-[12px]",
         className,
       )}
     >
       <LumiSurface />
-      <div className="relative whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{children}</div>
+      <div className="relative whitespace-pre-wrap break-words text-lm-body [overflow-wrap:anywhere]">{children}</div>
     </div>
   );
 }
@@ -247,7 +247,7 @@ export const ChatMessageList = memo(function ChatMessageList({
         message.role === "user" ? (
           <p
             key={message.id}
-            className="lm-rise m-0 max-w-[82%] self-end whitespace-pre-wrap break-words rounded-[20px_20px_6px_20px] bg-[var(--pri)] px-[15px] py-[12px] text-[15px] font-medium leading-[22px] text-[var(--on-pri)] shadow-[0_14px_28px_-14px_rgba(109,74,255,0.8)] [overflow-wrap:anywhere] lg:max-w-[72%] lg:px-[16px]"
+            className="lm-rise m-0 max-w-[82%] self-end whitespace-pre-wrap break-words rounded-[20px_20px_6px_20px] bg-[var(--pri)] px-[15px] py-[12px] text-lm-body text-[var(--on-pri)] shadow-[0_14px_28px_-14px_rgba(109,74,255,0.8)] [overflow-wrap:anywhere] lg:max-w-[72%] lg:px-[16px]"
           >
             {message.content}
           </p>
@@ -330,7 +330,7 @@ export function ErrorNote({ message, role, className }: { message: string; role?
       role={role}
       className={cn(
         styles.errorNote,
-        "flex flex-wrap items-center gap-x-[4px] rounded-[14px] py-[4px] pl-[12px] pr-[4px] text-[13px] font-semibold leading-[18px]",
+        "flex flex-wrap items-center gap-x-[4px] rounded-[14px] py-[4px] pl-[12px] pr-[4px] text-lm-footnote font-medium",
         className,
       )}
     >

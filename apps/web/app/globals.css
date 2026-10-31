@@ -38,16 +38,18 @@ html[data-appearance="Karanlık"] {
   --ink: #17133a;
   --ink2: rgba(23, 19, 58, 0.74);
   --pri: #6d4aff;
-  /* Mor metin (bağlantı, bölüm etiketi). Prototipteki #5a31e6 en doygun aurora lekesi üstünde 4.5:1'in altına iniyordu
+  /* Mor metin (bağlantı, metin buton). Prototipteki #5a31e6 en doygun aurora lekesi üstünde 4.5:1'in altına iniyordu
      (ölçülen en kötü 3.58); aynı ton, daha koyu: en kötü arka planda ~5:1, beyazda 9.7:1. */
   --pri-text: #4318c4;
   --on-pri: #ffffff;
   --ok: #37c978;
-  --ok-text: #1e8a4f;
+  /* --ok-text / --help-text: prototip #1e8a4f ve #2f6bd6 kendi -soft zeminlerinde 4.5:1'in altındaydı (3.7 ve 4.1);
+     aynı tonlar, daha koyu: -soft zeminde en kötü ~4.8 ve ~5.2, düz kartta ~5.4 ve ~6.1. */
+  --ok-text: #16743f;
   --warn: #f6a23a;
   --warn-text: #9a5a0c;
   --help: #4e8df7;
-  --help-text: #2f6bd6;
+  --help-text: #2459b8;
   --rose: #f06aa6;
   --rose-text: #b8336f;
   /* Yumuşak vurgu zeminleri (ikon kutuları, rozetler); prototipte iki temada da aynı. */
@@ -68,6 +70,8 @@ html[data-appearance="Karanlık"] {
   --glass-shadow: 0 22px 50px -22px rgba(65, 40, 130, 0.45);
   --tint: rgba(255, 255, 255, 0.64);
   --track: rgba(23, 19, 58, 0.08);
+  /* Kapalı anahtarın (Switch) kenarı: iz zeminden ayırt edilsin (kartta ~3.3:1, WCAG 1.4.11). */
+  --switch-edge: rgba(23, 19, 58, 0.45);
   --light: rgba(255, 255, 255, 0.7);
   --scrim: rgba(23, 19, 58, 0.16);
   /* Aurora lekelerinin opaklık çarpanı (karanlıkta sönük). */
@@ -113,6 +117,7 @@ html[data-appearance="Karanlık"] {
   --glass-shadow: 0 22px 50px -22px rgba(0, 0, 0, 0.75);
   --tint: rgba(255, 255, 255, 0.07);
   --track: rgba(255, 255, 255, 0.1);
+  --switch-edge: rgba(255, 255, 255, 0.32);
   --light: rgba(255, 255, 255, 0.12);
   --scrim: rgba(0, 0, 0, 0.4);
   --blob: 0.62;
@@ -249,37 +254,40 @@ main[tabindex="-1"]:focus {
   }
 
   /* --- Tipografi ----------------------------------------------------------- */
+  /* Skala tailwind.config.ts fontSize ile aynıdır (lm-title1, lm-headline, lm-body, lm-footnote). */
   .lm-h1 {
     margin: 0;
     font-size: 32px;
     line-height: 38px;
-    font-weight: 650;
-    letter-spacing: -0.03em;
+    font-weight: 600;
+    letter-spacing: -0.02em;
     color: var(--ink);
   }
 
   .lm-h2 {
     margin: 0;
     font-size: 17px;
-    font-weight: 650;
-    letter-spacing: -0.01em;
+    line-height: 22px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
     color: var(--ink);
   }
 
   .lm-sub {
     margin: 4px 0 0;
-    font-size: 14px;
-    font-weight: 500;
+    font-size: 15px;
+    line-height: 21px;
+    font-weight: 400;
     color: var(--ink2);
   }
 
+  /* Bölüm başlığı: cümle düzeninde, sakin; büyük harfli aralıklı etiket kullanılmaz. */
   .lm-cap {
     margin: 0;
-    font-size: 12px;
-    font-weight: 650;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--pri-text);
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--ink2);
   }
 
   .lm-mut {
@@ -302,7 +310,7 @@ main[tabindex="-1"]:focus {
     color: var(--on-pri);
     font-size: 15px;
     line-height: 20px;
-    font-weight: 650;
+    font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
     box-shadow: var(--pri-shadow);
@@ -318,9 +326,9 @@ main[tabindex="-1"]:focus {
     padding: 0 16px;
     border-radius: 999px;
     color: var(--ink);
-    font-size: 14px;
+    font-size: 15px;
     line-height: 20px;
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
     transition: transform 220ms var(--ease-premium), box-shadow 260ms ease;
@@ -351,7 +359,7 @@ main[tabindex="-1"]:focus {
     border-radius: 999px;
     font-size: 13px;
     line-height: 18px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--ink);
     white-space: nowrap;
     cursor: pointer;
@@ -384,8 +392,8 @@ main[tabindex="-1"]:focus {
     padding: 0 6px;
     border: none;
     background: transparent;
-    font-size: 14px;
-    font-weight: 650;
+    font-size: 15px;
+    font-weight: 500;
     color: var(--pri-text);
     cursor: pointer;
   }
@@ -455,9 +463,9 @@ main[tabindex="-1"]:focus {
     border-radius: 8px;
     background: var(--track);
     color: var(--ink);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
   }
 
   /* --- Form alanı ------------------------------------------------------------ */
@@ -513,7 +521,7 @@ main[tabindex="-1"]:focus {
     margin: 6px 4px 0;
     font-size: 13px;
     line-height: 18px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--rose-text);
     animation: lmErr 360ms var(--ease-premium) both;
   }
@@ -536,8 +544,12 @@ main[tabindex="-1"]:focus {
     border: none;
     border-radius: 999px;
     background: var(--track);
+    /* Kapalıyken iz kenarla çizilir; tek başına --track kart zemininden ~1.2:1 ayrışıyordu. */
+    box-shadow: inset 0 0 0 1.5px var(--switch-edge);
     cursor: pointer;
-    transition: background-color 300ms ease;
+    transition:
+      background-color 300ms ease,
+      box-shadow 300ms ease;
   }
 
   /* 32px yüksekliğin dokunma alanı 44px'e uzar. */
@@ -549,6 +561,7 @@ main[tabindex="-1"]:focus {
 
   .lm-switch[aria-checked="true"] {
     background: var(--pri);
+    box-shadow: none;
   }
 
   .lm-switch-knob {
@@ -609,8 +622,8 @@ main[tabindex="-1"]:focus {
     border-radius: 999px;
     background: transparent;
     color: var(--ink);
-    font-size: 14px;
-    font-weight: 650;
+    font-size: 15px;
+    font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -792,8 +805,8 @@ main[tabindex="-1"]:focus {
     min-width: 0;
     font-size: 20px;
     line-height: 26px;
-    font-weight: 650;
-    letter-spacing: -0.02em;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     color: var(--ink);
   }
 
@@ -873,9 +886,9 @@ main[tabindex="-1"]:focus {
     flex: 1;
     min-width: 0;
     padding: 6px 0;
-    font-size: 14px;
-    line-height: 19px;
-    font-weight: 600;
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 500;
   }
 
   .lm-toast-undo {
@@ -886,8 +899,8 @@ main[tabindex="-1"]:focus {
     border-radius: 16px;
     background: var(--pri);
     color: var(--on-pri);
-    font-size: 14px;
-    font-weight: 650;
+    font-size: 15px;
+    font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
     transition: transform 220ms var(--ease-premium);
@@ -987,11 +1000,6 @@ main[tabindex="-1"]:focus {
   }
 
   @media (min-width: 1024px) {
-    .lm-h1 {
-      font-size: 34px;
-      line-height: 40px;
-    }
-
     .lm-chip {
       height: 44px;
       padding: 0 16px;
@@ -1039,11 +1047,6 @@ main[tabindex="-1"]:focus {
 
     .lm-sheet-handle {
       display: none;
-    }
-
-    .lm-sheet-title {
-      font-size: 21px;
-      line-height: 28px;
     }
 
     .lm-sheet-close {
@@ -1118,7 +1121,7 @@ main[tabindex="-1"]:focus {
       border-radius: 14px;
       background: rgba(109, 74, 255, 0.14);
       color: var(--pri-text);
-      font-weight: 700;
+      font-weight: 600;
     }
 
     .lm-toast-close {

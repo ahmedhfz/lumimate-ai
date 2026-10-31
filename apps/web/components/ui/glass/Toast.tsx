@@ -12,6 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { SolarIcon } from "@/components/icons/solar";
+import { toastAnnouncement, toastDurationMs } from "./toast-model";
 
 export type ToastKind = "done" | "delete" | "info" | "calendar";
 
@@ -27,7 +28,7 @@ export type ToastOptions = {
 };
 
 type ToastContextValue = {
-  /** Tek toast: yenisi öncekinin yerini alır, 5 sn sonra kapanır. */
+  /** Tek toast: yenisi öncekinin yerini alır, 5 sn ("Geri al"lı toast 10 sn) sonra kapanır. */
   showToast: (options: ToastOptions) => void;
   dismissToast: () => void;
 };
@@ -39,8 +40,6 @@ type ActiveToast = Required<Pick<ToastOptions, "text" | "kind">> & {
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
-
-const toastDurationMs = 5000;
 
 export function useToast(): ToastContextValue {
   const context = useContext(ToastContext);
@@ -71,7 +70,8 @@ type ToastProviderProps = {
 };
 
 // Genel toast (tek bileşen): mobilde alt nav'ın üstünde ortalı (panel açıkken ekranın tepesinde),
-// ≥1024 sağ altta; 5 sn; isteğe bağlı "Geri al". Üzerine gelince/odaklanınca süre durur.
+// ≥1024 sağ altta; 5 sn ("Geri al"lı 10 sn); isteğe bağlı "Geri al". Üzerine gelince/odaklanınca süre durur.
+// Panel (Sheet) açıkken toast panelin Tab tuzağına katılır (focus-trap.ts); toast'tan düğmeyle çıkınca odak geldiği yere döner.
 export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProviderProps) {
   const [toast, setToast] = useState<ActiveToast | null>(null);
   const [visible, setVisible] = useState(false);
@@ -79,6 +79,8 @@ export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProvid
   const [paused, setPaused] = useState(false);
   const sequenceRef = useRef(0);
   const onCloseRef = useRef<(() => void) | null>(null);
+  // Klavyeyle toast'a gelinen öğe: "Geri al"/kapat sonrası odak kapanan toast'ta kalmaz, oraya döner.
+  const returnFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => setPortalReady(true), []);
 
@@ -111,9 +113,16 @@ export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProvid
   // Otomatik kapanma: her yeni toast süreyi baştan başlatır; fare üstündeyken ya da odaktayken bekler.
   useEffect(() => {
     if (!visible || paused || !toast) return;
-    const timer = window.setTimeout(closeToast, toastDurationMs);
+    const timer = window.setTimeout(closeToast, toastDurationMs(Boolean(toast.onUndo)));
     return () => window.clearTimeout(timer);
   }, [visible, paused, toast, closeToast]);
+
+  // Toast'ın düğmesiyle çıkılırken odak gelinen öğeye döner (hâlâ sayfadaysa); kapanan toast'ta ya da body'de kalmaz.
+  const leaveToast = () => {
+    const target = returnFocusRef.current;
+    returnFocusRef.current = null;
+    if (target?.isConnected) target.focus({ preventScroll: true });
+  };
 
   const value = useMemo(() => ({ showToast, dismissToast: closeToast }), [showToast, closeToast]);
   const state = visible ? "open" : "closed";
@@ -129,16 +138,22 @@ export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProvid
             >
               {/* Duyuru: her zaman DOM'da duran görünmez canlı bölge (görsel toast gizliyken de güvenilir okunur). */}
               <p className="sr-only" role="status" aria-live="polite">
-                {visible && toast ? toast.text : ""}
+                {visible && toast ? toastAnnouncement(toast.text, toast.onUndo ? toast.undoLabel : undefined) : ""}
               </p>
               <div
                 className="lm-toast glass-control lm-glass-live"
                 data-state={state}
                 onPointerEnter={() => setPaused(true)}
                 onPointerLeave={() => setPaused(false)}
-                onFocus={() => setPaused(true)}
+                onFocus={(event) => {
+                  setPaused(true);
+                  const from = event.relatedTarget;
+                  if (from instanceof HTMLElement && !event.currentTarget.contains(from)) returnFocusRef.current = from;
+                }}
                 onBlur={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
+                  if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+                  setPaused(false);
+                  returnFocusRef.current = null;
                 }}
               >
                 {toast ? (
@@ -160,6 +175,7 @@ export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProvid
                         className="lm-toast-undo lm-hv"
                         tabIndex={visible ? 0 : -1}
                         onClick={() => {
+                          leaveToast();
                           // Önce kapat: geri alma yeni bir toast gösterirse o görünür kalsın.
                           closeToast();
                           toast.onUndo?.();
@@ -173,7 +189,10 @@ export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProvid
                       className="lm-ib lm-toast-close border-0 bg-transparent text-[var(--ink2)]"
                       aria-label="Bildirimi kapat"
                       tabIndex={visible ? 0 : -1}
-                      onClick={closeToast}
+                      onClick={() => {
+                        leaveToast();
+                        closeToast();
+                      }}
                     >
                       <SolarIcon name="close" size={14} />
                     </button>

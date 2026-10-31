@@ -15,8 +15,9 @@ type NutritionDayNavProps = {
 // Sınırdaki ok aria-disabled olur (disabled değil): basılıyken sınıra gelinince odak düğmede kalır, body'ye düşmez.
 const arrowClass = "aria-disabled:cursor-default aria-disabled:opacity-50";
 
-// Beslenme başlığındaki gün gezinmesi: solda gün ("Bugün" / "Dün" / "28 Ekim Salı", altında tarih ya da "2 gün önce"),
-// sağda "Bugün" hapı (geçmiş gündeyken) ve önceki / sonraki gün. Bugünden ileri ve 30 günden geri gidilmez.
+// Beslenme başlığındaki gün gezinmesi: solda tek satır gün ("Bugün" / "Dün" / "28 Ekim Salı"; tarih ya da "2 gün önce"
+// yalnız ekran okuyucuya), sağda "Bugün" hapı (geçmiş gündeyken) ve önceki / sonraki gün. Bugünden ileri ve 30 günden
+// geri gidilmez.
 // Oklar sağa yaslıdır: gün adının uzunluğu ve hapın görünmesi okların yerini değiştirmez (art arda dokunulabilir).
 export function NutritionDayNav({ dayKey, todayKey, onSelect }: NutritionDayNavProps) {
   const prevRef = useRef<HTMLButtonElement>(null);
@@ -32,13 +33,8 @@ export function NutritionDayNav({ dayKey, todayKey, onSelect }: NutritionDayNavP
   return (
     <div role="group" aria-label="Gün seçimi" className="flex w-full min-w-0 items-center gap-3 md:w-auto">
       <p aria-live="polite" className="min-w-0 flex-1 md:flex-none md:text-right">
-        <span className="block text-[17px] font-[650] leading-[22px] tracking-[-0.01em]">{label.title}</span>
-        {label.detail ? (
-          <span className="lm-mut block text-[13px] font-medium leading-[18px]">
-            <span className="sr-only">, </span>
-            {label.detail}
-          </span>
-        ) : null}
+        <span className="block text-lm-headline font-semibold">{label.title}</span>
+        {label.detail ? <span className="sr-only">{`, ${label.detail}`}</span> : null}
       </p>
       <div className="flex flex-none items-center gap-2">
         {isToday ? null : (

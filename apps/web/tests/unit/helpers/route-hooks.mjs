@@ -49,7 +49,11 @@ export function registerRouteHooks(stubs = {}) {
 export function fakeSupabase({ user = { id: "user-1" }, tables = {}, rpc = {} } = {}) {
   const calls = [];
   const client = {
-    auth: { getUser: async () => ({ data: { user }, error: null }) },
+    auth: {
+      getUser: async () => ({ data: { user }, error: null }),
+      // Route'lar kimliği getClaims ile (yerel JWT doğrulaması) alır; oturum yoksa data null döner.
+      getClaims: async () => ({ data: user ? { claims: { sub: user.id } } : null, error: null }),
+    },
     rpc: async (name, args) => {
       calls.push({ kind: "rpc", name, args });
       return rpc[name] ? rpc[name](args) : { data: null, error: null };

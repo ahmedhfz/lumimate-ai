@@ -66,7 +66,7 @@ export function TextField({
       <label
         htmlFor={inputId}
         className={
-          showLabel ? "mb-[6px] block px-[4px] text-[13px] font-[650] leading-[18px] text-[var(--ink2)]" : "sr-only"
+          showLabel ? "mb-[6px] block px-[4px] text-lm-footnote font-[500] text-[var(--ink2)]" : "sr-only"
         }
       >
         {label}

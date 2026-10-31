@@ -18,8 +18,6 @@ type KcalSummaryCardProps = {
   totals: NutritionDaySummary["totals"];
   profile: NutritionProfile;
   onEditGoals: () => void;
-  /** Geniş ekran başlığı; geçmiş günde "Dünün kalorisi" gibi. */
-  title?: string;
   className?: string;
 };
 
@@ -56,9 +54,10 @@ function useUniformMacroLines() {
   return { rowRef, stacked };
 }
 
-// Kalori özeti (P2 "Kalori özeti", P3 "Bugünün kalorisi"): kalan kalori halkası (dokununca hedefler paneli) ve
-// üç makro kutusu. Halka ve çubuklar açılışta 0'dan dolar; sayı sayarak gelir.
-export function KcalSummaryCard({ totals, profile, onEditGoals, title = "Bugünün kalorisi", className }: KcalSummaryCardProps) {
+// Kalori özeti: kalan kalori halkası ve üç makro kutusu. Halkaya ya da sağ üstteki düzenle düğmesine dokununca
+// hedefler paneli açılır. Günlük hedef sayfa başlığının altında yazar; halkada yalnız kalan (ya da aşan) kalori
+// görünür. Halka ve çubuklar açılışta 0'dan dolar; sayı sayarak gelir.
+export function KcalSummaryCard({ totals, profile, onEditGoals, className }: KcalSummaryCardProps) {
   const gradientId = `lmKcal${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const remaining = getRemainingKcal(profile.kcal_target, totals.kcal);
   const percent = getProgressPercent(totals.kcal, profile.kcal_target);
@@ -67,7 +66,6 @@ export function KcalSummaryCard({ totals, profile, onEditGoals, title = "Bugün�
   const ready = useAfterFirstFrame();
   const { rowRef: macroRowRef, stacked: macrosStacked } = useUniformMacroLines();
 
-  const consumedLabel = `${formatInteger(totals.kcal)} / ${formatInteger(profile.kcal_target)}`;
   const ringLabel = remaining.over
     ? `Hedefleri düzenle: günlük ${formatInteger(profile.kcal_target)} kcal, ${formatInteger(remaining.amount)} kcal fazla`
     : `Hedefleri düzenle: günlük ${formatInteger(profile.kcal_target)} kcal, ${formatInteger(remaining.amount)} kcal kaldı`;
@@ -86,12 +84,11 @@ export function KcalSummaryCard({ totals, profile, onEditGoals, title = "Bugün�
       )}
       style={{ animationDelay: "60ms" }}
     >
-      <h2 className="lm-h2 hidden md:block">{title}</h2>
       <IconButton
         variant="tint"
         label="Hedefleri düzenle"
         onClick={onEditGoals}
-        className="absolute right-3 top-3 z-[2] text-lm-pri-text md:hidden"
+        className="absolute right-3 top-3 z-[2] text-lm-pri-text"
       >
         <SolarIcon name="pen" size={18} />
       </IconButton>
@@ -120,22 +117,10 @@ export function KcalSummaryCard({ totals, profile, onEditGoals, title = "Bugün�
             />
           </svg>
           <span className={styles.ringDisc}>
-            <span
-              className={cn(
-                "text-[38px] font-[650] leading-[48px] tracking-[-0.04em] md:text-[40px] md:leading-[49px]",
-                remaining.over && "text-lm-rose-text",
-              )}
-            >
+            <span className={`text-lm-display font-semibold ${remaining.over ? "text-lm-rose-text" : ""}`}>
               {formatInteger(shownRemaining)}
             </span>
-            <span className="lm-mut mt-[2px] text-[13px] font-semibold leading-[18px] md:mt-0">
-              {remaining.over ? "kcal fazla" : "kcal kaldı"}
-            </span>
-            <span className="lm-mut mt-[2px] text-[12px] font-medium leading-4">{consumedLabel}</span>
-            <span className="mt-[6px] hidden items-center gap-1 text-[12px] font-[650] text-lm-pri-text md:inline-flex">
-              <SolarIcon name="pen" size={13} />
-              Hedefler
-            </span>
+            <span className="lm-mut text-lm-footnote font-medium">{remaining.over ? "kcal fazla" : "kcal kaldı"}</span>
           </span>
         </button>
       </div>
@@ -143,17 +128,17 @@ export function KcalSummaryCard({ totals, profile, onEditGoals, title = "Bugün�
       <div ref={macroRowRef} className="mt-[18px] grid grid-cols-3 gap-[10px] md:mt-0">
         {macros.map((macro) => (
           <div key={macro.key} className="glass-tint flex min-w-0 flex-col gap-[6px] rounded-[16px] px-2 py-[10px]">
-            <span className="lm-mut text-[12px] font-semibold">{macro.tone.short}</span>
+            <span className="lm-mut text-lm-footnote font-medium">{macro.tone.short}</span>
             {/* Sığmayan kutu varsa üç kutuda da hedef alt satırda (useUniformMacroLines); çubuklar aynı hizada kalır. */}
             <span
               data-macro-line=""
               className={cn(
-                "flex gap-x-1 text-[15px] font-[650] leading-5",
+                "flex gap-x-1 text-lm-body font-semibold",
                 macrosStacked ? "flex-col items-start" : "flex-wrap items-baseline",
               )}
             >
               <span className="whitespace-nowrap">{formatInteger(macro.value)}</span>
-              <span className="lm-mut whitespace-nowrap text-[12px] font-medium">{`/ ${formatInteger(macro.target)} g`}</span>
+              <span className="lm-mut whitespace-nowrap text-lm-footnote font-medium">{`/ ${formatInteger(macro.target)} g`}</span>
             </span>
             <span aria-hidden="true" className="mt-auto block h-[6px] overflow-hidden rounded-full bg-lm-track">
               <span

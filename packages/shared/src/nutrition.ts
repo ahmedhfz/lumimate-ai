@@ -7,10 +7,7 @@ export const NUTRITION_SEXES = ["female", "male"] as const;
 export const NUTRITION_ACTIVITY_LEVELS = ["sedentary", "light", "moderate", "active", "very_active"] as const;
 export const NUTRITION_GOALS = ["lose", "maintain", "gain"] as const;
 export const MEAL_ENTRY_SOURCES = ["ai", "manual", "barcode", "library"] as const;
-export const FOOD_SOURCES = ["manual", "ai_correction", "open_food_facts", "label_photo"] as const;
 
-/** add_meal_entries tek çağrıda en fazla bu kadar kalem kabul eder. */
-export const MAX_MEAL_ITEMS_PER_REQUEST = 30;
 export const DEFAULT_WATER_ML_TARGET = 2000;
 
 export type NutritionMeal = (typeof NUTRITION_MEALS)[number];
@@ -18,14 +15,10 @@ export type NutritionSex = (typeof NUTRITION_SEXES)[number];
 export type NutritionActivityLevel = (typeof NUTRITION_ACTIVITY_LEVELS)[number];
 export type NutritionGoal = (typeof NUTRITION_GOALS)[number];
 export type MealEntrySource = (typeof MEAL_ENTRY_SOURCES)[number];
-export type FoodSource = (typeof FOOD_SOURCES)[number];
 
 type PublicTables = Database["public"]["Tables"];
 export type NutritionProfileRow = PublicTables["nutrition_profiles"]["Row"];
-export type FoodRow = PublicTables["foods"]["Row"];
 export type MealEntryRow = PublicTables["meal_entries"]["Row"];
-export type WeightLogRow = PublicTables["weight_logs"]["Row"];
-export type WaterLogRow = PublicTables["water_logs"]["Row"];
 export type NutritionWeekDay = Database["public"]["Functions"]["get_nutrition_week"]["Returns"][number];
 
 /** add_meal_entries RPC'sine p_items dizisinin bir elemanı olarak gönderilir. */

@@ -97,12 +97,12 @@ function toProfileValues(profile: NutritionProfile, goals: GoalValues, overridde
   };
 }
 
-const rows: { key: GoalKey; label: string; unit: string; stepLabel: string }[] = [
-  { key: "kcal", label: "Kalori", unit: "kcal", stepLabel: "50 kcal adım" },
-  { key: "protein", label: "Protein", unit: "g", stepLabel: "5 g adım" },
-  { key: "carbs", label: "Karbonhidrat", unit: "g", stepLabel: "5 g adım" },
-  { key: "fat", label: "Yağ", unit: "g", stepLabel: "5 g adım" },
-  { key: "water", label: "Su", unit: "ml", stepLabel: "250 ml adım" },
+const rows: { key: GoalKey; label: string; unit: string }[] = [
+  { key: "kcal", label: "Kalori", unit: "kcal" },
+  { key: "protein", label: "Protein", unit: "g" },
+  { key: "carbs", label: "Karbonhidrat", unit: "g" },
+  { key: "fat", label: "Yağ", unit: "g" },
+  { key: "water", label: "Su", unit: "ml" },
 ];
 
 const tiles = [
@@ -119,12 +119,13 @@ type GoalsSummaryProps = {
   saved: GoalValues;
   /** Elle düzenlerken taslak değerler (anında gösterilir; mobilde özet gizlenir), görünümde null. */
   draft: GoalValues | null;
-  badge: { text: string; tone: "ok" | "pri" };
+  /** Kalori ve makro hedefleri elle ayarlıysa (targets_overridden) görünümde "Elle ayarlı" hapı. */
+  overridden: boolean;
 };
 
 // Günlük kalori kutusu ve dört hedef kutusu. Sayaçlar yalnız panel açıkken (Sheet içeriği bağlıyken) çalışır ve her
 // açılışta 0'dan sayar; kapalı panel sayfa açılışında boşuna kare çizmez.
-function GoalsSummary({ saved, draft, badge }: GoalsSummaryProps) {
+function GoalsSummary({ saved, draft, overridden }: GoalsSummaryProps) {
   const animated: GoalValues = {
     kcal: useCountUp(saved.kcal),
     protein: useCountUp(saved.protein),
@@ -145,31 +146,28 @@ function GoalsSummary({ saved, draft, badge }: GoalsSummaryProps) {
     <div className={cn(draft && "hidden lg:block")}>
       <div className="glass-tint flex flex-col items-center gap-1 rounded-[22px] p-[14px] text-center lg:flex-row lg:items-end lg:justify-between lg:gap-3 lg:px-[18px] lg:py-4 lg:text-left">
         <span className="flex min-w-0 flex-col gap-[2px]">
-          <span className="lm-mut text-[13px] font-semibold leading-[18px]">Günlük kalori</span>
-          <span className="text-[44px] font-[650] leading-[52px] tracking-[-0.04em] lg:text-[48px] lg:leading-[54px]">
+          <span className="lm-mut text-lm-footnote font-medium">Günlük kalori</span>
+          <span className="text-lm-display font-semibold">
             {formatInteger(display("kcal"))}
-            <span className="lm-mut ml-[6px] text-[16px] font-semibold tracking-normal">kcal</span>
+            <span className="lm-mut ml-[6px] text-lm-body font-medium">kcal</span>
           </span>
         </span>
-        <span
-          className={cn(
-            "hidden flex-none rounded-full px-[10px] py-[5px] text-[12px] font-[650] leading-4 lg:inline-block",
-            badge.tone === "ok" ? "bg-lm-ok-soft text-lm-ok-text" : "bg-lm-pri-soft text-lm-pri-text",
-          )}
-        >
-          {badge.text}
-        </span>
+        {overridden && !draft ? (
+          <span className="mt-1 flex-none rounded-full bg-lm-pri-soft px-[10px] py-[5px] text-lm-caption font-medium text-lm-pri-text lg:mt-0">
+            Elle ayarlı
+          </span>
+        ) : null}
       </div>
       <ul className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-4">
         {tiles.map((tile) => (
           <li key={tile.key} className="glass-tint flex min-w-0 flex-col gap-1 rounded-[18px] px-[14px] py-3 lg:gap-[6px] lg:px-[13px]">
             <span className="flex items-center gap-[6px]">
               <span aria-hidden="true" className="h-2 w-2 flex-none rounded-full lg:hidden" style={{ background: tile.tone.dot }} />
-              <span className="lm-mut text-[12px] font-semibold leading-4">{tile.tone.label}</span>
+              <span className="lm-mut text-lm-footnote font-medium">{tile.tone.label}</span>
             </span>
-            <span className="text-[20px] font-[650] leading-[26px] tracking-[-0.02em]">
+            <span className="text-lm-title3 font-semibold">
               {formatInteger(display(tile.key))}
-              <span className="lm-mut text-[13px] font-semibold tracking-normal"> {tile.unit}</span>
+              <span className="lm-mut text-lm-footnote font-medium"> {tile.unit}</span>
             </span>
             <span aria-hidden="true" className="hidden h-[5px] overflow-hidden rounded-full bg-lm-track lg:block">
               <span className={styles.barFill} style={{ width: `${share(tile.key, tile.kcalPerUnit)}%`, background: tile.tone.fill }} />
@@ -252,29 +250,16 @@ export function GoalsSheet({ open, profile, latestWeightKg, todayKey, onClose, o
     setMode("edit");
   };
 
-  const note = editing
-    ? "Değerleri ayarla; kaydedince bütün beslenme hedeflerin güncellenir."
-    : overridden
-      ? "Elle ayarladığın kalori ve makro hedeflerin. Onayla ya da elle düzenle."
-      : "Kalori ve makro hedeflerin. Onayla ya da elle düzenle.";
-  const badge = editing
-    ? ({ text: "Elle düzenleniyor", tone: "ok" } as const)
-    : overridden
-      ? ({ text: "Elle ayarlı", tone: "pri" } as const)
-      : ({ text: "Kayıtlı hedef", tone: "ok" } as const);
-
   return (
-    <Sheet open={open} onClose={onClose} title="Hedefleri düzenle" description={note} size="lg">
-      <GoalsSummary saved={saved} draft={editing ? draft : null} badge={badge} />
+    <Sheet open={open} onClose={onClose} title="Hedefleri düzenle" size="lg">
+      <GoalsSummary saved={saved} draft={editing ? draft : null} overridden={overridden} />
 
       {!editing && suggestion ? (
         <div className="glass-tint mt-2 flex flex-wrap items-center gap-x-3 gap-y-0 rounded-[18px] py-[6px] pl-[14px] pr-[6px]">
-          <p className="min-w-[min(100%,220px)] flex-1 py-1 text-[13px] leading-[18px]">
-            <span className="block font-[650]">{`Güncel öneri: ${formatInteger(suggestion.kcal)} kcal`}</span>
-            {/* Dar ekranda ayraç satır sonunda kalır: "Bilgilerine ve son kilona göre ·" / "P 138 g · K 365 g · Y 74 g". */}
-            <span className="lm-mut block font-medium">
-              <span>{"Bilgilerine ve son kilona göre ·"}</span>{" "}
-              <span className="whitespace-nowrap">{formatMacroLine(suggestion.protein, suggestion.carbs, suggestion.fat)}</span>
+          <p className="min-w-[min(100%,220px)] flex-1 py-1 text-lm-footnote">
+            <span className="block font-semibold">{`Güncel öneri: ${formatInteger(suggestion.kcal)} kcal`}</span>
+            <span className="lm-mut block">
+              {formatMacroLine(suggestion.protein, suggestion.carbs, suggestion.fat)}
             </span>
           </p>
           <Button
@@ -302,10 +287,7 @@ export function GoalsSheet({ open, profile, latestWeightKg, todayKey, onClose, o
                   row.key === "water" && "lg:col-span-2",
                 )}
               >
-                <span className="block min-w-0 flex-1">
-                  <span className="block text-[15px] font-[650] leading-5 max-[359px]:text-[14px]">{row.label}</span>
-                  <span className="lm-mut block text-[12px] font-medium leading-4 lg:hidden">{row.stepLabel}</span>
-                </span>
+                <span className="block min-w-0 flex-1 text-lm-body font-medium max-[359px]:text-lm-footnote">{row.label}</span>
                 <HoldStepButton
                   variant="plain"
                   label={`${row.label} hedefini azalt`}
@@ -318,7 +300,7 @@ export function GoalsSheet({ open, profile, latestWeightKg, todayKey, onClose, o
                 </HoldStepButton>
                 <output
                   aria-label={`${row.label} hedefi`}
-                  className="min-w-[76px] whitespace-nowrap text-center text-[18px] font-bold leading-6 max-[359px]:min-w-0 max-[359px]:text-[16px] lg:min-w-[64px] lg:text-[16px]"
+                  className="min-w-[76px] whitespace-nowrap text-center text-lm-headline font-semibold max-[359px]:min-w-0 max-[359px]:text-lm-body lg:min-w-[64px]"
                 >
                   {formatInteger(draft[row.key])} {row.unit}
                 </output>
@@ -345,7 +327,7 @@ export function GoalsSheet({ open, profile, latestWeightKg, todayKey, onClose, o
       ) : null}
 
       <div className={cn(STEP_ACTIONS_CLASS, "mt-4")}>
-        <Button variant="tint" onClick={secondary} disabled={saving !== null} className="h-[52px] flex-1 rounded-[18px] font-[650]">
+        <Button variant="tint" onClick={secondary} disabled={saving !== null} className="h-[52px] flex-1 rounded-[18px]">
           {editing ? "Vazgeç" : "Elle düzenle"}
         </Button>
         <Button onClick={confirm} loading={saving === "edit"} disabled={saving === "suggestion"} className="flex-[1.3]">
@@ -357,7 +339,7 @@ export function GoalsSheet({ open, profile, latestWeightKg, todayKey, onClose, o
           variant="ghost"
           onClick={onEditProfile}
           disabled={saving !== null}
-          className="mx-auto mt-2 flex gap-[6px] text-center text-[13px]"
+          className="mx-auto mt-2 flex gap-[6px] text-center"
         >
           <SolarIcon name="user-rounded" size={16} className="flex-none" />
           Boy, kilo ve hedefini güncelle

@@ -1,5 +1,5 @@
 import { TASK_CATEGORIES, TASK_PRIORITIES, type TaskColor } from "@lumimate/shared";
-import type { TaskPriority, TaskScope } from "@/lib/features/tasks/types";
+import type { TaskPriority } from "@/lib/features/tasks/types";
 
 export const categoryOptions = [...TASK_CATEGORIES];
 
@@ -11,13 +11,6 @@ export const taskColorOptions: { value: TaskColor; label: string }[] = [
   { value: "pink", label: "Pembe" },
   { value: "slate", label: "Gri" },
 ];
-
-export const scopeLabel: Record<TaskScope, string> = {
-  task: "Görev",
-  routine: "Rutin",
-  personal: "Kişisel",
-  health: "Sağlık",
-};
 
 const priorityLabels: Record<TaskPriority, string> = {
   low: "Düşük",

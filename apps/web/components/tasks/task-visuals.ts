@@ -49,10 +49,45 @@ export function fromMinutes(minutes: number): string {
   return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`;
 }
 
-/** Süre (dk) = bitiş − başlangıç; bitiş başlangıçtan önce ya da eşitse 0. */
-export function taskDurationMinutes(task: Pick<AppTask, "startTime" | "endTime">): number {
-  if (!task.startTime || !task.endTime) return 0;
-  return Math.max(0, toMinutes(task.endTime) - toMinutes(task.startTime));
+type TaskTimes = Pick<AppTask, "startTime" | "endTime" | "hasEndTime">;
+
+/**
+ * Görevin gerçek bitiş saati; kayıtta bitiş yoksa (end_time null → mapper varsayılanı) ya da boşsa null.
+ * Aralık, süre ve kalan süre yalnız buna göre yazılır ("13:30–10:00" gibi yanlış aralık çıkmaz).
+ */
+export function taskEndTime(task: Pick<AppTask, "endTime" | "hasEndTime">): string | null {
+  return task.hasEndTime === false || !task.endTime ? null : task.endTime;
+}
+
+/** "11:30 – 12:30"; bitiş saati yoksa yalnız "11:30". */
+export function timeRangeLabel(task: TaskTimes, separator = " – "): string {
+  const end = taskEndTime(task);
+  return end ? `${task.startTime}${separator}${end}` : task.startTime;
+}
+
+/** Süre (dk) = bitiş − başlangıç; bitiş saati yoksa ya da başlangıçtan önce/eşitse 0. */
+export function taskDurationMinutes(task: TaskTimes): number {
+  const end = taskEndTime(task);
+  if (!task.startTime || !end) return 0;
+  return Math.max(0, toMinutes(end) - toMinutes(task.startTime));
+}
+
+/**
+ * Formdaki saat kutusunun bir adımı (±15 dk). Sınırda (00:00 / 23:45) aynı nesne döner (form yeniden render olmaz).
+ * Bitiş boşsa (bitişsiz görev) "+" bitişi başlangıçtan 1 saat sonraya koyar (en geç 23:45, başlangıçtan önce değil);
+ * "−" bir şey yapmaz.
+ */
+export function stepFormTime(values: TaskFormValues, key: "startTime" | "endTime", delta: number): TaskFormValues {
+  const current = values[key];
+  if (!current) {
+    if (key !== "endTime" || delta <= 0) return values;
+    const start = toMinutes(values.startTime);
+    return { ...values, endTime: fromMinutes(Math.max(start, Math.min(lastStepMinute, start + 60))) };
+  }
+  const now = toMinutes(current);
+  // Üst sınır 23:45; daha geç kayıtlı bir saat (ör. 23:50) artırılınca geri düşmez.
+  const next = fromMinutes(Math.min(Math.max(lastStepMinute, now), Math.max(0, now + delta)));
+  return next === current ? values : { ...values, [key]: next };
 }
 
 /** Europe/Istanbul'da şu an (dakika). */
@@ -143,6 +178,10 @@ export function dativeDayLabel(dateKey: string, todayKey: string): string {
 
 // --- Form değerleri ---------------------------------------------------------
 
+/**
+ * Kayıtlı görevin form değerleri (düzenleme, erteleme ve ertelemeyi geri alma). Bitiş saati olmayan görevde bitiş boş
+ * kalır: servis boş bitişi null yazar, mapper'ın varsayılan bitişi ("10:00") kayda geçmez.
+ */
 export function taskToFormValues(task: AppTask): TaskFormValues {
   return {
     title: task.title,
@@ -152,7 +191,7 @@ export function taskToFormValues(task: AppTask): TaskFormValues {
     priority: task.priority,
     dueDate: task.dueDate,
     startTime: task.startTime,
-    endTime: task.endTime,
+    endTime: taskEndTime(task) ?? "",
     status: task.status,
   };
 }

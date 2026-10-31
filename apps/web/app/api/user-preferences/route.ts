@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isOnboardingAnswers } from "@lumimate/shared";
 import { mapPreferenceRow } from "@/lib/onboarding/preferences";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session-user";
 
 function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
@@ -18,10 +19,7 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]) {
 
 async function getAuthenticatedClient() {
   const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  const { user, error } = await getSessionUser(supabase);
 
   return { supabase, user: error ? null : user };
 }

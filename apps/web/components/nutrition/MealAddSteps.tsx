@@ -14,10 +14,10 @@ export function StepError({ children }: { children: string }) {
 
 export function LumiNote({ text }: { text: string }) {
   return (
-    <p className="glass-tint mt-3 flex gap-2 rounded-[16px] p-3 text-[14px] leading-5">
-      <SolarIcon name="info-circle" size={18} className="mt-px text-lm-pri-text" />
+    <p className="glass-tint mt-3 flex gap-2 rounded-[16px] p-3 text-lm-footnote">
+      <SolarIcon name="info-circle" size={18} className="text-lm-pri-text" />
       <span>
-        <span className="font-[650]">Lumi notu: </span>
+        <span className="sr-only">Lumi notu: </span>
         {text}
       </span>
     </p>

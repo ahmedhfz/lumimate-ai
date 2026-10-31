@@ -1,6 +1,6 @@
 # Current Status
 
-Son güncelleme: 2026-10-22
+Son güncelleme: 2026-10-30
 
 Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.md`, kararlar `DECISIONS.md`, env/deployment doğrulamaları `ENVIRONMENT_STATUS.md`, phase yönü `ROADMAP.md` içindedir.
 
@@ -70,7 +70,7 @@ Critical:
 
 Important:
 
-- `npm.cmd run audit:ci` 2026-10-19 itibarıyla yeşil. Upstream patch'i olmayan build/CLI-only `braces` (GHSA-vfj7-8cjw-p6xm) ve `node-forge` (GHSA-86w9-cpqp-85rv) advisory'leri kullanıcı onayıyla geçici allowlist'e alındı; 2026-11-19'da yeniden kontrol edilir. Ayrıntı `DEPENDENCY_AUDIT_PLAN.md`.
+- `npm run audit:ci` 2026-10-30 itibarıyla yeşil. Geçici allowlist'te yalnız upstream patch'i olmayan build/CLI-only `image-size` (x2) ve `zod@3` advisory'leri kaldı; `braces` ve `node-forge` istisnaları 2026-10-30'da kapandı. Ayrıntı ve yeniden kontrol tarihleri `DEPENDENCY_AUDIT_PLAN.md`.
 - Hosted/local legacy migration baseline farkı yeni Supabase ortamı bootstrap edilmeden önce ayrıca doğrulanmalı.
 - Supabase leaked password protection kod/migration yüzeyi değildir; mevcut public beta kapsamında accepted external platform limitation olarak kalır.
 
@@ -138,7 +138,7 @@ Later:
 - Settings persistence ayrımı: AI preference DB-backed. Görünüm, yoğunluk, şeffaflığı azalt ve hareketi azalt localStorage'da; cinsiyet, doğum günü ve tanıtım durumu auth `user_metadata`'da. Geniş settings migration ayrı fazda değerlendirilmeli.
 - AI cevap kalitesi senaryo bazlı QA ile izlenmeli.
 - Sentry client bundle etkisi takip edilmeli.
-- Monorepo sonrası Vercel root directory/app root ayarı `apps/web` olarak doğrulanmalı.
+- Vercel root directory `apps/web` olarak doğrulandı (2026-10-30, `ENVIRONMENT_STATUS.md`).
 - Mobile bootstrap hattı M0-M7 tamamlandı. Web app `apps/web`, mobile app `apps/mobile`, shared/design/config/api-client paket iskeletleri ve Expo SDK 54 cihaz smoke'u hazır.
 - M8 mobile auth + data foundation kodu eklendi: Supabase RN client, AsyncStorage session persistence, email/password login/signup, session restore, logout, Today read ve task create/update/delete/complete RPC akışları.
 - M8 mobile static/config validation ve hosted auth/task lifecycle smoke 2026-06-26 geçti: Expo Doctor, Expo Android export temp env map ile, mobile lint/build, root lint/build, E2E ve `npm.cmd run smoke:m8-mobile-hosted` doğrulandı.

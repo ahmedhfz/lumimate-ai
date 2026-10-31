@@ -192,7 +192,15 @@ export function FlowWave({ wave, ready, nowMinutes, onOpenTask, onToggleTask }: 
                 onClick={() => onOpenTask(task)}
                 style={cardStyle}
               >
-                <span className="flex items-center gap-[8px]">
+                {/* Başlık önde (üstünde etiket yok). Üstteki kartlar yukarı doğru büyür: başlık 3 satırla sınırlı ki kart
+                    haritanın dışına taşmasın. */}
+                <span
+                  className="line-clamp-3 break-words text-lm-body font-semibold"
+                  style={{ textDecoration: done ? "line-through" : "none" }}
+                >
+                  {task.title}
+                </span>
+                <span className="mt-[8px] flex items-center gap-[8px]">
                   <span
                     aria-hidden="true"
                     className="grid h-[26px] w-[26px] flex-none place-items-center rounded-[8px]"
@@ -206,31 +214,26 @@ export function FlowWave({ wave, ready, nowMinutes, onOpenTask, onToggleTask }: 
                       <SolarIcon name="clock-circle" size={14} />
                     )}
                   </span>
-                  <span
-                    className="min-w-0 truncate text-[11px] font-[650] uppercase tracking-[0.07em]"
-                    style={{
-                      color:
-                        state === "target" ? "var(--warn-text)" : state === "current" ? "var(--help-text)" : "var(--ink2)",
-                    }}
-                  >
-                    {flowCardLabel(task, state, isGoal, live)}
+                  <span className="flex min-w-0 flex-col text-lm-caption">
+                    <span
+                      className="truncate font-medium"
+                      style={{
+                        color:
+                          state === "target" ? "var(--warn-text)" : state === "current" ? "var(--help-text)" : "var(--ink2)",
+                      }}
+                    >
+                      {flowCardLabel(task, state, isGoal, live)}
+                    </span>
+                    <span
+                      className="truncate"
+                      style={{
+                        fontWeight: state === "current" ? 600 : 500,
+                        color: state === "current" ? "var(--ink)" : "var(--ink2)",
+                      }}
+                    >
+                      {isGoal && done ? "Gün hedefi tamamlandı" : timeRangeLabel(task, "–")}
+                    </span>
                   </span>
-                </span>
-                {/* Üstteki kartlar yukarı doğru büyür: başlık 3 satırla sınırlı ki kart haritanın dışına taşmasın. */}
-                <span
-                  className="mt-[8px] line-clamp-3 break-words text-[14px] font-semibold leading-[18px]"
-                  style={{ textDecoration: done ? "line-through" : "none" }}
-                >
-                  {task.title}
-                </span>
-                <span
-                  className="mt-[4px] block text-[12px] leading-4"
-                  style={{
-                    fontWeight: state === "current" ? 650 : 500,
-                    color: state === "current" ? "var(--ink)" : "var(--ink2)",
-                  }}
-                >
-                  {isGoal && done ? "Gün hedefi tamamlandı" : timeRangeLabel(task, "–")}
                 </span>
               </button>
               <FlowNodeButton
@@ -267,7 +270,7 @@ function WaveNote({
   return (
     <p
       className={cn(
-        "glass-tint lm-mut absolute top-[284px] m-0 inline-flex items-center gap-[6px] rounded-full px-[11px] py-[5px] text-[12px] font-semibold leading-4",
+        "glass-tint lm-mut absolute top-[284px] m-0 inline-flex items-center gap-[6px] rounded-full px-[11px] py-[5px] text-lm-caption font-medium",
         className,
       )}
       style={{ animation: "lmRise 700ms 420ms var(--ease-premium) backwards" }}

@@ -106,9 +106,10 @@ export function useToggleTaskWithToast(toggleTask: (task: AppTask) => Promise<Mu
               text: `Görev tamamlandı · +${task.xpReward} XP`,
               kind: "done",
               // Geri al: görevi yeniden açar; başarısızsa sessiz kalmaz (iyimser değişiklik geri döner, kullanıcı bilir).
+              // Metin sabit (TaskDetailSheet ile aynı): hata bir geri alma hatası olarak anlatılır.
               onUndo: () =>
                 void toggleTask({ ...task, status: "done" }).then((result) => {
-                  if (!result.ok) toast?.showToast({ text: result.error || "Görev geri alınamadı.", kind: "info" });
+                  if (!result.ok) toast?.showToast({ text: "Görev geri alınamadı.", kind: "info" });
                 }),
             }
           : { text: "Görev yeniden açıldı", kind: "info" },
@@ -131,6 +132,6 @@ export function useUndoDeleteWithToast(undoDeleteTask: () => Promise<MutationRes
 
   return useCallback(async () => {
     const result = await undoDeleteTask();
-    if (!result.ok) toast?.showToast({ text: result.error || "Görev geri alınamadı.", kind: "info" });
+    if (!result.ok) toast?.showToast({ text: "Görev geri alınamadı.", kind: "info" });
   }, [toast, undoDeleteTask]);
 }

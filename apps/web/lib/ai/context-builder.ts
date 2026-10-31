@@ -123,8 +123,8 @@ type RankContextRow = {
   name: string | null;
 };
 
-type StreakContextRow = {
-  current_count: number | null;
+type AnalyticsStreakRow = {
+  current_streak: number | null;
 };
 
 type PreferenceContextRow = {
@@ -459,19 +459,17 @@ async function getGamificationContext(params: ContextFetchParams): Promise<UserA
   }
 
   try {
-    const { data: streakData, error: streakError } = await params.supabase
-      .from("streaks")
-      .select("current_count")
-      .eq("user_id", params.userId)
-      .eq("streak_type", "task")
-      .is("habit_id", null)
-      .maybeSingle();
+    // Seri İlerleme ekranıyla aynı kaynaktan, bağlam gününden geriye canlı sayılır. streaks.current_count yalnız görev
+    // değiştiği anda yazıldığı için görevsiz geçen günlerden sonra bayat kalır; burada okunmaz.
+    const { data: analyticsData, error: analyticsError } = await params.supabase.rpc("get_task_dashboard_analytics", {
+      p_today: params.date,
+    });
 
-    if (streakError) {
+    if (analyticsError) {
       addUnavailableSection(params.unavailableSections, "streak_context_unavailable");
     } else {
-      const streak = streakData as StreakContextRow | null;
-      gamification.taskStreak = typeof streak?.current_count === "number" ? streak.current_count : null;
+      const analytics = (Array.isArray(analyticsData) ? analyticsData[0] : null) as AnalyticsStreakRow | null | undefined;
+      gamification.taskStreak = typeof analytics?.current_streak === "number" ? analytics.current_streak : null;
     }
   } catch {
     addUnavailableSection(params.unavailableSections, "streak_context_unavailable");

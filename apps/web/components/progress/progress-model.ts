@@ -83,29 +83,23 @@ export function buildStreakDots(days: StreakAnalytics["days"]): StreakDot[] {
 export type StreakCopy = { title: string; detail: string; active: boolean };
 
 // Seri bugünden geriye sayılır (RPC): bugün tamamlanan görev yoksa seri 0'dır; dün tamamlandıysa bugün
-// bir görevle sürer. Metin bu kuralı açıkça söyler, sayı uydurmaz.
+// bir görevle sürer. Alt satır tek bilgi taşır (rekor ya da yapılacak tek adım); boşsa gösterilmez.
 export function streakCopy(currentStreak: number, bestStreak: number, dots: StreakDot[]): StreakCopy {
   if (currentStreak > 0) {
-    // Bölünmez boşluk: dar ekranda satır "yarın 13 / olsun" diye kırılmasın, ifade bütün olarak alta insin.
-    const tomorrow = `yarın ${currentStreak + 1} olsun`;
-    const record =
-      bestStreak > currentStreak
-        ? `Rekorun ${bestStreak} gün`
-        : currentStreak === 1
-          ? "Seri başladı"
-          : "Bu senin rekorun";
-    return { title: `${currentStreak} günlük seri`, detail: `${record} · ${tomorrow}`, active: true };
+    // Tek günlük seride "Seri başladı" başlığı tekrar ederdi; alt satır yok.
+    const detail =
+      bestStreak > currentStreak ? `Rekorun ${bestStreak} gün` : currentStreak > 1 ? "Bu senin rekorun" : "";
+    return { title: `${currentStreak} günlük seri`, detail, active: true };
   }
 
-  // Başlıklar durum bildirir; "Seriyi başlat" önerisi (buildSuggestions) İçgörüler'de ayrıca görünebildiği için
-  // aynı cümle burada tekrar edilmez.
+  // Başlıklar durum bildirir; "Seriyi başlat" önerisi (buildSuggestions) İçgörüler'de süzülür (seri kartı aynı durumu
+  // zaten söyler).
   const yesterdayDone = dots.length >= 2 && dots[dots.length - 2].state === "done";
-  const record = bestStreak > 0 ? `Rekorun ${bestStreak} gün · ` : "";
   if (yesterdayDone) {
-    return { title: "Seri seni bekliyor", detail: `${record}bugün bir görev bitir, seri sürsün`, active: false };
+    return { title: "Seri seni bekliyor", detail: "Bugün bir görev bitir, seri sürsün", active: false };
   }
   if (bestStreak > 0) {
-    return { title: "Yeni seri zamanı", detail: `${record}bugün bir görev bitir, yeni seri başlasın`, active: false };
+    return { title: "Yeni seri zamanı", detail: `Rekorun ${bestStreak} gün`, active: false };
   }
   return { title: "Henüz seri yok", detail: "Bugün bir görev bitir, ilk serin başlasın", active: false };
 }
@@ -153,13 +147,6 @@ export function buildRankView(profile: DashboardProfile): RankView {
   };
 }
 
-/** Görev ödülü (create/update_task_with_label): Acil 30, Yüksek 20, Orta ve Düşük 10 XP. */
-export const XP_REWARDS = [
-  { label: "Düşük–Orta", xp: 10 },
-  { label: "Yüksek", xp: 20 },
-  { label: "Acil", xp: 30 },
-] as const;
-
 // ---------------------------------------------------------------------------------------------------------------
 // Son 7 gün
 
@@ -189,7 +176,7 @@ export type WeekSummary = {
   /**
    * Çubuk ölçeği: haftanın en yüksek günü, en az 3. En yoğun gün izi doldurur, diğerleri ona göre okunur (sabit 7
    * ölçeğinde günde 1–3 görevlik bir hafta izin alt kısmında kalıyor, izler boş görünüyordu). Taban 3: tek görevlik gün
-   * dolu çubuk gibi görünmez. Sayılar her çubuğun üstünde yazılı.
+   * dolu çubuk gibi görünmez. Sayı, görev tamamlanan günlerde çubuğun üstünde yazılı.
    */
   scaleMax: number;
 };
@@ -237,8 +224,8 @@ export type InsightRow = { key: string; parts: InsightPart[] };
 
 export type InsightOptions = {
   /**
-   * Seri kartı ekranda: "Seriyi başlat" önerisi (bugün tamamlanan görev yok) seri kartının "bugün bir görev bitir"
-   * çağrısını tekrar eder, süzülür. Seri kartı yokken (analitik yüklenemedi) öneri kalır.
+   * Seri kartı ekranda: "Seriyi başlat" önerisi (bugün tamamlanan görev yok) seri kartının söylediği durumu
+   * ("Yeni seri zamanı", "Seri seni bekliyor") tekrar eder, süzülür. Seri kartı yokken (analitik yüklenemedi) öneri kalır.
    */
   streakShown?: boolean;
 };
@@ -262,9 +249,7 @@ export function buildInsightRows(
         parts: [
           { text: "En verimli günün " },
           { text: week.best.long, strong: true },
-          {
-            text: `: ${week.best.completed} görev tamamladın. Zor işleri ${WEEKDAY_PLURAL_DATIVE[weekdayIndex(week.best.date)]} koymayı dene.`,
-          },
+          { text: `. Zor işleri ${WEEKDAY_PLURAL_DATIVE[weekdayIndex(week.best.date)]} koymayı dene.` },
         ],
       });
     }
@@ -275,12 +260,7 @@ export function buildInsightRows(
         parts: [
           { text: "Son 7 günde tamamlama oranın " },
           { text: `%${week.completionRate}`, strong: true },
-          {
-            text:
-              week.completionRate >= 70
-                ? ". Ritmin güçlü, böyle devam."
-                : ". Güne daha az ama net görev koymak oranı yükseltir.",
-          },
+          { text: week.completionRate >= 70 ? ". Ritmin güçlü." : ". Güne daha az ama net görev koymayı dene." },
         ],
       });
     }

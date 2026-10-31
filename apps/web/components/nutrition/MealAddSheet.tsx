@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import type { MealEntryInput, MutationResult, NutritionMeal } from "@lumimate/shared";
+import type { MealEntryInput, MutationResult, NutritionMeal, TaskDateKey } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
 import { Button, IconButton, SectionCaption, Sheet, useToast } from "@/components/ui/glass";
 import type { ReferenceOption } from "@/lib/ai/nutrition/grounding";
@@ -15,6 +15,7 @@ import {
   fromParsedItem,
   fromRecentFood,
   fromReferenceHit,
+  homeSuggestionsView,
   itemMeal,
   looksLikeMealSentence,
   parseGrams,
@@ -49,7 +50,11 @@ import { MealSlotPicker } from "./MealItemEditor";
 import { useSpeechCapture } from "./use-voice-input";
 import styles from "./nutrition.module.css";
 
-export type MealAddRequest = { open: boolean; meal: NutritionMeal; explicit: boolean };
+/** Beslenme sayfasındaki yöntem kartları: panel bu yöntemle açılır (kamera açılır, dinleme başlar, kutuya ya da
+ *  kayıtlı listeye odaklanır). Yoksa panel düz açılır ("+" ve öğün satırlarındaki ekle). */
+export type MealAddMethod = "camera" | "voice" | "type" | "saved";
+
+export type MealAddRequest = { open: boolean; meal: NutritionMeal; explicit: boolean; method?: MealAddMethod };
 
 type MealAddSheetProps = {
   request: MealAddRequest;
@@ -58,6 +63,8 @@ type MealAddSheetProps = {
   onSaveEntries: (entries: MealEntryInput[], rawText: string) => Promise<MutationResult<void>>;
   /** Kayıt başarılı: sayfa paneli kapatır ve toast gösterir. */
   onDone: (message: string) => void;
+  /** Seçili gün (YYYY-MM-DD): yazı ayrıştırmasında AI bağlamı bu günün kayıtlarından okunur. */
+  dayKey: TaskDateKey;
   /** Seçili gün geçmişteyse panelde hangi güne ekleneceği ("Dün için ekleniyor"). */
   dayHint?: string | null;
 };
@@ -73,11 +80,13 @@ const SEARCH_DELAY_MS = 250;
 const SAVED_LIMIT = 50;
 const EXAMPLE = "3 haşlanmış yumurta, 100 g çiğ pirinç";
 const VISIBLE_SAVED = 5;
+// 40 px görünen yuvarlak düğmenin vuruş alanı 44 px'e uzar (satır yüksekliği ve hizası değişmez; DESIGN_SYSTEM ≥44 px).
+const HIT_44 = "relative before:absolute before:-inset-[2px] before:content-['']";
 
 // Öğün ekle (canvas "Öğün ekleme" A + T): tek kutu yazar, arar ve söyler; kamera tabak, barkod ve etiketi tanır.
 // Her yöntem aynı taslağa kalem ekler; kalemler aynı ekranda gramla düzeltilir ve tek "…e ekle" ile kaydedilir.
 // AI kayıt yapmaz; değerler sunucuda besin referansına bağlanmış gelir.
-export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, onDone, dayHint = null }: MealAddSheetProps) {
+export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, onDone, dayKey, dayHint = null }: MealAddSheetProps) {
   const [slot, setSlot] = useState<NutritionMeal>(request.meal);
   const [slotExplicit, setSlotExplicit] = useState(request.explicit);
   const [query, setQuery] = useState("");
@@ -95,6 +104,12 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   // "Kayıtlı öğünler" düzenleme kipi: satırlar eklemez, her satırda sil düğmesi çıkar (yanlışlıkla silme olmasın).
   const [editingSaved, setEditingSaved] = useState(false);
   const [savedError, setSavedError] = useState("");
+  const [savedLoaded, setSavedLoaded] = useState(false);
+  // Açılış yöntemi (kart): yan etkisi (dinleme, odak, kaydırma) panel çizildikten sonra bir kez uygulanır.
+  const [pendingMethod, setPendingMethod] = useState<MealAddMethod | null>(null);
+  // "Yaz" (ya da ses desteklenmezken "Söyle"): panelin ilk odağı kutudur (Sheet initialFocusRef).
+  const [focusInputOnOpen, setFocusInputOnOpen] = useState(false);
+  const [focusSaved, setFocusSaved] = useState(false);
   const [voiceActive, setVoiceActive] = useState(false);
   const [camera, setCamera] = useState<CameraMode | null>(null);
   const [saving, setSaving] = useState(false);
@@ -108,6 +123,8 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   // Ayrıştırma ya da "Gözden geçir" düğmesi kaybolunca odak body'ye değil taslak başlığına gider.
   const draftHeadingRef = useRef<HTMLDivElement>(null);
   const parseAbortRef = useRef<AbortController | null>(null);
+  // Barkod numarası araması: istek sürerken ikinci Enter aynı ürünü ikinci kez eklemesin; panel kapanınca iptal edilir.
+  const barcodeAbortRef = useRef<AbortController | null>(null);
   // Bu oturumda silinen kayıtlı öğünler: silmeden önce başlamış bir liste okuması onları geri getirmesin.
   const deletedSavedRef = useRef(new Set<string>());
   // Silinen satırın düğmesi kalkınca odak sıradaki satırın sil düğmesine, liste boşaldıysa "Bitti"ye gider.
@@ -137,6 +154,17 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
       setSavedError("");
       setParsing(null);
       setVoiceActive(false);
+      setFocusSaved(request.method === "saved");
+      if (request.method === "saved") {
+        setShowAllSaved(true);
+        // Kutuda kalan yazı arama görünümüne geçirip kayıtlı listeyi gizlemesin; korunan taslak ise kalır (liste altında).
+        setQuery("");
+      }
+      // Kamera panelin yerine açılır; kapanınca panel (kutu ve taslak) görünür.
+      if (request.method === "camera") setCamera("photo");
+      const listen = request.method === "voice" && voiceAvailable;
+      setPendingMethod(listen ? "voice" : null);
+      setFocusInputOnOpen(request.method === "type" || (request.method === "voice" && !listen));
     }
   }
 
@@ -144,6 +172,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   useEffect(() => {
     if (!request.open) {
       parseAbortRef.current?.abort();
+      barcodeAbortRef.current?.abort();
       abortSpeech();
       return;
     }
@@ -153,13 +182,20 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
       if (cancelled) return;
       if (library.status === "ready") setSaved(library.data.filter((food) => !deletedSavedRef.current.has(food.id)));
       if (recent.status === "ready") setRecents(pickRecentFoods(recent.data));
+      setSavedLoaded(true);
     });
     return () => {
       cancelled = true;
     };
   }, [request.open, abortSpeech]);
 
-  useEffect(() => () => parseAbortRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      parseAbortRef.current?.abort();
+      barcodeAbortRef.current?.abort();
+    },
+    [],
+  );
 
   useEffect(() => {
     slotExplicitRef.current = slotExplicit;
@@ -246,7 +282,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     setParseError("");
 
     try {
-      const result = await requestMealParse(clean, controller.signal);
+      const result = await requestMealParse(clean, dayKey, controller.signal);
       if (controller.signal.aborted) return;
       setParsing(null);
       if (!result.ok) {
@@ -288,6 +324,16 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     startSpeech();
   };
 
+  // "Söyle" kartı dinlemeyi açılışta bir kez başlatır. Kartın dokunuşundan hemen sonra çalışır; tarayıcı mikrofon
+  // iznini bu dokunuşa bağlar.
+  useEffect(() => {
+    if (!request.open || pendingMethod !== "voice") return;
+    setPendingMethod(null);
+    startVoice();
+    // startVoice her render'da yeniden oluşur; yalnız açılış yöntemine tepki verilir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request.open, pendingMethod]);
+
   const cancelVoice = (text = "") => {
     abortSpeech();
     setVoiceActive(false);
@@ -304,25 +350,36 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   };
 
   const lookupBarcodeNumber = async (code: string) => {
+    // Tek istek: sürerken gelen ikinci Enter (düğme zaten yükleniyor) yok sayılır.
+    if (barcodeAbortRef.current) return;
+    const controller = new AbortController();
+    barcodeAbortRef.current = controller;
     setBarcodeBusy(true);
     setParseError("");
-    const result = await requestBarcodeLookup(code);
-    setBarcodeBusy(false);
-    if (!result.ok) {
-      setParseError(result.error);
-      return;
+    try {
+      const result = await requestBarcodeLookup(code, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!result.ok) {
+        setParseError(result.error);
+        return;
+      }
+      if (result.data.status !== "found") {
+        setParseError(
+          result.data.status === "incomplete"
+            ? "Ürün bulundu ama kalori bilgisi yok. Besin değerleri tablosunu kamerayla çekersen Lumi okur."
+            : "Bu barkod listede yok. Besin değerleri tablosunu kamerayla çekersen Lumi okur.",
+        );
+        return;
+      }
+      appendItems([fromBarcodeProduct(result.data.product, nextKey())]);
+      setQuery("");
+      focusDraft();
+    } catch {
+      // Panel kapandı: cevap korunan taslağa eklenmez.
+    } finally {
+      if (barcodeAbortRef.current === controller) barcodeAbortRef.current = null;
+      setBarcodeBusy(false);
     }
-    if (result.data.status !== "found") {
-      setParseError(
-        result.data.status === "incomplete"
-          ? "Ürün bulundu ama kalori bilgisi yok. Besin değerleri tablosunu kamerayla çekersen Lumi okur."
-          : "Bu barkod listede yok. Besin değerleri tablosunu kamerayla çekersen Lumi okur.",
-      );
-      return;
-    }
-    appendItems([fromBarcodeProduct(result.data.product, nextKey())]);
-    setQuery("");
-    focusDraft();
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -454,6 +511,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   const searchReady = search.status === "ready" && search.query === trimmed ? search.result : null;
   const searchLoading = mode === "search" && (search.status === "loading" || (search.status !== "ready" && trimmed.length >= 2) || (search.status === "ready" && search.query !== trimmed));
   const visibleSaved = showAllSaved ? saved : saved.slice(0, VISIBLE_SAVED);
+  const suggestions = homeSuggestionsView(items.length, parsing !== null, focusSaved);
 
   return (
     <>
@@ -464,6 +522,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
         ariaLabel="Öğün ekle"
         description={dayHint ?? undefined}
         size="lg"
+        initialFocusRef={focusInputOnOpen ? inputRef : undefined}
       >
         <MealSlotPicker
           value={slot}
@@ -476,7 +535,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
         {/* Tek kutu: yaz (cümle → Lumi ayrıştırır), ara (tek sözcük), söyle, kamera. */}
         <div
           className={cn(
-            "glass-control relative mt-3 flex items-start gap-2 rounded-[20px] py-2 pl-[14px] pr-2 transition-shadow focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]",
+            "glass-control relative mt-3 flex items-start gap-2 rounded-[20px] py-2 pl-[14px] pr-2 transition-shadow focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]",
             voiceActive && "shadow-[0_0_0_2px_var(--pri),0_0_0_6px_rgba(109,74,255,0.16)]",
           )}
         >
@@ -486,7 +545,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
           <label className="min-w-0 flex-1 py-[9px]">
             <span className="sr-only">Ne yedin? Yaz ya da ara</span>
             {voiceActive ? (
-              <p aria-live="polite" className="min-h-[22px] text-[16px] font-medium leading-[22px] [overflow-wrap:anywhere]">
+              <p aria-live="polite" className="min-h-[22px] text-lm-input [overflow-wrap:anywhere]">
                 {speech.transcript || <span className="text-lm-ink2">Dinliyorum…</span>}
               </p>
             ) : (
@@ -503,7 +562,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                   setParseError("");
                 }}
                 onKeyDown={handleKeyDown}
-                className="block max-h-[110px] w-full resize-none bg-transparent text-[16px] leading-[22px] text-lm-ink outline-none placeholder:text-lm-ink2 focus-visible:outline-none"
+                className="block max-h-[110px] w-full resize-none bg-transparent text-lm-input text-lm-ink outline-none placeholder:text-lm-ink2 focus-visible:outline-none"
               />
             )}
           </label>
@@ -516,7 +575,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 setParseError("");
                 inputRef.current?.focus();
               }}
-              className="grid h-10 w-10 flex-none place-items-center rounded-full text-lm-ink2"
+              className={cn(HIT_44, "grid h-10 w-10 flex-none place-items-center rounded-full text-lm-ink2")}
             >
               <SolarIcon name="close" size={18} />
             </button>
@@ -528,7 +587,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                   type="button"
                   aria-label="Sesle söyle"
                   onClick={startVoice}
-                  className="lm-press grid h-10 w-10 flex-none place-items-center rounded-full bg-lm-pri-soft text-lm-pri-text"
+                  className={cn(HIT_44, "lm-press grid h-10 w-10 flex-none place-items-center rounded-full bg-lm-pri-soft text-lm-pri-text")}
                 >
                   <SolarIcon name="microphone" size={20} />
                 </button>
@@ -538,19 +597,16 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 aria-label="Kamera: tabak fotoğrafı, barkod ya da besin etiketi"
                 onClick={() => setCamera("photo")}
                 disabled={saving || parsing !== null}
-                className="lm-press grid h-10 w-10 flex-none place-items-center rounded-full bg-[var(--pri)] text-[var(--on-pri)] disabled:opacity-50"
+                className={cn(
+                  HIT_44,
+                  "lm-press grid h-10 w-10 flex-none place-items-center rounded-full bg-[var(--pri)] text-[var(--on-pri)] disabled:opacity-50",
+                )}
               >
                 <SolarIcon name="camera" variant="bold" size={20} />
               </button>
             </>
           ) : null}
         </div>
-        {mode === "home" && items.length === 0 && !parsing ? (
-          <p className="lm-mut mx-1 mt-2 flex items-center gap-[6px] text-[12px] font-[550] leading-4">
-            <SolarIcon name="camera" size={14} />
-            Kamera tabağı, barkodu ve besin etiketini tanır
-          </p>
-        ) : null}
         {parseError ? <StepError>{parseError}</StepError> : null}
 
         <div className="mt-[14px]">
@@ -576,7 +632,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 <>
                   <StepError>{speech.error}</StepError>
                   <div className="flex w-full gap-2">
-                    <Button variant="tint" className="h-[52px] flex-1 rounded-[18px] font-[650]" onClick={() => cancelVoice(speech.transcript)}>
+                    <Button variant="tint" className="h-[52px] flex-1 rounded-[18px]" onClick={() => cancelVoice(speech.transcript)}>
                       Yazarak ekle
                     </Button>
                     <Button className="flex-1" onClick={startVoice}>
@@ -586,14 +642,12 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 </>
               ) : (
                 <>
-                  <p role="status" className="text-center text-[16px] font-semibold leading-[22px]">
+                  {/* "Dinliyorum…" kutuda görünür; burada yalnız ekran okuyucuya duyurulur. */}
+                  <p role="status" className="sr-only">
                     Dinliyorum…
                   </p>
-                  <p className="lm-mut -mt-2 max-w-[300px] text-center text-[13px] leading-[18px]">
-                    Söylediklerin kutuya yazılır; bitince kalemlere ayrılır.
-                  </p>
                   <div className="mt-1 flex w-full gap-2">
-                    <Button variant="tint" className="h-[52px] flex-1 rounded-[18px] font-[650]" onClick={() => cancelVoice()}>
+                    <Button variant="tint" className="h-[52px] flex-1 rounded-[18px]" onClick={() => cancelVoice()}>
                       Vazgeç
                     </Button>
                     <Button className="flex-[2]" onClick={finishSpeech} disabled={!speech.transcript}>
@@ -611,22 +665,14 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 <SolarIcon name="barcode" size={20} />
                 Barkodu ara
               </Button>
-              <p className="lm-mut mx-1 mt-[10px] text-[12px] leading-[17px]">
-                {"Barkodun altındaki numara kütüphanende ve Open Food Facts'te aranır."}
-              </p>
             </>
           ) : null}
 
           {mode === "sentence" ? (
-            <>
-              <Button fullWidth onClick={() => void parseText(trimmed)}>
-                <SolarIcon name="stars" variant="duotone" size={20} />
-                Lumi ile ayrıştır
-              </Button>
-              <p className="lm-mut mx-1 mt-[10px] text-[12px] leading-[17px]">
-                Lumi kalemleri ayırıp gramını ve kalorisini bulur; burada düzeltip tek dokunuşla eklersin.
-              </p>
-            </>
+            <Button fullWidth onClick={() => void parseText(trimmed)}>
+              <SolarIcon name="stars" variant="duotone" size={20} />
+              Lumi ile ayrıştır
+            </Button>
           ) : null}
 
           {mode === "search" ? (
@@ -656,9 +702,10 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
 
               {items.length > 0 ? (
                 <>
+                  {/* Toplam kalori ekle butonunda yazar; başlıkta kalem sayısı ve makrolar. */}
                   <div ref={draftHeadingRef} tabIndex={-1} className="mb-2 flex items-baseline justify-between gap-3 rounded-[8px] px-[2px] outline-none">
-                    <SectionCaption>{`${items.length} kalem · ${formatInteger(totals.kcal)} kcal`}</SectionCaption>
-                    <span className="lm-mut text-[12px] font-[650] leading-4">
+                    <SectionCaption>{`${items.length} kalem`}</SectionCaption>
+                    <span className="lm-mut text-lm-footnote font-medium">
                       {formatMacroLine(totals.protein_g, totals.carbs_g, totals.fat_g)}
                     </span>
                   </div>
@@ -674,28 +721,6 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                   />
                   {notes ? <LumiNote text={notes} /> : null}
                 </>
-              ) : !parsing ? (
-                <HomeSuggestions
-                  recents={recents}
-                  saved={visibleSaved}
-                  savedTotal={saved.length}
-                  showAllSaved={showAllSaved}
-                  sources={sources}
-                  items={items}
-                  onExample={() => {
-                    setQuery(EXAMPLE);
-                    window.requestAnimationFrame(() => inputRef.current?.focus());
-                  }}
-                  onRecent={(recent) => toggleSource(`rec:${recent.name}`, () => fromRecentFood(recent, nextKey()))}
-                  onSaved={(food) => toggleSource(`lib:${food.id}`, () => fromLibraryHit(food, nextKey()))}
-                  onToggleSaved={() => setShowAllSaved((value) => !value)}
-                  editing={editingSaved}
-                  savedError={savedError}
-                  toggleRef={savedToggleRef}
-                  deleteButtonsRef={savedDeleteButtonsRef}
-                  onToggleEditing={toggleSavedEditing}
-                  onDeleteSaved={(food) => void deleteSaved(food)}
-                />
               ) : null}
             </>
           ) : null}
@@ -710,15 +735,13 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
 
           {items.length > 0 && (mode === "search" || mode === "sentence") ? (
             <div className="mt-4 flex items-center gap-3 border-t border-lm-track pt-3">
-              <span aria-hidden="true" className="relative grid h-11 w-11 flex-none place-items-center rounded-[14px] bg-lm-pri-soft text-lm-pri-text">
+              {/* Kalem sayısı yanındaki metinde yazar; ikonda ayrıca rozet yok. */}
+              <span aria-hidden="true" className="grid h-11 w-11 flex-none place-items-center rounded-[14px] bg-lm-pri-soft text-lm-pri-text">
                 <SolarIcon name="chef-hat-minimalistic" variant="duotone" size={22} />
-                <span className="absolute -right-[5px] -top-[5px] grid h-5 min-w-5 place-items-center rounded-full bg-[var(--pri)] px-[5px] text-[11px] font-bold text-[var(--on-pri)]">
-                  {items.length}
-                </span>
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[14px] font-[650] leading-[18px]">{`${items.length} kalem · ${formatInteger(totals.kcal)} kcal`}</span>
-                <span className="lm-mut block truncate text-[12px] leading-4">{items.map((item) => item.name).join(", ")}</span>
+                <span className="block text-lm-body font-semibold">{`${items.length} kalem · ${formatInteger(totals.kcal)} kcal`}</span>
+                <span className="lm-mut block truncate text-lm-caption">{items.map((item) => item.name).join(", ")}</span>
               </span>
               <Button
                 className="h-12 flex-none px-[18px]"
@@ -730,6 +753,35 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 Gözden geçir
               </Button>
             </div>
+          ) : null}
+
+          {/* Kutunun ana görünümündeki öneriler. "Kayıtlı" kartıyla açıldıysa kayıtlı öğünler taslak doluyken de ekle
+              düğmesinin altında kalır; hep aynı yerde render edilir, ilk seçimde liste yeniden kurulmaz (kaydırma yinelenmez). */}
+          {mode === "home" && suggestions ? (
+            <HomeSuggestions
+              savedOnly={suggestions === "saved"}
+              recents={recents}
+              saved={visibleSaved}
+              savedTotal={saved.length}
+              showAllSaved={showAllSaved}
+              sources={sources}
+              items={items}
+              onExample={() => {
+                setQuery(EXAMPLE);
+                window.requestAnimationFrame(() => inputRef.current?.focus());
+              }}
+              onRecent={(recent) => toggleSource(`rec:${recent.name}`, () => fromRecentFood(recent, nextKey()))}
+              onSaved={(food) => toggleSource(`lib:${food.id}`, () => fromLibraryHit(food, nextKey()))}
+              onToggleSaved={() => setShowAllSaved((value) => !value)}
+              editing={editingSaved}
+              focusSaved={focusSaved}
+              savedLoaded={savedLoaded}
+              savedError={savedError}
+              toggleRef={savedToggleRef}
+              deleteButtonsRef={savedDeleteButtonsRef}
+              onToggleEditing={toggleSavedEditing}
+              onDeleteSaved={(food) => void deleteSaved(food)}
+            />
           ) : null}
         </div>
       </Sheet>
@@ -778,10 +830,7 @@ function SearchResults({ query, result, loading, error, sources, items, onParse,
         <span aria-hidden="true" className="grid h-9 w-9 flex-none place-items-center rounded-[12px] bg-[var(--pri)] text-[var(--on-pri)]">
           <SolarIcon name="stars" variant="duotone" size={18} />
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-[650] leading-[18px]">Lumi ile ekle</span>
-          <span className="lm-mut block truncate text-[12px] font-semibold leading-4">{`“${query}” için gram ve kaloriyi bulur`}</span>
-        </span>
+        <span className="min-w-0 flex-1 text-lm-body font-semibold">Lumi ile ekle</span>
         <SolarIcon name="alt-arrow-right" size={18} className="text-lm-pri-text" />
       </button>
 
@@ -816,7 +865,7 @@ function SearchResults({ query, result, loading, error, sources, items, onParse,
         <section aria-label="Genel besinler">
           <div className="mb-2 mt-2 flex items-baseline justify-between gap-3">
             <SectionCaption>Genel besinler</SectionCaption>
-            <span className="lm-mut text-[12px] font-semibold">100 g için</span>
+            <span className="lm-mut text-lm-footnote font-medium">100 g için</span>
           </div>
           <ul className="flex flex-col gap-[6px]">
             {result.reference.map((hit) => (
@@ -834,9 +883,7 @@ function SearchResults({ query, result, loading, error, sources, items, onParse,
       ) : null}
 
       {empty ? (
-        <p className="glass-tint rounded-[16px] p-[14px] text-[13px] leading-[18px] text-lm-ink2">
-          {`“${query}” listede yok. Lumi ile ekleyebilir ya da paketin barkodunu okutabilirsin.`}
-        </p>
+        <p className="glass-tint rounded-[16px] p-[14px] text-lm-footnote text-lm-ink2">{`“${query}” listede yok.`}</p>
       ) : null}
 
       <button
@@ -845,10 +892,7 @@ function SearchResults({ query, result, loading, error, sources, items, onParse,
         className="glass-tint lm-press lm-hv mt-1 flex min-h-14 w-full items-center gap-[10px] rounded-[16px] px-3 py-2 text-left text-lm-ink"
       >
         <SolarIcon name="barcode" size={20} className="text-lm-pri-text" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-[650] leading-[18px]">Paketli ürün mü? Barkodu okut</span>
-          <span className="lm-mut block text-[12px] font-semibold leading-4">Kamera açılır</span>
-        </span>
+        <span className="min-w-0 flex-1 text-lm-body font-medium">Barkodu okut</span>
       </button>
     </div>
   );
@@ -858,12 +902,12 @@ function ResultRow({ name, sub, kcal, added, onToggle }: { name: string; sub: st
   return (
     <li className="glass-tint flex min-h-[56px] items-center gap-[10px] rounded-[16px] py-2 pl-3 pr-2">
       <span className="min-w-0 flex-1">
-        <span className="block text-[14px] font-[650] leading-[18px] [overflow-wrap:anywhere]">{name}</span>
-        {sub ? <span className="lm-mut block text-[12px] font-medium leading-4">{sub}</span> : null}
+        <span className="block text-lm-body font-medium [overflow-wrap:anywhere]">{name}</span>
+        {sub ? <span className="lm-mut block text-lm-caption">{sub}</span> : null}
       </span>
       <span className="flex-none text-right">
-        <span className="block text-[14px] font-bold leading-[18px]">{formatInteger(kcal)}</span>
-        <span className="lm-mut block text-[11px] font-semibold leading-[14px]">kcal</span>
+        <span className="block text-lm-body font-semibold">{formatInteger(kcal)}</span>
+        <span className="lm-mut block text-lm-caption font-medium">kcal</span>
       </span>
       <button
         type="button"
@@ -871,8 +915,10 @@ function ResultRow({ name, sub, kcal, added, onToggle }: { name: string; sub: st
         aria-pressed={added}
         aria-label={added ? `${name} eklendi, çıkar` : `${name} ekle`}
         className={cn(
+          HIT_44,
           "lm-press grid h-10 w-10 flex-none place-items-center rounded-full",
-          added ? "bg-[var(--ok)] text-white" : "bg-lm-pri-soft text-lm-pri-text",
+          // Eklendi: yumuşak yeşil zeminde koyu yeşil tik (beyaz tik --ok üstünde 3:1'in altında kalıyordu; iki temada da okunur).
+          added ? "bg-lm-ok-soft text-lm-ok-text" : "bg-lm-pri-soft text-lm-pri-text",
         )}
       >
         <SolarIcon name={added ? "check" : "add"} size={18} />
@@ -882,6 +928,8 @@ function ResultRow({ name, sub, kcal, added, onToggle }: { name: string; sub: st
 }
 
 type HomeSuggestionsProps = {
+  /** Yalnız kayıtlı öğünler (taslak doluyken "Kayıtlı" kartıyla açılan panel): örnek ve son yenenler gösterilmez. */
+  savedOnly: boolean;
   recents: RecentMealEntry[];
   saved: LibraryFoodRecord[];
   savedTotal: number;
@@ -894,6 +942,9 @@ type HomeSuggestionsProps = {
   onToggleSaved: () => void;
   /** Düzenleme kipi: satırlar taslağa eklemez, her satırda sil düğmesi vardır. */
   editing: boolean;
+  /** "Kayıtlı" kartıyla açıldı: liste gelince ona kaydırılır; liste boşsa ne birikeceği söylenir. */
+  focusSaved: boolean;
+  savedLoaded: boolean;
   savedError: string;
   toggleRef: RefObject<HTMLButtonElement | null>;
   deleteButtonsRef: RefObject<Map<string, HTMLButtonElement>>;
@@ -907,6 +958,7 @@ function recentLabel(recent: RecentMealEntry) {
 }
 
 function HomeSuggestions({
+  savedOnly,
   recents,
   saved,
   savedTotal,
@@ -918,6 +970,8 @@ function HomeSuggestions({
   onSaved,
   onToggleSaved,
   editing,
+  focusSaved,
+  savedLoaded,
   savedError,
   toggleRef,
   deleteButtonsRef,
@@ -925,21 +979,35 @@ function HomeSuggestions({
   onDeleteSaved,
 }: HomeSuggestionsProps) {
   const savedHeadingId = useId();
+  const savedRef = useRef<HTMLDivElement>(null);
+  const scrolledRef = useRef(false);
+
+  useEffect(() => {
+    if (!focusSaved) {
+      scrolledRef.current = false;
+      return;
+    }
+    if (!savedLoaded || scrolledRef.current) return;
+    scrolledRef.current = true;
+    window.requestAnimationFrame(() => savedRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  }, [focusSaved, savedLoaded]);
 
   return (
     <>
-      <button
-        type="button"
-        onClick={onExample}
-        className="glass-tint lm-press flex min-h-12 w-full items-center gap-[10px] rounded-[16px] border-[1.5px] border-dashed border-[var(--glass-border)] px-3 py-[10px] text-left text-[13px] font-[550] leading-[18px] text-lm-ink2"
-      >
-        <SolarIcon name="stars" variant="duotone" size={20} className="text-lm-pri-text" />
-        <span className="flex-1">
-          Cümleyle yaz, Lumi kalemlere ayırsın: <span className="font-[650] text-lm-ink">{`“${EXAMPLE}”`}</span>
-        </span>
-      </button>
+      {savedOnly ? null : (
+        <button
+          type="button"
+          onClick={onExample}
+          className="glass-tint lm-press flex min-h-12 w-full items-center gap-[10px] rounded-[16px] border-[1.5px] border-dashed border-[var(--glass-border)] px-3 py-[10px] text-left text-lm-footnote font-medium text-lm-ink2"
+        >
+          <SolarIcon name="stars" variant="duotone" size={20} className="text-lm-pri-text" />
+          <span className="flex-1">
+            Örnek: <span className="text-lm-ink">{`“${EXAMPLE}”`}</span>
+          </span>
+        </button>
+      )}
 
-      {recents.length > 0 ? (
+      {recents.length > 0 && !savedOnly ? (
         <>
           <SectionCaption className="mt-[18px]">Son yediklerin</SectionCaption>
           <div className="-mx-[18px] mt-2 flex gap-[6px] overflow-x-auto px-[18px] [scrollbar-width:none]">
@@ -964,17 +1032,23 @@ function HomeSuggestions({
         </>
       ) : null}
 
+      {focusSaved && savedLoaded && savedTotal === 0 && !editing ? (
+        <div ref={savedRef} className="mt-[18px] scroll-mt-4">
+          <SectionCaption>Kayıtlı öğünler</SectionCaption>
+          <p className="lm-mut mt-1 text-lm-footnote">Barkodla eklediğin ürünler burada birikir.</p>
+        </div>
+      ) : null}
+
       {savedTotal > 0 || editing ? (
         <>
           {/* Başlık satırı 44 px: "Düzenle"nin vuruş alanı listedeki ilk satırın üstüne taşmaz (yanlış dokunuş olmasın). */}
-          <div className="mt-1 flex min-h-11 items-center justify-between gap-3">
+          <div ref={savedRef} className="mt-1 flex min-h-11 scroll-mt-4 items-center justify-between gap-3">
             <SectionCaption id={savedHeadingId}>Kayıtlı öğünler</SectionCaption>
             <button ref={toggleRef} type="button" aria-describedby={savedHeadingId} onClick={onToggleEditing} className="lm-link -mr-[6px]">
               {editing ? "Bitti" : "Düzenle"}
             </button>
           </div>
-          {editing ? <p className="lm-mut mx-1 -mt-1 mb-2 text-[12px] leading-4">Silinen öğün yalnız bu listeden çıkar; eklediğin öğünler değişmez.</p> : null}
-          {savedTotal === 0 ? <p className="lm-mut mx-1 text-[13px] leading-[18px]">Kayıtlı öğün kalmadı.</p> : null}
+          {savedTotal === 0 ? <p className="lm-mut mx-1 text-lm-footnote">Kayıtlı öğün kalmadı.</p> : null}
           {saved.length > 0 ? (
             <ul aria-labelledby={savedHeadingId} className="flex flex-col gap-[6px]">
               {saved.map((food) => {
@@ -982,12 +1056,12 @@ function HomeSuggestions({
                 const summary = (
                   <>
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="text-[14px] font-[650] leading-[18px] [overflow-wrap:anywhere]">{food.name}</span>
+                      <span className="text-lm-body font-medium [overflow-wrap:anywhere]">{food.name}</span>
                       {food.serving_description ? (
-                        <span className="lm-mut truncate text-[12px] font-medium leading-4">{food.serving_description}</span>
+                        <span className="lm-mut truncate text-lm-caption">{food.serving_description}</span>
                       ) : null}
                     </span>
-                    <span className="flex-none whitespace-nowrap text-[13px] font-[650]">{formatInteger(food.kcal)} kcal</span>
+                    <span className="flex-none whitespace-nowrap text-lm-footnote font-semibold">{formatInteger(food.kcal)} kcal</span>
                   </>
                 );
                 return (
@@ -1020,7 +1094,7 @@ function HomeSuggestions({
                         {summary}
                         <span aria-hidden="true" className="grid h-[34px] w-[34px] flex-none place-items-center rounded-full">
                           {added ? (
-                            <SolarIcon name="check-circle" variant="bold" size={22} className="text-[var(--ok)]" />
+                            <SolarIcon name="check-circle" variant="bold" size={22} className="text-lm-ok-text" />
                           ) : (
                             <SolarIcon name="add-circle" size={22} className="text-lm-pri-text" />
                           )}

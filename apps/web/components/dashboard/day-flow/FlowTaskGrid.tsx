@@ -7,32 +7,23 @@ import type { AppTask } from "@/lib/features/tasks/types";
 
 type FlowTaskGridProps = {
   tasks: AppTask[];
-  /** Haritada gösterilen görev sayısı. */
-  shownCount: number;
   onOpenTask: (task: AppTask) => void;
   onToggleTask: (task: AppTask) => void;
 };
 
 /**
  * "Bugünün görevleri" (P3): bütün görevler ızgarada. Soldaki daire tamamlar / geri alır; satırın kalanı
- * görev detayını açar (haritada yer almayan görevlere de buradan ulaşılır).
+ * görev detayını açar (haritada yer almayan görevlere de buradan ulaşılır; haritanın dışında kalanları haritadaki
+ * "+N" notları zaten söyler, burada ayrıca açıklanmaz).
  */
-export function FlowTaskGrid({ tasks, shownCount, onOpenTask, onToggleTask }: FlowTaskGridProps) {
-  const note =
-    shownCount < tasks.length
-      ? `Haritada ${shownCount} / ${tasks.length} görev · sıradaki görev, sonrakiler ve günün hedefi`
-      : `Haritada ${tasks.length} görevin tamamı`;
-
+export function FlowTaskGrid({ tasks, onOpenTask, onToggleTask }: FlowTaskGridProps) {
   return (
     <section
       aria-label="Bugünün görevleri"
       className="glass-card lm-rise rounded-[30px] px-[calc(22px*var(--dS))] pb-[calc(22px*var(--dS))] pt-[calc(20px*var(--dS))]"
       style={{ animationDelay: "160ms" }}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-[16px] gap-y-[6px]">
-        <h2 className="lm-h2">Bugünün görevleri</h2>
-        <span className="lm-mut text-[13px] font-semibold">{note}</span>
-      </div>
+      <h2 className="lm-h2">Bugünün görevleri</h2>
       <ul className="m-0 mt-[14px] grid list-none grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[10px] p-0">
         {tasks.map((task) => {
           const done = task.status === "done";
@@ -69,12 +60,12 @@ export function FlowTaskGrid({ tasks, shownCount, onOpenTask, onToggleTask }: Fl
               >
                 <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
                   <span
-                    className="truncate text-[14px] font-semibold"
+                    className="truncate text-lm-body font-semibold"
                     style={{ color: done ? "var(--ink2)" : "var(--ink)", textDecoration: done ? "line-through" : "none" }}
                   >
                     {task.title}
                   </span>
-                  <span className="lm-mut truncate text-[12px] font-medium">
+                  <span className="lm-mut truncate text-lm-footnote font-medium">
                     {timeRangeLabel(task, "–")} · {task.category}
                   </span>
                 </span>

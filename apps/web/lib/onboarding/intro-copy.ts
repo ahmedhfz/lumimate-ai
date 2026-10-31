@@ -38,9 +38,9 @@ export type IntroStep =
 export type IntroEnd = "meet" | "summary" | "result" | null;
 
 export type ChoiceOption = { value: string; label: string; description?: string };
-export type ChoiceDef = { question: string; sub?: string; options: ChoiceOption[] };
+export type ChoiceDef = { question: string; options: ChoiceOption[] };
 
-export const FLOW_LABELS: Record<FlowKey, string> = {
+const FLOW_LABELS: Record<FlowKey, string> = {
   welcome: "Tanışalım",
   today: "Bugün",
   plan: "Plan",
@@ -100,10 +100,9 @@ export const CHOICES: Record<ChoiceKey, ChoiceDef> = {
   motivationDriver: { question: questionOf("motivationDriver"), options: prefOptions("motivationDriver", motivationDriverOptions) },
   proactivityLevel: { question: questionOf("proactivityLevel"), options: prefOptions("proactivityLevel", proactivityLevelOptions) },
   supportStyle: { question: questionOf("supportStyle"), options: prefOptions("supportStyle", supportStyleOptions) },
-  goal: { question: "Hedefin ne?", sub: "Kaloriyi hedefine göre ayarlarım.", options: GOAL_OPTIONS },
+  goal: { question: "Hedefin ne?", options: GOAL_OPTIONS },
   activity: {
     question: "Ne kadar hareketlisin?",
-    sub: "Günlük enerji ihtiyacını buna göre hesaplarım.",
     options: NUTRITION_ACTIVITY_LEVELS.map((value) => ({
       value,
       label: ACTIVITY_LABELS[value].label,
@@ -237,11 +236,6 @@ export const STEP_TITLES = {
 export const STEP_SUBS = {
   hello: "Seni tanımak için iki kısa soru soracağım. Sonra her sayfada, o sayfayla ilgili 1–3 soru gelecek.",
   sex: "Beslenme hedeflerini doğru hesaplamak için soruyorum.",
-  bday: "Yaşını hesaplamak için soruyorum.",
-  height: "Boyuna göre günlük enerji ihtiyacını hesaplarım.",
-  weight: "100 gramlık adımlarla ayarlayabilirsin.",
-  resultView: "Bilgilerine göre hesapladım. Onayla ya da elle düzenle.",
-  resultEdit: "Değerleri elle ayarla; kaydedince Beslenme hedeflerin güncellenir.",
 } as const;
 
 /**

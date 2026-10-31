@@ -170,10 +170,10 @@ test("threadLabel ve formatThreadTime", () => {
   assert.equal(formatThreadTime("geçersiz"), "");
 });
 
-test("mesaj sınırı sunucuyla aynı (app/api/ai/chat/route.ts MAX_MESSAGE_LENGTH)", async () => {
+test("mesaj sınırı sunucuyla aynı (lib/ai/today-assistant.ts MAX_USER_MESSAGE_LENGTH)", async () => {
+  const { MAX_USER_MESSAGE_LENGTH } = await import("../../lib/ai/today-assistant.ts");
   const { readFile } = await import("node:fs/promises");
   const route = await readFile(new URL("../../app/api/ai/chat/route.ts", import.meta.url), "utf8");
-  const match = route.match(/const MAX_MESSAGE_LENGTH = (\d+);/);
-  assert.ok(match, "MAX_MESSAGE_LENGTH bulunamadı");
-  assert.equal(CHAT_MESSAGE_MAX_LENGTH, Number(match[1]));
+  assert.match(route, /\.slice\(0, MAX_USER_MESSAGE_LENGTH\)/, "route yeni mesajı ortak sınırla kesmeli");
+  assert.equal(CHAT_MESSAGE_MAX_LENGTH, MAX_USER_MESSAGE_LENGTH);
 });

@@ -13,6 +13,7 @@ import {
 } from "react";
 import type { DataResult, MutationResult } from "@lumimate/shared";
 import { getMonthGridRange } from "@/lib/features/date/range";
+import { createSerialQueue } from "@/lib/features/tasks/mutation-queue";
 import { getTodayDateKey } from "@/lib/task-data";
 import type { AppTask, TaskFormValues, TaskStatus } from "@/lib/task-data";
 import {
@@ -104,6 +105,34 @@ function getResultError<T>(result: DataResult<T>) {
   return result.status === "error" ? result.error : result.status === "incomplete" ? result.reason : "";
 }
 
+const DAY_CHECK_INTERVAL_MS = 60_000;
+
+/**
+ * Sekmeye dönünce ve açık kalan sekmede gün değişince `refresh` çağrılır (beslenme kancasıyla aynı desen): arka planda
+ * gece geçiren PWA ertesi gün dünkü görevleri/seriyi göstermez, başka cihazdaki değişiklikler de gelir.
+ */
+function useRefreshOnReturn(refresh: () => void) {
+  useEffect(() => {
+    let dayKey = getTodayDateKey();
+    const run = () => {
+      dayKey = getTodayDateKey();
+      refresh();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") run();
+    };
+    const interval = window.setInterval(() => {
+      if (getTodayDateKey() !== dayKey) run();
+    }, DAY_CHECK_INTERVAL_MS);
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.clearInterval(interval);
+    };
+  }, [refresh]);
+}
+
 function useDashboardTasksController(): DashboardTasksApi {
   const eventSource = useRef(Symbol("dashboard-tasks"));
   const activeRange = useRef<TaskQueryRange>(getDefaultTaskRange());
@@ -119,6 +148,7 @@ function useDashboardTasksController(): DashboardTasksApi {
   });
   const snapshotRef = useRef<TodaySnapshot | null>(null);
   const [todaySnapshot, setTodaySnapshotState] = useState<TodaySnapshot | null>(null);
+  const [mutations] = useState(createSerialQueue);
 
   const setTodaySnapshot = useCallback((snapshot: TodaySnapshot | null) => {
     snapshotRef.current = snapshot;
@@ -204,6 +234,12 @@ function useDashboardTasksController(): DashboardTasksApi {
     );
   }, []);
 
+  // Arka plan yenilemesi (başka kaynaktan olay, sekmeye dönüş, gün değişimi): süren bir yazma varken atlanır; kuyruktaki
+  // son yazma bitince liste zaten yeniden okunur (ara yenileme iyimser durumu geri almasın).
+  const refreshTasks = useCallback(() => {
+    if (!mutations.busy) void loadTasks();
+  }, [loadTasks, mutations]);
+
   useEffect(() => {
     void loadTasks({ showLoading: true });
   }, [loadTasks]);
@@ -213,30 +249,45 @@ function useDashboardTasksController(): DashboardTasksApi {
       const detail = event instanceof CustomEvent
         ? (event.detail as ProfileChangedEventDetail | undefined)
         : undefined;
-      if (detail?.source !== eventSource.current) void loadTasks();
+      if (detail?.source !== eventSource.current) refreshTasks();
     };
 
     window.addEventListener(PROFILE_CHANGED_EVENT, handleTasksChanged);
     return () => window.removeEventListener(PROFILE_CHANGED_EVENT, handleTasksChanged);
-  }, [loadTasks]);
+  }, [refreshTasks]);
+
+  useRefreshOnReturn(refreshTasks);
+
+  /**
+   * Görev yazması: RPC önceki yazma bitince gider (hızlı "Geri al" ilk isteğin önüne geçmez). Başarıda profil/analitik
+   * hemen yenilenir (XP/seri liste okumasını beklemez); liste yalnız kuyruktaki son yazma bitince yeniden okunur, böylece
+   * önceki yazmanın yenilemesi sonrakinin iyimser durumunu geri almaz. Hata yolunda da bu okuma iyimser durumu düzeltir.
+   */
+  const runMutation = useCallback(
+    async <T>(request: () => Promise<MutationResult<T>>): Promise<MutationResult<T>> => {
+      const { value: result, idle } = await mutations.run(request);
+      if (result.ok) notifyProfileDataChanged();
+      if (idle) await loadTasks();
+      return result;
+    },
+    [loadTasks, mutations, notifyProfileDataChanged],
+  );
 
   const saveTask = useCallback(
     async (values: TaskFormValues, taskId?: string): Promise<MutationResult<void>> => {
-      const supabase = createClient();
-      const result = taskId
-        ? await updateTask(supabase, taskId, values)
-        : await createTask(supabase, values);
+      const result = await runMutation<unknown>(() => {
+        const supabase = createClient();
+        return taskId ? updateTask(supabase, taskId, values) : createTask(supabase, values);
+      });
 
       if (!result.ok) {
         setState((current) => ({ ...current, error: result.error }));
         return result;
       }
 
-      await loadTasks();
-      notifyProfileDataChanged();
       return { ok: true, data: undefined };
     },
-    [loadTasks, notifyProfileDataChanged],
+    [runMutation],
   );
 
   const toggleTask = useCallback(
@@ -262,18 +313,11 @@ function useDashboardTasksController(): DashboardTasksApi {
         error: "",
       }));
 
-      const result = await toggleTaskStatus(createClient(), task);
-      if (!result.ok) {
-        await loadTasks();
-        setState((current) => ({ ...current, error: result.error }));
-        return result;
-      }
-
-      await loadTasks();
-      notifyProfileDataChanged();
+      const result = await runMutation(() => toggleTaskStatus(createClient(), task));
+      if (!result.ok) setState((current) => ({ ...current, error: result.error }));
       return result;
     },
-    [loadTasks, notifyProfileDataChanged],
+    [runMutation],
   );
 
   const removeTask = useCallback(
@@ -293,19 +337,16 @@ function useDashboardTasksController(): DashboardTasksApi {
         deletedTask: null,
       }));
 
-      const result = await deleteTask(createClient(), taskId);
+      const result = await runMutation(() => deleteTask(createClient(), taskId));
       if (!result.ok) {
-        await loadTasks();
         setState((current) => ({ ...current, error: result.error, deletedTask: null }));
         return result;
       }
 
-      await loadTasks();
       setState((current) => ({ ...current, deletedTask: task }));
-      notifyProfileDataChanged();
       return { ok: true, data: undefined };
     },
-    [loadTasks, notifyProfileDataChanged],
+    [runMutation],
   );
 
   const dismissDeletedTask = useCallback(() => {
@@ -316,34 +357,53 @@ function useDashboardTasksController(): DashboardTasksApi {
     const task = state.deletedTask;
     if (!task) return { ok: false, error: "Geri alınacak görev bulunamadı." };
 
-    const result = await restoreTask(createClient(), task);
+    const result = await runMutation(() => restoreTask(createClient(), task));
     if (!result.ok) {
       setState((current) => ({ ...current, error: result.error }));
       return result;
     }
 
     setState((current) => ({ ...current, deletedTask: null, error: "" }));
-    await loadTasks();
-    notifyProfileDataChanged();
     return { ok: true, data: undefined };
-  }, [loadTasks, notifyProfileDataChanged, state.deletedTask]);
+  }, [runMutation, state.deletedTask]);
 
   const todayKey = getTodayDateKey();
   const coversToday = state.loadedRange !== null && rangeIncludes(state.loadedRange, todayKey);
   const snapshotCurrent = todaySnapshot !== null && rangeIncludes(todaySnapshot.range, todayKey);
+  const todayRangeTasks = coversToday ? state.tasks : snapshotCurrent ? todaySnapshot.tasks : noTasks;
+  const todayRangeStatus: DataStatus = coversToday
+    ? state.dataStatus
+    : snapshotCurrent
+      ? todaySnapshot.status
+      : "incomplete";
 
-  return {
-    ...state,
-    todayRangeTasks: coversToday ? state.tasks : snapshotCurrent ? todaySnapshot.tasks : noTasks,
-    todayRangeStatus: coversToday ? state.dataStatus : snapshotCurrent ? todaySnapshot.status : "incomplete",
-    reload: loadTasks,
-    ensureRange,
-    saveTask,
-    toggleTask,
-    deleteTask: removeTask,
-    undoDeleteTask,
-    dismissDeletedTask,
-  };
+  // Bağlam değeri yalnız içeriği değişince yenilenir: profil/analitik güncellemesi görev tüketicilerini yeniden çizmez.
+  return useMemo(
+    () => ({
+      ...state,
+      todayRangeTasks,
+      todayRangeStatus,
+      reload: loadTasks,
+      ensureRange,
+      saveTask,
+      toggleTask,
+      deleteTask: removeTask,
+      undoDeleteTask,
+      dismissDeletedTask,
+    }),
+    [
+      state,
+      todayRangeTasks,
+      todayRangeStatus,
+      loadTasks,
+      ensureRange,
+      saveTask,
+      toggleTask,
+      removeTask,
+      undoDeleteTask,
+      dismissDeletedTask,
+    ],
+  );
 }
 
 function useDashboardProfileController() {
@@ -366,6 +426,9 @@ function useDashboardProfileController() {
       window.removeEventListener(PROFILE_CHANGED_EVENT, loadProfile);
     };
   }, [loadProfile]);
+
+  // Başka cihazda kazanılan XP de sekmeye dönünce gelir (yenilenen görev listesiyle tutarlı kalır).
+  useRefreshOnReturn(loadProfile);
 
   return { profile, reload: loadProfile };
 }
@@ -406,7 +469,10 @@ function useDashboardAnalyticsController(): DashboardAnalyticsApi {
     return () => window.removeEventListener(PROFILE_CHANGED_EVENT, loadAnalytics);
   }, [loadAnalytics]);
 
-  return { ...state, reload: loadAnalytics };
+  // Seri ve son 7 gün bugüne göre hesaplanır: gün değişince ya da sekmeye dönünce yeniden okunur.
+  useRefreshOnReturn(loadAnalytics);
+
+  return useMemo(() => ({ ...state, reload: loadAnalytics }), [state, loadAnalytics]);
 }
 
 export function DashboardDataProvider({ children }: { children: ReactNode }) {

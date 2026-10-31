@@ -1,7 +1,10 @@
 import { TASK_TIME_ZONE, isTaskDateKey, parseTaskDateKey } from "@lumimate/shared";
 import { priorityLabel } from "@/lib/features/tasks/constants";
 import type { AppTask } from "@/lib/features/tasks/types";
-import { taskDurationMinutes, toMinutes } from "@/components/tasks/task-visuals";
+import { taskEndTime, timeRangeLabel, toMinutes } from "@/components/tasks/task-visuals";
+
+// Bitiş saati yardımcıları görev detay paneliyle ortaktır (task-visuals); Bugün/Gün Akışı buradan da alır.
+export { taskEndTime, timeRangeLabel };
 
 // Bugün ve Gün Akışı ekranlarının saf hesapları (prototip P2/P3 renderVals karşılıkları).
 
@@ -32,26 +35,13 @@ export function datePillLabel(dateKey: string): string {
 }
 
 /**
- * Görevin gerçek bitiş saati; kayıtta bitiş yoksa (end_time null → mapper varsayılanı) ya da boşsa null.
- * Aralık, süre ve kalan süre yalnız buna göre yazılır ("13:30–10:00" gibi yanlış aralık çıkmaz).
+ * "11:30 – 12:30 · İş · Acil" (Sıradaki kartının başlık altı satırı; öncelik yalnız Yüksek/Acil iken). Süre yazılmaz:
+ * saat aralığı aynı bilgiyi taşır.
  */
-export function taskEndTime(task: Pick<AppTask, "endTime" | "hasEndTime">): string | null {
-  return task.hasEndTime === false || !task.endTime ? null : task.endTime;
-}
-
-/** "İş · 60 dk · Acil" (öncelik yalnız Yüksek/Acil iken; P2 metaOf). Bitiş saati yoksa süre yazılmaz. */
 export function focusMetaLabel(task: AppTask): string {
-  const parts: string[] = [task.category];
-  const duration = taskEndTime(task) ? taskDurationMinutes(task) : 0;
-  if (duration > 0) parts.push(`${duration} dk`);
+  const parts: string[] = [timeRangeLabel(task), task.category];
   if (task.priority === "urgent" || task.priority === "high") parts.push(priorityLabel[task.priority]);
   return parts.join(" · ");
-}
-
-/** "11:30 – 12:30"; bitiş saati yoksa yalnız "11:30". */
-export function timeRangeLabel(task: AppTask, separator = " – "): string {
-  const end = taskEndTime(task);
-  return end ? `${task.startTime}${separator}${end}` : task.startTime;
 }
 
 // getSnapshot (useSyncExternalStore) her render'da çağrılır: biçimleyici bir kez kurulur.

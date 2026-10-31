@@ -132,6 +132,8 @@ function VerifyEmailForm({ initialEmail, codeJustSent }: VerifyEmailClientProps)
 
     if (error) {
       setAlert({ title: verifyMessages.resend_failed_title, description: getSafeAuthErrorMessage(error) });
+      // Buton istek sürerken pasifti; odak body'ye düşmüş olabilir, kod alanına döner (uyarı role="alert" ile okunur).
+      codeRef.current?.focus();
       return;
     }
 
@@ -158,7 +160,7 @@ function VerifyEmailForm({ initialEmail, codeJustSent }: VerifyEmailClientProps)
         title="E-postanı doğrula"
         sub={
           askEmail ? (
-            "E-posta adresini yaz ve sana gönderdiğimiz 6 haneli kodu gir."
+            "E-postanı ve sana gelen 6 haneli kodu gir."
           ) : (
             <>
               <strong>{cleanEmail}</strong> adresine 6 haneli kod gönderdik.

@@ -34,7 +34,7 @@ function MemoryItem({
         <span className={styles.tag} style={{ background: type.bg, color: type.fg }}>
           {type.label}
         </span>
-        <p className="m-0 mt-[6px] text-[15px] font-[600] leading-[20px] [overflow-wrap:anywhere] lg:mt-0 lg:min-w-0 lg:flex-1">
+        <p className="m-0 mt-[6px] text-lm-body font-medium [overflow-wrap:anywhere] lg:mt-0 lg:min-w-0 lg:flex-1">
           {memory.content}
         </p>
       </div>
@@ -206,11 +206,7 @@ function MemorySheetBody({
         </form>
       ) : null}
 
-      <p className="m-[12px_4px_0] hidden text-[13px] font-[500] leading-[18px] text-[var(--ink2)] lg:block">
-        Lumi bu bilgileri önerilerini kişiselleştirmek için kullanır; istediğini silebilirsin.
-      </p>
-
-      <Button variant="tint" fullWidth className="mt-[16px] h-[48px] rounded-[16px] text-[15px] font-[650] lg:hidden" onClick={onClose}>
+      <Button variant="tint" fullWidth className="mt-[16px] h-[48px] rounded-[16px] lg:hidden" onClick={onClose}>
         Tamam
       </Button>
     </>
@@ -239,10 +235,10 @@ export function MemorySheet({
       onClose={onClose}
       initialFocusRef={focusAdd ? inputRef : undefined}
       title="Kayıtlı bilgiler"
-      description="Lumi'nin seni tanımak için kullandığı bilgiler. Sohbette “Bunu hatırla” dediğinde ya da buradan eklediğinde kaydedilir."
       headerExtra={
-        count !== null ? (
-          <span className="glass-tint flex-none rounded-full px-[10px] py-[5px] text-[12px] font-[650] leading-[16px] text-[var(--pri-text)]">
+        // Boş listede sayı yazılmaz; gövdedeki "Henüz kayıtlı bilgi yok." aynı durumu söyler.
+        count ? (
+          <span className="glass-tint flex-none rounded-full px-[10px] py-[5px] text-lm-caption font-medium text-[var(--pri-text)]">
             {count} kayıt
           </span>
         ) : null

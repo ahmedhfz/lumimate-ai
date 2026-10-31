@@ -178,6 +178,18 @@ export function formatIstanbulLocalTime(now: Date) {
   return `${parts.year}-${parts.month}-${parts.day} ${parts.weekday} ${parts.hour}:${parts.minute}`;
 }
 
+/** İstanbul'daki takvim günü (YYYY-MM-DD). */
+export function getIstanbulDayKey(now: Date) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: NUTRITION_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
+/** Takvim gününün Türkçe gün adıyla gösterimi: "2026-10-29 Perşembe". */
+export function formatDayKeyWithWeekday(dayKey: string) {
+  const [year, month, day] = dayKey.split("-").map(Number);
+  const weekday = new Intl.DateTimeFormat("tr-TR", { timeZone: "UTC", weekday: "long" }).format(new Date(Date.UTC(year, month - 1, day)));
+  return `${dayKey} ${weekday}`;
+}
+
 // Sayı ve metin doğrulayıcıları: hata nedeni kullanıcı içeriği taşımaz, yalnız alan yolu ve kural adı içerir.
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

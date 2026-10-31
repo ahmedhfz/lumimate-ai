@@ -23,19 +23,17 @@ type PlanWeekBoardProps = {
 };
 
 // P3 hafta görünümü (≥768): 7 sütun; her sütun gün başlığı (bugün "Bugün"), en fazla 5 görev kartı ve "+N görev".
+// Boş gün yalnız başlığıyla kalır (her sütunda tekrarlanan "Boş" yazısı yok).
 export function PlanWeekBoard({ days, selectedKey, todayKey, title, nav, onSelect, className, style }: PlanWeekBoardProps) {
   const { containerRef, onKeyDown } = useDayRoving<HTMLDivElement>({ selectedKey, onSelect, mode: "week" });
 
   return (
     <section aria-label="Hafta görünümü" className={cn("glass-card", styles.board, className)} style={style}>
       <div className={styles.cardHead}>
-        <h2 className={styles.cardTitle} aria-live="polite">
+        <h2 className="lm-h2" aria-live="polite">
           {title}
         </h2>
-        <div className={styles.cardHeadEnd}>
-          <span className={styles.cardHint}>Ajandasını görmek için bir güne dokun</span>
-          {nav}
-        </div>
+        {nav}
       </div>
       <div
         ref={containerRef}
@@ -47,9 +45,8 @@ export function PlanWeekBoard({ days, selectedKey, todayKey, title, nav, onSelec
         {days.map((day) => {
           const on = day.key === selectedKey;
           const today = day.key === todayKey;
-          const tasks = day.tasks;
-          const shown = tasks?.slice(0, MAX_ITEMS) ?? [];
-          const dots = Math.min(3, tasks?.length ?? 0);
+          const tasks = day.tasks ?? [];
+          const shown = tasks.slice(0, MAX_ITEMS);
           return (
             <button
               key={day.key}
@@ -62,16 +59,12 @@ export function PlanWeekBoard({ days, selectedKey, todayKey, title, nav, onSelec
               onClick={() => onSelect(day.key, "pointer")}
               className={cn(styles.col, today && styles.isToday)}
             >
+              {/* Görevler sütunda listelendiği için başlıkta ayrıca sayı noktası yok (mobil şeritte var). */}
               <span className={styles.colHead}>
                 <span className={styles.colWd}>{today ? "Bugün" : weekdayShort(day.key)}</span>
                 <span className={styles.colNum}>{dayNumber(day.key)}</span>
-                <span aria-hidden="true" className={styles.colDots}>
-                  {Array.from({ length: dots }, (_, index) => (
-                    <span key={index} className={styles.dot} />
-                  ))}
-                </span>
               </span>
-              {tasks ? (
+              {shown.length > 0 ? (
                 <span className={styles.items}>
                   {shown.map((task) => (
                     <span key={task.id} className={styles.item} style={{ borderLeftColor: taskHex(task) }}>
@@ -80,7 +73,6 @@ export function PlanWeekBoard({ days, selectedKey, todayKey, title, nav, onSelec
                     </span>
                   ))}
                   {tasks.length > MAX_ITEMS ? <span className={styles.more}>+{tasks.length - MAX_ITEMS} görev</span> : null}
-                  {tasks.length === 0 ? <span className={styles.emptyDay}>Boş</span> : null}
                 </span>
               ) : null}
             </button>

@@ -28,7 +28,6 @@ import { writeFirstTaskSuggestion } from "@/lib/onboarding/draft";
 import {
   AI_TONE_SAMPLES,
   CHOICES,
-  FLOW_LABELS,
   firstTaskSuggestion,
   flowSteps,
   introSummary,
@@ -269,17 +268,14 @@ function IntroSeedState({
           ) : null}
         </span>
       </div>
-      <div className={styles.head}>
-        <p className={cn("lm-cap", styles.cap)}>{FLOW_LABELS[flow.key]}</p>
-        {failed ? (
-          <>
-            <h1 ref={titleRef} tabIndex={-1} className={styles.title}>
-              Bilgilerine ulaşamadım
-            </h1>
-            <p className={cn("lm-sub", styles.sub)}>Kayıtlı bilgilerin okunamadı. Bağlantını kontrol edip tekrar dene.</p>
-          </>
-        ) : null}
-      </div>
+      {failed ? (
+        <div className={styles.head}>
+          <h1 ref={titleRef} tabIndex={-1} className={styles.title}>
+            Bilgilerine ulaşamadım
+          </h1>
+          <p className={cn("lm-sub", styles.sub)}>Bağlantını kontrol edip tekrar dene.</p>
+        </div>
+      ) : null}
       {failed ? (
         <div className={styles.visual}>
           <span aria-hidden="true" className={cn("glass-control", styles.seedIcon)}>
@@ -687,6 +683,8 @@ function IntroSteps({ flow, controller, leaving, entering, seed }: FlowProps & {
   };
 
   // --- Metinler ---
+  // Alt cümle yalnız ekranın başka yerde göstermediği bilgiyi taşırsa: karşılama, cinsiyetin neden sorulduğu, özet ve
+  // tanışma sonu. Diğer adımlarda görsel kendini anlatır (yaş çarkın altında, cetvel ipucu, seçenek açıklamaları, butonlar).
   let title = "";
   let sub = "";
   switch (kind) {
@@ -695,15 +693,16 @@ function IntroSteps({ flow, controller, leaving, entering, seed }: FlowProps & {
       sub = STEP_SUBS.hello;
       break;
     case "sex":
+      title = STEP_TITLES.sex;
+      sub = STEP_SUBS.sex;
+      break;
     case "bday":
     case "height":
     case "weight":
       title = STEP_TITLES[kind];
-      sub = STEP_SUBS[kind];
       break;
     case "choice":
       title = choice?.question ?? "";
-      sub = choice?.sub ?? "";
       break;
     case "summary":
       title = STEP_TITLES.summary;
@@ -711,14 +710,12 @@ function IntroSteps({ flow, controller, leaving, entering, seed }: FlowProps & {
       break;
     case "result":
       title = STEP_TITLES.result;
-      sub = goalsMode === "edit" ? STEP_SUBS.resultEdit : STEP_SUBS.resultView;
       break;
     case "meet":
       title = STEP_TITLES.meet;
       sub = meetSubtitle(firstName, saved.birthDate ? calculateAgeYears(saved.birthDate, todayKey) : null);
       break;
   }
-  const longTitle = title.length > 26;
 
   const questionSteps = steps.filter((item) => item.kind !== "hello");
   const questionIndex = index - (steps[0]?.kind === "hello" ? 1 : 0);
@@ -837,8 +834,7 @@ function IntroSteps({ flow, controller, leaving, entering, seed }: FlowProps & {
       </div>
 
       <div className={styles.head} style={phaseStyle(visualPhase, direction, 0)}>
-        <p className={cn("lm-cap", styles.cap)}>{FLOW_LABELS[flow.key]}</p>
-        <h1 id={titleId} ref={titleRef} tabIndex={-1} className={styles.title} data-long={longTitle}>
+        <h1 id={titleId} ref={titleRef} tabIndex={-1} className={styles.title}>
           {title}
         </h1>
         {sub ? <p className={cn("lm-sub", styles.sub)}>{sub}</p> : null}

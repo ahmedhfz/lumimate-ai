@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session-user";
 
 // İstemcinin bildirebileceği türler; track_product_event RPC'sinin kabul ettiği türlerin alt kümesidir.
 const allowedEvents = new Set([
@@ -97,10 +98,7 @@ export async function POST(request: Request) {
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
+  const { user, error: userError } = await getSessionUser(supabase);
 
   if (userError || !user) {
     return errorResponse("Oturum bulunamadi.", 401);

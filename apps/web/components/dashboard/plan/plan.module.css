@@ -50,6 +50,11 @@
     gap: calc(20px * var(--dS));
     align-items: start;
   }
+
+  /* Boş haftada "Bu hafta" kartı yok: ajanda tek başına tam genişlik alır (yanında boş yarım sütun kalmaz). */
+  .side > :only-child {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Yan yana düzen P3'te 1360'ta başlar; burada 1440'ta. Kenar çubuğu yanında 1360–1439 aralığında (1366 dizüstü
@@ -68,9 +73,10 @@
 }
 
 /* ---------- Başlık ---------- */
+/* Alt satır yok: başlık kontrollerle dikeyde ortalanır. */
 .header {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: calc(12px * var(--dS));
 }
@@ -106,7 +112,6 @@
   border-radius: 999px;
   padding: 0 18px 0 14px;
   gap: 6px;
-  font-size: 14px;
 }
 
 @media (min-width: 1024px) {
@@ -124,13 +129,15 @@
   min-height: 44px;
 }
 
+/* Tipografi tailwind.config.ts skalasından: headline 17/22, caption 12/16, footnote 13/18, body 15/21,
+   title3 20/26. Kalınlık 400/500/600. */
 .periodLabel {
   min-width: 0;
   margin: 0;
   font-size: 17px;
   line-height: 22px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  letter-spacing: -0.005em;
   color: var(--ink);
 }
 
@@ -203,9 +210,9 @@
 }
 
 .stripWd {
-  font-size: 11px;
-  line-height: 13px;
-  font-weight: 650;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
   opacity: 0.85;
 }
 
@@ -215,10 +222,10 @@
 }
 
 .stripNum {
-  font-size: 18px;
+  font-size: 17px;
   line-height: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: -0.005em;
 }
 
 .dots {
@@ -292,31 +299,6 @@
   padding: 0 4px;
 }
 
-.cardTitle {
-  margin: 0;
-  font-size: 19px;
-  line-height: 24px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-
-.cardHint {
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-  color: var(--ink2);
-}
-
-.cardHeadEnd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px 14px;
-  min-width: 0;
-}
-
 .week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -353,7 +335,7 @@
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  padding: 9px 0 8px;
+  padding: 10px 0;
   border: 1px solid transparent;
   border-radius: 15px;
   background: var(--tint);
@@ -381,9 +363,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 650;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
   opacity: 0.85;
 }
 
@@ -393,16 +375,9 @@
 
 .colNum {
   font-size: 20px;
-  line-height: 24px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.colDots {
-  display: flex;
-  gap: 2px;
-  height: 4px;
-  margin-top: 2px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .items {
@@ -422,9 +397,9 @@
 
 .itemTime {
   display: block;
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 650;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
   color: var(--ink2);
 }
 
@@ -442,7 +417,7 @@
   overflow-wrap: anywhere;
   font-size: 12px;
   line-height: 16px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink);
 }
 
@@ -456,21 +431,8 @@
   padding: 2px 8px;
   font-size: 12px;
   line-height: 16px;
-  font-weight: 650;
+  font-weight: 500;
   color: var(--pri-text);
-}
-
-.emptyDay {
-  display: block;
-  padding: 12px 6px;
-  border: 1px dashed var(--ink2);
-  border-radius: 12px;
-  text-align: center;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  /* P3'teki opacity .8 kaldırıldı: --ink2 tek başına 4.5:1'i sağlıyor, solukla altına iniyordu. */
-  color: var(--ink2);
 }
 
 /* P3 ≤1100: dar içerikte (kenar çubuğu yanında ~790 px'e kadar) sütun içi daha sıkı. P3'ün 6 px öğe boşluğuna ek
@@ -547,9 +509,9 @@
 }
 
 .monthWd {
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 650;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
   color: var(--ink2);
 }
 
@@ -582,19 +544,19 @@
 .cell.isToday {
   border-color: var(--pri);
   background: var(--tint);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .cell[aria-checked="true"] {
   border-color: transparent;
   background: var(--pri);
   color: var(--on-pri);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .cellNum {
   font-size: 15px;
-  line-height: 20px;
+  line-height: 21px;
 }
 
 /* P2: altta tek nokta (görev varsa). */
@@ -634,9 +596,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 650;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
   color: var(--pri-text);
 }
 
@@ -666,7 +628,6 @@
 
   .monthWd {
     padding-bottom: 4px;
-    font-size: 12px;
   }
 
   .cell {
@@ -680,7 +641,6 @@
     border-color: var(--track);
     border-radius: 16px;
     text-align: left;
-    font-weight: 550;
   }
 
   .cell::after {
@@ -726,21 +686,11 @@
   gap: 12px;
 }
 
-.agendaTitle {
-  margin: 6px 0 0;
-  font-size: 20px;
-  line-height: 26px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-}
-
 .agendaCount {
-  display: none;
   margin: 2px 0 0;
   font-size: 13px;
   line-height: 18px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink2);
 }
 
@@ -779,7 +729,7 @@
   width: 44px;
   font-size: 13px;
   line-height: 18px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink2);
 }
 
@@ -795,8 +745,8 @@
   flex: 1;
   overflow-wrap: anywhere;
   font-size: 15px;
-  line-height: 20px;
-  font-weight: 600;
+  line-height: 21px;
+  font-weight: 500;
   color: var(--ink);
 }
 
@@ -810,10 +760,10 @@
 }
 
 .agendaNote {
-  margin: 12px 0 0;
-  font-size: 14px;
+  margin: 10px 0 0;
+  font-size: 15px;
   line-height: 21px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ink2);
 }
 
@@ -821,10 +771,6 @@
   .agenda {
     padding: calc(20px * var(--dS));
     border-radius: 30px;
-  }
-
-  .agendaCount {
-    display: block;
   }
 
   .agendaList {
@@ -864,7 +810,7 @@
 .loadTotal {
   font-size: 13px;
   line-height: 18px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink2);
   white-space: nowrap;
 }
@@ -888,16 +834,14 @@
   gap: 6px;
 }
 
+/* Görevsiz günde boş; yükseklik sabit ki sütunlar aynı hizada kalsın. */
 .loadValue {
   display: none;
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 700;
+  min-height: 16px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
   color: var(--ink);
-}
-
-.loadValue.isZero {
-  color: var(--ink2);
 }
 
 .bar {
@@ -923,9 +867,9 @@
 }
 
 .loadWd {
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 650;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
   color: var(--ink2);
 }
 
@@ -948,7 +892,7 @@
   }
 
   .loadWd.isSelected {
-    font-weight: 750;
+    font-weight: 600;
     color: var(--pri-text);
   }
 }

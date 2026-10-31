@@ -47,7 +47,7 @@ const signupMessages = {
   },
   oauth_failed: {
     title: "Google kaydı başlatılamadı",
-    description: "Google ile devam etme akışı başlatılamadı. Biraz sonra tekrar dene.",
+    description: "Biraz sonra tekrar dene.",
   },
   unexpected: {
     title: "Kayıt tamamlanamadı",
@@ -210,12 +210,7 @@ function SignupForm() {
         <AuthBackLink href="/login">Giriş</AuthBackLink>
       </AuthTop>
       <AuthLogo />
-      <AuthHeading
-        title="Hesap oluştur"
-        sub="Başlamak için temel bilgilerini gir."
-        desktopTitle="Hesabını oluştur"
-        desktopSub="Birkaç saniye sürer; seni sonra her sayfada biraz tanıyacağım."
-      />
+      <AuthHeading title="Hesap oluştur" />
       <AuthCard>
         <form className={styles.form} onSubmit={handleSubmit} noValidate aria-label="Kayıt formu">
           <TextField

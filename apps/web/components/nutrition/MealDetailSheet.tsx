@@ -14,15 +14,15 @@ import {
   type MealDraftValues,
 } from "@/lib/features/nutrition/meal-draft";
 import { describeAmount, formatInteger, formatMacroLine, mealStartTime } from "@/lib/features/nutrition/view-model";
-import { cn } from "@/lib/utils";
 import { MealItemEditor } from "./MealItemEditor";
-import { MEAL_TONES } from "./meal-visuals";
 
 type MealEntry = NutritionDaySummary["entries"][number];
 
 type MealDetailSheetProps = {
   open: boolean;
   meal: NutritionMeal | null;
+  /** Öğünün günü: saat yalnız o gün girilen kayıtlardan okunur. */
+  dayKey: string;
   entries: MealEntry[];
   onClose: () => void;
   onAddToMeal: (meal: NutritionMeal) => void;
@@ -33,7 +33,7 @@ type MealDetailSheetProps = {
 
 // Öğün detayı (P2 "Öğün detayı", P3 p12): kalemler (dokununca düzenle, çöp kutusu sil + geri al), makro özeti ve
 // "Bu öğüne ekle". Kapanış animasyonu sürerken son açık öğün gösterilir (içerik boşalmaz).
-export function MealDetailSheet({ open, meal, entries, onClose, onAddToMeal, onUpdate, onDelete }: MealDetailSheetProps) {
+export function MealDetailSheet({ open, meal, dayKey, entries, onClose, onAddToMeal, onUpdate, onDelete }: MealDetailSheetProps) {
   const [shownMeal, setShownMeal] = useState<NutritionMeal | null>(meal);
   // Düzenleme oturumu açılıştaki kayıt değerlerini tutar: gram değişince kcal/makrolar ona oranla güncellenir.
   const [editing, setEditing] = useState<{ id: string; edit: MealDraftEdit } | null>(null);
@@ -54,11 +54,10 @@ export function MealDetailSheet({ open, meal, entries, onClose, onAddToMeal, onU
 
   const current = shownMeal ?? "breakfast";
   const list = entries.filter((entry) => entry.meal === current);
-  const tone = MEAL_TONES[current];
   const label = MEAL_LABELS[current];
   const sum = (key: "kcal" | "protein_g" | "carbs_g" | "fat_g") => list.reduce((total, entry) => total + Number(entry[key]), 0);
   const totalKcal = sum("kcal");
-  const time = mealStartTime(list);
+  const time = mealStartTime(list, dayKey);
   const activeEditing = editing && list.some((entry) => entry.id === editing.id) ? editing : null;
 
   const save = async (entry: MealEntry) => {
@@ -94,24 +93,20 @@ export function MealDetailSheet({ open, meal, entries, onClose, onAddToMeal, onU
     listRef.current?.focus({ preventScroll: true });
   };
 
+  // Alt satır: saat ve kalem sayısı; kalori mobilde sağdaki hapta, ≥1024 bu satırın sonunda. Öğün boşaldıysa (son kalem
+  // silindi) alt satır ve hap gösterilmez; listedeki "Bu öğünde kalem kalmadı." yeterli.
   const title = (
-    <span className="flex items-center gap-3">
-      <span
-        aria-hidden="true"
-        className="grid h-11 w-11 flex-none place-items-center rounded-[14px] text-[16px] font-bold lg:hidden"
-        style={{ background: tone.background, color: tone.color }}
-      >
-        {tone.initial}
-      </span>
-      <span className="flex min-w-0 flex-col">
-        <span>{label}</span>
-        {/* Dar ekranda satır parçaları bölünmeden kırılır: "Saat 08:15 ·" / "5 kalem". */}
-        <span className="lm-sub mt-[2px] text-[14px] font-medium leading-5 tracking-normal">
-          <span className="whitespace-nowrap lg:hidden">{list.length ? (time ? `Saat ${time} ·` : "") : "Henüz eklenmedi ·"}</span>{" "}
+    <span className="flex min-w-0 flex-col">
+      <span>{label}</span>
+      {list.length ? (
+        // Dar ekranda satır parçaları bölünmeden kırılır: "08:15 ·" / "5 kalem".
+        <span className="lm-mut mt-[2px] text-lm-footnote font-medium">
+          {time ? <span className="whitespace-nowrap">{`${time} ·`}</span> : null}
+          {time ? " " : null}
           <span className="whitespace-nowrap">{list.length} kalem</span>
           <span className="hidden whitespace-nowrap lg:inline">{` · ${formatInteger(totalKcal)} kcal`}</span>
         </span>
-      </span>
+      ) : null}
     </span>
   );
 
@@ -122,9 +117,11 @@ export function MealDetailSheet({ open, meal, entries, onClose, onAddToMeal, onU
       title={title}
       ariaLabel={`Öğün detayı: ${label}`}
       headerExtra={
-        <span className="glass-tint flex-none rounded-full px-[10px] py-[5px] text-[13px] font-[650] leading-4 lg:hidden">
-          {formatInteger(totalKcal)} kcal
-        </span>
+        list.length ? (
+          <span className="glass-tint flex-none rounded-full px-[10px] py-[5px] text-lm-footnote font-semibold lg:hidden">
+            {formatInteger(totalKcal)} kcal
+          </span>
+        ) : null
       }
     >
       <ul ref={listRef} tabIndex={-1} aria-label={`${label} kalemleri`} className="flex flex-col gap-2 outline-none">
@@ -147,17 +144,20 @@ export function MealDetailSheet({ open, meal, entries, onClose, onAddToMeal, onU
                   disabled={busyId !== null}
                   className="-my-[6px] -ml-[14px] flex min-h-14 min-w-0 flex-1 flex-col justify-center rounded-[16px] py-[6px] pl-[14px] text-left disabled:cursor-default"
                 >
-                  <span className="text-[15px] font-semibold leading-5 [overflow-wrap:anywhere]">{entry.name}</span>
-                  {amount ? <span className="lm-mut text-[12px] font-medium leading-4">{amount}</span> : null}
+                  <span className="text-lm-body font-medium [overflow-wrap:anywhere]">{entry.name}</span>
+                  {amount ? <span className="lm-mut text-lm-caption font-medium">{amount}</span> : null}
                   <span className="sr-only">{isEditing ? ", düzenlemeyi kapat" : ", düzenle"}</span>
                 </button>
-                <span className="flex-none whitespace-nowrap text-[14px] font-[650]">{formatInteger(entry.kcal)} kcal</span>
+                <span className="flex-none whitespace-nowrap text-lm-body font-semibold">{formatInteger(entry.kcal)} kcal</span>
+                {/* disabled yerine aria-disabled: silme sürerken ya da hata dönünce odak düğmede kalır (body'ye düşmez);
+                    ikinci basışı remove() içindeki busyId koruması yutar. */}
                 <IconButton
                   variant="plain"
                   label={`${entry.name} kalemini sil`}
                   onClick={() => remove(entry)}
-                  disabled={busyId !== null}
-                  className="text-lm-rose-text"
+                  aria-disabled={busyId !== null || undefined}
+                  aria-busy={(busyId === entry.id && !isEditing) || undefined}
+                  className="text-lm-rose-text aria-disabled:cursor-default aria-disabled:opacity-50"
                 >
                   {busyId === entry.id && !isEditing ? <span aria-hidden="true" className="lm-spin h-4 w-4" /> : <SolarIcon name="trash-bin-minimalistic" size={19} />}
                 </IconButton>
@@ -175,7 +175,7 @@ export function MealDetailSheet({ open, meal, entries, onClose, onAddToMeal, onU
                     <Button variant="tint" className="flex-1" onClick={() => setEditing(null)} disabled={busyId !== null}>
                       Vazgeç
                     </Button>
-                    <Button className="h-11 flex-1 rounded-[16px] text-[14px]" onClick={() => save(entry)} loading={busyId === entry.id}>
+                    <Button className="h-11 flex-1 rounded-[16px]" onClick={() => save(entry)} loading={busyId === entry.id}>
                       Kaydet
                     </Button>
                   </div>
@@ -191,9 +191,9 @@ export function MealDetailSheet({ open, meal, entries, onClose, onAddToMeal, onU
           {error}
         </p>
       ) : null}
-      <p className={cn("lm-sub mx-1 mt-[10px]")}>
-        {formatMacroLine(sum("protein_g"), sum("carbs_g"), sum("fat_g"))}
-      </p>
+      {list.length ? (
+        <p className="lm-sub mx-1 mt-[10px]">{formatMacroLine(sum("protein_g"), sum("carbs_g"), sum("fat_g"))}</p>
+      ) : null}
       <Button fullWidth className="mt-4" onClick={() => onAddToMeal(current)}>
         <SolarIcon name="add-circle" size={20} />
         Bu öğüne ekle

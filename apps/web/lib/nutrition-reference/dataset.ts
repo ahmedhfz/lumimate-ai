@@ -4,8 +4,6 @@ import { buildReferenceIndex, type ReferenceIndex, type ReferenceRow } from "./s
 // Referans veri yalnız sunucuda yüklenir (route handler'lar); istemci paketine girmez.
 // foods.json `scripts/food-reference/build.mjs` ile üretilir, elle düzenlenmez.
 
-export const REFERENCE_SOURCE: string = data.source;
-
 let cached: ReferenceIndex | null = null;
 
 export function getReferenceIndex() {

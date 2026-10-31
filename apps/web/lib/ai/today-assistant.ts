@@ -30,6 +30,13 @@ export const TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v3.7";
 // Thinking max_tokens'a dahildir; cevap uzunluğunu system prompt sınırlar, bu değer non-streaming güvenli tavandır.
 const CLAUDE_MAX_TOKENS = 16000;
 
+/** Kullanıcı mesajının üst sınırı: route yeni mesajı, toClaudeMessages geçmişteki kullanıcı satırlarını bununla keser. */
+export const MAX_USER_MESSAGE_LENGTH = 1200;
+// Geçmiş ai_messages'tan okunur ve kullanıcı o tabloya kendi thread'i için doğrudan yazabilir; dev ya da çok sayıda
+// satır girdi token'ını (sağlayıcı maliyetini) şişirmesin diye her satır ve toplam geçmiş karakterle sınırlanır.
+const MAX_HISTORY_ASSISTANT_MESSAGE_LENGTH = 4000;
+const MAX_HISTORY_TOTAL_LENGTH = 16000;
+
 const IDENTITY_INSTRUCTION = `Sen LumiMate AI Gün Arkadaşım adlı görev, planlama ve kişisel verimlilik asistanısın.
 Her zaman Türkçe cevap ver.
 Ana hedefin kullanıcının gününü sadeleştirmek, öncelik seçmesine yardım etmek ve büyük hedefleri küçük uygulanabilir adımlara bölmektir.`;
@@ -133,6 +140,35 @@ export function buildTodayAssistantRequest(
   };
 }
 
+function truncateText(text: string, maxLength: number) {
+  if (text.length <= maxLength) return text;
+  const cut = text.slice(0, maxLength);
+  // Yarım kalan surrogate çifti (emoji) geçersiz UTF-16 bırakmasın.
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
+function limitHistory(messages: AiMessageRow[]) {
+  // En yeni satırdan geriye doldurulur; bütçeye sığmayan ilk satırda durulur ki konuşma ortadan kopmasın.
+  const turns: { role: "user" | "assistant"; text: string }[] = [];
+  let remaining = MAX_HISTORY_TOTAL_LENGTH;
+
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+
+    if (message.role !== "user" && message.role !== "assistant") continue;
+
+    const maxLength = message.role === "user" ? MAX_USER_MESSAGE_LENGTH : MAX_HISTORY_ASSISTANT_MESSAGE_LENGTH;
+    const text = truncateText(typeof message.content === "string" ? message.content : "", maxLength);
+
+    if (text.length > remaining) break;
+
+    remaining -= text.length;
+    turns.unshift({ role: message.role, text });
+  }
+
+  return turns;
+}
+
 export function toClaudeMessages(
   messages: AiMessageRow[],
   currentMessage: string,
@@ -140,9 +176,7 @@ export function toClaudeMessages(
 ): Anthropic.Beta.BetaMessageParam[] {
   // Latest message ayrı verilir; eski history ve context intent'i ezmesin.
   const turns = [
-    ...messages.flatMap((message) =>
-      message.role === "user" || message.role === "assistant" ? [{ role: message.role, text: message.content }] : [],
-    ),
+    ...limitHistory(messages),
     { role: "user" as const, text: userContext },
     {
       role: "user" as const,

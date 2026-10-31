@@ -76,13 +76,15 @@ const CONFETTI: [string, number, number, number, number, number, number, number]
   ["#6D4AFF", 8, 12, 150, -23, 641, 1850, 360],
 ];
 
+// Boşta döngüler `var(--lm-loop, infinite)` tur oynar: dokunmatikte katman --lm-loop: 2 verir (onboarding.module.css),
+// döngü iki turda başlangıç pozunda durur.
 export function IntroOrb({ confetti }: { confetti: boolean }) {
   return (
     <div className={styles.orb} aria-hidden="true">
-      <span className={styles.orbGlow} style={{ animation: "lmBreath 4.2s ease-in-out infinite" }} />
-      <span className={styles.orbBall} style={{ animation: "lmBreath 6s ease-in-out infinite" }}>
-        <span className={styles.orbSpin} style={{ animation: "lmSpin 9s linear infinite" }} />
-        <span className={styles.orbDrift} style={{ animation: "lmDriftB 7s ease-in-out infinite alternate" }} />
+      <span className={styles.orbGlow} style={{ animation: "lmBreath 4.2s ease-in-out var(--lm-loop, infinite)" }} />
+      <span className={styles.orbBall} style={{ animation: "lmBreath 6s ease-in-out var(--lm-loop, infinite)" }}>
+        <span className={styles.orbSpin} style={{ animation: "lmSpin 9s linear var(--lm-loop, infinite)" }} />
+        <span className={styles.orbDrift} style={{ animation: "lmDriftB 7s ease-in-out var(--lm-loop, infinite) alternate" }} />
         <span className={styles.orbShine} />
         <span className={styles.orbRim} />
       </span>
@@ -129,17 +131,18 @@ export function IntroSummaryTick() {
    Boştayken bakınır ve göz kırpar; fareli cihazda imleci izler, 2,5 sn hareketsizlikte boşta davranışa döner.
    --------------------------------------------------------------------------------------------- */
 
+// Bakınma ve göz kırpma dokunmatikte iki tur oynar (--lm-loop, IntroOrb ile aynı); son kareler nötr pozdur.
 const LOOK: Record<FaceKind, string> = {
-  female: "lmLookA 9s ease-in-out infinite",
-  male: "lmLookB 10.4s ease-in-out -3.1s infinite",
+  female: "lmLookA 9s ease-in-out var(--lm-loop, infinite)",
+  male: "lmLookB 10.4s ease-in-out -3.1s var(--lm-loop, infinite)",
 };
 const BLINK: Record<FaceKind, string> = {
-  female: "lmBlinkA 4.6s ease-in-out 0.6s infinite",
-  male: "lmBlinkB 5.4s ease-in-out -1.9s infinite",
+  female: "lmBlinkA 4.6s ease-in-out 0.6s var(--lm-loop, infinite)",
+  male: "lmBlinkB 5.4s ease-in-out -1.9s var(--lm-loop, infinite)",
 };
 const BLINK_AFTER_HAPPY: Record<FaceKind, string> = {
-  female: "lmBlinkA 4.6s ease-in-out 1.4s infinite",
-  male: "lmBlinkB 5.4s ease-in-out 1.4s infinite",
+  female: "lmBlinkA 4.6s ease-in-out 1.4s var(--lm-loop, infinite)",
+  male: "lmBlinkB 5.4s ease-in-out 1.4s var(--lm-loop, infinite)",
 };
 const PUPIL_SPRING = "transform 420ms var(--ease-spring)";
 
@@ -259,7 +262,7 @@ export function SexPicker({ value, onChange }: { value: PersonalSex | null; onCh
         </span>
         <span
           className={styles.sexLabel}
-          style={{ fontWeight: on ? 700 : 600, color: on || none ? "var(--ink)" : "var(--ink2)" }}
+          style={{ fontWeight: on ? 600 : 500, color: on || none ? "var(--ink)" : "var(--ink2)" }}
         >
           {label}
         </span>
@@ -334,8 +337,8 @@ function WheelColumn({ label, values, value, text, page, onChange, onFocusChange
               key={item}
               className={styles.wheelItem}
               style={{
-                fontSize: distance === 0 ? 21 : 19,
-                fontWeight: distance === 0 ? 700 : 550,
+                fontSize: distance === 0 ? 20 : 17,
+                fontWeight: distance === 0 ? 600 : 500,
                 opacity: distance > 3 ? 0 : [1, 0.5, 0.24, 0.1][distance],
                 transform: `rotateX(${-offset * 20}deg) scale(${(1 - Math.min(distance, 3) * 0.05).toFixed(2)})`,
               }}
@@ -466,7 +469,7 @@ export function HeightRuler({ value, onChange }: { value: number; onChange: (val
       <span key={cm}>
         <span className={styles.hTick} style={{ top: y, width: major ? 26 : mid ? 18 : 10, opacity: major ? 0.9 : mid ? 0.6 : 0.32 }} />
         {major ? (
-          <span className={styles.hLabel} style={{ top: y - 8, fontWeight: near ? 700 : 600, color: near ? "var(--pri-text)" : "var(--ink2)" }}>
+          <span className={styles.hLabel} style={{ top: y - 8, fontWeight: near ? 600 : 500, color: near ? "var(--pri-text)" : "var(--ink2)" }}>
             {cm}
           </span>
         ) : null}
@@ -483,15 +486,9 @@ export function HeightRuler({ value, onChange }: { value: number; onChange: (val
 
   return (
     <>
-      <p aria-hidden="true" className={cn(styles.bigValue, styles.bigHeight)}>
+      <p aria-hidden="true" className={styles.bigValue}>
         {Math.round(shown)}
-        <span className={cn("lm-mut", styles.unit)} style={{ fontSize: 20 }}>
-          {" "}
-          cm
-        </span>
-      </p>
-      <p className={cn("lm-mut", styles.note)}>
-        {(value / 100).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m
+        <span className={cn("lm-mut", styles.unit)}> cm</span>
       </p>
       <div className={cn(styles.box350, styles.heightBox, dragging && styles.noAnim)} style={{ height: box }}>
         <span aria-hidden="true" className={styles.figShadow} style={zoom === 1 ? undefined : { transform: `scaleX(${zoom.toFixed(3)})` }} />
@@ -597,7 +594,7 @@ export function WeightRuler({
       <span key={index}>
         <span className={styles.wTick} style={{ left: x, height: major ? 40 : whole ? 26 : 14, opacity: major ? 0.9 : whole ? 0.55 : 0.3 }} />
         {major ? (
-          <span className={styles.wLabel} style={{ left: x - 20, fontWeight: near ? 700 : 600, color: near ? "var(--pri-text)" : "var(--ink2)" }}>
+          <span className={styles.wLabel} style={{ left: x - 20, fontWeight: near ? 600 : 500, color: near ? "var(--pri-text)" : "var(--ink2)" }}>
             {tickKg}
           </span>
         ) : null}
@@ -614,12 +611,9 @@ export function WeightRuler({
 
   return (
     <>
-      <p aria-hidden="true" className={cn(styles.bigValue, styles.bigWeight)}>
+      <p aria-hidden="true" className={styles.bigValue}>
         {formatOneDecimal(Math.round(shown) / 10)}
-        <span className={cn("lm-mut", styles.unit)} style={{ fontSize: 22 }}>
-          {" "}
-          kg
-        </span>
+        <span className={cn("lm-mut", styles.unit)}> kg</span>
       </p>
       <span className={cn("glass-tint", styles.bmi)}>VKİ {formatOneDecimal(bodyMassIndex(kg, heightCm))}</span>
       <div ref={boxRef} className={cn(styles.box350, styles.weightBox, dragging && styles.noAnim)}>
@@ -702,7 +696,7 @@ export function ChoiceList({
               style={{ height: on ? selectedHeight : rowHeight, color: on ? "var(--ink)" : "var(--ink2)" }}
               onClick={() => onChange(option.value)}
             >
-              <span className={styles.rowLabel} style={{ fontWeight: on ? 700 : 600 }}>
+              <span className={styles.rowLabel} style={{ fontWeight: on ? 600 : 500 }}>
                 {option.label}
               </span>
               {option.description ? (
@@ -731,9 +725,7 @@ export function ChoiceList({
 export function ToneSample({ text }: { text: string }) {
   return (
     <div className={cn("glass-tint lm-rise", styles.sample)}>
-      <p className="lm-cap" style={{ fontSize: 11 }}>
-        Örnek cevap
-      </p>
+      <p className={styles.sampleLabel}>Örnek cevap</p>
       <p className={styles.sampleText}>{text}</p>
     </div>
   );
@@ -775,13 +767,9 @@ export function NutritionResultView({ targets, waterMl }: { targets: GoalTargets
 
   return (
     <>
-      <p className={cn("lm-mut", styles.kcalLabel)}>Günlük kalori</p>
-      <p className={styles.kcal}>
+      <p className={styles.bigValue}>
         {formatInt(kcal)}
-        <span className={cn("lm-mut", styles.unit)} style={{ fontSize: 20 }}>
-          {" "}
-          kcal
-        </span>
+        <span className={cn("lm-mut", styles.unit)}> kcal</span>
       </p>
       <div className={styles.macros}>
         {macros.map((macro) => {
@@ -794,15 +782,13 @@ export function NutritionResultView({ targets, waterMl }: { targets: GoalTargets
               </span>
               <span className={styles.macroValue}>
                 {formatInt(macro.value)}
-                <span className={cn("lm-mut", styles.unit)} style={{ fontSize: 13, fontWeight: 600 }}>
-                  {" "}
-                  g
-                </span>
+                <span className={cn("lm-mut", styles.macroUnit)}> g</span>
               </span>
+              {/* Kalori payı çubukla gösterilir; yüzde yalnız ekran okuyucuya (aynı bilgi iki biçimde görünmesin). */}
               <span aria-hidden="true" className={styles.macroTrack}>
                 <span className={styles.macroFill} style={{ width: `${filled ? Math.min(100, percent) : 0}%`, background: macro.color }} />
               </span>
-              <span className={cn("lm-mut", styles.macroShare)}>Kalori payı %{percent}</span>
+              <span className="sr-only">Kalori payı %{percent}</span>
             </div>
           );
         })}
@@ -820,20 +806,22 @@ export function NutritionGoalEditor({ value, onChange }: { value: GoalTargets; o
         const field = GOAL_FIELDS[key];
         const limit = GOAL_STEPS[key];
         // Adımın katına oturur (2.676 → 2.700 ya da 2.650), Beslenme hedef panelindeki gibi.
-        const set = (direction: 1 | -1) => onChange({ ...value, [key]: stepGoalValue(key, value[key], direction) });
+        // Sınırda düğme disabled değil aria-disabled olur: odaktaki düğme disabled olunca odak body'ye düşer ve katmanın
+        // Tab tuzağı kullanıcıyı ilk öğeye atar. Sınırdaki basış etkisizdir.
+        const atMin = value[key] <= limit.min;
+        const atMax = value[key] >= limit.max;
+        const set = (direction: 1 | -1) => {
+          if (direction < 0 ? atMin : atMax) return;
+          onChange({ ...value, [key]: stepGoalValue(key, value[key], direction) });
+        };
         return (
           <div key={key} className={styles.goalRow}>
-            <span className={styles.goalName}>
-              <span>{field.name}</span>
-              <span className="lm-mut">
-                {limit.step} {field.unit} adım
-              </span>
-            </span>
+            <span className={styles.goalName}>{field.name}</span>
             <button
               type="button"
               className={cn("lm-ib", styles.stepBtn)}
               aria-label={`${field.name} hedefini azalt`}
-              disabled={value[key] <= limit.min}
+              aria-disabled={atMin || undefined}
               onClick={() => set(-1)}
             >
               <SolarIcon name="minus-circle" size={24} />
@@ -845,7 +833,7 @@ export function NutritionGoalEditor({ value, onChange }: { value: GoalTargets; o
               type="button"
               className={cn("lm-ib", styles.stepBtn)}
               aria-label={`${field.name} hedefini artır`}
-              disabled={value[key] >= limit.max}
+              aria-disabled={atMax || undefined}
               onClick={() => set(1)}
             >
               <SolarIcon name="add-circle" size={24} />

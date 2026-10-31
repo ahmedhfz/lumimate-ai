@@ -1,77 +1,87 @@
 "use client";
 
+import { useId } from "react";
 import type { NutritionDaySummary, NutritionMeal } from "@lumimate/shared";
 import { SolarIcon, type SolarIconName } from "@/components/icons/solar";
 import { IconButton } from "@/components/ui/glass";
 import { MEAL_LABELS } from "@/lib/features/nutrition/labels";
 import { MEAL_DISPLAY_ORDER, MEAL_TARGET_COPY, formatInteger, mealStartTime } from "@/lib/features/nutrition/view-model";
 import { cn } from "@/lib/utils";
-import { MEAL_TONES } from "./meal-visuals";
-import styles from "./nutrition.module.css";
+import type { MealAddMethod } from "./MealAddSheet";
+import { MEAL_ICONS } from "./meal-visuals";
 
 type MealEntry = NutritionDaySummary["entries"][number];
 
-/** Öğün ekleme yöntemlerinin kısa listesi; "söyle" yalnız tarayıcı sesle eklemeyi destekliyorsa. */
-export function methodSummary(voiceAvailable: boolean) {
-  return voiceAvailable ? "Yaz, ara ya da söyle; tabak, barkod, etiket" : "Yaz ya da ara; tabak, barkod, etiket";
-}
+type MealAddMethodsProps = { voiceAvailable: boolean; onOpen: (method: MealAddMethod) => void };
 
-type MealAddButtonProps = { voiceAvailable: boolean; onOpen: () => void };
+const METHODS: { method: MealAddMethod; label: string; ariaLabel: string; icon: SolarIconName }[] = [
+  { method: "camera", label: "Kamera", ariaLabel: "Kamerayla ekle: tabak, barkod ya da etiket", icon: "camera" },
+  // Erişilebilir ad görünür kelimeyle başlar (sesli komutla "Söyle"ye basılabilsin).
+  { method: "voice", label: "Söyle", ariaLabel: "Söyle: sesle ekle", icon: "microphone" },
+  { method: "type", label: "Yaz", ariaLabel: "Yazarak ekle", icon: "pen" },
+  { method: "saved", label: "Kayıtlı", ariaLabel: "Kayıtlı öğünlerden ekle", icon: "bookmark" },
+];
 
-// "Öğün ekle" kartı (P2/P3): mor küre, başlık, yöntemler ve sağda yöntem ikonları.
-export function MealAddButton({ voiceAvailable, onOpen }: MealAddButtonProps) {
-  const icons: SolarIconName[] = voiceAvailable ? ["microphone", "camera", "barcode"] : ["magnifier", "camera", "barcode"];
+// "Öğün ekle" yöntem kartları: her biri paneli o yöntemle açar. Kamera (tabak, barkod, etiket) en zengin yol olduğu
+// için dolu birincil ikonla öne çıkar. "Söyle" yalnız tarayıcı sesle eklemeyi destekliyorsa görünür.
+export function MealAddMethods({ voiceAvailable, onOpen }: MealAddMethodsProps) {
+  const headingId = useId();
+  const methods = METHODS.filter((item) => item.method !== "voice" || voiceAvailable);
 
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="glass-control lm-press lm-hv lm-rise flex w-full items-center gap-d-12 rounded-[28px] py-[10px] pl-[10px] pr-[12px] text-left text-lm-ink"
-      style={{ animationDelay: "120ms" }}
-    >
-      <span
-        aria-hidden="true"
-        className="grid h-11 w-11 flex-none place-items-center rounded-full bg-[var(--pri)] text-[var(--on-pri)] shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_10px_22px_-10px_rgba(109,74,255,0.9)]"
-      >
-        <SolarIcon name="add-circle" variant="bold" size={22} />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-        <span className="text-[16px] font-[650] leading-5">Öğün ekle</span>
-        <span className="lm-mut text-[13px] font-medium leading-[18px]">{methodSummary(voiceAvailable)}</span>
-      </span>
-      <span aria-hidden="true" className={cn("flex flex-none gap-1 text-lm-pri-text", styles.methodIcons)}>
-        {icons.map((icon) => (
-          <span key={icon} className="glass-tint grid h-8 w-8 place-items-center rounded-full">
-            <SolarIcon name={icon} size={17} />
-          </span>
-        ))}
-      </span>
-    </button>
+    <section aria-labelledby={headingId} className="lm-rise" style={{ animationDelay: "120ms" }}>
+      <h2 id={headingId} className="lm-h2 mb-d-10 px-[2px]">
+        Öğün ekle
+      </h2>
+      <div className={cn("grid gap-d-10", methods.length === 4 ? "grid-cols-4" : "grid-cols-3")}>
+        {methods.map((item) => {
+          const primary = item.method === "camera";
+          return (
+            <button
+              key={item.method}
+              type="button"
+              aria-label={item.ariaLabel}
+              onClick={() => onOpen(item.method)}
+              className="glass-card lm-press lm-hv flex min-h-[92px] min-w-0 flex-col items-center justify-center gap-[10px] rounded-[22px] px-1 py-d-14 text-lm-ink"
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "grid h-11 w-11 place-items-center rounded-full",
+                  primary
+                    ? "bg-[var(--pri)] text-[var(--on-pri)] shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_10px_22px_-10px_rgba(109,74,255,0.9)]"
+                    : "bg-lm-pri-soft text-lm-pri-text",
+                )}
+              >
+                {primary ? <SolarIcon name="camera" variant="bold" size={21} /> : <SolarIcon name={item.icon} size={21} />}
+              </span>
+              <span aria-hidden="true" className="max-w-full truncate text-lm-footnote font-medium">
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
 type MealRowsProps = {
+  /** Satırların günü: öğün saati yalnız o gün girilen kayıtlardan okunur. */
+  dayKey: string;
   entries: MealEntry[];
   meals: NutritionDaySummary["meals"];
   onOpenMeal: (meal: NutritionMeal) => void;
   onAddToMeal: (meal: NutritionMeal) => void;
 };
 
-function MealBox({ meal }: { meal: NutritionMeal }) {
-  const tone = MEAL_TONES[meal];
-  return (
-    <span
-      aria-hidden="true"
-      className="grid h-10 w-10 flex-none place-items-center rounded-[13px] text-[15px] font-bold md:h-[42px] md:w-[42px] md:rounded-[14px]"
-      style={{ background: tone.background, color: tone.color }}
-    >
-      {tone.initial}
-    </span>
-  );
+// Öğün adının solundaki dekoratif ikon; adla aynı satırda ortalanır.
+function MealIcon({ meal }: { meal: NutritionMeal }) {
+  return <SolarIcon name={MEAL_ICONS[meal]} size={20} className="flex-none text-lm-pri-text" />;
 }
 
-// Dört öğün satırı: dolu satır öğün detayını açar; boş satırda "+" o öğüne ekleme panelini açar.
-export function MealRows({ entries, meals, onOpenMeal, onAddToMeal }: MealRowsProps) {
+// Dört öğün satırı: dolu satır öğün detayını açar; boş satırda yalnız ikon, öğün adı ve "+" (o öğüne ekleme paneli).
+export function MealRows({ dayKey, entries, meals, onOpenMeal, onAddToMeal }: MealRowsProps) {
   return (
     <section aria-label="Öğünler" className="flex flex-col gap-d-10 md:gap-d-12">
       {MEAL_DISPLAY_ORDER.map((meal, index) => {
@@ -83,14 +93,13 @@ export function MealRows({ entries, meals, onOpenMeal, onAddToMeal }: MealRowsPr
           return (
             <div
               key={meal}
-              className="glass-card lm-rise flex items-center gap-3 rounded-[22px] py-d-14 pl-d-16 pr-d-14 md:min-h-[72px] md:py-d-12"
+              className="glass-card lm-rise flex items-center gap-3 rounded-[22px] py-d-14 pl-d-18 pr-d-14 md:min-h-[72px] md:py-d-12"
               style={delay}
             >
-              <MealBox meal={meal} />
-              <div className="min-w-0 flex-1">
-                <p className="text-[15px] font-[650] leading-5">{label}</p>
-                <p className="lm-mut mt-[2px] text-[13px] font-medium leading-[18px]">Henüz eklenmedi</p>
-              </div>
+              <p className="flex min-w-0 flex-1 items-center gap-[10px] text-lm-body font-semibold">
+                <MealIcon meal={meal} />
+                {label}
+              </p>
               <IconButton variant="tint" label={MEAL_TARGET_COPY[meal].add} onClick={() => onAddToMeal(meal)} className="text-lm-pri-text">
                 <SolarIcon name="add" size={18} />
               </IconButton>
@@ -99,7 +108,7 @@ export function MealRows({ entries, meals, onOpenMeal, onAddToMeal }: MealRowsPr
         }
 
         const kcal = meals.find((total) => total.meal === meal)?.kcal ?? list.reduce((sum, entry) => sum + entry.kcal, 0);
-        const time = mealStartTime(list);
+        const time = mealStartTime(list, dayKey);
 
         return (
           <button
@@ -107,20 +116,22 @@ export function MealRows({ entries, meals, onOpenMeal, onAddToMeal }: MealRowsPr
             type="button"
             onClick={() => onOpenMeal(meal)}
             aria-label={`${label}${time ? `, ${time}` : ""}, ${list.length} kalem, ${formatInteger(kcal)} kcal. Ayrıntıları aç`}
-            className="glass-card lm-press lm-hv lm-rise flex w-full items-center gap-3 rounded-[22px] py-d-14 pl-d-16 pr-d-12 text-left text-lm-ink max-[359px]:gap-[10px] md:min-h-[72px] md:py-d-12 md:pr-d-14"
+            className="glass-card lm-press lm-hv lm-rise flex w-full items-center gap-3 rounded-[22px] py-d-14 pl-d-18 pr-d-12 text-left text-lm-ink max-[359px]:gap-[10px] md:min-h-[72px] md:py-d-12 md:pr-d-14"
             style={delay}
           >
-            <MealBox meal={meal} />
             <span className="block min-w-0 flex-1">
-              <span className="block text-[15px] font-[650] leading-5">
-                {label}
-                {time ? <span className="lm-mut whitespace-nowrap text-[13px] font-medium">{` · ${time}`}</span> : null}
+              <span className="flex items-center gap-[10px] text-lm-body font-semibold">
+                <MealIcon meal={meal} />
+                <span className="min-w-0">
+                  {label}
+                  {time ? <span className="lm-mut whitespace-nowrap text-lm-footnote font-medium">{` · ${time}`}</span> : null}
+                </span>
               </span>
-              <span className="lm-mut mt-[2px] line-clamp-2 text-[13px] font-medium leading-[18px] [overflow-wrap:anywhere]">
+              <span className="lm-mut mt-[2px] line-clamp-2 pl-[30px] text-lm-footnote [overflow-wrap:anywhere]">
                 {list.map((entry) => entry.name).join(", ")}
               </span>
             </span>
-            <span className="flex-none whitespace-nowrap text-[14px] font-[650]">{formatInteger(kcal)} kcal</span>
+            <span className="flex-none whitespace-nowrap text-lm-body font-semibold">{formatInteger(kcal)} kcal</span>
             {/* 360 px altında ok gizlenir (dekoratif): öğün adı ve saati tek satıra sığsın. */}
             <SolarIcon name="alt-arrow-right" size={16} className="flex-none opacity-60 max-[359px]:hidden" />
           </button>
