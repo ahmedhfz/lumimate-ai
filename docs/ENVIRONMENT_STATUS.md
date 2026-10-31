@@ -19,7 +19,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | AI usage migration | `20260614165445_harden_ai_usage_and_memory_limits` hosted migration history içinde |
 | Onboarding migration | `20260616120000_add_onboarding_preferences` hosted migration history içinde; MCP post-apply smoke 2026-06-25 geçti |
 | Vercel env | Production ve preview için Supabase/Sentry key adları mevcut; AI sağlayıcısı 2026-10-19'da Gemini'den Anthropic'e taşındı; `ANTHROPIC_API_KEY` 2026-10-19'da production'a eklendi (preview'da yok), `ANTHROPIC_MODEL` tanımsız (chat varsayılanı `claude-sonnet-5-5`) |
-| Supabase migration alignment | 2026-10-30: `list_migrations` ile hosted history'de 24 migration var, sonuncusu `20261020130000_allow_nutrition_ai_log_routes`; o tarihte repodaki 24 migration ile birebir eşleşti. 2026-07-14: 20 local migration eşleşti; linked schema lint error vermedi |
+| Supabase migration alignment | 2026-10-31: audit migration'ları (`20261030120000`…`20261030120400`) `supabase db push` ile uygulandı; `supabase migration list` ile hosted history repodaki 29 migration ile birebir eşit, sonuncusu `20261030120400_limit_ai_message_content`. 2026-10-30: `list_migrations` ile hosted history'de 24 migration var, sonuncusu `20261020130000_allow_nutrition_ai_log_routes`; o tarihte repodaki 24 migration ile birebir eşleşti. 2026-07-14: 20 local migration eşleşti; linked schema lint error vermedi |
 | PR 1 local route smoke | 2026-07-14: login `200`, unauthenticated dashboard `307 -> /login`, AI route `401`; security header'ları ve report-only CSP üç response'ta da mevcut |
 | PR 1 preview smoke | 2026-07-14: korumalı Vercel preview'da Playwright 24 geçti, provider kotasına bağlı 2 kontrollü skip oldu; login/dashboard, task create-update-complete-delete, reports ve authenticated AI doğrulandı; test görevi temizlendi |
 | PR 2 local DB | 2026-07-14: forward migration fresh izole PostgreSQL'de uygulandı; 34 assertion ile bağımsız session lock, rollback, same-ID restore, 1.205 kayıt pagination, analytics ve label conflict doğrulandı. 2026-10-19: review düzeltmeleri sonrası Supabase CLI 2.109.1 ile `db reset`, `db lint` hatasız ve 38 assertion geçti (canlı streak decay ve case-variant label merge dahil) |
@@ -108,10 +108,10 @@ Project ref:
 rvxruspxuqgcdtsqfigh
 ```
 
-Hosted migration history içinde bilinen son migration (2026-10-30 `list_migrations` ile doğrulandı):
+Hosted migration history içinde bilinen son migration (2026-10-31 `supabase migration list` ile doğrulandı):
 
 ```txt
-20261020130000_allow_nutrition_ai_log_routes
+20261030120400_limit_ai_message_content
 ```
 
 Tarihsel not: `20260714173000_harden_task_integrity_and_queries` 2026-10-19'da PR #33 merge'ünden önce Supabase MCP `apply_migration` ile hosted ortama uygulandı; MCP'nin atadığı version history'de repo version'ına (`20260714173000`) eşitlendi. Post-apply kontrol: legacy `Is` label kalmadı, orphan link yok, task sayısı korundu, yeni RPC'ler yalnız `authenticated` için açık, security advisor'da yeni bulgu yok.
