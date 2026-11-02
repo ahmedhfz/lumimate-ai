@@ -19,6 +19,7 @@ import { requestLabelParse, requestPlateParse } from "@/lib/features/nutrition/s
 import { requestBarcodeLookup } from "@/lib/features/nutrition/services/search";
 import { formatInteger, formatMacroGrams, MEAL_TARGET_COPY } from "@/lib/features/nutrition/view-model";
 import { cn } from "@/lib/utils";
+import { AnalyzingCard, AnalyzingFrame } from "./CameraAnalyzing";
 import { createBarcodeReader, useCameraStream, type BarcodeReader } from "./camera-helpers";
 import { prepareLabelImage } from "./label-image";
 import { StepError } from "./MealAddSteps";
@@ -43,7 +44,7 @@ type MealCameraProps = {
 
 type Phase =
   | { status: "live" }
-  | { status: "busy"; text: string }
+  | { status: "busy"; steps: string[]; detail: string | null }
   | { status: "result"; items: ComposeItem[]; notes: string | null; label: LabelParseResult | null; barcode: string | null }
   | { status: "missing"; barcode: string; incomplete: boolean; name: string | null }
   | { status: "error"; error: string };
@@ -66,6 +67,12 @@ const FRAME_SIZE: Record<CameraMode, string> = {
   label: "h-[min(70vh,420px)] w-[min(70vw,300px)]",
 };
 
+// Analiz sürerken kartta sırayla görünen adımlar; son adımda durulur.
+const BUSY_STEPS: Record<"photo" | "label", string[]> = {
+  photo: ["Lumi tabağa bakıyor…", "Yiyecekler ayrılıyor…", "Porsiyonlar ölçülüyor…", "Kaloriler hesaplanıyor…"],
+  label: ["Lumi etiketi okuyor…", "Değerler çıkarılıyor…", "Porsiyon hesaplanıyor…"],
+};
+
 const SCAN_INTERVAL_MS = 250;
 const SAME_CODE_COOLDOWN_MS = 3000;
 
@@ -77,6 +84,8 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
   const [phase, setPhase] = useState<Phase>({ status: "live" });
   const [gramsText, setGramsText] = useState<Record<string, string>>({});
   const [labelName, setLabelName] = useState("");
+  // Çekilen ya da seçilen fotoğraf: analiz ve sonuç boyunca canlı görüntünün yerine donmuş kare olarak kalır.
+  const [shot, setShot] = useState<string | null>(null);
   const { videoRef, status, capture } = useCameraStream(open);
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -95,9 +104,18 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
 
   const reset = useCallback(() => {
     abortRef.current?.abort();
+    setShot(null);
+    // Barkod bulununca durdurulan görüntü yeniden akar.
+    const video = videoRef.current;
+    if (video?.paused && video.srcObject) void video.play().catch(() => undefined);
     setPhase({ status: "live" });
     setGramsText({});
-  }, []);
+  }, [videoRef]);
+
+  useEffect(() => {
+    if (!shot) return;
+    return () => URL.revokeObjectURL(shot);
+  }, [shot]);
 
   // Açılış ve mod değişimi canlı görüntüye döner; kapanışta istekler iptal edilir.
   useEffect(() => {
@@ -120,7 +138,9 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    setPhase({ status: "busy", text: "Ürün aranıyor…" });
+    // Bulunan kare donar: kullanıcı okutmanın gerçekleştiğini görür.
+    videoRef.current?.pause();
+    setPhase({ status: "busy", steps: ["Ürün aranıyor…"], detail: code });
     try {
       const result = await requestBarcodeLookup(code, controller.signal);
       if (controller.signal.aborted) return;
@@ -141,7 +161,7 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
     } catch {
       // İptal edildi.
     }
-  }, []);
+  }, [videoRef]);
 
   // Barkod modunda canlı görüntü taranır; bulunan ilk perakende barkodu aranır.
   useEffect(() => {
@@ -182,7 +202,8 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    setPhase({ status: "busy", text: mode === "photo" ? "Lumi tabağa bakıyor…" : "Lumi etiketi okuyor…" });
+    setShot(URL.createObjectURL(file));
+    setPhase({ status: "busy", steps: BUSY_STEPS[mode], detail: "Birkaç saniye sürer" });
 
     try {
       const image = await prepareLabelImage(file);
@@ -256,6 +277,10 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
   return createPortal(
     <div ref={rootRef} role="dialog" aria-modal="true" aria-label="Öğün kamerası" className={styles.camera}>
       <video ref={videoRef} muted playsInline autoPlay aria-hidden="true" className={cn(styles.cameraVideo, status !== "live" && "opacity-0")} />
+      {shot ? (
+        <img src={shot} alt="" aria-hidden="true" className={styles.cameraVideo} />
+      ) : null}
+      {phase.status === "busy" ? <div aria-hidden="true" className={styles.analyzeDim} /> : null}
 
       {status === "denied" || status === "unavailable" ? (
         <div className="absolute inset-x-6 top-1/3 flex flex-col items-center gap-3 text-center">
@@ -301,13 +326,13 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
       ) : null}
 
       {phase.status === "busy" ? (
-        <div role="status" className={cn(styles.camGlass, "absolute left-1/2 top-[44%] flex -translate-x-1/2 items-center gap-[10px] whitespace-nowrap rounded-full px-[18px] py-3 text-lm-body font-medium")}>
-          <span aria-hidden="true" className="lm-spin h-[18px] w-[18px] border-white/30 border-t-white" />
-          {phase.text}
-        </div>
+        <>
+          <AnalyzingFrame className={FRAME_SIZE[mode]} />
+          <AnalyzingCard steps={phase.steps} detail={phase.detail} onCancel={reset} />
+        </>
       ) : null}
 
-      {phase.status === "live" || phase.status === "busy" ? (
+      {phase.status === "live" ? (
         <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-[18px] bg-gradient-to-b from-transparent to-black/65 px-5 pb-[calc(28px+env(safe-area-inset-bottom,0px))] pt-12">
           <div role="tablist" aria-label="Kamera modu" className="flex gap-1 rounded-full bg-black/40 p-1">
             {MODES.map((item) => (
@@ -328,7 +353,7 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
               type="button"
               aria-label="Galeriden fotoğraf seç"
               onClick={() => fileRef.current?.click()}
-              disabled={mode === "barcode" || phase.status === "busy"}
+              disabled={mode === "barcode"}
               className={cn(styles.camGlass, "grid h-[52px] w-[52px] place-items-center rounded-[16px] disabled:opacity-40")}
             >
               <SolarIcon name="document-text" size={22} />
@@ -342,7 +367,7 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
                 type="button"
                 aria-label={mode === "photo" ? "Tabağın fotoğrafını çek" : "Etiketin fotoğrafını çek"}
                 onClick={() => void shoot()}
-                disabled={status !== "live" || phase.status === "busy"}
+                disabled={status !== "live"}
                 className={styles.camShutter}
               >
                 <span />

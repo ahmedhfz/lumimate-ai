@@ -672,11 +672,187 @@
   cursor: default;
 }
 
+/* Analiz (Lumi fotoğrafa/etikete bakarken, barkod aranırken): donmuş kare kısılır, kadrajdan marka renginde bir tarama
+   ışığı geçer, köşeler nefes alır. Animasyonlar yalnız yükleme süresince çalışır (dokunmatik kuralına uygun). */
+.analyzeDim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 70% at 50% 44%, rgba(109, 74, 255, 0.18), transparent 70%),
+    linear-gradient(180deg, rgba(8, 6, 20, 0.35), rgba(8, 6, 20, 0.6));
+  animation: analyzeFade 320ms var(--ease-premium) both;
+}
+
+.analyzeFrame {
+  --cam-frame: #c9b8ff;
+  filter: drop-shadow(0 0 10px rgba(140, 110, 255, 0.75));
+  animation: analyzeBreathe 1.4s ease-in-out infinite alternate;
+}
+
+.analyzeSweep {
+  position: absolute;
+  inset: 6px;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.analyzeSweep > i {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 42%;
+  background: linear-gradient(
+    180deg,
+    rgba(109, 74, 255, 0) 0%,
+    rgba(109, 74, 255, 0.1) 60%,
+    rgba(120, 150, 255, 0.3) 100%
+  );
+  animation: analyzeSweep 1.9s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+.analyzeSweep > i::after {
+  content: "";
+  position: absolute;
+  inset-inline: 8%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: #e3e9ff;
+  box-shadow:
+    0 0 12px 3px rgba(130, 150, 255, 0.85),
+    0 0 28px 6px rgba(109, 74, 255, 0.45);
+}
+
+.analyzeSpark {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 0 10px 3px rgba(190, 170, 255, 0.9);
+  opacity: 0;
+  animation: analyzeSpark 2s ease-in-out infinite;
+}
+
+.analyzeOrb {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 999px;
+  box-shadow:
+    0 0 22px rgba(140, 110, 255, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.analyzeOrb > span {
+  position: absolute;
+  inset: -8px;
+  background: conic-gradient(from 0deg, #6d4aff, #4e8df7, #f06aa6, #6d4aff);
+  animation: analyzeSpin 1.6s linear infinite;
+}
+
+.analyzeOrb::after {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: 7px;
+  width: 15px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.analyzeStep {
+  animation: analyzeStep 360ms var(--ease-premium) both;
+}
+
+.analyzeBar {
+  position: relative;
+  height: 3px;
+  margin-top: 14px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.analyzeBar > span {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 40%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6d4aff, #4e8df7, #f06aa6);
+  animation: analyzeBar 1.4s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+@keyframes analyzeSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes analyzeFade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes analyzeBreathe {
+  to {
+    transform: translate(-50%, -50%) scale(0.965);
+  }
+}
+
+@keyframes analyzeSweep {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(240%);
+  }
+}
+
+@keyframes analyzeSpark {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes analyzeStep {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes analyzeBar {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
 /* Kamera kısa süreli bir katmandır; tarama çizgisi yalnız barkod modunda ve hareket azaltılmadıysa döner. */
 @media (prefers-reduced-motion: reduce) {
   .scanLine {
     animation: none;
     top: 50%;
+  }
+
+  .analyzeSweep,
+  .analyzeSpark {
+    display: none;
   }
 }
 
