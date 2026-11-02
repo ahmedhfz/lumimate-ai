@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 
 type RecognitionAlternative = { transcript: string };
 type RecognitionResultList = ArrayLike<ArrayLike<RecognitionAlternative> & { isFinal: boolean }>;
-type RecognitionEventLike = { results: RecognitionResultList };
+type RecognitionEventLike = { resultIndex?: number; results: RecognitionResultList };
 type RecognitionErrorLike = { error: string };
 
 type RecognitionLike = {
@@ -106,93 +106,285 @@ function errorMessage(code: string) {
   return "Söylediğini anlayamadım. Tekrar dene.";
 }
 
-/** Tek seferlik dinleme: başlat → ara sonuçlar canlı yazılır → sessizlikte biter (done) ya da hata verir. */
+// ---------- Metin birleştirme (saf; tests/unit/nutrition-voice.test.mjs) ----------
+
+/** Tanıma sonucunun metin için gereken kısmı (`result[0].transcript` ve `result.isFinal`). */
+export type RecognitionSegment = { transcript: string; isFinal: boolean };
+
+/** Bir tanıma oturumunun metni: kesinleşen parçalar sonuç sırasına göre (`null`: o sıra henüz kesinleşmedi) ve son
+ *  olaydaki kesinleşmemiş (ara) parçalar. */
+export type SessionTranscript = { finals: readonly (string | null)[]; interim: readonly string[] };
+
+export const EMPTY_SESSION: SessionTranscript = { finals: [], interim: [] };
+
+function cleanText(text: string) {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+// Karşılaştırma anahtarı: Türkçe büyük/küçük harf, noktalama ve boşluk farkı yok sayılır.
+function compareKey(text: string) {
+  return cleanText(text.toLocaleLowerCase("tr-TR").replace(/[.,!?;:…"“”]/g, " "));
+}
+
+function startsWithWords(text: string, prefix: string) {
+  return text === prefix || text.startsWith(`${prefix} `);
+}
+
+/**
+ * Bir sonuç olayını oturuma işler. `resultIndex`'ten önceki sonuçlar değişmemiş ve kesinleşmiştir: yeniden yazılmaz.
+ * Sonrakiler kendi sırasına yazılır; aynı sıradaki kesin sonuç yeniden gelirse eskisinin yerine geçer (iki kez
+ * sayılmaz). Kesinleşmemişler ara metindir ve her olayda yeniden hesaplanır.
+ */
+export function applyRecognitionResults(
+  session: SessionTranscript,
+  resultIndex: number,
+  results: ArrayLike<RecognitionSegment>,
+): SessionTranscript {
+  const from = Number.isInteger(resultIndex) && resultIndex > 0 ? resultIndex : 0;
+  const finals: (string | null)[] = Array.from(session.finals);
+  const interim: string[] = [];
+  for (let index = 0; index < results.length; index += 1) {
+    if (index < from && typeof finals[index] === "string") continue;
+    const { transcript, isFinal } = results[index];
+    if (isFinal) {
+      finals[index] = transcript;
+    } else {
+      finals[index] = null;
+      interim.push(transcript);
+    }
+  }
+  return { finals: Array.from(finals, (part) => part ?? null), interim };
+}
+
+/**
+ * Parçaları sırayla birleştirir. Android Chrome'da (continuous + interimResults) kesinleşen parça listede başka bir
+ * sırada yeniden gelebilir ya da sonraki parça öncekileri de içerebilir (birikimli). Bu yüzden:
+ * - o ana kadarki metnin tamamıyla ya da son parçayla (sözcük sınırında) başlayan parça onların yerine geçer,
+ * - metnin sonunu aynen tekrarlayan parça atlanır,
+ * - diğerleri boşlukla eklenir.
+ * Bedeli: aynı oturumda aynı ifadeyi art arda iki kez söylemek tek kez yazılır.
+ */
+export function mergeSegments(parts: readonly string[]) {
+  const merged: string[] = [];
+  for (const raw of parts) {
+    const part = cleanText(raw);
+    const key = compareKey(part);
+    if (!key) continue;
+    const allKey = compareKey(merged.join(" "));
+    const lastKey = merged.length > 0 ? compareKey(merged[merged.length - 1]) : "";
+    if (allKey && startsWithWords(key, allKey)) {
+      merged.splice(0, merged.length, part);
+    } else if (lastKey && startsWithWords(key, lastKey)) {
+      merged[merged.length - 1] = part;
+    } else if (!allKey.endsWith(` ${key}`)) {
+      merged.push(part);
+    }
+  }
+  return merged.join(" ");
+}
+
+/** Oturumun görünen metni: kesin parçalar sonra ara metin, tekrarları ayıklanmış. */
+export function sessionText(session: SessionTranscript) {
+  const finals = session.finals.filter((part): part is string => part !== null);
+  return mergeSegments([...finals, ...session.interim]);
+}
+
+/** Biten oturumların metnine yeni oturumun metnini ekler (oturumlar arası tekrar ayıklanmaz; her oturum yeni başlar). */
+export function joinTranscript(...parts: readonly string[]) {
+  return parts.map(cleanText).filter(Boolean).join(" ");
+}
+
+function toSegments(results: RecognitionResultList): RecognitionSegment[] {
+  return Array.from(results, (result) => ({ transcript: result[0]?.transcript ?? "", isFinal: result.isFinal }));
+}
+
+// ---------- Sürekli dinleme ----------
+
+/** Güvenlik tavanı: dinleme en çok 2 dk sürer, sonra eldeki metinle biter. */
+const MAX_LISTEN_MS = 120_000;
+/** Art arda bu kadar oturum başarısız olursa (start() hata atar ya da oturum FAILED_SESSION_MS içinde sonuçsuz biter)
+ *  yeniden başlatma durur ve eldeki metinle biter. Normal sessizlik bitişi saniyeler sürer, sayılmaz. */
+const MAX_FAILED_SESSIONS = 3;
+const FAILED_SESSION_MS = 1_000;
+const RETRY_DELAY_MS = 300;
+/** Bitir'den sonra tarayıcı son sonuçları verip onend atmazsa bu sürede eldeki metinle biter. */
+const FINISH_TIMEOUT_MS = 2_000;
+/** Oturumu bitiren ama dinlemeyi bitirmeyen hatalar: onend yeni oturum açar. Diğerleri (izin, mikrofon, ağ, dil)
+ *  dinlemeyi hatayla bitirir; yeniden başlatma döngüsüne girmez. */
+const RESTARTABLE_ERRORS = new Set(["no-speech", "aborted"]);
+
+type Capture = { finish: () => void; release: () => void };
+
+function detachRecognition(recognition: RecognitionLike, abort: boolean) {
+  recognition.onresult = null;
+  recognition.onerror = null;
+  recognition.onend = null;
+  if (!abort) return;
+  try {
+    recognition.abort();
+  } catch {
+    // Zaten durmuş.
+  }
+}
+
+/**
+ * Sürekli dinleme: başlat → ara sonuçlar canlı yazılır → kullanıcı bitirince (finish) o ana kadarki metinle sonuçlanır
+ * (done) ya da hata verir. Sessizlik dinlemeyi bitirmez: tarayıcı oturumu kendisi kapatırsa (Chrome masaüstü ve
+ * Android uzun sessizlikte ya da süre dolunca onend atar) yeni oturum açılır, önceki oturumların metni korunur.
+ */
 export function useSpeechCapture() {
-  const recognitionRef = useRef<RecognitionLike | null>(null);
-  const transcriptRef = useRef("");
-  const failedRef = useRef(false);
+  const captureRef = useRef<Capture | null>(null);
   const [status, setStatus] = useState<VoiceStatus>("idle");
   const [transcript, setTranscript] = useState("");
   const [error, setError] = useState("");
 
   const abort = useCallback(() => {
-    const recognition = recognitionRef.current;
-    recognitionRef.current = null;
-    if (!recognition) return;
-    recognition.onresult = null;
-    recognition.onerror = null;
-    recognition.onend = null;
-    try {
-      recognition.abort();
-    } catch {
-      // Zaten durmuş.
-    }
+    const capture = captureRef.current;
+    captureRef.current = null;
+    capture?.release();
   }, []);
 
   useEffect(() => abort, [abort]);
 
   const start = useCallback(() => {
     abort();
-    const Constructor = recognitionConstructor();
-    transcriptRef.current = "";
-    failedRef.current = false;
     setTranscript("");
     setError("");
-    if (!Constructor) {
+    const Recognition = recognitionConstructor();
+    if (!Recognition) {
       setStatus("error");
       setError("Bu tarayıcı sesle eklemeyi desteklemiyor.");
       return;
     }
 
-    const recognition = new Constructor();
-    recognition.lang = "tr-TR";
-    recognition.interimResults = true;
-    recognition.continuous = false;
-    recognition.maxAlternatives = 1;
-    recognition.onresult = (event) => {
-      const text = Array.from(event.results)
-        .map((result) => result[0]?.transcript ?? "")
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .trim();
-      transcriptRef.current = text;
-      setTranscript(text);
+    let recognition: RecognitionLike | null = null;
+    // Biten oturumların metni ve süren oturum.
+    let committed = "";
+    let session = EMPTY_SESSION;
+    let sessionStartedAt = 0;
+    let heard = false;
+    let sessions = 0;
+    let failures = 0;
+    let stopping = false;
+    let limitTimer = 0;
+    let retryTimer = 0;
+    let finishTimer = 0;
+
+    const isCurrent = () => captureRef.current === capture;
+    const currentText = () => joinTranscript(committed, sessionText(session));
+
+    const release = () => {
+      window.clearTimeout(limitTimer);
+      window.clearTimeout(retryTimer);
+      window.clearTimeout(finishTimer);
+      const active = recognition;
+      recognition = null;
+      if (active) detachRecognition(active, true);
     };
-    recognition.onerror = (event) => {
-      if (event.error === "aborted") return;
-      failedRef.current = true;
-      setError(errorMessage(event.error));
-      setStatus("error");
-    };
-    recognition.onend = () => {
-      recognitionRef.current = null;
-      if (failedRef.current) return;
-      if (transcriptRef.current) {
+
+    // Son: metin varsa sonuç (done), yoksa "Ses duyulamadı".
+    const conclude = () => {
+      if (!isCurrent()) return;
+      const text = currentText();
+      captureRef.current = null;
+      release();
+      if (text) {
+        setTranscript(text);
         setStatus("done");
       } else {
         setError(errorMessage("no-speech"));
         setStatus("error");
       }
     };
-    recognitionRef.current = recognition;
-    setStatus("listening");
-    try {
-      recognition.start();
-    } catch {
-      recognitionRef.current = null;
-      setError(errorMessage("start"));
+
+    // Kritik hata: dinleme biter, o ana kadarki metin kutuda kalır ("Yazarak ekle" onu yazı kutusuna taşır).
+    const fail = (code: string) => {
+      if (!isCurrent()) return;
+      captureRef.current = null;
+      release();
+      setError(errorMessage(code));
       setStatus("error");
-    }
+    };
+
+    const sessionEnded = (failed: boolean) => {
+      failures = failed ? failures + 1 : 0;
+      if (stopping || failures >= MAX_FAILED_SESSIONS) {
+        conclude();
+        return;
+      }
+      // Başarısız oturumdan sonra kısa ara: tarayıcı oturumu hemen kapatıyorsa döngü sıkışmasın.
+      if (failed) retryTimer = window.setTimeout(listen, RETRY_DELAY_MS);
+      else listen();
+    };
+
+    const listen = () => {
+      if (!isCurrent()) return;
+      const next = new Recognition();
+      next.lang = "tr-TR";
+      next.interimResults = true;
+      next.continuous = true;
+      next.maxAlternatives = 1;
+      const first = sessions === 0;
+      sessions += 1;
+      session = EMPTY_SESSION;
+      heard = false;
+      sessionStartedAt = Date.now();
+      next.onresult = (event) => {
+        if (recognition !== next) return;
+        session = applyRecognitionResults(session, event.resultIndex ?? 0, toSegments(event.results));
+        if (sessionText(session)) heard = true;
+        setTranscript(currentText());
+      };
+      next.onerror = (event) => {
+        if (recognition !== next || RESTARTABLE_ERRORS.has(event.error)) return;
+        fail(event.error);
+      };
+      next.onend = () => {
+        if (recognition !== next) return;
+        recognition = null;
+        committed = currentText();
+        session = EMPTY_SESSION;
+        sessionEnded(!heard && Date.now() - sessionStartedAt < FAILED_SESSION_MS);
+      };
+      recognition = next;
+      try {
+        next.start();
+      } catch {
+        recognition = null;
+        detachRecognition(next, false);
+        if (first) fail("start");
+        else sessionEnded(true);
+      }
+    };
+
+    const finish = () => {
+      if (!isCurrent() || stopping) return;
+      stopping = true;
+      window.clearTimeout(retryTimer);
+      // Oturumlar arasında (yeniden başlatma beklerken) metin hazırdır.
+      if (!recognition) {
+        conclude();
+        return;
+      }
+      try {
+        recognition.stop();
+      } catch {
+        conclude();
+        return;
+      }
+      // stop() son sonuçları verir ve onend atar; gelmezse eldeki metinle biter.
+      finishTimer = window.setTimeout(conclude, FINISH_TIMEOUT_MS);
+    };
+
+    const capture: Capture = { finish, release };
+    captureRef.current = capture;
+    setStatus("listening");
+    limitTimer = window.setTimeout(finish, MAX_LISTEN_MS);
+    listen();
   }, [abort]);
 
-  /** Dinlemeyi bitir: o ana kadarki metinle sonuçlanır. */
-  const finish = useCallback(() => {
-    try {
-      recognitionRef.current?.stop();
-    } catch {
-      // Zaten durmuş.
-    }
-  }, []);
+  /** Dinlemeyi bitir: o ana kadarki metinle sonuçlanır (metin yoksa "Ses duyulamadı"). */
+  const finish = useCallback(() => captureRef.current?.finish(), []);
 
   return { status, transcript, error, start, finish, abort };
 }

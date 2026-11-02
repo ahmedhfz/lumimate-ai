@@ -133,6 +133,9 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   const { showToast } = useToast();
   const speech = useSpeechCapture();
   const { start: startSpeech, finish: finishSpeech, abort: abortSpeech } = speech;
+  const voiceFailed = speech.status === "error";
+  // Ses görünümünde odak mikrofon düğmesine gelir (kutudaki küçük mikrofon kalkınca odak body'ye düşmesin).
+  const micButtonRef = useRef<HTMLButtonElement>(null);
 
   const nextKey = () => `k${(keyRef.current += 1)}`;
 
@@ -309,7 +312,8 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     }
   };
 
-  // Ses: dinleme bitince metin doğrudan ayrıştırılır (tek adım). Hata olursa panel yazmaya yönlendirir.
+  // Ses: kullanıcı mikrofona dokunup bitirince metin doğrudan ayrıştırılır (tek adım). Sessizlik dinlemeyi bitirmez
+  // (use-voice-input). Hata olursa panel yazmaya yönlendirir.
   useEffect(() => {
     if (!voiceActive || speech.status !== "done") return;
     setVoiceActive(false);
@@ -317,6 +321,10 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     // parseText her render'da yeniden oluşur; yalnız dinleme sonucuna tepki verilir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceActive, speech.status, speech.transcript]);
+
+  useEffect(() => {
+    if (voiceActive) micButtonRef.current?.focus({ preventScroll: true });
+  }, [voiceActive]);
 
   const startVoice = () => {
     setParseError("");
@@ -546,7 +554,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
             <span className="sr-only">Ne yedin? Yaz ya da ara</span>
             {voiceActive ? (
               <p aria-live="polite" className="min-h-[22px] text-lm-input [overflow-wrap:anywhere]">
-                {speech.transcript || <span className="text-lm-ink2">Dinliyorum…</span>}
+                {speech.transcript || <span className="text-lm-ink2">{voiceFailed ? "Dinleme durdu" : "Dinliyorum…"}</span>}
               </p>
             ) : (
               <textarea
@@ -612,7 +620,14 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
         <div className="mt-[14px]">
           {mode === "voice" ? (
             <div className="flex flex-col items-center gap-[14px] pt-3">
-              <span className={styles.micWrap}>
+              {/* Mikrofonun kendisi düğmedir: dinlerken dokunmak o ana kadarki metinle bitirir, hatada yeniden dinler. */}
+              <button
+                ref={micButtonRef}
+                type="button"
+                aria-label={voiceFailed ? "Tekrar dinle" : "Dinlemeyi bitir"}
+                onClick={voiceFailed ? startVoice : finishSpeech}
+                className={cn(styles.micWrap, "lm-press")}
+              >
                 {speech.status === "listening" ? (
                   <>
                     <span aria-hidden="true" className={styles.micRipple} />
@@ -622,23 +637,19 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 <span aria-hidden="true" className={styles.micCore}>
                   <SolarIcon name="microphone" variant="bold" size={30} />
                 </span>
-              </span>
+              </button>
               <span aria-hidden="true" className={cn(styles.voiceBars, speech.status !== "listening" && styles.voiceIdle)}>
                 {Array.from({ length: 7 }, (_, index) => (
                   <span key={index} />
                 ))}
               </span>
-              {speech.status === "error" ? (
+              {voiceFailed ? (
                 <>
                   <StepError>{speech.error}</StepError>
-                  <div className="flex w-full gap-2">
-                    <Button variant="tint" className="h-[52px] flex-1 rounded-[18px]" onClick={() => cancelVoice(speech.transcript)}>
-                      Yazarak ekle
-                    </Button>
-                    <Button className="flex-1" onClick={startVoice}>
-                      Tekrar dinle
-                    </Button>
-                  </div>
+                  <p className="lm-cap text-center">Tekrar dinlemek için mikrofona dokun</p>
+                  <Button variant="tint" onClick={() => cancelVoice(speech.transcript)}>
+                    Yazarak ekle
+                  </Button>
                 </>
               ) : (
                 <>
@@ -646,14 +657,10 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                   <p role="status" className="sr-only">
                     Dinliyorum…
                   </p>
-                  <div className="mt-1 flex w-full gap-2">
-                    <Button variant="tint" className="h-[52px] flex-1 rounded-[18px]" onClick={() => cancelVoice()}>
-                      Vazgeç
-                    </Button>
-                    <Button className="flex-[2]" onClick={finishSpeech} disabled={!speech.transcript}>
-                      Bitti
-                    </Button>
-                  </div>
+                  <p className="lm-cap text-center">Bitirince mikrofona dokun</p>
+                  <Button variant="ghost" className="-my-[6px]" onClick={() => cancelVoice()}>
+                    Vazgeç
+                  </Button>
                 </>
               )}
             </div>
