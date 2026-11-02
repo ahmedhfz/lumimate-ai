@@ -43,6 +43,7 @@ import { requestBarcodeLookup, requestFoodSearch } from "@/lib/features/nutritio
 import { addedMessage, formatInteger, formatMacroLine, MEAL_TARGET_COPY } from "@/lib/features/nutrition/view-model";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { AnalyzingCard } from "./CameraAnalyzing";
 import { MealCamera, type CameraAddition, type CameraMode } from "./MealCamera";
 import { MealComposeList } from "./MealComposeList";
 import { LumiNote, StepError } from "./MealAddSteps";
@@ -80,6 +81,8 @@ const SEARCH_DELAY_MS = 250;
 const SAVED_LIMIT = 50;
 const EXAMPLE = "3 haşlanmış yumurta, 100 g çiğ pirinç";
 const VISIBLE_SAVED = 5;
+// Lumi yazılan ya da söylenen metni ayrıştırırken kartta sırayla görünen adımlar; son adımda durulur.
+const PARSE_STEPS = ["Lumi düşünüyor…", "Yiyecekler ayrılıyor…", "Kaloriler hesaplanıyor…"];
 // 40 px görünen yuvarlak düğmenin vuruş alanı 44 px'e uzar (satır yüksekliği ve hizası değişmez; DESIGN_SYSTEM ≥44 px).
 const HIT_44 = "relative before:absolute before:-inset-[2px] before:content-['']";
 
@@ -204,27 +207,33 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     slotExplicitRef.current = slotExplicit;
   }, [slotExplicit]);
 
-  // Kutu yazıya göre büyür (en fazla 5 satır); ayrıştırma sonrası boşalınca tek satıra döner.
-  useLayoutEffect(() => {
-    const area = inputRef.current;
-    if (!area) return;
-    area.style.height = "auto";
-    area.style.height = `${Math.min(area.scrollHeight, 110)}px`;
-  }, [query, voiceActive, request.open]);
-
   const trimmed = query.trim();
   const sentence = looksLikeMealSentence(trimmed);
   // Barkodun altındaki numara (kamerasız masaüstü ya da okunmayan barkod): kutudan aranır.
   const barcodeNumber = BARCODE_PATTERN.test(trimmed);
-  const mode: "voice" | "home" | "barcode" | "sentence" | "search" = voiceActive
+  // "Lumi düşünüyor": metin ayrıştırılıyor ya da mikrofona dokunulup bitirildi ve tarayıcı son sonuçları veriyor
+  // (ayrıştırma bunun hemen ardından başlar; arada boş an olmasın diye kart dokunuşla açılır). Metin yokken bitirmek
+  // "Ses duyulamadı" ile biter; o arada ses görünümü kalır. Kart iki aşamada aynı yerde kalır (adımlar baştan başlamaz).
+  const voiceFinishing = voiceActive && (speech.status === "done" || (speech.status === "finishing" && speech.transcript.trim() !== ""));
+  const thinking = parsing !== null || voiceFinishing;
+  const mode: "voice" | "home" | "barcode" | "sentence" | "search" = voiceActive && !voiceFinishing
     ? "voice"
-    : !trimmed || parsing !== null
+    : !trimmed || thinking
       ? "home"
       : barcodeNumber
         ? "barcode"
         : sentence
           ? "sentence"
           : "search";
+
+  // Kutu yazıya göre büyür (en fazla 5 satır); ayrıştırma sonrası boşalınca tek satıra döner. Düşünürken temizle
+  // düğmesi kalkıp kutu genişlediği için yükseklik yeniden ölçülür (boş satır kalmasın).
+  useLayoutEffect(() => {
+    const area = inputRef.current;
+    if (!area) return;
+    area.style.height = "auto";
+    area.style.height = `${Math.min(area.scrollHeight, 110)}px`;
+  }, [query, voiceActive, thinking, request.open]);
 
   // Arama: tek sözcük/öbek yazılırken gecikmeli; yeni yazı eski isteği iptal eder.
   useEffect(() => {
@@ -266,6 +275,17 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
 
   const focusDraft = () => window.requestAnimationFrame(() => draftHeadingRef.current?.focus({ preventScroll: true }));
 
+  // Kutuya odak, imleç metnin sonunda (iptal ya da hatadan sonra metin düzenlenmeye hazır). onlyIfLost: odak başka
+  // bir kontroldeyse (ör. ayrıştırma sürerken öğün seçildi) yerinde kalır; yalnız kalkan "Vazgeç"le body'ye düştüyse taşınır.
+  const focusInputEnd = (onlyIfLost = false) =>
+    window.requestAnimationFrame(() => {
+      const area = inputRef.current;
+      const active = document.activeElement;
+      if (!area || (onlyIfLost && active && active !== document.body)) return;
+      area.focus();
+      area.setSelectionRange(area.value.length, area.value.length);
+    });
+
   const toggleSource = (sourceId: string, create: () => ComposeItem) => {
     const existing = sources[sourceId];
     if (existing && items.some((item) => item.key === existing)) {
@@ -283,19 +303,19 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     parseAbortRef.current = controller;
     setParsing(clean);
     setParseError("");
+    // Ayrıştırılan metin kutuda (salt okunur, sönük) görünür kalır; sesle eklemede söylenen metin kutuya yazılır.
+    // Başarıda kutu boşalır; hata ya da "Vazgeç"te metin kutuda düzenlenmeye hazırdır.
+    setQuery((current) => (current.trim() === clean ? current : clean));
 
     try {
       const result = await requestMealParse(clean, dayKey, controller.signal);
       if (controller.signal.aborted) return;
       setParsing(null);
-      if (!result.ok) {
-        setParseError(result.error);
+      if (!result.ok || result.data.items.length === 0) {
+        setParseError(result.ok ? result.data.notes || "Eklenecek yiyecek bulamadım. Biraz daha açık yazar mısın?" : result.error);
         setQuery((current) => current || clean);
-        return;
-      }
-      if (result.data.items.length === 0) {
-        setParseError(result.data.notes || "Eklenecek yiyecek bulamadım. Biraz daha açık yazar mısın?");
-        setQuery((current) => current || clean);
+        // "Vazgeç" kartla kalktı: odak body'ye düşmesin, metni düzeltmek için kutuya gelir.
+        focusInputEnd(true);
         return;
       }
       // Tek öğünlü cevap seçili öğünü günceller; karışık cevapta kalemler kendi öğünlerine yazılır (elle seçim yoksa).
@@ -322,9 +342,11 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceActive, speech.status, speech.transcript]);
 
+  // Ses görünümü açılınca (ya da bitirme sonuçsuz kalıp düşünme kartından geri dönünce) odak mikrofona gelir.
+  const voiceView = mode === "voice";
   useEffect(() => {
-    if (voiceActive) micButtonRef.current?.focus({ preventScroll: true });
-  }, [voiceActive]);
+    if (voiceView) micButtonRef.current?.focus({ preventScroll: true });
+  }, [voiceView]);
 
   const startVoice = () => {
     setParseError("");
@@ -347,6 +369,23 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     setVoiceActive(false);
     if (text) setQuery(text);
     window.requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  // Düşünme kartındaki "Vazgeç": ayrıştırma isteği iptal edilir (yanıt taslağa düşmez), metin kutuda düzenlenmeye hazır
+  // kalır. Ses bitirilirken basılırsa dinleme bırakılır ve o ana kadarki metin kutuya yazılır (ayrıştırma başlamaz).
+  const cancelThinking = () => {
+    if (parsing === null) {
+      abortSpeech();
+      setVoiceActive(false);
+      if (speech.transcript) setQuery(speech.transcript);
+    } else {
+      const text = parsing;
+      parseAbortRef.current?.abort();
+      parseAbortRef.current = null;
+      setParsing(null);
+      setQuery((current) => (current.trim() ? current : text));
+    }
+    focusInputEnd();
   };
 
   const focusInput = () => {
@@ -393,6 +432,8 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
+    // Ayrıştırma sürerken kutu salt okunurdur; Enter aynı isteği iptal edip yeniden göndermez.
+    if (thinking) return;
     if (barcodeNumber) void lookupBarcodeNumber(trimmed);
     else if (trimmed) void parseText(trimmed);
   };
@@ -519,7 +560,8 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   const searchReady = search.status === "ready" && search.query === trimmed ? search.result : null;
   const searchLoading = mode === "search" && (search.status === "loading" || (search.status !== "ready" && trimmed.length >= 2) || (search.status === "ready" && search.query !== trimmed));
   const visibleSaved = showAllSaved ? saved : saved.slice(0, VISIBLE_SAVED);
-  const suggestions = homeSuggestionsView(items.length, parsing !== null, focusSaved);
+  const suggestions = homeSuggestionsView(items.length, thinking, focusSaved);
+  const listening = voiceActive && !thinking;
 
   return (
     <>
@@ -544,16 +586,25 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
         <div
           className={cn(
             "glass-control relative mt-3 flex items-start gap-2 rounded-[20px] py-2 pl-[14px] pr-2 transition-shadow focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]",
-            voiceActive && "shadow-[0_0_0_2px_var(--pri),0_0_0_6px_rgba(109,74,255,0.16)]",
+            listening && "shadow-[0_0_0_2px_var(--pri),0_0_0_6px_rgba(109,74,255,0.16)]",
           )}
         >
-          <span aria-hidden="true" className={cn("grid h-10 flex-none place-items-center", voiceActive ? "text-lm-pri-text" : "text-lm-ink2")}>
-            {voiceActive ? <SolarIcon name="microphone" variant="bold" size={20} /> : <SolarIcon name="magnifier" size={20} />}
+          <span
+            aria-hidden="true"
+            className={cn("grid h-10 flex-none place-items-center", listening || thinking ? "text-lm-pri-text" : "text-lm-ink2")}
+          >
+            {thinking ? (
+              <SolarIcon name="stars" variant="duotone" size={20} />
+            ) : listening ? (
+              <SolarIcon name="microphone" variant="bold" size={20} />
+            ) : (
+              <SolarIcon name="magnifier" size={20} />
+            )}
           </span>
           <label className="min-w-0 flex-1 py-[9px]">
             <span className="sr-only">Ne yedin? Yaz ya da ara</span>
             {voiceActive ? (
-              <p aria-live="polite" className="min-h-[22px] text-lm-input [overflow-wrap:anywhere]">
+              <p aria-live="polite" className={cn("min-h-[22px] text-lm-input [overflow-wrap:anywhere]", thinking && "text-lm-ink2")}>
                 {speech.transcript || <span className="text-lm-ink2">{voiceFailed ? "Dinleme durdu" : "Dinliyorum…"}</span>}
               </p>
             ) : (
@@ -565,16 +616,20 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 enterKeyHint="send"
                 autoComplete="off"
                 placeholder="Ne yedin? Yaz ya da ara"
+                readOnly={thinking}
                 onChange={(event) => {
                   setQuery(event.target.value);
                   setParseError("");
                 }}
                 onKeyDown={handleKeyDown}
-                className="block max-h-[110px] w-full resize-none bg-transparent text-lm-input text-lm-ink outline-none placeholder:text-lm-ink2 focus-visible:outline-none"
+                className={cn(
+                  "block max-h-[110px] w-full resize-none bg-transparent text-lm-input outline-none placeholder:text-lm-ink2 focus-visible:outline-none",
+                  thinking ? "text-lm-ink2" : "text-lm-ink",
+                )}
               />
             )}
           </label>
-          {!voiceActive && query ? (
+          {!voiceActive && query && !thinking ? (
             <button
               type="button"
               aria-label="Yazdığını temizle"
@@ -604,7 +659,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 type="button"
                 aria-label="Kamera: tabak fotoğrafı, barkod ya da besin etiketi"
                 onClick={() => setCamera("photo")}
-                disabled={saving || parsing !== null}
+                disabled={saving || thinking}
                 className={cn(
                   HIT_44,
                   "lm-press grid h-10 w-10 flex-none place-items-center rounded-full bg-[var(--pri)] text-[var(--on-pri)] disabled:opacity-50",
@@ -699,11 +754,23 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
 
           {mode === "home" ? (
             <>
-              {parsing ? (
-                <div role="status" aria-live="polite" className="mb-2 flex flex-col gap-2">
-                  <span className="sr-only">Lumi ayrıştırıyor</span>
-                  <span aria-hidden="true" className={cn(styles.shimmer, "h-16 rounded-[18px]")} />
-                  <span aria-hidden="true" className={cn(styles.shimmer, "h-16 rounded-[18px]")} style={{ animationDelay: "120ms" }} />
+              {/* Ana sinyal kart; taslak boşsa altında kalemlerin düşeceği yerin iskeleti. Taslak doluyken yeni kalemler
+                  listenin sonuna eklenir, iskelet listenin üstünde yanıltırdı: yalnız kart görünür. */}
+              {thinking ? (
+                <div className="mb-3 flex flex-col gap-2">
+                  <AnalyzingCard tone="light" steps={PARSE_STEPS} detail={null} onCancel={cancelThinking} />
+                  {items.length === 0
+                    ? [0, 1].map((row) => (
+                        // Taslak satırının iskeleti (ad, alt satır, kcal); yalnız yükleme süresince parlar.
+                        <div key={row} aria-hidden="true" className="glass-tint flex min-h-16 items-center gap-3 rounded-[18px] px-[14px]">
+                          <span className="flex min-w-0 flex-1 flex-col gap-2">
+                            <span className={cn(styles.skeletonLine, "h-3", row === 0 ? "w-[58%]" : "w-[44%]")} />
+                            <span className={cn(styles.skeletonLine, "h-[10px] w-[28%]")} />
+                          </span>
+                          <span className={cn(styles.skeletonLine, "h-3 w-11 flex-none")} />
+                        </div>
+                      ))
+                    : null}
                 </div>
               ) : null}
 
@@ -735,7 +802,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
           {error ? <StepError>{error}</StepError> : null}
 
           {items.length > 0 && mode === "home" ? (
-            <Button fullWidth className="mt-4" onClick={() => void confirm()} loading={saving} disabled={parsing !== null}>
+            <Button fullWidth className="mt-4" onClick={() => void confirm()} loading={saving} disabled={thinking}>
               {`${mixedMeals ? "Öğünlerine ekle" : MEAL_TARGET_COPY[meals[0] ?? slot].add} · ${formatInteger(totals.kcal)} kcal`}
             </Button>
           ) : null}

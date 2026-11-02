@@ -423,6 +423,22 @@
   animation: lmShimmer 1.2s linear infinite;
 }
 
+/* Lumi ayrıştırırken taslak satırı iskeletinin çizgileri. Renk metin renginden (--ink) karışır: açık temada koyu,
+   koyu temada açık çizgi, iç yüzeyde (glass-tint) iki temada da seçilir; beyaz parlama açık zeminde çizgiyi yutuyordu.
+   Yalnız yükleme süresince çizilir (dokunmatikte boşta animasyon yok kuralına uygun). */
+.skeletonLine {
+  display: block;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ink) 9%, transparent) 0%,
+    color-mix(in srgb, var(--ink) 17%, transparent) 50%,
+    color-mix(in srgb, var(--ink) 9%, transparent) 100%
+  );
+  background-size: 400px 100%;
+  animation: lmShimmer 1.2s linear infinite;
+}
+
 /* Ses görünümündeki büyük mikrofon bir düğmedir (96 px dokunma alanı): dinlerken bitirir, hatada yeniden dinler.
    Odak halkası global button:focus-visible kuralından gelir ve yuvarlağı izler. */
 .micWrap {
@@ -813,6 +829,24 @@
   border-radius: 999px;
   background: linear-gradient(90deg, #6d4aff, #4e8df7, #f06aa6);
   animation: analyzeBar 1.4s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+/* Öğün ekle panelindeki kart (tone "light"): iz tema token'ından; koyu camdaki beyaz iz açık zeminde görünmezdi. */
+.analyzeBarLight {
+  background: var(--track);
+}
+
+/* Hareketi azalt: kayan parça durunca %40'ta takılmış belirli ilerleme gibi okunuyordu; çubuk sönük ve tam dolu kalır. */
+@media (prefers-reduced-motion: reduce) {
+  .analyzeBar > span {
+    width: 100%;
+    opacity: 0.55;
+  }
+}
+
+:global(html[data-reduce-motion]) .analyzeBar > span {
+  width: 100%;
+  opacity: 0.55;
 }
 
 @keyframes analyzeSpin {

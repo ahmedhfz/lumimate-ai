@@ -96,7 +96,8 @@ export function useVoiceInputAvailable() {
   return useSyncExternalStore(subscribeMicPermission, voiceAvailableSnapshot, () => false);
 }
 
-export type VoiceStatus = "idle" | "listening" | "done" | "error";
+/** "finishing": kullanıcı bitirdi, tarayıcı son sonuçları veriyor (en çok FINISH_TIMEOUT_MS); metin hâlâ güncellenebilir. */
+export type VoiceStatus = "idle" | "listening" | "finishing" | "done" | "error";
 
 function errorMessage(code: string) {
   if (code === "not-allowed" || code === "service-not-allowed") return "Mikrofon izni verilmedi. Yazarak da ekleyebilirsin.";
@@ -361,6 +362,8 @@ export function useSpeechCapture() {
       if (!isCurrent() || stopping) return;
       stopping = true;
       window.clearTimeout(retryTimer);
+      // Bitirme dokunuşu hemen görünür (panel "Lumi düşünüyor" durumuna geçer); sonuç aynı turda gelirse onun yerine geçer.
+      setStatus("finishing");
       // Oturumlar arasında (yeniden başlatma beklerken) metin hazırdır.
       if (!recognition) {
         conclude();

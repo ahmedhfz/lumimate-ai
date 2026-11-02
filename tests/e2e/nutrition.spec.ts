@@ -52,8 +52,14 @@ test("öğün ekle: arama ve ayrıştırma aynı taslakta birleşir, kalemler ke
   test.skip(!hasE2ECredentials, "E2E_USER_EMAIL ve E2E_USER_PASSWORD olmadan authenticated E2E testleri skip edilir.");
   const writes = await shieldSupabaseWrites(page);
   let parseBody: unknown = null;
-  await page.route("**/api/nutrition/parse", (route) => {
+  // Cevap test bırakana kadar bekler: Lumi düşünürken görünen durum zamanlamadan bağımsız doğrulanır.
+  let releaseParse = () => {};
+  const parseGate = new Promise<void>((resolve) => {
+    releaseParse = resolve;
+  });
+  await page.route("**/api/nutrition/parse", async (route) => {
     parseBody = route.request().postDataJSON();
+    await parseGate;
     return route.fulfill({
       json: {
         kind: "meal",
@@ -90,7 +96,15 @@ test("öğün ekle: arama ve ayrıştırma aynı taslakta birleşir, kalemler ke
   // Ayrıştırma (sahte cevap): karışık öğünlü cümle, öğün elle seçilmedi.
   await box.fill("sabah 2 yumurta, öğlen lahmacun");
   await sheet.getByRole("button", { name: /Lumi ile ayrıştır/ }).click();
+  // Lumi düşünürken: tek seferlik durum duyurusu, odak "Vazgeç"te, ayrıştırılan metin kutuda salt okunur görünür kalır.
+  await expect(sheet.getByRole("status").filter({ hasText: "Lumi düşünüyor…" })).toHaveCount(1);
+  await expect(sheet.getByRole("button", { name: "Vazgeç", exact: true })).toBeFocused();
+  await expect(box).toHaveValue("sabah 2 yumurta, öğlen lahmacun");
+  await expect(box).toHaveAttribute("readonly", "");
+  releaseParse();
   await expect(sheet.getByText("Lahmacun", { exact: true })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Vazgeç", exact: true })).toHaveCount(0);
+  await expect(box).toHaveValue("");
   // AI bağlamı seçili günün kayıtlarından okunsun diye istek seçili günü taşır (varsayılan bugün).
   expect(parseBody).toMatchObject({ kind: "meal", text: "sabah 2 yumurta, öğlen lahmacun", day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
 
