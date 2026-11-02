@@ -1459,6 +1459,7 @@ export type Database = {
       }
       delete_water_log: { Args: { p_log_id: string }; Returns: undefined }
       delete_weight_log: { Args: { p_logged_on: string }; Returns: undefined }
+      get_ai_usage: { Args: never; Returns: Json }
       get_nutrition_day: { Args: { p_day: string }; Returns: Json }
       get_nutrition_week: {
         Args: { p_end_date: string }
