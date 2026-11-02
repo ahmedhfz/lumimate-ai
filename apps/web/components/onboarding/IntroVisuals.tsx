@@ -303,10 +303,11 @@ function WheelColumn({ label, values, value, text, page, onChange, onFocusChange
     // Yukarı sürükleyince sonraki değer ortaya gelir.
     toDelta: (_dx, dy) => -dy / WHEEL_ROW_PX,
     setValue: (next) => onChange(clamp(next)),
-    // Dokunulan satıra kayar (orta satır sütunun dikey ortasında; kısa ekranda çark kısalır).
+    // Dokunulan satıra kayar (orta satır sütunun dikey ortasında; kısa ekranda çark kısalır). Ortadaki satıra dokunmak
+    // değeri değiştirmez ama seçimi onaylar (çark "seçilmedi" açıldıysa varsayılan tarih de seçilebilsin).
     onTap: ({ y, rect }) => {
       const row = Math.round((y - rect.top - rect.height / 2) / WHEEL_ROW_PX);
-      if (row) onChange(clamp(value + row));
+      onChange(clamp(value + row));
     },
     focusTarget: () => inputRef.current,
   });
@@ -367,7 +368,24 @@ function WheelColumn({ label, values, value, text, page, onChange, onFocusChange
   );
 }
 
-export function BirthdayWheel({ value, todayKey, onChange }: { value: BirthParts; todayKey: string; onChange: (value: BirthParts) => void }) {
+/**
+ * pristine: kullanıcı henüz seçmedi (kayıtlı doğum günü yok); değerler sönük gösterilir. Her etkileşim (sürükleme, dokunma,
+ * ok tuşları) onChange'i çağırır, değer aynı kalsa da: üst bileşen bunu seçim sayar.
+ */
+export function BirthdayWheel({
+  value,
+  todayKey,
+  pristine = false,
+  describedBy,
+  onChange,
+}: {
+  value: BirthParts;
+  todayKey: string;
+  pristine?: boolean;
+  /** Çarkın durum satırı (yaş ya da "Henüz seçilmedi"). */
+  describedBy?: string;
+  onChange: (value: BirthParts) => void;
+}) {
   const [focused, setFocused] = useState<"d" | "m" | "y" | null>(null);
   const [keyboard, setKeyboard] = useState(false);
   const bounds = birthYearBounds(todayKey);
@@ -395,9 +413,9 @@ export function BirthdayWheel({ value, todayKey, onChange }: { value: BirthParts
   const focusHandler = (key: "d" | "m" | "y") => (on: boolean) => setFocused((current) => (on ? key : current === key ? null : current));
 
   return (
-    <div className={cn(styles.box350, styles.wheel)}>
+    <div className={cn(styles.box350, styles.wheel)} data-pristine={pristine || undefined}>
       <span aria-hidden="true" className={cn("glass-control", styles.wheelLens)} />
-      <div className={styles.wheelGrid} role="group" aria-label="Doğum günü">
+      <div className={styles.wheelGrid} role="group" aria-label="Doğum günü" aria-describedby={describedBy}>
         <WheelColumn
           label="Gün"
           values={range(1, dayCount)}

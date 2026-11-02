@@ -26,7 +26,6 @@ import {
 import { cn } from "@/lib/utils";
 import { HoldStepButton } from "./HoldStepButton";
 import { MACRO_TONES, STEP_ACTIONS_CLASS } from "./meal-visuals";
-import { useCountUp } from "./use-count-up";
 import styles from "./nutrition.module.css";
 
 type NutritionProfile = NonNullable<NutritionDaySummary["profile"]>;
@@ -115,7 +114,7 @@ const tiles = [
 const stepClass = "text-lm-pri-text lg:border lg:border-lm-glass-border lg:bg-lm-tint lg:text-lm-ink";
 
 type GoalsSummaryProps = {
-  /** Kayıtlı hedefler: görünümde sayarak gelir. */
+  /** Kayıtlı hedefler. */
   saved: GoalValues;
   /** Elle düzenlerken taslak değerler (anında gösterilir; mobilde özet gizlenir), görünümde null. */
   draft: GoalValues | null;
@@ -123,18 +122,11 @@ type GoalsSummaryProps = {
   overridden: boolean;
 };
 
-// Günlük kalori kutusu ve dört hedef kutusu. Sayaçlar yalnız panel açıkken (Sheet içeriği bağlıyken) çalışır ve her
-// açılışta 0'dan sayar; kapalı panel sayfa açılışında boşuna kare çizmez.
+// Günlük kalori kutusu ve dört hedef kutusu. Değerler açılışta doğrudan görünür (sayaç yok): panel her açıldığında
+// hedefler 0'dan sayılmaz, düzenlerken de taslak anında yazılır.
 function GoalsSummary({ saved, draft, overridden }: GoalsSummaryProps) {
-  const animated: GoalValues = {
-    kcal: useCountUp(saved.kcal),
-    protein: useCountUp(saved.protein),
-    carbs: useCountUp(saved.carbs),
-    fat: useCountUp(saved.fat),
-    water: useCountUp(saved.water),
-  };
   const shown = draft ?? saved;
-  const display = (key: GoalKey) => (draft ? draft[key] : animated[key]);
+  const display = (key: GoalKey) => shown[key];
   const share = (key: GoalKey, kcalPerUnit: number) =>
     key === "water"
       ? Math.min(100, Math.round(shown.water / 30))
@@ -180,8 +172,9 @@ function GoalsSummary({ saved, draft, overridden }: GoalsSummaryProps) {
 }
 
 // Hedefleri düzenle (P2 58/59, P3 p14/p14b). Görünüm her zaman kayıtlı hedefi gösterir (sayfadaki "Hedef … kcal" ile
-// aynı); "Hedefleri onayla" yazmadan kapatır. Bilgilerine ve son kilona göre hesaplanan öneri kayıtlı hedeften
-// farklıysa ayrı bir satırda sunulur: "Öneriyi uygula" öneriyi kaydeder ve elle ayarlı işaretini kaldırır.
+// aynı); "Tamam" yazmadan kapatır (görünümde kaydedilecek değişiklik yoktur). Bilgilerine ve son kilona göre
+// hesaplanan öneri kayıtlı hedeften farklıysa ayrı bir satırda sunulur: "Öneriyi uygula" öneriyi kaydeder ve elle
+// ayarlı işaretini kaldırır.
 // "Elle düzenle": kayıtlı hedeflerden başlayan ± adımlar; kaydedince hedefler elle ayarlı (targets_overridden) olur,
 // yalnız su değiştiyse bu işaret korunur.
 export function GoalsSheet({ open, profile, latestWeightKg, todayKey, onClose, onSave, onEditProfile }: GoalsSheetProps) {
@@ -331,7 +324,7 @@ export function GoalsSheet({ open, profile, latestWeightKg, todayKey, onClose, o
           {editing ? "Vazgeç" : "Elle düzenle"}
         </Button>
         <Button onClick={confirm} loading={saving === "edit"} disabled={saving === "suggestion"} className="flex-[1.3]">
-          {editing ? "Kaydet" : "Hedefleri onayla"}
+          {editing ? "Kaydet" : "Tamam"}
         </Button>
       </div>
       {onEditProfile && !editing ? (

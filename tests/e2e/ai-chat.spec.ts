@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page, type Response } from "@playwright/test";
 import { hasE2ECredentials, loginWithE2EUser } from "./helpers/auth";
 import {
   expectLowPressureStyle,
@@ -7,7 +7,6 @@ import {
   expectNotOverlyContextForcedForGeneralChat,
   expectReadOnlyGuidance,
   openAssistant,
-  sendChatMessage,
 } from "./helpers/ai-chat";
 import {
   hasMemoryTestEnv,
@@ -46,15 +45,34 @@ test("unauthenticated chat thread create returns 401", async ({ request }) => {
   expect(response.status()).toBe(401);
 });
 
+test("unauthenticated chat thread rename and delete return 401", async ({ request }) => {
+  const threadId = "11111111-1111-4111-8111-111111111111";
+  const renameResponse = await request.patch("/api/ai/chat/threads", { data: { threadId, title: "Ad" } });
+  const deleteResponse = await request.delete(`/api/ai/chat/threads?threadId=${threadId}`);
+
+  expect(renameResponse.status()).toBe(401);
+  expect(deleteResponse.status()).toBe(401);
+});
+
+test("unauthenticated AI usage read returns 401", async ({ request }) => {
+  const response = await request.get("/api/ai/usage");
+
+  expect(response.status()).toBe(401);
+});
+
 test("unauthenticated memory management API returns 401", async ({ request }) => {
   const listResponse = await request.get("/api/ai/memories");
   const createResponse = await request.post("/api/ai/memories", {
     data: { content: "Kısa cevapları tercih ediyorum.", type: "communication_style" },
   });
+  const updateResponse = await request.patch("/api/ai/memories", {
+    data: { id: "33333333-3333-4333-8333-333333333333", content: "Kısa cevapları tercih ediyorum." },
+  });
   const deleteResponse = await request.delete("/api/ai/memories?id=test");
 
   expect(listResponse.status()).toBe(401);
   expect(createResponse.status()).toBe(401);
+  expect(updateResponse.status()).toBe(401);
   expect(deleteResponse.status()).toBe(401);
 });
 
@@ -102,21 +120,25 @@ test.describe("authenticated AI chat QA", () => {
   });
 
   test("chat history sidebar creates titled threads and toggles same-day group", async ({ page }) => {
-    const firstThread = await createChatThreadFromUI(page);
+    // "Yeni sohbet" boş kayıt açmaz; sohbet ilk mesajla sunucuda oluşur ve listeye o zaman girer.
+    await startNewChatFromUI(page);
     const firstTitle = "Odak planimi netlestir";
-    const firstResult = await sendChatMessageForThreadTitle(page, firstTitle);
+    const firstResult = await sendChatMessage(page, firstTitle);
 
     expectProviderChatOkOrSkip(firstResult);
+    const firstThread = { id: firstResult.threadId, threadDate: firstResult.threadDate };
+    expect(firstThread.id).toBeTruthy();
     await expect(page.locator(`[data-chat-thread-id="${firstThread.id}"]`)).toHaveAttribute(
       "data-chat-thread-title",
       firstTitle,
     );
 
-    const secondThread = await createChatThreadFromUI(page);
+    await startNewChatFromUI(page);
     const secondTitle = "Enerji molasi planla";
-    const secondResult = await sendChatMessageForThreadTitle(page, secondTitle);
+    const secondResult = await sendChatMessage(page, secondTitle);
 
     expectProviderChatOkOrSkip(secondResult);
+    const secondThread = { id: secondResult.threadId, threadDate: secondResult.threadDate };
     expect(firstThread.id).not.toBe(secondThread.id);
     expect(firstThread.threadDate).toBe(secondThread.threadDate);
 
@@ -323,48 +345,105 @@ function createLogSearchStart() {
   return new Date(Date.now() - 5_000).toISOString();
 }
 
-async function createChatThreadFromUI(page: Parameters<typeof sendChatMessage>[0]) {
-  const responsePromise = page.waitForResponse(
-    (response) => response.url().includes("/api/ai/chat/threads") && response.request().method() === "POST",
-    { timeout: 30_000 },
-  );
-
-  await page.locator('[data-chat-new-thread="primary"]').click();
-  const response = await responsePromise;
-  const data = (await response.json().catch(() => ({}))) as {
-    thread?: {
-      id?: string;
-      threadDate?: string;
-    };
+/** "Yeni sohbet": istemcide boş sohbet açar, sunucuya istek gitmez (sohbet ilk mesajla oluşur). */
+async function startNewChatFromUI(page: Page) {
+  let threadRequests = 0;
+  const countThreadRequests = (request: { url: () => string; method: () => string }) => {
+    if (request.url().includes("/api/ai/chat/threads") && request.method() === "POST") threadRequests += 1;
   };
-
-  expect(response.status()).toBe(200);
-  expect(data.thread?.id).toBeTruthy();
-  expect(data.thread?.threadDate).toBeTruthy();
-
-  return { id: data.thread?.id ?? "", threadDate: data.thread?.threadDate ?? "" };
+  page.on("request", countThreadRequests);
+  await page.locator('[data-chat-new-thread="primary"]').click();
+  await expect(page.getByRole("region", { name: "Sohbet" }).getByRole("heading", { name: "Yeni sohbet" })).toBeVisible();
+  page.off("request", countThreadRequests);
+  expect(threadRequests).toBe(0);
 }
 
-async function sendChatMessageForThreadTitle(page: Parameters<typeof sendChatMessage>[0], message: string) {
+type ChatResult = {
+  status: number;
+  reply: string;
+  error?: string;
+  threadId: string;
+  threadDate: string;
+};
+
+/**
+ * Sohbet cevabı: akış (SSE: start, delta..., done ya da error) veya JSON (akış öncesi hatalar, bellek komutları).
+ * Akışta HTTP 200 döner; akış içi hata olayı kendi `status` alanını taşır.
+ */
+async function readChatResponse(response: Response): Promise<ChatResult> {
+  const contentType = response.headers()["content-type"] ?? "";
+
+  if (!contentType.includes("text/event-stream")) {
+    const data = (await response.json().catch(() => ({}))) as {
+      reply?: string;
+      error?: string;
+      threadId?: string;
+      thread?: { id?: string; threadDate?: string };
+    };
+    return {
+      status: response.status(),
+      reply: typeof data.reply === "string" ? data.reply.trim() : "",
+      error: data.error,
+      threadId: data.thread?.id ?? data.threadId ?? "",
+      threadDate: data.thread?.threadDate ?? "",
+    };
+  }
+
+  const body = await response.text();
+  const events = body
+    .replace(/\r\n/g, "\n")
+    .split("\n\n")
+    .map((block) => {
+      const name = block.match(/^event: (.+)$/m)?.[1] ?? "";
+      const data = block
+        .split("\n")
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).trimStart())
+        .join("\n");
+      try {
+        return { name, data: data ? (JSON.parse(data) as Record<string, unknown>) : {} };
+      } catch {
+        return { name, data: {} };
+      }
+    })
+    .filter((event) => event.name);
+  const start = events.find((event) => event.name === "start")?.data as
+    | { threadId?: string; thread?: { threadDate?: string } }
+    | undefined;
+  const done = events.find((event) => event.name === "done")?.data as { reply?: string } | undefined;
+  const failure = events.find((event) => event.name === "error")?.data as { error?: string; status?: number } | undefined;
+
+  return {
+    status: failure?.status ?? response.status(),
+    reply: typeof done?.reply === "string" ? done.reply.trim() : "",
+    error: failure?.error,
+    threadId: start?.threadId ?? "",
+    threadDate: start?.thread?.threadDate ?? "",
+  };
+}
+
+async function sendChatMessage(page: Page, message: string): Promise<ChatResult> {
+  // UI üzerinden gönderip API cevabını beklemek, gerçek chat akışını smoke seviyesinde doğrular.
   const responsePromise = page.waitForResponse(
-    (response) => response.url().includes("/api/ai/chat") && response.request().method() === "POST",
+    (response) => new URL(response.url()).pathname === "/api/ai/chat" && response.request().method() === "POST",
     { timeout: 90_000 },
   );
 
   await page.getByPlaceholder("Bugün ne yapayım?").fill(message);
   await page.getByRole("button", { name: "Mesaj gönder" }).click();
 
-  const response = await responsePromise;
-  const data = (await response.json().catch(() => ({}))) as {
-    reply?: string;
-    error?: string;
-  };
+  const result = await readChatResponse(await responsePromise);
 
-  return {
-    status: response.status(),
-    reply: typeof data.reply === "string" ? data.reply.trim() : "",
-    error: data.error,
-  };
+  if (result.status === 200 && result.reply) {
+    const snippet = result.reply.replace(/\s+/g, " ").trim().slice(0, 80);
+    await page.waitForFunction(
+      (expectedSnippet) => document.body.innerText.replace(/\s+/g, " ").includes(expectedSnippet),
+      snippet,
+      { timeout: 60_000 },
+    );
+  }
+
+  return result;
 }
 
 function expectNoRawAILogLeak(log: AIChatLogRow | undefined, forbiddenTexts: string[] = []) {

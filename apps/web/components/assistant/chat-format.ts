@@ -1,5 +1,5 @@
 import type { AiTone } from "@lumimate/shared";
-import type { ChatMemoryAction, ChatThread, GreetingKind, ThreadDateGroup } from "./types";
+import type { ChatMemoryAction, ChatThread, ChatUsageSummary, GreetingKind, ThreadDateGroup } from "./types";
 
 // Asistan ekranının saf yardımcıları (React yok): thread gruplama, etiketler, bellek eylemi ve tona göre karşılama.
 
@@ -18,15 +18,44 @@ function compareThreads(a: ChatThread, b: ChatThread) {
   return (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0);
 }
 
+function isDefaultTitle(title: string | null | undefined) {
+  const clean = title?.trim().toLocaleLowerCase("tr-TR");
+  return !clean || clean === DEFAULT_THREAD_LABEL.toLocaleLowerCase("tr-TR");
+}
+
 /**
  * Yeni açılan ya da güncellenen (mesaj sonrası başlığı değişen) sohbeti listeye yazar; liste sunucunun sırasında
- * kalır. Eski tarihli bir sohbete yazmak onu başa taşımaz, tarih grupları kronolojik kalır.
+ * kalır. Eski tarihli bir sohbete yazmak onu başa taşımaz, tarih grupları kronolojik kalır. Sunucu sohbetin DB'deki
+ * varsayılan adını ("Yeni sohbet") dönerse listedeki türetilmiş ad (ilk mesajdan) korunur. `keepTitle`: listedeki ad
+ * gelen addan yenidir (istek başladıktan sonra yeniden adlandırıldı), ad değişmez.
  */
-export function upsertThreadInOrder(threads: ChatThread[], thread: ChatThread): ChatThread[] {
+export function upsertThreadInOrder(
+  threads: ChatThread[],
+  thread: ChatThread,
+  { keepTitle = false }: { keepTitle?: boolean } = {},
+): ChatThread[] {
   const next = threads.some((item) => item.id === thread.id)
-    ? threads.map((item) => (item.id === thread.id ? thread : item))
+    ? threads.map((item) =>
+        item.id === thread.id
+          ? {
+              ...thread,
+              title: keepTitle || (isDefaultTitle(thread.title) && !isDefaultTitle(item.title)) ? item.title : thread.title,
+            }
+          : item,
+      )
     : [thread, ...threads];
   return next.sort(compareThreads);
+}
+
+function searchKey(text: string) {
+  return text.normalize("NFKC").toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
+}
+
+/** Geçmiş aramasında sohbet adına göre süzer (Türkçe büyük/küçük harf duyarsız; boş sorgu hepsini döner). */
+export function filterThreadsByQuery(threads: ChatThread[], query: string): ChatThread[] {
+  const key = searchKey(query);
+  if (!key) return threads;
+  return threads.filter((thread) => searchKey(threadLabel(thread)).includes(key));
 }
 
 /** Thread'ler sunucu sırasında (yeniden eskiye) tutulur; sıra korunarak tarihe göre gruplanır. */
@@ -55,6 +84,51 @@ const timeFormatter = new Intl.DateTimeFormat("tr-TR", {
 export function formatThreadTime(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "" : timeFormatter.format(date);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Günlük AI hakkı göstergesi (sohbet ve beslenme ayrıştırması aynı kotayı kullanır).
+
+export type UsageLevel = "calm" | "low" | "out";
+
+/** Az kaldı eşiği: limitin beşte biri (5'te 1, 20'de 4), en az 1. */
+export function usageLevel(usage: Pick<ChatUsageSummary, "limit" | "remaining">): UsageLevel {
+  if (usage.remaining <= 0) return "out";
+  return usage.remaining <= Math.max(1, Math.floor(usage.limit / 5)) ? "low" : "calm";
+}
+
+/** Göstergenin metni: "Bugün 3/5 kaldı"; bitince sıfırlanma saatiyle ("00:00'da yenilenir"). */
+export function usageLabel(usage: ChatUsageSummary) {
+  if (usage.remaining <= 0) {
+    const time = formatThreadTime(usage.resetsAt);
+    return time ? `Bugünkü AI hakkın doldu · ${time}'da yenilenir` : "Bugünkü AI hakkın doldu · Yarın yenilenir";
+  }
+  return `Bugün ${usage.remaining}/${usage.limit} kaldı`;
+}
+
+/** Ekran okuyucu için açık metin. */
+export function usageDescription(usage: ChatUsageSummary) {
+  if (usage.remaining <= 0) return usageLabel(usage);
+  return `Bugün ${usage.limit} AI hakkından ${usage.remaining} tanesi kaldı`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Hızlı komutlar: yalnız boş sohbette görünür, dokununca metni yazma alanına doldurur (göndermez; hak harcanmaz).
+// Lumi read-only'dir: eylem vaat eden (başlat, ekle, tamamla) metin yazılmaz.
+
+export type QuickPrompt = { label: string; text: string };
+
+export function buildQuickPrompts({ openTasks }: { openTasks: number | null }): QuickPrompt[] {
+  const focus: QuickPrompt =
+    openTasks === 0
+      ? { label: "Günü planla", text: "Bugün için kısa bir plan yapalım." }
+      : { label: "1 görev seç", text: "Bugün sadece 1 görev seç." };
+
+  return [
+    { label: "Günü sadeleştir", text: "Bugünümü sadeleştir." },
+    focus,
+    { label: "Nefes egzersizi", text: "Bana kısa bir nefes egzersizi anlat." },
+  ];
 }
 
 type MemoryActionResponse = {

@@ -41,13 +41,19 @@
   border-top: 1px solid var(--track);
 }
 
-.row:disabled {
+.row:disabled,
+.row[data-static] {
   cursor: default;
 }
 
 .rowLabel {
   flex: 1;
   min-width: 0;
+}
+
+/* Günlük AI hakkı bitti: değer uyarı renginde (metin token'ı; iki temada 4.5:1). */
+.rowValue[data-tone="out"] {
+  color: var(--warn-text);
 }
 
 /* Değer sığmazsa (ör. 320 px) kırpılmaz, sağa yaslı ikinci satıra iner; geniş ekranda tek satırdır. */
@@ -112,8 +118,59 @@
 }
 
 @media (hover: hover) and (pointer: fine) and (min-width: 768px) {
-  .row:hover:not(:disabled) {
+  /* Salt okunur satır (data-static, ör. günlük AI hakkı) tıklanabilir görünmez. */
+  .row:hover:not(:disabled):not([data-static]) {
     background-color: var(--tint);
+  }
+}
+
+/* --- Kayıtlı bilgiler paneli: satır ve satır içi düzenleme --------------------
+   Satırın metin bölümü düğmedir (dokununca düzenleme açılır); silme düğmesi yanında ayrı kalır. Düzenleyici cam içinde
+   ikinci bir tint katmanı açmaz: yalnız vurgu kenarı, alan kendi tint yüzeyini taşır. */
+.memEdit {
+  flex: 1 1 auto;
+  align-self: stretch;
+  display: block;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 0 10px 14px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.memEditor {
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--pri) 45%, var(--glass-border));
+  border-radius: 18px;
+}
+
+@media (min-width: 1024px) {
+  .memEdit {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0 6px 16px;
+    border-radius: 16px;
+  }
+
+  .memEditor {
+    padding: 12px;
+    border-radius: 16px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .memEdit:hover > span:last-child {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--ink) 35%, transparent);
+    text-underline-offset: 3px;
   }
 }
 

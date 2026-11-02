@@ -56,7 +56,7 @@ export async function GET(request: Request) {
   const { user } = await getSessionUser(supabase);
 
   if (!user) {
-    return NextResponse.json({ error: "Oturum bulunamadi." }, { status: 401 });
+    return NextResponse.json({ error: "Oturum bulunamadı." }, { status: 401 });
   }
 
   const { data: libraryRow, error } = await supabase

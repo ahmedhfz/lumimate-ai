@@ -659,6 +659,11 @@
     transform 460ms var(--ease-premium);
 }
 
+/* Seçilmemiş çark (kayıtlı doğum günü yok, kullanıcı henüz oynatmadı): değerler sönük, yaş yerine "Henüz seçilmedi". */
+.wheel[data-pristine] .wheelCol {
+  color: var(--ink2);
+}
+
 /* title2 24/30. */
 .age {
   margin: 26px 0 0;
@@ -666,6 +671,10 @@
   line-height: 30px;
   font-weight: 600;
   letter-spacing: -0.015em;
+}
+
+.age[data-pristine] {
+  color: var(--ink2);
 }
 
 /* --- Büyük değer (boy, kilo, günlük kalori): hero 56/60, birim title3 20 ---------- */

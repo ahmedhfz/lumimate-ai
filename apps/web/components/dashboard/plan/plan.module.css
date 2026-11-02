@@ -393,6 +393,7 @@
   border-left: 3px solid var(--pri);
   border-radius: 12px;
   background: var(--tint);
+  transition: box-shadow 200ms ease;
 }
 
 .itemTime {
@@ -709,8 +710,21 @@
   background: var(--track);
 }
 
+/* Satır: solda tamamlama dairesi (TaskCheckButton, 44 px dokunma alanı), sağda detayı açan düğme. */
+.rowLine {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rowCheck {
+  margin-left: -8px;
+}
+
 .row {
   display: flex;
+  min-width: 0;
+  flex: 1;
   width: 100%;
   min-height: 52px;
   align-items: center;
@@ -908,5 +922,10 @@
 
   .row:hover {
     background-color: var(--tint);
+  }
+
+  /* Hafta panosundaki görev kartı tıklanınca görevi açar (PlanWeekBoard). */
+  .item:hover {
+    box-shadow: inset 0 0 0 1px var(--pri);
   }
 }

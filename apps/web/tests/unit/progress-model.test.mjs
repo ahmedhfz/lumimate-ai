@@ -5,6 +5,7 @@ import {
   buildInsightRows,
   buildRankView,
   buildStreakDots,
+  daySummary,
   longDayLabel,
   nextRankLabel,
   numberDativeSuffix,
@@ -228,4 +229,55 @@ test("buildInsightRows rank bilinmiyorsa XP temposundan rank tahmini yapmaz", ()
   const week = summarizeLastSevenDays([stat("2026-10-20", 3, 4, 90), stat(TODAY, 2, 3, 80)], TODAY);
   const pace = buildInsightRows(week, null, []).find((row) => row.key === "xp-pace");
   assert.equal(pace.parts.map((part) => part.text).join(""), "Son 7 günde 170 XP kazandın.");
+});
+
+test("buildInsightRows her içgörüye tek gezinme eylemi verir (Bugün ya da Plan)", () => {
+  const stats = [stat("2026-10-18", 3, 3, 40), stat("2026-10-20", 3, 4, 30), stat(TODAY, 1, 4, 20)];
+  const week = summarizeLastSevenDays(stats, TODAY);
+  const suggestions = ["simplify-today", "start-streak", "energy-break", "keep-rhythm"].map((id) => ({
+    id,
+    title: id,
+    description: "",
+    checks: [],
+    accent: "purple",
+  }));
+  const rows = buildInsightRows(week, buildRankView(profile()), suggestions);
+  const actions = Object.fromEntries(rows.map((row) => [row.key, `${row.action.label} → ${row.action.href}`]));
+
+  assert.deepEqual(actions, {
+    "best-day": "Plana git → /dashboard/plan",
+    // %64 < 70: öneri günlere daha az görev koymak.
+    rhythm: "Plana git → /dashboard/plan",
+    "xp-pace": "Bugün'e git → /dashboard/today",
+    "suggestion-simplify-today": "Bugün'e git → /dashboard/today",
+    "suggestion-start-streak": "Bugün'e git → /dashboard/today",
+    "suggestion-energy-break": "Plana git → /dashboard/plan",
+    "suggestion-keep-rhythm": "Bugün'e git → /dashboard/today",
+  });
+
+  // Güçlü ritimde (≥ %70) sıradaki iş Bugün'de.
+  const strong = buildInsightRows(summarizeLastSevenDays([stat(TODAY, 3, 4, 30)], TODAY), null, []);
+  assert.equal(strong.find((row) => row.key === "rhythm").action.href, "/dashboard/today");
+});
+
+test("daySummary çubuk özetini gerçek sayılardan kurar", () => {
+  const week = summarizeLastSevenDays([stat("2026-10-20", 3, 5, 40), stat(TODAY, 0, 2, 0)], TODAY);
+  const [, , , , , tuesday, today] = week.days;
+
+  assert.deepEqual(daySummary(tuesday), {
+    title: "20 Ekim Salı",
+    detail: ["3 / 5 görev tamamlandı", "40 XP"],
+    planHref: "/dashboard/plan?date=2026-10-20",
+  });
+  // Bugün: başlıkta belirtilir; XP yoksa yazılmaz.
+  assert.deepEqual(daySummary(today), {
+    title: "Bugün, 21 Ekim Çarşamba",
+    detail: ["0 / 2 görev tamamlandı"],
+    planHref: "/dashboard/plan?date=2026-10-21",
+  });
+  // Görev planlanmayan gün.
+  assert.deepEqual(daySummary(week.days[0]).detail, ["Planlanan görev yok"]);
+  // Sayı 1000'i aşınca tr-TR biçimi.
+  const busy = summarizeLastSevenDays([stat(TODAY, 2, 2, 1250)], TODAY);
+  assert.deepEqual(daySummary(busy.days[6]).detail, ["2 / 2 görev tamamlandı", "1.250 XP"]);
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import type { CSSProperties, Ref } from "react";
+import { TaskCheckButton } from "@/components/dashboard/day-flow/TaskCheckButton";
 import { SolarIcon } from "@/components/icons/solar";
 import { longDateLabel, relativeDayLabel, shortDateLabel, taskHex } from "@/components/tasks/task-visuals";
 import type { AppTask } from "@/lib/features/tasks/types";
@@ -15,6 +16,8 @@ type PlanAgendaProps = {
   /** Veri yüklenemedi (hata kartı sayfada); "yükleniyor" yerine kısa bilgi gösterilir. */
   unavailable?: boolean;
   onOpenTask: (task: AppTask) => void;
+  /** Satırın solundaki daire: tek dokunuşla tamamlar / geri alır ("Geri al"lı toast sayfada). */
+  onToggleTask: (task: AppTask) => void;
   onAddTask: () => void;
   style?: CSSProperties;
   ref?: Ref<HTMLElement>;
@@ -32,10 +35,21 @@ function titleLabel(dateKey: string, todayKey: string) {
 }
 
 /**
- * Seçili gün ajandası (P2/P3 "Seçili gün"): başlık, görev sayısı, görev satırları (dokununca görev detayı) ve bu
- * güne görev ekleme. Kök odaklanabilir (tabIndex -1): silmeden sonra panelin odak dönüş yedeği.
+ * Seçili gün ajandası (P2/P3 "Seçili gün"): başlık, görev sayısı, görev satırları (soldaki daire tamamlar, satırın
+ * kalanı görev detayını açar; Gün Akışı ızgarasıyla aynı) ve bu güne görev ekleme. Kök odaklanabilir (tabIndex -1):
+ * silmeden sonra panelin odak dönüş yedeği.
  */
-export function PlanAgenda({ dateKey, todayKey, tasks, unavailable = false, onOpenTask, onAddTask, style, ref }: PlanAgendaProps) {
+export function PlanAgenda({
+  dateKey,
+  todayKey,
+  tasks,
+  unavailable = false,
+  onOpenTask,
+  onToggleTask,
+  onAddTask,
+  style,
+  ref,
+}: PlanAgendaProps) {
   return (
     <section
       ref={ref}
@@ -85,23 +99,25 @@ export function PlanAgenda({ dateKey, todayKey, tasks, unavailable = false, onOp
             const hex = taskHex(task);
             return (
               <li key={task.id}>
-                <button
-                  type="button"
-                  className={styles.row}
-                  onClick={() => onOpenTask(task)}
-                  aria-haspopup="dialog"
-                  aria-label={`${task.startTime}, ${task.title}${done ? ", tamamlandı" : ""}. Ayrıntıları aç`}
-                >
-                  <span className={styles.rowTime}>{task.startTime}</span>
-                  <span
-                    aria-hidden="true"
-                    className={styles.rowDot}
-                    style={{ background: hex, boxShadow: `0 0 10px ${hex}` }}
-                  />
-                  <span className={cn(styles.rowTitle, done && styles.isDone)}>{task.title}</span>
-                  {done ? <SolarIcon name="check-circle" size={18} color="var(--pri)" /> : null}
-                  <SolarIcon name="alt-arrow-right" size={16} className={styles.rowChevron} />
-                </button>
+                <div className={styles.rowLine}>
+                  <TaskCheckButton task={task} onToggle={onToggleTask} className={styles.rowCheck} />
+                  <button
+                    type="button"
+                    className={styles.row}
+                    onClick={() => onOpenTask(task)}
+                    aria-haspopup="dialog"
+                    aria-label={`${task.startTime}, ${task.title}${done ? ", tamamlandı" : ""}. Ayrıntıları aç`}
+                  >
+                    <span className={styles.rowTime}>{task.startTime}</span>
+                    <span
+                      aria-hidden="true"
+                      className={styles.rowDot}
+                      style={{ background: hex, boxShadow: `0 0 10px ${hex}` }}
+                    />
+                    <span className={cn(styles.rowTitle, done && styles.isDone)}>{task.title}</span>
+                    <SolarIcon name="alt-arrow-right" size={16} className={styles.rowChevron} />
+                  </button>
+                </div>
               </li>
             );
           })}

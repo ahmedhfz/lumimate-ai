@@ -112,6 +112,48 @@
   cursor: default;
 }
 
+/* Erken bırakınca tek seferlik kısa sarsıntı (FocusCard). İki eş sınıf art arda bırakışta animasyonu yeniden başlatır.
+   Hareketi azalt açıkken sınıf hiç verilmez (JS); globals.css'teki genel kural da animasyonu kısaltır. */
+.holdNudgeA {
+  animation: lmHoldNudgeA 360ms var(--ease-premium);
+}
+
+.holdNudgeB {
+  animation: lmHoldNudgeB 360ms var(--ease-premium);
+}
+
+@keyframes lmHoldNudgeA {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  45% {
+    transform: translateX(4px);
+  }
+  70% {
+    transform: translateX(-2px);
+  }
+}
+
+@keyframes lmHoldNudgeB {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  45% {
+    transform: translateX(4px);
+  }
+  70% {
+    transform: translateX(-2px);
+  }
+}
+
 /* ---------- Sonra destesi ---------- */
 .deck {
   position: relative;

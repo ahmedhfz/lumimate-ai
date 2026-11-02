@@ -209,8 +209,8 @@ test("gerçek referans verisi yüklenir ve temel gıdalar doğru değerle eşle�
     assert.equal(best.food.kcal, kcal, query);
   }
 
-  // Türkçe adlar: temel gıdalar aramada ilk sırada.
-  assert.equal(searchReference(real, "pirinç")[0].tr, "Pirinç, beyaz, çiğ");
+  // Türkçe adlar: temel gıdalar aramada ilk sırada; suyla pişen gıdada pişmiş hâli önce (nutrition-meal-add.test.mjs).
+  assert.equal(searchReference(real, "pirinç")[0].tr, "Pirinç, beyaz, haşlanmış");
   assert.equal(searchReference(real, "mercimek çorbası")[0].tr, "Mercimek çorbası");
   assert.equal(searchReference(real, "haşlanmış yumurta")[0].tr, "Yumurta, haşlanmış");
   assert.ok(real.foods.filter((entry) => entry.food.tr).length > 2500);

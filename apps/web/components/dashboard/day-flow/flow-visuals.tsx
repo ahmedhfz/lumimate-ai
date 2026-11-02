@@ -119,7 +119,7 @@ export function flowCardFrame(state: FlowState, web = false): CSSProperties {
   };
 }
 
-/** Vurgulu (mavi) görevin adı: görev sürüyorsa "Şu an", henüz başlamadıysa ya da süresi geçtiyse "Sıradaki" (Bugün ile aynı). */
+/** Vurgulu (mavi) görevin adı: görev sürüyorsa "Şu an", henüz başlamadıysa "Sıradaki" (Bugün ile aynı; pickFocusTask). */
 export function flowCurrentWord(live: boolean): string {
   return live ? "Şu an" : "Sıradaki";
 }

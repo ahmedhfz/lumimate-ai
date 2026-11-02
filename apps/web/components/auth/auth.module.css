@@ -301,6 +301,41 @@
   color: var(--ink2);
 }
 
+/* Uyarıdan çıkış bağlantıları (ör. "Giriş yap" · "Şifremi unuttum"): metin boyunda, vuruş alanı ::before ile 44 px. */
+.alertActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 8px 0 2px;
+}
+
+.alertLink {
+  position: relative;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--pri-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  border-radius: 4px;
+}
+
+.alertLink::before {
+  content: "";
+  position: absolute;
+  inset: -13px -9px;
+}
+
+/* "Kodu tekrar gönder" altındaki ipucu (caption 12/16). */
+.resendHint {
+  margin: -4px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--ink2);
+  text-align: center;
+}
+
 /* Şifre gücü: 3 çizgi + etiket. */
 .meter {
   display: flex;
@@ -688,6 +723,12 @@
 
   .resendIcon {
     display: none;
+  }
+
+  .resendHint {
+    margin-top: -6px;
+    font-size: 13px;
+    line-height: 18px;
   }
 
   .pwGroup {

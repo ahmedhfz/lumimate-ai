@@ -123,3 +123,47 @@ test("öğün ekle: arama ve ayrıştırma aynı taslakta birleşir, kalemler ke
   expect(saved.p_items.find((item) => item.name === "Lahmacun")).toMatchObject({ meal: "lunch", source: "ai" });
   expect(saved.p_raw_input).toBe("sabah 2 yumurta, öğlen lahmacun");
 });
+
+test("öğün ekle: Lumi'nin öğünü çipte ve düğmede aynı, mükerrer kalem birleşir, taslak yenilemede korunur", async ({ page }) => {
+  test.skip(!hasE2ECredentials, "E2E_USER_EMAIL ve E2E_USER_PASSWORD olmadan authenticated E2E testleri skip edilir.");
+  const writes = await shieldSupabaseWrites(page);
+  const rice = { id: "e2e-rice", name: "Pirinç, beyaz, haşlanmış", per100: { kcal: 130, protein_g: 2.7, carbs_g: 28.2, fat_g: 0.3 } };
+  const riceItem = (grams: number) =>
+    parsedItem({ meal: "lunch", name: "Pirinç pilavı", quantity: grams, unit: "g", grams, kcal: Math.round(grams * 1.3), value_source: "reference", reference: rice });
+  await page.route("**/api/nutrition/parse", (route) => route.fulfill({ json: { kind: "meal", notes: null, items: [riceItem(100), riceItem(50)] } }));
+
+  await loginWithE2EUser(page);
+  await page.goto("/dashboard/nutrition");
+  const openButton = page.getByRole("button", { name: "Yazarak ekle" });
+  const hasProfile = await openButton.waitFor({ state: "visible", timeout: 20_000 }).then(
+    () => true,
+    () => false,
+  );
+  test.skip(!hasProfile, "E2E hesabında beslenme profili yok.");
+  await openButton.click();
+
+  const sheet = page.getByRole("dialog", { name: "Öğün ekle" });
+  await sheet.getByPlaceholder("Ne yedin? Yaz ya da ara").fill("öğlen 100 g pilav, sonra 50 g daha");
+  await sheet.getByRole("button", { name: /Lumi ile ayrıştır/ }).click();
+
+  // Öğün elle seçilmedi: Lumi'nin öğünü (öğle) çipte işaretli ve seçili, düğme aynı öğünü söyler.
+  await expect(sheet.getByRole("group", { name: "Öğün" }).getByRole("button", { name: "Öğle, Lumi seçti" })).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByRole("button", { name: /^Öğle yemeğine ekle · / })).toBeVisible();
+
+  // Aynı referans iki kez: uyarı ve "Birleştir" (gramlar toplanır).
+  await expect(sheet.getByText("Taslakta zaten var", { exact: true })).toBeVisible();
+  await sheet.getByRole("button", { name: "Pirinç pilavı kalemlerini birleştir" }).click();
+  await expect(sheet.getByText("Taslakta zaten var", { exact: true })).toHaveCount(0);
+  await expect(sheet.getByLabel(/^Pirinç pilavı miktarı/)).toHaveValue("150");
+
+  // Yenilemede taslak (öğün seçimiyle) sessionStorage'dan geri gelir.
+  await page.reload();
+  await page.getByRole("button", { name: "Yazarak ekle" }).click();
+  await expect(sheet.getByText("1 kalem", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await sheet.getByRole("button", { name: /^Öğle yemeğine ekle · / }).click();
+  await expect(sheet).toBeHidden({ timeout: 15_000 });
+
+  const saved = writes.find((write) => write.rpc === "add_meal_entries")?.body as { p_items: { meal: string; grams: number | null }[] };
+  expect(saved.p_items).toEqual([expect.objectContaining({ meal: "lunch", grams: 150 })]);
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith("lumimate:meal-draft:")))).toEqual([]);
+});

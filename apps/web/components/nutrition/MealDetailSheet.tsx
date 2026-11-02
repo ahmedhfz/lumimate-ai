@@ -8,12 +8,15 @@ import { MEAL_LABELS } from "@/lib/features/nutrition/labels";
 import {
   editMealDraft,
   entryToMealDraft,
+  parseDraftNumber,
   startMealDraftEdit,
   validateMealDraft,
+  type MealDraft,
   type MealDraftEdit,
   type MealDraftValues,
 } from "@/lib/features/nutrition/meal-draft";
 import { describeAmount, formatInteger, formatMacroLine, mealStartTime } from "@/lib/features/nutrition/view-model";
+import { CountUpInteger } from "./CountUpInteger";
 import { MealItemEditor } from "./MealItemEditor";
 
 type MealEntry = NutritionDaySummary["entries"][number];
@@ -23,21 +26,56 @@ type MealDetailSheetProps = {
   meal: NutritionMeal | null;
   /** Öğünün günü: saat yalnız o gün girilen kayıtlardan okunur. */
   dayKey: string;
+  /** Bugün: geçmiş günün öğünü "Bugüne tekrar ekle" ile bugüne kopyalanır. */
+  todayKey: string;
   entries: MealEntry[];
   onClose: () => void;
   onAddToMeal: (meal: NutritionMeal) => void;
   onUpdate: (entry: MealEntry, values: MealDraftValues) => Promise<MutationResult<void>>;
   /** Silme sonrası "Geri al" toast'ını sayfa gösterir (silme toast kapanana kadar ertelenir, kalem hemen gizlenir). */
   onDelete: (entry: MealEntry) => Promise<MutationResult<void>>;
+  /** Öğünün kalemlerini bugüne yeniden ekler; başarıda sayfa paneli kapatıp "Geri al"lı toast gösterir. */
+  onRepeatToday: (entries: MealEntry[]) => Promise<MutationResult<unknown>>;
 };
 
-// Öğün detayı (P2 "Öğün detayı", P3 p12): kalemler (dokununca düzenle, çöp kutusu sil + geri al), makro özeti ve
-// "Bu öğüne ekle". Kapanış animasyonu sürerken son açık öğün gösterilir (içerik boşalmaz).
-export function MealDetailSheet({ open, meal, dayKey, entries, onClose, onAddToMeal, onUpdate, onDelete }: MealDetailSheetProps) {
+type EditingState = { id: string; edit: MealDraftEdit; expanded: boolean };
+
+/** Düzenlenen kalemin canlı değerleri (kaydedilecek miktar, kalori ve makrolar; geçersiz alan 0). */
+function draftPreview(draft: MealDraft) {
+  const read = (value: string) => {
+    const parsed = parseDraftNumber(value);
+    return parsed === null || Number.isNaN(parsed) ? null : parsed;
+  };
+  return {
+    amount: describeAmount({ quantity: read(draft.quantity), unit: draft.unit.trim() || null, grams: read(draft.grams) }),
+    kcal: read(draft.kcal) ?? 0,
+    protein_g: read(draft.protein_g) ?? 0,
+    carbs_g: read(draft.carbs_g) ?? 0,
+    fat_g: read(draft.fat_g) ?? 0,
+  };
+}
+
+// Öğün detayı (P2 "Öğün detayı", P3 p12): kalemler (dokununca düzenle, çöp kutusu sil + geri al), makro özeti,
+// geçmiş günde "Bugüne tekrar ekle" ve "Bu öğüne ekle". Düzenleme sade açılır: gram ve öğün; kalemin satırındaki miktar
+// ve kalori kaydedilecek değeri canlı gösterir. Ad, miktar, birim, kalori ve makrolar "Tüm alanlar"dadır (gramı
+// olmayan kalemde gram oranı kurulamadığı için doğrudan açık). Kapanış animasyonu sürerken son açık öğün gösterilir.
+export function MealDetailSheet({
+  open,
+  meal,
+  dayKey,
+  todayKey,
+  entries,
+  onClose,
+  onAddToMeal,
+  onUpdate,
+  onDelete,
+  onRepeatToday,
+}: MealDetailSheetProps) {
   const [shownMeal, setShownMeal] = useState<NutritionMeal | null>(meal);
   // Düzenleme oturumu açılıştaki kayıt değerlerini tutar: gram değişince kcal/makrolar ona oranla güncellenir.
-  const [editing, setEditing] = useState<{ id: string; edit: MealDraftEdit } | null>(null);
+  const [editing, setEditing] = useState<EditingState | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [repeating, setRepeating] = useState(false);
   const [error, setError] = useState("");
   const listRef = useRef<HTMLUListElement>(null);
 
@@ -49,19 +87,32 @@ export function MealDetailSheet({ open, meal, dayKey, entries, onClose, onAddToM
       setShownMeal(meal);
       setEditing(null);
       setError("");
+      setRepeating(false);
     }
   }
 
   const current = shownMeal ?? "breakfast";
   const list = entries.filter((entry) => entry.meal === current);
   const label = MEAL_LABELS[current];
-  const sum = (key: "kcal" | "protein_g" | "carbs_g" | "fat_g") => list.reduce((total, entry) => total + Number(entry[key]), 0);
-  const totalKcal = sum("kcal");
   const time = mealStartTime(list, dayKey);
   const activeEditing = editing && list.some((entry) => entry.id === editing.id) ? editing : null;
+  const preview = activeEditing ? draftPreview(activeEditing.edit.draft) : null;
+  // Toplamlar düzenlenen kalemin canlı değerleriyle: satırdaki kalori ile öğün toplamı tutarlı kalır.
+  const sum = (key: "kcal" | "protein_g" | "carbs_g" | "fat_g") =>
+    list.reduce((total, entry) => total + (preview && entry.id === activeEditing?.id ? preview[key] : Number(entry[key])), 0);
+  const totalKcal = sum("kcal");
+  const pastDay = dayKey !== todayKey;
+  const busy = busyId !== null || repeating;
+
+  const startEdit = (entry: MealEntry) => {
+    const draft = entryToMealDraft(entry);
+    const grams = parseDraftNumber(draft.grams);
+    // Gramı olmayan kalemde gram değişimi kaloriyi ölçekleyemez: tüm alanlar açık başlar.
+    setEditing({ id: entry.id, edit: startMealDraftEdit(draft), expanded: grams === null || Number.isNaN(grams) || grams <= 0 });
+  };
 
   const save = async (entry: MealEntry) => {
-    if (!activeEditing || busyId) return;
+    if (!activeEditing || busy) return;
     const validated = validateMealDraft(activeEditing.edit.draft);
     if (!validated.ok) {
       setError(validated.error);
@@ -79,7 +130,7 @@ export function MealDetailSheet({ open, meal, dayKey, entries, onClose, onAddToM
   };
 
   const remove = async (entry: MealEntry) => {
-    if (busyId) return;
+    if (busy) return;
     setBusyId(entry.id);
     setError("");
     const result = await onDelete(entry);
@@ -93,6 +144,15 @@ export function MealDetailSheet({ open, meal, dayKey, entries, onClose, onAddToM
     listRef.current?.focus({ preventScroll: true });
   };
 
+  const repeatToday = async () => {
+    if (busy || list.length === 0) return;
+    setRepeating(true);
+    setError("");
+    const result = await onRepeatToday(list);
+    setRepeating(false);
+    if (!result.ok) setError(result.error);
+  };
+
   // Alt satır: saat ve kalem sayısı; kalori mobilde sağdaki hapta, ≥1024 bu satırın sonunda. Öğün boşaldıysa (son kalem
   // silindi) alt satır ve hap gösterilmez; listedeki "Bu öğünde kalem kalmadı." yeterli.
   const title = (
@@ -104,7 +164,10 @@ export function MealDetailSheet({ open, meal, dayKey, entries, onClose, onAddToM
           {time ? <span className="whitespace-nowrap">{`${time} ·`}</span> : null}
           {time ? " " : null}
           <span className="whitespace-nowrap">{list.length} kalem</span>
-          <span className="hidden whitespace-nowrap lg:inline">{` · ${formatInteger(totalKcal)} kcal`}</span>
+          <span className="hidden whitespace-nowrap lg:inline">
+            {" · "}
+            <CountUpInteger value={totalKcal} /> kcal
+          </span>
         </span>
       ) : null}
     </span>
@@ -119,7 +182,7 @@ export function MealDetailSheet({ open, meal, dayKey, entries, onClose, onAddToM
       headerExtra={
         list.length ? (
           <span className="glass-tint flex-none rounded-full px-[10px] py-[5px] text-lm-footnote font-semibold lg:hidden">
-            {formatInteger(totalKcal)} kcal
+            <CountUpInteger value={totalKcal} /> kcal
           </span>
         ) : null
       }
@@ -127,8 +190,11 @@ export function MealDetailSheet({ open, meal, dayKey, entries, onClose, onAddToM
       <ul ref={listRef} tabIndex={-1} aria-label={`${label} kalemleri`} className="flex flex-col gap-2 outline-none">
         {list.map((entry) => {
           const isEditing = activeEditing?.id === entry.id;
-          const amount = describeAmount(entry);
+          const live = isEditing ? preview : null;
+          const amount = live ? live.amount : describeAmount(entry);
+          const kcal = live ? live.kcal : entry.kcal;
           const editorId = `meal-entry-editor-${entry.id}`;
+          const fieldsId = `${editorId}-fields`;
 
           return (
             <li key={entry.id} className="glass-tint rounded-[16px]">
@@ -139,23 +205,35 @@ export function MealDetailSheet({ open, meal, dayKey, entries, onClose, onAddToM
                   aria-controls={isEditing ? editorId : undefined}
                   onClick={() => {
                     setError("");
-                    setEditing(isEditing ? null : { id: entry.id, edit: startMealDraftEdit(entryToMealDraft(entry)) });
+                    if (isEditing) setEditing(null);
+                    else startEdit(entry);
                   }}
-                  disabled={busyId !== null}
+                  disabled={busy}
                   className="-my-[6px] -ml-[14px] flex min-h-14 min-w-0 flex-1 flex-col justify-center rounded-[16px] py-[6px] pl-[14px] text-left disabled:cursor-default"
                 >
                   <span className="text-lm-body font-medium [overflow-wrap:anywhere]">{entry.name}</span>
                   {amount ? <span className="lm-mut text-lm-caption font-medium">{amount}</span> : null}
                   <span className="sr-only">{isEditing ? ", düzenlemeyi kapat" : ", düzenle"}</span>
                 </button>
-                <span className="flex-none whitespace-nowrap text-lm-body font-semibold">{formatInteger(entry.kcal)} kcal</span>
+                {/* Düzenlerken kaydedilecek kalori (gram değişince canlı güncellenir). Sayım görseldir; ekran okuyucu
+                    yalnız son değeri duyar. */}
+                <span className="flex-none whitespace-nowrap text-lm-body font-semibold">
+                  <span aria-hidden={isEditing || undefined}>
+                    <CountUpInteger value={kcal} /> kcal
+                  </span>
+                  {isEditing ? (
+                    <span className="sr-only" aria-live="polite">
+                      {`${formatInteger(kcal)} kcal`}
+                    </span>
+                  ) : null}
+                </span>
                 {/* disabled yerine aria-disabled: silme sürerken ya da hata dönünce odak düğmede kalır (body'ye düşmez);
-                    ikinci basışı remove() içindeki busyId koruması yutar. */}
+                    ikinci basışı remove() içindeki busy koruması yutar. */}
                 <IconButton
                   variant="plain"
                   label={`${entry.name} kalemini sil`}
                   onClick={() => remove(entry)}
-                  aria-disabled={busyId !== null || undefined}
+                  aria-disabled={busy || undefined}
                   aria-busy={(busyId === entry.id && !isEditing) || undefined}
                   className="text-lm-rose-text aria-disabled:cursor-default aria-disabled:opacity-50"
                 >
@@ -164,15 +242,28 @@ export function MealDetailSheet({ open, meal, dayKey, entries, onClose, onAddToM
               </div>
               {isEditing && activeEditing ? (
                 <div id={editorId} className="border-t border-lm-track px-[14px] pb-[14px] pt-3">
-                  <MealItemEditor
-                    draft={activeEditing.edit.draft}
-                    idPrefix={`entry-${entry.id}`}
-                    onChange={(key, value) =>
-                      setEditing((prev) => (prev?.id === entry.id ? { ...prev, edit: editMealDraft(prev.edit, key, value) } : prev))
-                    }
-                  />
-                  <div className="mt-3 flex gap-2">
-                    <Button variant="tint" className="flex-1" onClick={() => setEditing(null)} disabled={busyId !== null}>
+                  <div id={fieldsId}>
+                    <MealItemEditor
+                      draft={activeEditing.edit.draft}
+                      idPrefix={`entry-${entry.id}`}
+                      expanded={activeEditing.expanded}
+                      onChange={(key, value) =>
+                        setEditing((prev) => (prev?.id === entry.id ? { ...prev, edit: editMealDraft(prev.edit, key, value) } : prev))
+                      }
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={activeEditing.expanded}
+                    aria-controls={fieldsId}
+                    onClick={() => setEditing((prev) => (prev?.id === entry.id ? { ...prev, expanded: !prev.expanded } : prev))}
+                    className="lm-mut -mx-1 mt-1 inline-flex min-h-11 items-center gap-1 rounded-full px-1 text-lm-footnote font-medium"
+                  >
+                    {activeEditing.expanded ? "Daha az alan" : "Tüm alanlar"}
+                    <SolarIcon name={activeEditing.expanded ? "alt-arrow-up" : "alt-arrow-down"} size={16} />
+                  </button>
+                  <div className="mt-2 flex gap-2">
+                    <Button variant="tint" className="flex-1" onClick={() => setEditing(null)} disabled={busy}>
                       Vazgeç
                     </Button>
                     <Button className="h-11 flex-1 rounded-[16px]" onClick={() => save(entry)} loading={busyId === entry.id}>
@@ -194,7 +285,13 @@ export function MealDetailSheet({ open, meal, dayKey, entries, onClose, onAddToM
       {list.length ? (
         <p className="lm-sub mx-1 mt-[10px]">{formatMacroLine(sum("protein_g"), sum("carbs_g"), sum("fat_g"))}</p>
       ) : null}
-      <Button fullWidth className="mt-4" onClick={() => onAddToMeal(current)}>
+      {pastDay && list.length ? (
+        <Button variant="tint" fullWidth className="mt-4" onClick={repeatToday} loading={repeating} disabled={busyId !== null}>
+          <SolarIcon name="restart" size={20} />
+          Bugüne tekrar ekle
+        </Button>
+      ) : null}
+      <Button fullWidth className={pastDay && list.length ? "mt-2" : "mt-4"} onClick={() => onAddToMeal(current)} disabled={repeating}>
         <SolarIcon name="add-circle" size={20} />
         Bu öğüne ekle
       </Button>

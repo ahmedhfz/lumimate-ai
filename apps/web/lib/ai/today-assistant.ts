@@ -6,10 +6,17 @@ import type { UserMemoryContext } from "@/lib/ai/memory-builder";
 export type AiMessageRole = "user" | "assistant" | "system" | "tool";
 
 export type AiMessageRow = {
+  id?: string;
   role: AiMessageRole;
   content: string;
   created_at: string;
+  /** ai_messages.metadata; "Yeniden yanıtla" cevabında `regenerated: true`. */
+  metadata?: unknown;
 };
+
+function isRegeneratedReply(row: AiMessageRow) {
+  return typeof row.metadata === "object" && row.metadata !== null && (row.metadata as { regenerated?: unknown }).regenerated === true;
+}
 
 export type AssistantReply =
   | { status: "ok"; text: string }
@@ -27,7 +34,11 @@ export { createClaudeClient, describeProviderError, toTokenUsage } from "./anthr
 
 export const TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v3.7";
 
-// Thinking max_tokens'a dahildir; cevap uzunluğunu system prompt sınırlar, bu değer non-streaming güvenli tavandır.
+/** Sağlayıcıdan cevap alınamadığında kullanıcıya gösterilen metin (bağlantı, API hatası, boş cevap). */
+export const LUMI_REPLY_FAILED_MESSAGE = "Lumi'den cevap alınamadı. Biraz sonra tekrar dene.";
+
+// Thinking max_tokens'a dahildir; cevap uzunluğunu system prompt sınırlar. Chat cevabı akışla gelir, ama tavan aynı kalır:
+// cevap ai_messages'a tek satır yazılır ve DB asistan içeriğini 64000 karakterle sınırlar.
 const CLAUDE_MAX_TOKENS = 16000;
 
 /** Kullanıcı mesajının üst sınırı: route yeni mesajı, toClaudeMessages geçmişteki kullanıcı satırlarını bununla keser. */
@@ -127,6 +138,7 @@ export function buildTodayAssistantRequest(
   model: string,
   messages: Anthropic.Beta.BetaMessageParam[],
 ): Anthropic.Beta.MessageCreateParamsNonStreaming {
+  // Tip akışsızdır ama gövde aynıdır: chat route bunu messages.stream() ile gönderir (SDK stream: true ekler).
   // Opus 5.5'te thinking kapatılamaz, sampling parametreleri ve prefill 400 döner; kısa chat için effort low.
   // Safety classifier reddi server-side fallback ile kategoriye uygun modelde tekrar denenir.
   return {
@@ -151,11 +163,17 @@ function limitHistory(messages: AiMessageRow[]) {
   // En yeni satırdan geriye doldurulur; bütçeye sığmayan ilk satırda durulur ki konuşma ortadan kopmasın.
   const turns: { role: "user" | "assistant"; text: string }[] = [];
   let remaining = MAX_HISTORY_TOTAL_LENGTH;
+  let newerRow: AiMessageRow | null = null;
 
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
 
     if (message.role !== "user" && message.role !== "assistant") continue;
+
+    // "Yeniden yanıtla" eski cevabı silmez, ardına yenisini (metadata.regenerated) yazar: eski cevap modele gitmez.
+    const superseded = message.role === "assistant" && newerRow?.role === "assistant" && isRegeneratedReply(newerRow);
+    newerRow = message;
+    if (superseded) continue;
 
     const maxLength = message.role === "user" ? MAX_USER_MESSAGE_LENGTH : MAX_HISTORY_ASSISTANT_MESSAGE_LENGTH;
     const text = truncateText(typeof message.content === "string" ? message.content : "", maxLength);
@@ -243,14 +261,14 @@ export function describeReplyFailure(reply: Exclude<AssistantReply, { status: "o
       return {
         errorType: "provider_max_tokens",
         errorMessage: "Provider reply hit max_tokens.",
-        userMessage: "AI cevabı tamamlanamadı. Sorunu daha kısa sorup tekrar deneyebilirsin.",
+        userMessage: "Lumi'nin cevabı tamamlanamadı. Sorunu daha kısa sorup tekrar deneyebilirsin.",
         httpStatus: 502,
       };
     case "empty":
       return {
         errorType: "empty_provider_reply",
         errorMessage: "Provider returned empty reply.",
-        userMessage: "AI cevabi alinamadi.",
+        userMessage: LUMI_REPLY_FAILED_MESSAGE,
         httpStatus: 502,
       };
   }

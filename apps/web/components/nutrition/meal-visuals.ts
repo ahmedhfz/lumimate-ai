@@ -24,7 +24,7 @@ export const KCAL_RING_STOPS = ["#37C978", "#4E8DF7"] as const;
 export const WEIGHT_TONE_CLASS = { good: "text-lm-ok-text", warn: "text-lm-warn-text", neutral: "text-lm-ink2" } as const;
 
 /**
- * Panellerin iki butonlu alt satırı: 360 px altında uzun etiketler ("Hedefleri onayla", "Akşam yemeğine ekle") yan
+ * Panellerin iki butonlu alt satırı: 360 px altında uzun etiketler ("Elle düzenle", "Akşam yemeğine ekle") yan
  * yana sığmadığı için butonlar tam genişlikte alt alta dizilir (sütunda flex-1 yerine kendi yükseklikleri).
  */
 export const STEP_ACTIONS_CLASS = "flex gap-2 max-[359px]:flex-col max-[359px]:[&>*]:flex-none";

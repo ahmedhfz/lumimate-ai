@@ -15,12 +15,23 @@ import { addDaysToDateKey, isTaskDateKey, type TaskDateKey } from "@lumimate/sha
 import { SolarIcon } from "@/components/icons/solar";
 import { Button, Chip } from "@/components/ui/glass";
 import { categoryDefaultColor, categoryOptions, priorityOptions, taskColorOptions } from "@/lib/features/tasks/constants";
+import type { QuickToken } from "@/lib/features/tasks/quick-parse";
 import type { TaskFormValues } from "@/lib/features/tasks/types";
 import { cn } from "@/lib/utils";
+import {
+  appliedTokens,
+  createFormState,
+  dismissQuickToken,
+  effectiveTitle,
+  moveStartTime,
+  withTitle,
+  type TaskFormState,
+} from "./quick-add";
 import {
   dayNumber,
   lastStepMinute,
   longDateLabel,
+  relativeDayLabel,
   shortDateLabel,
   stepFormTime,
   taskColorHex,
@@ -31,9 +42,20 @@ import {
 // Görev ekle / düzenle formu (prototip P2 "add" sheet, P3 görev paneli). Panel kabuğu (Sheet) dışarıdadır;
 // bu gövde hem TaskFormModal'da hem TaskDetailSheet'in düzenleme görünümünde kullanılır.
 // <1024 mobil düzen (P2), ≥1024 web düzeni (P3): lg: sınıflarıyla aynı DOM.
+//
+// Ekleme hızlıdır: yalnız ad ve "Ekle" görünür; tarih ve saat altta çip olarak özetlenir, gerisi "Ayrıntılar"da
+// katlıdır. Addaki "yarın 9'da", "cuma 14:30" gibi ifadeler yerelde ayrıştırılır (quick-add.ts): ifade alanda
+// vurgulanır, tarih/saat çipi dolu görünür, çipe dokununca geri alınır. Düzenlemede bütün alanlar açıktır.
 
 const stripLength = 28;
 const stepMinutes = 15;
+
+// Hızlı saat çipleri: başlangıcı taşır, süreyi korur.
+const timePresets = [
+  { label: "Sabah", time: "09:00" },
+  { label: "Öğle", time: "13:00" },
+  { label: "Akşam", time: "19:00" },
+] as const;
 
 type DateMode = "today" | "tomorrow" | "pick";
 
@@ -53,7 +75,7 @@ function submitErrorMessage(error: unknown) {
     const message = (error as { message?: unknown }).message;
     if (typeof message === "string" && message.trim()) return message;
   }
-  return "Görev kaydedilemedi.";
+  return "Görev kaydedilemedi. Tekrar dene.";
 }
 
 /** Gün şeridi: bugünden (ya da daha eski seçili günden) 28 gün; seçili gün dışarıda kalırsa şerit ondan başlar. */
@@ -66,14 +88,25 @@ function stripDays(selected: string, todayKey: string): TaskDateKey[] {
   return Array.from({ length: stripLength }, (_, index) => addDaysToDateKey(start, index));
 }
 
+function dateChipLabel(dateKey: string, todayKey: string) {
+  return relativeDayLabel(dateKey, todayKey) ?? shortDateLabel(dateKey, todayKey);
+}
+
 export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel, titleInputRef }: TaskFormBodyProps) {
+  const quick = mode === "create";
   const tomorrowKey = isTaskDateKey(todayKey) ? addDaysToDateKey(todayKey, 1) : todayKey;
-  const [values, setValues] = useState<TaskFormValues>(initialValues);
+  const [form, setForm] = useState<TaskFormState>(() => createFormState(initialValues));
+  const values = form.values;
+  const [detailsOpen, setDetailsOpen] = useState(!quick);
   const [pickOpen, setPickOpen] = useState(
     () => initialValues.dueDate !== todayKey && initialValues.dueDate !== tomorrowKey,
   );
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  // Özet çipinden açılan bölüm: açıldıktan sonra o bölümün seçili düğmesi odaklanır.
+  const [focusSection, setFocusSection] = useState<"date" | "time" | null>(null);
+  const dateGroupRef = useRef<HTMLDivElement>(null);
+  const timeGroupRef = useRef<HTMLDivElement>(null);
   const idPrefix = useId();
   const ids = {
     date: `${idPrefix}-date`,
@@ -82,11 +115,14 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
     category: `${idPrefix}-category`,
     priority: `${idPrefix}-priority`,
     color: `${idPrefix}-color`,
+    details: `${idPrefix}-details`,
   };
 
+  const tokens = quick ? appliedTokens(form, todayKey) : [];
+  const title = quick ? effectiveTitle(form, todayKey) : values.title.trim();
   // Bitiş boşsa (bitişsiz görev) hata yok: kayıt bitişsiz kalır.
   const timeError = Boolean(values.startTime && values.endTime && toMinutes(values.endTime) < toMinutes(values.startTime));
-  const canSubmit = values.title.trim().length > 0 && !timeError && isTaskDateKey(values.dueDate);
+  const canSubmit = title.length > 0 && !timeError && isTaskDateKey(values.dueDate);
   const dateMode: DateMode = pickOpen
     ? "pick"
     : values.dueDate === todayKey
@@ -99,13 +135,54 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
     ? categoryOptions
     : [...categoryOptions, values.category];
 
+  const setValues = (change: (current: TaskFormValues) => TaskFormValues) => {
+    setForm((current) => ({ ...current, values: change(current.values) }));
+  };
+
   const update = <K extends keyof TaskFormValues>(key: K, value: TaskFormValues[K]) => {
     setValues((current) => ({ ...current, [key]: value }));
+  };
+
+  const handleTitle = (title: string) => {
+    if (!quick) {
+      update("title", title);
+      return;
+    }
+    const next = withTitle(form, title, todayKey);
+    setForm(next);
+    // Ayrıştırılan tarih bugün/yarın değilse gün şeridi seçili günü göstersin.
+    if (next.date && next.date !== form.date) {
+      setPickOpen(next.values.dueDate !== todayKey && next.values.dueDate !== tomorrowKey);
+    }
   };
 
   const stepTime = (key: "startTime" | "endTime", delta: number) => {
     setValues((current) => stepFormTime(current, key, delta));
   };
+
+  const pickTime = (key: "startTime" | "endTime", time: string) => {
+    // Başlangıç boşaltılamaz (saatsiz görev bu ekranlarda yok); bitiş boşalınca görev bitişsiz olur.
+    if (key === "startTime") {
+      if (time) setValues((current) => ({ ...current, ...moveStartTime(current, time) }));
+      return;
+    }
+    update("endTime", time);
+  };
+
+  const openSection = (section: "date" | "time") => {
+    setDetailsOpen(true);
+    setFocusSection(section);
+  };
+
+  useEffect(() => {
+    if (!focusSection || !detailsOpen) return;
+    const group = focusSection === "date" ? dateGroupRef.current : timeGroupRef.current;
+    const target =
+      group?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? group?.querySelector<HTMLElement>("button, input");
+    target?.focus({ preventScroll: true });
+    group?.scrollIntoView({ block: "nearest" });
+    setFocusSection(null);
+  }, [focusSection, detailsOpen]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -113,7 +190,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
     setSubmitting(true);
     setSubmitError("");
     try {
-      await onSubmit({ ...values, title: values.title.trim(), description: values.description.trim() });
+      await onSubmit({ ...values, title, description: values.description.trim() });
     } catch (error) {
       setSubmitError(submitErrorMessage(error));
     } finally {
@@ -121,182 +198,241 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
     }
   };
 
+  const dateLabel = dateChipLabel(values.dueDate, todayKey);
+
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col lg:mt-[2px]">
-      <label className="glass-tint lm-field h-[52px] rounded-[16px] lg:h-[54px] lg:pr-4">
-        <span className="sr-only">Görev adı</span>
-        <input
-          ref={titleInputRef}
-          className="lm-in"
-          type="text"
-          autoComplete="off"
-          enterKeyHint="done"
-          placeholder="Örn. Dişçiyi ara"
-          value={values.title}
-          onChange={(event) => update("title", event.target.value)}
-        />
-      </label>
-      <label className="glass-tint lm-field mt-2 h-auto min-h-[52px] items-start rounded-[16px] lg:min-h-[54px] lg:pr-4">
-        <span className="sr-only">Açıklama</span>
-        <SolarIcon name="document-text" size={18} className="mt-[16px] lg:hidden" />
-        <textarea
-          rows={1}
-          className="lm-in h-auto max-h-[152px] min-h-[50px] resize-none py-[13px] text-lm-input [field-sizing:content] lg:min-h-[72px] lg:py-3"
-          placeholder="Açıklama (opsiyonel)"
-          value={values.description}
-          onChange={(event) => update("description", event.target.value)}
-        />
-      </label>
+      <TitleField
+        value={values.title}
+        tokens={tokens}
+        inputRef={titleInputRef}
+        enterKeyHint={quick ? "go" : "done"}
+        onChange={handleTitle}
+      />
 
-      <p id={ids.date} className="lm-cap mt-[14px] lg:mt-4">
-        Tarih
-      </p>
-      <div role="group" aria-labelledby={ids.date} className="mt-2 grid grid-cols-3 gap-2 lg:gap-[6px]">
-        <Chip
-          selected={dateMode === "today"}
-          className="h-11"
-          onClick={() => {
-            setPickOpen(false);
-            update("dueDate", todayKey);
-          }}
-        >
-          Bugün
-        </Chip>
-        <Chip
-          selected={dateMode === "tomorrow"}
-          className="h-11"
-          onClick={() => {
-            setPickOpen(false);
-            update("dueDate", tomorrowKey);
-          }}
-        >
-          Yarın
-        </Chip>
-        <Chip selected={dateMode === "pick"} className="h-11" onClick={() => setPickOpen(true)}>
-          <span className="lg:hidden">{dateMode === "pick" ? shortDateLabel(values.dueDate, todayKey) : "Seç"}</span>
-          <span className="hidden lg:inline">Seç</span>
-        </Chip>
-      </div>
-      {dateMode === "pick" ? (
-        <DateStrip
-          value={values.dueDate}
-          todayKey={todayKey}
-          onChange={(dateKey) => update("dueDate", dateKey)}
-        />
+      {quick ? (
+        <div className="mt-[10px] flex flex-wrap items-center gap-2">
+          {form.date || !detailsOpen ? (
+            <SummaryChip
+              icon="calendar"
+              applied={Boolean(form.date)}
+              label={dateLabel}
+              name="Tarih"
+              onApply={() => openSection("date")}
+              onDismiss={() => setForm((current) => dismissQuickToken(current, "date"))}
+            />
+          ) : null}
+          {form.time || !detailsOpen ? (
+            <SummaryChip
+              icon="clock-circle"
+              applied={Boolean(form.time)}
+              label={values.startTime}
+              name="Saat"
+              onApply={() => openSection("time")}
+              onDismiss={() => setForm((current) => dismissQuickToken(current, "time"))}
+            />
+          ) : null}
+          <button
+            type="button"
+            aria-expanded={detailsOpen}
+            aria-controls={ids.details}
+            onClick={() => setDetailsOpen((open) => !open)}
+            className="lm-link lm-hv ml-auto gap-1 rounded-[14px] px-2"
+          >
+            Ayrıntılar
+            <SolarIcon
+              name="alt-arrow-down"
+              size={16}
+              className={cn("transition-transform duration-[260ms] ease-premium", detailsOpen && "rotate-180")}
+            />
+          </button>
+        </div>
       ) : null}
 
-      <p id={ids.time} className="lm-cap mt-[14px] lg:mt-4">
-        Saat
-      </p>
-      <div role="group" aria-labelledby={ids.time} className="mt-2 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
-        <TimeStepper
-          label="Başlangıç"
-          value={values.startTime}
-          invalid={timeError}
-          describedBy={timeError ? ids.timeError : undefined}
-          onStep={(delta) => stepTime("startTime", delta)}
-        />
-        <TimeStepper
-          label="Bitiş"
-          value={values.endTime}
-          invalid={timeError}
-          describedBy={timeError ? ids.timeError : undefined}
-          onStep={(delta) => stepTime("endTime", delta)}
-        />
-      </div>
-      {timeError ? (
-        <p id={ids.timeError} role="alert" className="lm-err lg:mx-[6px]">
-          Bitiş saati başlangıç saatinden önce olamaz.
-        </p>
-      ) : null}
+      {detailsOpen ? (
+        <div id={ids.details} className={cn("flex flex-col", quick && "animate-lm-fade")}>
+          <label className="glass-tint lm-field mt-2 h-auto min-h-[52px] items-start rounded-[16px] lg:min-h-[54px] lg:pr-4">
+            <span className="sr-only">Açıklama</span>
+            <SolarIcon name="document-text" size={18} className="mt-[16px] lg:hidden" />
+            <textarea
+              rows={1}
+              className="lm-in h-auto max-h-[152px] min-h-[50px] resize-none py-[13px] text-lm-input [field-sizing:content] lg:min-h-[72px] lg:py-3"
+              placeholder="Açıklama (opsiyonel)"
+              value={values.description}
+              onChange={(event) => update("description", event.target.value)}
+            />
+          </label>
 
-      <p id={ids.category} className="lm-cap mt-[14px] lg:mt-4">
-        Kategori
-      </p>
-      <div role="group" aria-labelledby={ids.category} className="mt-2 grid grid-cols-3 gap-2 lg:flex lg:flex-wrap">
-        {categories.map((category) => (
-          <Chip
-            key={category}
-            selected={values.category === category}
-            className="h-11"
-            onClick={() =>
-              setValues((current) => ({
-                ...current,
-                category,
-                color: categoryDefaultColor[category] ?? current.color,
-              }))
-            }
+          <p id={ids.date} className="lm-cap mt-[14px] lg:mt-4">
+            Tarih
+          </p>
+          <div
+            ref={dateGroupRef}
+            role="group"
+            aria-labelledby={ids.date}
+            className="mt-2 grid grid-cols-3 gap-2 lg:gap-[6px]"
           >
-            {category}
-          </Chip>
-        ))}
-      </div>
-
-      <p id={ids.priority} className="lm-cap mt-[14px] lg:mt-4">
-        Öncelik
-      </p>
-      <div role="group" aria-labelledby={ids.priority} className="mt-2 grid grid-cols-4 gap-[6px]">
-        {priorityOptions.map((priority) => (
-          <Chip
-            key={priority.value}
-            selected={values.priority === priority.value}
-            className="h-11 px-1"
-            onClick={() => update("priority", priority.value)}
-          >
-            {priority.label}
-          </Chip>
-        ))}
-      </div>
-
-      <p id={ids.color} className="lm-cap mt-[14px] lg:mt-4">
-        Renk
-      </p>
-      <div
-        role="group"
-        aria-labelledby={ids.color}
-        className="mt-[6px] flex justify-between lg:mt-2 lg:grid lg:grid-cols-6 lg:gap-2"
-      >
-        {taskColorOptions.map((color) => {
-          const selected = values.color === color.value;
-          const hex = taskColorHex[color.value];
-          return (
-            <button
-              key={color.value}
-              type="button"
-              aria-pressed={selected}
-              aria-label={color.label}
-              onClick={() => update("color", color.value)}
-              className="lm-press grid h-11 w-11 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-lm-ink lm-hv lg:flex lg:w-auto lg:min-w-0 lg:items-center lg:justify-center lg:gap-[6px] lg:rounded-[14px] lg:border-[1.5px] lg:border-solid lg:border-lm-glass-border lg:bg-lm-tint lg:px-[6px] lg:text-lm-footnote lg:font-medium lg:aria-pressed:border-lm-pri lg:aria-pressed:bg-lm-pri-soft"
+            <Chip
+              selected={dateMode === "today"}
+              className="h-11"
+              onClick={() => {
+                setPickOpen(false);
+                update("dueDate", todayKey);
+              }}
             >
-              <span
-                aria-hidden="true"
-                className="grid h-[30px] w-[30px] place-items-center rounded-full text-white lg:hidden"
-                style={{
-                  background: hex,
-                  boxShadow: selected
-                    ? `0 0 0 3px var(--bg1), 0 0 0 5px ${hex}`
-                    : "inset 0 1px 0 rgba(255, 255, 255, 0.35)",
-                  transform: selected ? "scale(1.08)" : "none",
-                  transition: "transform 420ms var(--ease-spring), box-shadow 260ms ease",
-                }}
+              Bugün
+            </Chip>
+            <Chip
+              selected={dateMode === "tomorrow"}
+              className="h-11"
+              onClick={() => {
+                setPickOpen(false);
+                update("dueDate", tomorrowKey);
+              }}
+            >
+              Yarın
+            </Chip>
+            <Chip selected={dateMode === "pick"} className="h-11" onClick={() => setPickOpen(true)}>
+              <span className="lg:hidden">{dateMode === "pick" ? shortDateLabel(values.dueDate, todayKey) : "Seç"}</span>
+              <span className="hidden lg:inline">Seç</span>
+            </Chip>
+          </div>
+          {dateMode === "pick" ? (
+            <DateStrip value={values.dueDate} todayKey={todayKey} onChange={(dateKey) => update("dueDate", dateKey)} />
+          ) : null}
+
+          <p id={ids.time} className="lm-cap mt-[14px] lg:mt-4">
+            Saat
+          </p>
+          <div ref={timeGroupRef} role="group" aria-labelledby={ids.time} className="mt-2 flex flex-col gap-2">
+            <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+              <TimeStepper
+                label="Başlangıç"
+                value={values.startTime}
+                invalid={timeError}
+                describedBy={timeError ? ids.timeError : undefined}
+                onStep={(delta) => stepTime("startTime", delta)}
+                onPick={(time) => pickTime("startTime", time)}
+              />
+              <TimeStepper
+                label="Bitiş"
+                value={values.endTime}
+                invalid={timeError}
+                describedBy={timeError ? ids.timeError : undefined}
+                onStep={(delta) => stepTime("endTime", delta)}
+                onPick={(time) => pickTime("endTime", time)}
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-2 lg:gap-[6px]">
+              {timePresets.map((preset) => (
+                <Chip
+                  key={preset.time}
+                  selected={values.startTime === preset.time}
+                  aria-label={`Başlangıç ${preset.label.toLocaleLowerCase("tr")} ${preset.time}`}
+                  className="h-11 gap-[5px] px-2"
+                  onClick={() => pickTime("startTime", preset.time)}
+                >
+                  {preset.label}
+                  <span className="font-normal opacity-80">{preset.time}</span>
+                </Chip>
+              ))}
+            </div>
+          </div>
+          {timeError ? (
+            <p id={ids.timeError} role="alert" className="lm-err lg:mx-[6px]">
+              Bitiş saati başlangıç saatinden önce olamaz.
+            </p>
+          ) : null}
+
+          <p id={ids.category} className="lm-cap mt-[14px] lg:mt-4">
+            Kategori
+          </p>
+          <div role="group" aria-labelledby={ids.category} className="mt-2 grid grid-cols-3 gap-2 lg:flex lg:flex-wrap">
+            {categories.map((category) => (
+              <Chip
+                key={category}
+                selected={values.category === category}
+                className="h-11"
+                onClick={() =>
+                  setValues((current) => ({
+                    ...current,
+                    category,
+                    color: categoryDefaultColor[category] ?? current.color,
+                  }))
+                }
               >
-                {selected ? (
-                  <SolarIcon
-                    name="check"
-                    variant="bold"
-                    size={16}
-                    className="animate-[lmTick_420ms_var(--ease-spring)_both]"
-                  />
-                ) : null}
-              </span>
-              <span aria-hidden="true" className="hidden h-3 w-3 flex-none rounded-full lg:block" style={{ background: hex }} />
-              <span aria-hidden="true" className="hidden truncate lg:inline">
-                {color.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                {category}
+              </Chip>
+            ))}
+          </div>
+
+          <p id={ids.priority} className="lm-cap mt-[14px] lg:mt-4">
+            Öncelik
+          </p>
+          <div role="group" aria-labelledby={ids.priority} className="mt-2 grid grid-cols-4 gap-[6px]">
+            {priorityOptions.map((priority) => (
+              <Chip
+                key={priority.value}
+                selected={values.priority === priority.value}
+                className="h-11 px-1"
+                onClick={() => update("priority", priority.value)}
+              >
+                {priority.label}
+              </Chip>
+            ))}
+          </div>
+
+          <p id={ids.color} className="lm-cap mt-[14px] lg:mt-4">
+            Renk
+          </p>
+          <div
+            role="group"
+            aria-labelledby={ids.color}
+            className="mt-[6px] flex justify-between lg:mt-2 lg:grid lg:grid-cols-6 lg:gap-2"
+          >
+            {taskColorOptions.map((color) => {
+              const selected = values.color === color.value;
+              const hex = taskColorHex[color.value];
+              return (
+                <button
+                  key={color.value}
+                  type="button"
+                  aria-pressed={selected}
+                  aria-label={color.label}
+                  onClick={() => update("color", color.value)}
+                  className="lm-press grid h-11 w-11 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-lm-ink lm-hv lg:flex lg:w-auto lg:min-w-0 lg:items-center lg:justify-center lg:gap-[6px] lg:rounded-[14px] lg:border-[1.5px] lg:border-solid lg:border-lm-glass-border lg:bg-lm-tint lg:px-[6px] lg:text-lm-footnote lg:font-medium lg:aria-pressed:border-lm-pri lg:aria-pressed:bg-lm-pri-soft"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="grid h-[30px] w-[30px] place-items-center rounded-full text-white lg:hidden"
+                    style={{
+                      background: hex,
+                      boxShadow: selected
+                        ? `0 0 0 3px var(--bg1), 0 0 0 5px ${hex}`
+                        : "inset 0 1px 0 rgba(255, 255, 255, 0.35)",
+                      transform: selected ? "scale(1.08)" : "none",
+                      transition: "transform 420ms var(--ease-spring), box-shadow 260ms ease",
+                    }}
+                  >
+                    {selected ? (
+                      <SolarIcon
+                        name="check"
+                        variant="bold"
+                        size={16}
+                        className="animate-[lmTick_420ms_var(--ease-spring)_both]"
+                      />
+                    ) : null}
+                  </span>
+                  <span aria-hidden="true" className="hidden h-3 w-3 flex-none rounded-full lg:block" style={{ background: hex }} />
+                  <span aria-hidden="true" className="hidden truncate lg:inline">
+                    {color.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       {submitError ? (
         <p role="alert" className="lm-err mt-[14px]">
@@ -318,10 +454,141 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
           disabled={!canSubmit}
           className="lg:w-auto lg:flex-[2_1_auto]"
         >
-          {submitting ? "Kaydediliyor" : mode === "edit" ? "Kaydet" : "Görevi ekle"}
+          {submitting ? "Kaydediliyor" : mode === "edit" ? "Kaydet" : "Ekle"}
         </Button>
       </div>
     </form>
+  );
+}
+
+// Başlığın görünür yazımına eşlenmesi gereken hesaplanmış stiller (input UA stilleri kalıtımı keser).
+const mirroredStyles = [
+  "font-family",
+  "font-size",
+  "font-weight",
+  "font-style",
+  "font-stretch",
+  "font-variant",
+  "font-feature-settings",
+  "font-variation-settings",
+  "font-kerning",
+  "letter-spacing",
+  "word-spacing",
+  "text-transform",
+  "text-indent",
+];
+
+type TitleFieldProps = {
+  value: string;
+  /** Başlıktan uygulanan ifadeler: alanda vurgulanır, kayıtta addan çıkar. */
+  tokens: QuickToken[];
+  inputRef?: Ref<HTMLInputElement>;
+  enterKeyHint: "go" | "done";
+  onChange: (value: string) => void;
+};
+
+/**
+ * Görev adı alanı. Uygulanan ifadeler alanın arkasındaki görünmez kopyada (`aria-hidden`) işaretlenir: yazı alanın
+ * kendisidir, kopya yalnız vurgu zeminini çizer; kayma eşitlenir. İfade yoksa kopya çizilmez.
+ */
+function TitleField({ value, tokens, inputRef, enterKeyHint, onChange }: TitleFieldProps) {
+  // Alanın ref'i dışarıya (odak için) verilir; kopya için alan kapsayıcıdan bulunur.
+  const wrapperRef = useRef<HTMLSpanElement>(null);
+  const mirrorRef = useRef<HTMLSpanElement>(null);
+  const hasTokens = tokens.length > 0;
+
+  const syncScroll = useCallback(() => {
+    const input = wrapperRef.current?.querySelector("input");
+    const mirror = mirrorRef.current;
+    if (input && mirror) mirror.scrollLeft = input.scrollLeft;
+  }, []);
+
+  useLayoutEffect(() => {
+    const input = wrapperRef.current?.querySelector("input");
+    const mirror = mirrorRef.current;
+    if (!hasTokens || !input || !mirror) return;
+    const computed = getComputedStyle(input);
+    for (const property of mirroredStyles) mirror.style.setProperty(property, computed.getPropertyValue(property));
+    syncScroll();
+  }, [hasTokens, syncScroll, value]);
+
+  const segments: { text: string; mark: boolean }[] = [];
+  if (hasTokens) {
+    let cursor = 0;
+    for (const token of [...tokens].sort((a, b) => a.start - b.start)) {
+      if (token.start > cursor) segments.push({ text: value.slice(cursor, token.start), mark: false });
+      segments.push({ text: value.slice(token.start, token.end), mark: true });
+      cursor = token.end;
+    }
+    segments.push({ text: value.slice(cursor), mark: false });
+  }
+
+  return (
+    <label className="glass-tint lm-field h-[52px] rounded-[16px] lg:h-[54px] lg:pr-4">
+      <span className="sr-only">Görev adı</span>
+      <span ref={wrapperRef} className="relative flex h-full min-w-0 flex-1">
+        {hasTokens ? (
+          <span
+            ref={mirrorRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre text-transparent"
+          >
+            <span className="flex-none">
+              {segments.map((segment, index) =>
+                segment.mark ? (
+                  <mark
+                    key={index}
+                    className="rounded-[6px] bg-lm-pri/15 text-transparent [box-shadow:0_0_0_2px_color-mix(in_srgb,var(--pri)_15%,transparent)]"
+                  >
+                    {segment.text}
+                  </mark>
+                ) : (
+                  <span key={index}>{segment.text}</span>
+                ),
+              )}
+              {" "}
+            </span>
+          </span>
+        ) : null}
+        <input
+          ref={inputRef}
+          className="lm-in relative"
+          type="text"
+          autoComplete="off"
+          enterKeyHint={enterKeyHint}
+          placeholder="Örn. Yarın 9'da dişçi"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onScroll={syncScroll}
+          onSelect={syncScroll}
+        />
+      </span>
+    </label>
+  );
+}
+
+type SummaryChipProps = {
+  icon: "calendar" | "clock-circle";
+  /** Değer başlıktan geldi: dolu çip, dokununca geri alınır. Değilse dokununca ayrıntılardaki bölüm açılır. */
+  applied: boolean;
+  label: string;
+  name: "Tarih" | "Saat";
+  onApply: () => void;
+  onDismiss: () => void;
+};
+
+function SummaryChip({ icon, applied, label, name, onApply, onDismiss }: SummaryChipProps) {
+  return (
+    <Chip
+      selected={applied || undefined}
+      aria-label={applied ? `${name}: ${label}, addan alındı. Geri almak için dokun` : `${name}: ${label}. Değiştir`}
+      className="h-9 gap-[6px] pl-[10px] pr-3"
+      onClick={applied ? onDismiss : onApply}
+    >
+      <SolarIcon name={icon} size={16} className={applied ? undefined : "text-lm-pri-text"} />
+      {label}
+      {applied ? <SolarIcon name="close" size={14} className="-mr-1 opacity-85" /> : null}
+    </Chip>
   );
 }
 
@@ -428,11 +695,14 @@ type TimeStepperProps = {
   invalid: boolean;
   describedBy?: string;
   onStep: (delta: number) => void;
+  /** Saat seçiciden gelen değer ("HH:MM"; bitiş temizlenince boş). */
+  onPick: (time: string) => void;
 };
 
-// Saat kutusu: −/+ 15 dk (basılı tutunca tekrarlar). P2: 56px, şeffaf mor ikonlar; P3: yuvarlak çerçeveli butonlar.
-// Boş değer (bitişsiz görev) "Yok" yazar; "+" bitiş saati ekler (stepFormTime), "−" pasiftir.
-function TimeStepper({ label, value, invalid, describedBy, onStep }: TimeStepperProps) {
+// Saat kutusu: −/+ 15 dk (basılı tutunca tekrarlar); ortadaki değere dokununca tarayıcının saat seçicisi açılır.
+// P2: 56px, şeffaf mor ikonlar; P3: yuvarlak çerçeveli butonlar. Boş değer (bitişsiz görev) "Yok" yazar; "+" bitiş
+// saati ekler (stepFormTime), "−" pasiftir.
+function TimeStepper({ label, value, invalid, describedBy, onStep, onPick }: TimeStepperProps) {
   const empty = !value;
   const minutes = toMinutes(value);
   return (
@@ -449,12 +719,32 @@ function TimeStepper({ label, value, invalid, describedBy, onStep }: TimeStepper
         describedBy={describedBy}
         onStep={() => onStep(-stepMinutes)}
       />
-      <span aria-live="polite" className="flex min-w-0 flex-col items-center">
-        <span className="text-lm-caption font-medium text-lm-ink2">{label}</span>
-        <span className={cn("text-lm-headline font-semibold lg:text-lm-title3", empty && "text-lm-ink2")}>
-          {empty ? "Yok" : value}
+      {/* Görünür değer seçicinin üstünde durur; seçici (saydam) dokunmayı alır. Klavye odağı halkayı burada çizer. */}
+      <label className="relative flex min-w-0 flex-1 cursor-pointer flex-col items-center rounded-[12px] py-[2px] lm-hv has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-lm-pri">
+        <span aria-live="polite" className="flex min-w-0 flex-col items-center">
+          <span className="text-lm-caption font-medium text-lm-ink2">{label}</span>
+          <span className={cn("text-lm-headline font-semibold lg:text-lm-title3", empty && "text-lm-ink2")}>
+            {empty ? "Yok" : value}
+          </span>
         </span>
-      </span>
+        <input
+          type="time"
+          step={60}
+          aria-label={`${label} saati`}
+          aria-describedby={describedBy}
+          value={value}
+          onChange={(event) => onPick(event.target.value)}
+          onClick={(event) => {
+            // Masaüstü Chromium tıklamada seçiciyi açmaz; destekleyen tarayıcılarda açık çağrılır.
+            try {
+              event.currentTarget.showPicker?.();
+            } catch {
+              /* seçici açılamazsa alan klavyeyle düzenlenebilir kalır */
+            }
+          }}
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        />
+      </label>
       <StepButton
         label={empty ? `${label} saati ekle` : `${label} saatini 15 dakika ileri al`}
         icon="add"

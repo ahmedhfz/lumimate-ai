@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { setAuthEmailHandoff, takeAuthNotice } from "@/components/auth/auth-notice";
+import { setAuthEmailHandoff, takeAuthEmailHandoff, takeAuthNotice } from "@/components/auth/auth-notice";
 import { emailError } from "@/components/auth/auth-validation";
 import { useDelayedRedirect } from "@/components/auth/use-delayed-redirect";
 import { usePrehydrationInput } from "@/components/auth/use-prehydration-input";
@@ -132,12 +132,17 @@ function LoginForm() {
     };
   }, [router]);
 
-  // Şifre yenileme akışından gelindiyse: "Şifren güncellendi" toast'ı ve e-posta ön dolu.
+  // Şifre yenileme akışından gelindiyse: "Şifren güncellendi" toast'ı ve e-posta ön dolu. Kayıtta "Bu e-posta zaten
+  // kayıtlı" uyarısındaki "Giriş yap"tan gelindiyse yazılan e-posta ön dolu (kullanıcı bu arada yazdıysa ezilmez).
   useEffect(() => {
     const notice = takeAuthNotice();
-    if (notice?.kind !== "password-updated") return;
-    if (notice.email) setEmail(notice.email);
-    showToast({ text: "Şifren güncellendi, giriş yapabilirsin.", kind: "done" });
+    const handedOff = takeAuthEmailHandoff();
+    if (notice?.kind === "password-updated") {
+      if (notice.email) setEmail(notice.email);
+      showToast({ text: "Şifren güncellendi, giriş yapabilirsin.", kind: "done" });
+      return;
+    }
+    if (handedOff) setEmail((current) => current || handedOff);
   }, [showToast]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {

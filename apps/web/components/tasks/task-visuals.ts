@@ -102,10 +102,17 @@ function istanbulNowMinutes(): number {
   return value("hour") * 60 + value("minute");
 }
 
-/** Yeni görevin varsayılan saatleri: bugün için bir sonraki tam saat (1 saat), diğer günler 09:00–10:00. */
-export function defaultTaskTimes(dateKey: string, todayKey: string): { startTime: string; endTime: string } {
+/**
+ * Yeni görevin varsayılan saatleri: bugün için şu andan sonraki ilk yarım saat (17:10 → 17:30, 17:40 → 18:00; en geç
+ * 23:30), 1 saat süreli; diğer günler 09:00–10:00.
+ */
+export function defaultTaskTimes(
+  dateKey: string,
+  todayKey: string,
+  nowMinutes: number = istanbulNowMinutes(),
+): { startTime: string; endTime: string } {
   if (dateKey !== todayKey) return { startTime: "09:00", endTime: "10:00" };
-  const start = Math.min(23 * 60, (Math.floor(istanbulNowMinutes() / 60) + 1) * 60);
+  const start = Math.min(23 * 60 + 30, (Math.floor(nowMinutes / 30) + 1) * 30);
   return { startTime: fromMinutes(start), endTime: fromMinutes(Math.min(lastStepMinute, start + 60)) };
 }
 

@@ -10,7 +10,8 @@ import { RowChevron, SettingsSection } from "./settings-ui";
 import styles from "./settings.module.css";
 
 // Ayarlar → Genel: profil kartı, Deneyim (görünüm, yoğunluk, şeffaflık, hareket), Veri ve Gizlilik, Çıkış.
-// <768 P2: "Ayarları temizle" ve "Tanıtımları yeniden göster" Deneyim kartının içinde; ≥768 P3: sağ kolonda
+// <768 P2: "Görünümü varsayılana döndür" (yalnız bu cihazdaki görünüm ayarları; hesap verisine dokunmaz) ve "Tanıtımları
+// yeniden göster" Deneyim kartının içinde; ≥768 P3: sağ kolonda
 // "Veri ve Gizlilik" grubunda. "Verilerimi indir" ve "Hesabı sil" backend'i olmadığı için gösterilmez (SPEC §8).
 
 const appearanceOptions = [
@@ -163,7 +164,7 @@ export function GeneralSettings({
           <div className="flex flex-col gap-d-12 md:hidden">
             <button type="button" className={styles.row} data-size="sm" data-divider="true" onClick={onResetSettings}>
               <SolarIcon name="refresh" size={20} color="var(--pri-text)" />
-              <span className={styles.rowLabel}>Ayarları temizle</span>
+              <span className={styles.rowLabel}>Görünümü varsayılana döndür</span>
             </button>
             <button
               type="button"
@@ -193,7 +194,7 @@ export function GeneralSettings({
             <span className={styles.tile} aria-hidden="true">
               <SolarIcon name="restart" size={18} />
             </span>
-            <span className={styles.rowLabel}>Ayarları temizle</span>
+            <span className={styles.rowLabel}>Görünümü varsayılana döndür</span>
           </button>
           <button
             type="button"

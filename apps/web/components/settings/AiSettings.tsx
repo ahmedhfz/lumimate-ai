@@ -5,10 +5,11 @@ import { Button, ErrorNotice, useRetry } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import { preferenceDefs, preferenceOptionLabel, type PreferenceKey } from "./settings-data";
 import { RowChevron, SettingsSection } from "./settings-ui";
+import { aiUsageValue, useAiUsage } from "./use-ai-usage";
 import type { useMemories, usePreferences } from "./use-settings-data";
 import styles from "./settings.module.css";
 
-// Ayarlar → AI: AI ve Bellek (kayıtlı bilgiler), AI tercihleri (6 satır → seçenek paneli). Prototipteki "Lumi'yi
+// Ayarlar → AI: AI ve Bellek (günlük AI hakkı, kayıtlı bilgiler), AI tercihleri (6 satır → seçenek paneli). Prototipteki "Lumi'yi
 // kişiselleştir" giriş kartı yalnız başlık ve açıklama taşıdığı için kaldırıldı (sekme ve sayfa başlığı aynı şeyi söyler).
 // "Belleği kullan" anahtarı backend'de olmadığı için yok (SPEC §8); bunun yerine Lumi'nin ne zaman kaydettiği tek
 // cümleyle yazılır (panelde tekrar edilmez).
@@ -140,6 +141,20 @@ function PreferenceRows({ preferences, onOpenPreference }: Pick<AiSettingsProps,
   );
 }
 
+// Günlük AI hakkı: salt okunur satır. Hak okunamazsa (ör. sunucu tarafı henüz hazır değil) satır hiç gösterilmez.
+function UsageRow() {
+  const usage = useAiUsage();
+  if (!usage) return null;
+  return (
+    <div className={styles.row} data-size="lg" data-static="">
+      <span className={styles.rowLabel}>Günlük AI hakkı</span>
+      <span className={styles.rowValue} data-tone={usage.remaining > 0 ? undefined : "out"}>
+        {aiUsageValue(usage)}
+      </span>
+    </div>
+  );
+}
+
 export function AiSettings({ memories, preferences, onOpenMemory, onOpenPreference }: AiSettingsProps) {
   return (
     <div className="grid grid-cols-1 md:mt-d-20 md:grid-cols-2 md:gap-x-d-20">
@@ -150,6 +165,7 @@ export function AiSettings({ memories, preferences, onOpenMemory, onOpenPreferen
         className="mt-d-22 md:mt-0"
         cardClassName="flex flex-1 flex-col px-d-16 py-d-4 md:px-d-8"
       >
+        <UsageRow />
         <MemoryOverview memories={memories} onOpenMemory={onOpenMemory} />
       </SettingsSection>
 

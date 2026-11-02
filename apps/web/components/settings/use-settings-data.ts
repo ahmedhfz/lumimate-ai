@@ -6,7 +6,7 @@ import type { UserMemoryManagementRow } from "@/lib/ai/memory-service";
 import { PROFILE_CHANGED_EVENT } from "@/lib/events";
 import { defaultUserPreferences, type UserPreferencePayload } from "@/lib/onboarding/preferences";
 
-// Ayarlar AI sekmesinin verisi: mevcut API rotaları (GET/POST/DELETE /api/ai/memories, GET/PATCH /api/user-preferences).
+// Ayarlar AI sekmesinin verisi: mevcut API rotaları (GET/POST/PATCH/DELETE /api/ai/memories, GET/PATCH /api/user-preferences).
 // Yalnız AI sekmesi ilk açıldığında yüklenir (enabled); sonra sekme değişse de veri tutulur.
 
 export type MemoryRow = UserMemoryManagementRow;
@@ -91,7 +91,32 @@ export function useMemories(enabled: boolean) {
     return { ok: true, data: memory };
   }, []);
 
-  return { status, memories, loadError, reload: load, remove, add };
+  /**
+   * Kaydın içeriğini ve/veya türünü düzenler (PATCH). İyimser değildir: liste yalnız sunucu onaylayınca dönen kayıtla
+   * güncellenir; hata metni (400 geçersiz/hassas, 404 silinmiş, 409 aynısı var) çağırana döner.
+   */
+  const update = useCallback(
+    async (id: string, patch: { content?: string; type?: UserMemoryType }): Promise<ActionResult<MemoryRow>> => {
+      let memory: MemoryRow;
+      try {
+        const response = await fetch("/api/ai/memories", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, ...patch }),
+        });
+        const data = await readJson<{ memory?: MemoryRow; error?: string }>(response);
+        if (!response.ok || !data.memory) return { ok: false, error: data.error || "Bilgi güncellenemedi." };
+        memory = data.memory;
+      } catch {
+        return { ok: false, error: networkError };
+      }
+      setMemories((current) => current.map((item) => (item.id === memory.id ? memory : item)));
+      return { ok: true, data: memory };
+    },
+    [],
+  );
+
+  return { status, memories, loadError, reload: load, remove, add, update };
 }
 
 export function usePreferences(enabled: boolean) {

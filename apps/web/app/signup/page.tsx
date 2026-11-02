@@ -10,8 +10,10 @@ import {
   passwordError,
 } from "@/components/auth/auth-validation";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { setAuthEmailHandoff } from "@/components/auth/auth-notice";
 import { usePrehydrationInput } from "@/components/auth/use-prehydration-input";
 import {
+  AuthAlertLink,
   AuthBackLink,
   AuthCard,
   AuthDivider,
@@ -30,7 +32,8 @@ import { TextField } from "@/components/ui/glass";
 import { createClient } from "@/lib/supabase/client";
 import { getSafeAuthErrorMessage } from "@/lib/supabase/auth-errors";
 
-type AlertMessage = { title: string; description: string };
+/** existingAccount: adres zaten kayıtlı; uyarıda "Giriş yap" ve "Şifremi unuttum" bağlantıları gösterilir. */
+type AlertMessage = { title: string; description: string; existingAccount?: boolean };
 
 const signupMessages = {
   weak_password: {
@@ -39,7 +42,8 @@ const signupMessages = {
   },
   user_already_exists: {
     title: "Bu e-posta zaten kayıtlı",
-    description: "Bu adresle daha önce hesap oluşturulmuş. Giriş yapmayı deneyebilirsin.",
+    description: "Bu adresle daha önce hesap oluşturulmuş. Giriş yapabilir ya da şifreni yenileyebilirsin.",
+    existingAccount: true,
   },
   invalid_email: {
     title: "E-posta geçerli değil",
@@ -66,10 +70,7 @@ function getSignupErrorMessage(error: { code?: string; message?: string }): Aler
     normalizedMessage.includes("already registered") ||
     normalizedMessage.includes("already exists")
   ) {
-    return {
-      ...signupMessages.user_already_exists,
-      description: getSafeAuthErrorMessage(error),
-    };
+    return signupMessages.user_already_exists;
   }
 
   if (normalizedMessage.includes("rate limit") || normalizedMessage.includes("too many")) {
@@ -91,6 +92,11 @@ function getSignupErrorMessage(error: { code?: string; message?: string }): Aler
     ...signupMessages.unexpected,
     description: getSafeAuthErrorMessage(error),
   };
+}
+
+/** signUp başarılı döndü ama kullanıcının hiç kimliği yok: adres zaten kayıtlı (e-posta onayı açıkken). */
+function isExistingAccountResponse(user: { identities?: unknown[] } | null | undefined) {
+  return Boolean(user && Array.isArray(user.identities) && user.identities.length === 0);
 }
 
 function getOAuthRedirectUrl() {
@@ -161,7 +167,7 @@ function SignupForm() {
 
     const cleanEmail = email.trim();
     const supabase = createClient();
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email: cleanEmail,
       password,
       options: {
@@ -175,6 +181,14 @@ function SignupForm() {
     if (error) {
       setBusy(null);
       setAlert(getSignupErrorMessage(error));
+      return;
+    }
+
+    // E-posta onayı açıkken kayıtlı (doğrulanmış) adres hata dönmez: Supabase kimliği olmayan sahte bir kullanıcı döner
+    // (identities: []) ve e-posta gönderilmez. Doğrulama ekranına geçilseydi hiç gelmeyecek kod beklenirdi.
+    if (isExistingAccountResponse(data.user)) {
+      setBusy(null);
+      setAlert(signupMessages.user_already_exists);
       return;
     }
 
@@ -288,7 +302,25 @@ function SignupForm() {
               clearOnChange("confirm");
             }}
           />
-          {alert ? <FormAlert title={alert.title} description={alert.description} /> : null}
+          {alert ? (
+            <FormAlert
+              title={alert.title}
+              description={alert.description}
+              actions={
+                alert.existingAccount ? (
+                  <>
+                    {/* Yazılan e-posta giriş ve şifre yenileme ekranlarında ön dolu açılır (sekmeye özel, URL'siz). */}
+                    <AuthAlertLink href="/login" onClick={() => setAuthEmailHandoff(email.trim())}>
+                      Giriş yap
+                    </AuthAlertLink>
+                    <AuthAlertLink href="/forgot-password" onClick={() => setAuthEmailHandoff(email.trim())}>
+                      Şifremi unuttum
+                    </AuthAlertLink>
+                  </>
+                ) : undefined
+              }
+            />
+          ) : null}
           <AuthSubmit loading={busy === "email"} disabled={busy === "google"}>
             {busy === "email" ? "Hesap oluşturuluyor…" : "Kayıt Ol"}
           </AuthSubmit>

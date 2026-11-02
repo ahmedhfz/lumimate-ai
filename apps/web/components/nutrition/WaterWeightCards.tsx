@@ -22,17 +22,16 @@ type WaterCardProps = {
   waterMl: number;
   targetMl: number;
   canUndo: boolean;
-  busy: boolean;
   onAdd: () => void;
   onUndo: () => void;
 };
 
 // Su (P2/P3): başlık, dalgalı bardak, "1,5 L / 2,5 L", son eklemeyi geri al (−) ve "+ 250 ml". Yüzde yalnız bardağın
-// doluluğu ve ekran okuyucu metnidir; litreyle aynı bilgiyi ikinci kez yazmaz. Düğmeler istek sürerken `disabled`
-// olmaz (odaktaki düğme disabled olunca odak body'ye düşer, art arda Enter boşa gider): "+" yükleniyor gösterir ve
-// tıklamayı yutar, "−" aria-disabled olur; çift isteği sayfadaki busy koruması engeller. Yeni toplam canlı bölgeden
+// doluluğu ve ekran okuyucu metnidir; litreyle aynı bilgiyi ikinci kez yazmaz. Dokunuşlar iyimserdir (use-water-log):
+// bardak ve litre hemen değişir, art arda dokunuşların hepsi sırayla yazılır; düğmeler istek sürerken beklemez. "−"
+// geri alınacak kayıt yokken aria-disabled olur (disabled değil: odak body'ye düşmesin). Yeni toplam canlı bölgeden
 // duyurulur.
-export function WaterGlassCard({ waterMl, targetMl, canUndo, busy, onAdd, onUndo }: WaterCardProps) {
+export function WaterGlassCard({ waterMl, targetMl, canUndo, onAdd, onUndo }: WaterCardProps) {
   const percent = Math.round(getProgressPercent(waterMl, targetMl));
   const ready = useAfterFirstFrame();
 
@@ -64,8 +63,10 @@ export function WaterGlassCard({ waterMl, targetMl, canUndo, busy, onAdd, onUndo
         <IconButton
           variant="tint"
           label="Son eklenen suyu geri al"
-          onClick={onUndo}
-          aria-disabled={!canUndo || busy || undefined}
+          onClick={() => {
+            if (canUndo) onUndo();
+          }}
+          aria-disabled={!canUndo || undefined}
           className="aria-disabled:cursor-default aria-disabled:opacity-50"
         >
           <SolarIcon name="minus-circle" size={20} className="md:hidden" />
@@ -74,7 +75,6 @@ export function WaterGlassCard({ waterMl, targetMl, canUndo, busy, onAdd, onUndo
         <Button
           variant="tint"
           onClick={onAdd}
-          loading={busy}
           aria-label={`+ ${WATER_STEP_ML} ml su ekle`}
           className="min-w-0 flex-1 px-2"
         >

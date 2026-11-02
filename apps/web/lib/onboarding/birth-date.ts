@@ -52,6 +52,18 @@ export function birthPartsFromKey(key: string | null | undefined): BirthParts | 
   return { y: Number(match[1]), m: Number(match[2]), d: Number(match[3]) };
 }
 
+/**
+ * Çarkın açılış durumu. Kayıtlı doğum günü varsa o tarih seçilmiş sayılır. Yoksa çark varsayılan tarihte ama "seçilmedi"
+ * açılır: kullanıcı çarkı oynatana kadar adım ilerlemez (varsayılan yaş beslenme hedeflerine sessizce gitmesin).
+ */
+export function initialBirthSelection(
+  knownKey: string | null | undefined,
+  todayKey: string,
+): { parts: BirthParts; chosen: boolean } {
+  const known = birthPartsFromKey(knownKey);
+  return { parts: clampBirthParts(known ?? DEFAULT_BIRTH_PARTS, todayKey), chosen: known !== null };
+}
+
 export function birthKeyFromParts(parts: BirthParts): TaskDateKey {
   return `${String(parts.y).padStart(4, "0")}-${String(parts.m).padStart(2, "0")}-${String(parts.d).padStart(2, "0")}` as TaskDateKey;
 }

@@ -112,6 +112,14 @@ Tasarım sistemi ve UI kuralları `DESIGN_SYSTEM.md` içindedir.
 - Web dashboard sayfaları ihtiyaç duydukları tarih aralığını `useDashboardTaskRange` / `useDashboardDefaultTaskRange` ile bildirir; Plan'ın seçtiği aralık diğer sayfalara taşınmaz ve yalnız en son task/analytics isteği state'e yazar.
 - App modeli `apps/web/lib/features/tasks` mapper/selector katmanında üretilir.
 - Task create/update/complete/archive/restore RPC/service sınırında kalır.
+- Web görev yazmaları iyimserdir (`lib/features/tasks/mutation-controller.ts`, kanca `use-dashboard-data.ts`):
+  - Değişiklik ana listeye ve bugün görüntüsüne hemen uygulanır. Havadaki okuma (ör. Plan'da aralık değişimi) atılmaz: sonucu gelince bekleyen değişiklikler değişiklik günlüğünden (`OptimisticJournal`) üstüne yeniden uygulanır. Bir değişiklik, sonucundan sonra başlayan ilk başarılı okumaya kadar günlükte kalır. RPC'ler `mutation-queue.ts` sıra kuyruğundan tek tek gider ("Geri al" ilk isteğin önüne geçmez). Başarıda profil/analitik yenilenir; liste yalnız kuyruk boşalınca sunucudan yeniden okunur ve son durum kesinleşir. Gösterilen liste varken bu arka plan okuması düşerse (ör. çevrimdışı) liste silinmez.
+  - Hata olursa yalnız o işlemin değişikliği geri alınır (araya giren işlemler korunur).
+  - `saveTask` (ekle, düzenle, ertele) sunucuyu beklemeden döner: panel hemen kapanır, toast hemen çıkar. Sunucu hatası `taskNotice` olarak yayımlanır, `TaskNoticeToast` "Görev eklenemedi · Tekrar dene" gösterir. `toggleTask`, `deleteTask` ve `undoDeleteTask` sonucu sunucu cevabıyla döner; hatayı çağıran gösterir.
+  - Silme `deletedTask`'ı silmeyle aynı anda doldurur ("Geri al" toast'ı hemen çıkar). Toast o silmeye bağlıdır: yeni işlemin toast'ı yerini alınca kapanır ve `dismissDeletedTask(task)` yalnız o silmeyi temizler. "Geri al" görevi hemen geri getirir; geri yükleme hatasında görev yeniden kalkar.
+  - Yeni görev sunucu cevabına kadar geçici kimlikle (`tmp-…`) listededir ve oturum boyunca bu kimlikle kalır: açık panel ve liste anahtarı değişmez, sunucudan okunan liste `TaskIdRegistry.toClient` ile geri eşlenir. Bu arada yapılan tamamlama/silme kuyrukta oluşturmanın ardından sunucu kimliğiyle gider; oluşturma başarısızsa bu bağlı istekler sunucuya gönderilmez.
+  - Hata metinleri `lib/features/tasks/feedback.ts`: tarayıcı çevrimdışıysa "Bağlantı yok · …", değilse ne olmadığı ve "Tekrar dene".
+- Hızlı ekleme: görev adındaki Türkçe tarih/saat ifadesi ("yarın 9'da", "cuma 14:30", "bugün akşam") tarayıcıda, AI'sız ayrıştırılır (`lib/features/tasks/quick-parse.ts`); form ifadeyi vurgular, tarih/saati uygular ve kayıtta addan çıkarır, çipten geri alınabilir (`components/tasks/quick-add.ts`).
 - XP/rank/streak etkileri client UI içine yayılmaz.
 - Reports/Streak `get_task_dashboard_analytics` üzerinden exact 14 günlük haftalık ve 10 günlük recent aggregate okur; güncel seri istek günü (`p_today`) üzerinden canlı hesaplanır, `streaks.current_count` mutation olmayan günlerde bayat kalabileceği için okunmaz. Rekor seri de `p_today`'e kadar ardışık tamamlanmış günlerden canlı hesaplanır; ileri tarihli tamamlanmış günler sayılmaz ve `streaks.best_count` okunmaz. Incomplete/error durumda sahte sıfır metrik render edilmez.
 - Aynı kullanıcı progress mutation'ları `app_private.lock_user_progress` transaction advisory lock'u ile serialize edilir. Delete undo `app_private.task_delete_snapshots` üzerinden aynı task ID ve ilişkileri korur.
@@ -156,7 +164,7 @@ Kurallar:
 
 ## AI / LLM
 
-- Ana route: `apps/web/app/api/ai/chat/route.ts`.
+- Ana route: `apps/web/app/api/ai/chat/route.ts`. İstek `Accept: text/event-stream` taşırsa yanıt SSE'dir (`start → delta… → done | error`), taşımazsa tek JSON. Sohbet (thread) ilk mesajla açılır; boş sohbet kaydı oluşmaz. `GET /api/ai/usage` günlük AI hakkını kotayı tüketmeden okur: `{ usage: { limit, used, remaining, resetsAt } }`. Ayrıntılı sözleşme ve hata durumları: `docs/AI_OBSERVABILITY.md` (Route Davranışı).
 - Provider: Anthropic Claude API (`@anthropic-ai/sdk`); chat modeli `ANTHROPIC_MODEL` env'inden okunur, varsayılan `claude-sonnet-5-5`. Safety classifier reddi için server-side fallback (`fallbacks: "default"`) açıktır.
 - GET/POST auth gerektirir.
 - Yeni kullanıcı mesajı en çok 1200 karaktere kesilir (`lib/ai/today-assistant.ts` `MAX_USER_MESSAGE_LENGTH`). Thread geçmişi modele sınırlı gider: kullanıcı satırı 1200, asistan satırı 4000, toplam 16000 karakter; en yeni satırdan geriye doldurulur. Veritabanı da `ai_messages.content` uzunluğunu sınırlar (kullanıcı 1200, asistan 64000) ve authenticated yalnız route'un yazdığı kolonlara insert edebilir.

@@ -5,6 +5,7 @@ import { Sheet, useToast } from "@/components/ui/glass";
 import { categoryDefaultColor } from "@/lib/features/tasks/constants";
 import { AppTask, TaskFormValues, getTodayDateKey } from "@/lib/task-data";
 import { TaskFormBody } from "./TaskForm";
+import { TaskNoticeToast } from "./TaskNoticeToast";
 import { prefersFieldAutofocus, useOpenSession } from "./task-hooks";
 import { TaskToastScope } from "./task-toast";
 import { dativeDayLabel, defaultTaskTimes, taskToFormValues } from "./task-visuals";
@@ -34,8 +35,10 @@ function createValues(dateKey: string, todayKey: string, initialTitle = ""): Tas
 
 /**
  * Görev ekle / düzenle paneli (Liquid Glass Sheet: <1024 alttan panel, ≥1024 ortalı diyalog).
- * Prop API'si eski modal ile aynıdır. Başarılı kayıttan sonra genel toast'ı kendisi gösterir
- * ("Görev eklendi" / "Görev güncellendi"); sayfa ayrıca toast göstermemeli.
+ * Prop API'si eski modal ile aynıdır. Kaydetme iyimserdir (saveTask sunucuyu beklemez): panel hemen kapanır ve
+ * genel toast'ı kendisi gösterir ("Görev eklendi" / "Görev güncellendi"); sayfa ayrıca toast göstermemeli.
+ * Sunucu hatası sonradan gelir: TaskNoticeToast "Görev eklenemedi · Tekrar dene" gösterir (kabuktaki panel her
+ * dashboard sayfasında bağlı olduğu için köprü burada da durur).
  */
 export function TaskFormModal(props: TaskFormModalProps) {
   return (
@@ -80,25 +83,28 @@ function TaskFormModalPanel({ open, mode, task, defaultDate, initialTitle, onClo
   };
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title={editing ? "Görevi düzenle" : "Yeni görev"}
-      size="lg"
-      initialFocusRef={focusRef}
-    >
-      <TaskFormBody
-        key={`${session}:${editing?.id ?? "new"}`}
-        mode={editing ? "edit" : "create"}
-        initialValues={initialValues}
-        todayKey={todayKey}
-        onSubmit={handleSubmit}
-        onCancel={onClose}
-        titleInputRef={(element) => {
-          // Masaüstünde başlık alanı odak alır; dokunmatikte klavye paneli kapatmasın diye panel odaklanır.
-          focusRef.current = element && !editing && prefersFieldAutofocus() ? element : null;
-        }}
-      />
-    </Sheet>
+    <>
+      <TaskNoticeToast />
+      <Sheet
+        open={open}
+        onClose={onClose}
+        title={editing ? "Görevi düzenle" : "Yeni görev"}
+        size="lg"
+        initialFocusRef={focusRef}
+      >
+        <TaskFormBody
+          key={`${session}:${editing?.id ?? "new"}`}
+          mode={editing ? "edit" : "create"}
+          initialValues={initialValues}
+          todayKey={todayKey}
+          onSubmit={handleSubmit}
+          onCancel={onClose}
+          titleInputRef={(element) => {
+            // Masaüstünde başlık alanı odak alır; dokunmatikte klavye paneli kapatmasın diye panel odaklanır.
+            focusRef.current = element && !editing && prefersFieldAutofocus() ? element : null;
+          }}
+        />
+      </Sheet>
+    </>
   );
 }

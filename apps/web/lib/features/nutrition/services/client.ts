@@ -90,22 +90,26 @@ export async function saveNutritionProfile(
   return { ok: true, data: undefined };
 }
 
-/** Onay kartının "Ekle"si: bütün kalemler tek transaction'da yazılır, biri geçersizse hiçbiri yazılmaz. */
+/**
+ * Onay kartının "Ekle"si: bütün kalemler tek transaction'da yazılır, biri geçersizse hiçbiri yazılmaz. Başarıda yazılan
+ * kalemlerin kimlikleri döner ("Geri al" bunları siler); cevapta satır yoksa liste boştur.
+ */
 export async function addMealEntries(
   supabase: SupabaseAppClient,
   eatenOn: TaskDateKey,
   items: MealEntryInput[],
   rawInput: string | null,
-): Promise<MutationResult<void>> {
-  let { error } = await insertMealEntries(supabase, eatenOn, items, rawInput);
+): Promise<MutationResult<string[]>> {
+  let { data, error } = await insertMealEntries(supabase, eatenOn, items, rawInput);
 
   // Ayrıştırma ile onay arasında bağlı kütüphane kalemi silindiyse (P0002) kalemler bağlantısız bir kez daha denenir.
   if (error?.code === "P0002" && items.some((item) => item.food_id)) {
-    ({ error } = await insertMealEntries(supabase, eatenOn, items.map((item) => ({ ...item, food_id: null })), rawInput));
+    ({ data, error } = await insertMealEntries(supabase, eatenOn, items.map((item) => ({ ...item, food_id: null })), rawInput));
   }
 
   if (error) return { ok: false, error: getNutritionErrorMessage(error, "Öğün kaydedilemedi.") };
-  return { ok: true, data: undefined };
+  const ids = Array.isArray(data) ? data.map((row) => row?.id).filter((id): id is string => typeof id === "string") : [];
+  return { ok: true, data: ids };
 }
 
 function insertMealEntries(supabase: SupabaseAppClient, eatenOn: TaskDateKey, items: MealEntryInput[], rawInput: string | null) {
@@ -140,6 +144,18 @@ export async function deleteMealEntry(supabase: SupabaseAppClient, entryId: stri
   const { error } = await supabase.rpc("delete_meal_entry", { p_entry_id: entryId });
 
   if (error) return { ok: false, error: getNutritionErrorMessage(error, "Kalem silinemedi.") };
+  return { ok: true, data: undefined };
+}
+
+/**
+ * Eklenen kalemlerin "Geri al"ı: kalemler tek tek silinir (toplu silme RPC'si yok). Kalem zaten yoksa (P0002: arada
+ * silinmiş) istenen sonuç oluşmuştur, başarı sayılır. Bir silme başarısız olursa diğerleri yine denenir, hata döner.
+ */
+export async function deleteMealEntries(supabase: SupabaseAppClient, entryIds: readonly string[]): Promise<MutationResult<void>> {
+  const results = await Promise.all(entryIds.map((id) => supabase.rpc("delete_meal_entry", { p_entry_id: id })));
+  const failed = results.find(({ error }) => error && error.code !== "P0002");
+
+  if (failed?.error) return { ok: false, error: getNutritionErrorMessage(failed.error, "Kalemler geri alınamadı.") };
   return { ok: true, data: undefined };
 }
 
@@ -245,52 +261,19 @@ export async function rememberBarcodeFood(
   return { ok: true, data: undefined };
 }
 
-export type RecentMealEntry = {
-  name: string;
-  grams: number | null;
-  unit: string | null;
-  quantity: number | null;
-  kcal: number;
-  protein_g: number;
-  carbs_g: number;
-  fat_g: number;
-  food_id: string | null;
-};
-
-/** "Son yediklerin": son kalemler, en yeniden eskiye (aynı adlılar istemcide tekilleştirilir). */
-export async function fetchRecentMealEntries(supabase: SupabaseAppClient, limit = 40): Promise<DataResult<RecentMealEntry[]>> {
-  const { data, error } = await supabase
-    .from("meal_entries")
-    .select("name, grams, unit, quantity, kcal, protein_g, carbs_g, fat_g, food_id")
-    .order("created_at", { ascending: false })
-    .limit(limit);
-
-  if (error) return { status: "error", error: getNutritionErrorMessage(error, "Son yediklerin alınamadı.") };
-  return {
-    status: "ready",
-    data: (data ?? []).map((row) => ({
-      ...row,
-      grams: row.grams === null ? null : Number(row.grams),
-      quantity: row.quantity === null ? null : Number(row.quantity),
-      kcal: Number(row.kcal),
-      protein_g: Number(row.protein_g),
-      carbs_g: Number(row.carbs_g),
-      fat_g: Number(row.fat_g),
-    })),
-  };
-}
-
-export async function addWaterLog(supabase: SupabaseAppClient, day: TaskDateKey, amountMl: number): Promise<MutationResult<void>> {
-  const { error } = await supabase.rpc("add_water_log", { p_logged_on: day, p_amount_ml: amountMl });
+/** Su ekler; başarıda yazılan kaydın kimliği döner (cevapta yoksa null): yazılan kayıt sayfa yenilenmeden geri alınabilir. */
+export async function addWaterLog(supabase: SupabaseAppClient, day: TaskDateKey, amountMl: number): Promise<MutationResult<string | null>> {
+  const { data, error } = await supabase.rpc("add_water_log", { p_logged_on: day, p_amount_ml: amountMl });
 
   if (error) return { ok: false, error: getNutritionErrorMessage(error, "Su kaydedilemedi.") };
-  return { ok: true, data: undefined };
+  return { ok: true, data: typeof data?.id === "string" ? data.id : null };
 }
 
+/** Su kaydını siler. Kayıt zaten yoksa (P0002: başka sekmede silinmiş) istenen sonuç oluşmuştur, başarı sayılır. */
 export async function deleteWaterLog(supabase: SupabaseAppClient, logId: string): Promise<MutationResult<void>> {
   const { error } = await supabase.rpc("delete_water_log", { p_log_id: logId });
 
-  if (error) return { ok: false, error: getNutritionErrorMessage(error, "Su kaydı geri alınamadı.") };
+  if (error && error.code !== "P0002") return { ok: false, error: getNutritionErrorMessage(error, "Su kaydı geri alınamadı.") };
   return { ok: true, data: undefined };
 }
 

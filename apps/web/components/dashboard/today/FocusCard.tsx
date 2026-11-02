@@ -1,12 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { SolarIcon } from "@/components/icons/solar";
+import { useLmReducedMotion } from "@/components/ui/glass";
 import type { AppTask } from "@/lib/features/tasks/types";
 import { cn } from "@/lib/utils";
 import { etaLabel, focusMetaLabel, type FocusPhase } from "./today-model";
 import styles from "./today.module.css";
 
 const HOLD_MS = 850;
+/** Erken bırakınca "Biraz daha basılı tut" ipucunun süresi. */
+const NUDGE_MS = 1500;
 
 // P2/P3 fxMap: tamamlanınca içerik sola bulanıklaşarak çıkar, sıradaki sağdan gelir.
 const phaseStyle: Record<FocusPhase, CSSProperties> = {
@@ -41,15 +45,28 @@ type FocusCardProps = {
   /** Görev listesi okunamadı: "görev yok" yerine dürüst bir yüklenemedi durumu (yeniden deneme sayfadaki uyarıda). */
   error?: boolean;
   taskCount: number;
+  /** Süresi geçmiş açık görev sayısı ("Kaçırılanlar · N" hapı; 0 iken hap yok). */
+  missedCount: number;
   nowMinutes: number | null;
   onComplete: (task: AppTask) => void;
+  /** Başlığa dokununca görev detayı. */
+  onOpenTask: (task: AppTask) => void;
+  /** "Yarına ertele" (ikincil). */
+  onPostpone: (task: AppTask) => void;
+  /** Erteleme sürüyor (düğme meşgul). */
+  postponing: boolean;
+  /** "Kaçırılanlar" hapı: listeyi açar (tek tek açma ya da toplu "Yarına taşı"). */
+  onOpenMissed: () => void;
   onAddTask: () => void;
 };
 
 /**
- * "Sıradaki" odak kartı (P2 mobil / P3 web): başlık, altında saat aralığı · kategori · öncelik ve kalan süre hapı,
- * "Tamamlamak için basılı tut" butonu. Basılı tutma 850 ms; klavyede Enter/Boşluk doğrudan tamamlar.
- * Görev kalmadıysa "Bugünü tamamladın", hiç görev yoksa ilk görevi ekleme çağrısı (başlık + buton, açıklama yok).
+ * "Sıradaki" odak kartı (P2 mobil / P3 web): başlık (dokununca detay), altında saat aralığı · kategori · öncelik ve kalan
+ * süre hapı, "Tamamlamak için basılı tut" butonu, altında "Yarına ertele" ve varsa "Kaçırılanlar · N" hapı. Odak şu an
+ * süren ya da en yakın gelecek görevdir (pickFocusTask); süresi geçenler hapta toplanır. Basılı tutma 850 ms; erken
+ * bırakınca kısa sarsıntı ve "Biraz daha basılı tut"; klavyede Enter/Boşluk doğrudan tamamlar.
+ * Açık görev kalmadıysa "Bugünü tamamladın", yalnız kaçırılanlar kaldıysa "Sırada görev yok" + hap, hiç görev yoksa
+ * ilk görevi ekleme çağrısı (başlık + buton, açıklama yok).
  */
 export function FocusCard({
   task,
@@ -58,8 +75,13 @@ export function FocusCard({
   loading,
   error = false,
   taskCount,
+  missedCount,
   nowMinutes,
   onComplete,
+  onOpenTask,
+  onPostpone,
+  postponing,
+  onOpenMissed,
   onAddTask,
 }: FocusCardProps) {
   const sectionRef = useRef<HTMLElement>(null);
@@ -67,10 +89,20 @@ export function FocusCard({
   // Odak kartın içindeyken son görev tamamlanırsa basılı tut butonu DOM'dan kalkar ve odak body'ye düşer.
   // Odak kart içinde son kez görüldüyse yeni görünümün başlığına taşınır (klavye/ekran okuyucu yerini kaybetmez).
   const focusInside = useRef(false);
-  const view = loading ? "loading" : error ? "error" : task ? "task" : taskCount > 0 ? "done" : "empty";
+  const view = loading
+    ? "loading"
+    : error
+      ? "error"
+      : task
+        ? "task"
+        : missedCount > 0
+          ? "missed"
+          : taskCount > 0
+            ? "done"
+            : "empty";
 
   useEffect(() => {
-    if (view !== "done" && view !== "empty") return;
+    if (view !== "done" && view !== "empty" && view !== "missed") return;
     const active = document.activeElement;
     if (focusInside.current && (!active || active === document.body)) endHeadingRef.current?.focus();
   }, [view]);
@@ -117,7 +149,30 @@ export function FocusCard({
         // Yeniden deneme sayfanın üstündeki uyarıda; burada yalnız durum.
         <h2 className={cn(titleClass, "relative")}>Görevlerin yüklenemedi</h2>
       ) : task ? (
-        <FocusTask task={task} phase={phase} burst={burst} nowMinutes={nowMinutes} onComplete={onComplete} />
+        <FocusTask
+          task={task}
+          phase={phase}
+          burst={burst}
+          nowMinutes={nowMinutes}
+          onComplete={onComplete}
+          onOpenTask={onOpenTask}
+          onPostpone={onPostpone}
+          postponing={postponing}
+          missed={missedCount > 0 ? <MissedPill count={missedCount} onOpen={onOpenMissed} /> : null}
+        />
+      ) : missedCount > 0 ? (
+        // Açık görevlerin hepsinin saati geçti: odak yok; kaçırılanlar hapı ve yeni görev.
+        <div className="lm-rise relative flex flex-col">
+          <h2 ref={endHeadingRef} tabIndex={-1} className={cn(titleClass, "outline-none")}>
+            Sırada görev yok
+          </h2>
+          <div className="mt-[16px] flex flex-wrap items-center gap-[10px] md:mt-[18px]">
+            <MissedPill count={missedCount} onOpen={onOpenMissed} />
+            <button type="button" className="lm-btn2 glass-tint lm-hv rounded-full" onClick={onAddTask}>
+              Görev ekle
+            </button>
+          </div>
+        </div>
       ) : taskCount > 0 ? (
         <div className="lm-rise relative flex flex-col">
           <h2 ref={endHeadingRef} tabIndex={-1} className={cn(titleClass, "outline-none")}>
@@ -162,21 +217,53 @@ function FocusSkeleton() {
   );
 }
 
+/** "Kaçırılanlar · N": süresi geçmiş açık görevler; dokununca liste (tek tek açma ya da toplu "Yarına taşı"). */
+function MissedPill({ count, onOpen }: { count: number; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      className="lm-chip glass-tint lm-hv gap-[6px] pl-[12px] pr-[10px] text-[var(--warn-text)]"
+      aria-haspopup="dialog"
+      aria-label={`Kaçırılanlar: ${count} görev. Listeyi aç`}
+      onClick={onOpen}
+    >
+      <SolarIcon name="history" size={16} />
+      Kaçırılanlar · {count}
+      <SolarIcon name="alt-arrow-right" size={14} />
+    </button>
+  );
+}
+
 function FocusTask({
   task,
   phase,
   burst,
   nowMinutes,
   onComplete,
+  onOpenTask,
+  onPostpone,
+  postponing,
+  missed,
 }: {
   task: AppTask;
   phase: FocusPhase;
   burst: boolean;
   nowMinutes: number | null;
   onComplete: (task: AppTask) => void;
+  onOpenTask: (task: AppTask) => void;
+  onPostpone: (task: AppTask) => void;
+  postponing: boolean;
+  /** "Kaçırılanlar · N" hapı (yoksa null). */
+  missed: ReactNode;
 }) {
+  const reduceMotion = useLmReducedMotion();
   const [holding, setHolding] = useState(false);
+  // Erken bırakma ipucu: "Biraz daha basılı tut" (1,5 sn) ve kısa sarsıntı (hareket azaltmada yok). Sayaç her erken
+  // bırakışta artar; sarsıntı sınıfı iki eş keyframe arasında değişir ki art arda bırakışta yeniden oynasın.
+  const [nudge, setNudge] = useState(0);
+  const [nudgeVisible, setNudgeVisible] = useState(false);
   const holdTimer = useRef<number | null>(null);
+  const nudgeTimer = useRef<number | null>(null);
   // Enter'ın click'i keydown'da üretilir: tuş basılı tutulunca işletim sisteminin otomatik tekrarı her keydown'da yeni
   // bir click (detail=0) doğurur ve animasyon bitince sıradaki görev de tamamlanırdı. Tuş bırakılana kadar tek basış.
   const enterHeld = useRef(false);
@@ -189,10 +276,23 @@ function FocusTask({
     holdTimer.current = null;
   }, []);
 
-  useEffect(() => clearHold, [clearHold]);
+  const clearNudge = useCallback(() => {
+    if (nudgeTimer.current !== null) window.clearTimeout(nudgeTimer.current);
+    nudgeTimer.current = null;
+  }, []);
+
+  useEffect(
+    () => () => {
+      clearHold();
+      clearNudge();
+    },
+    [clearHold, clearNudge],
+  );
 
   const holdStart = (event: PointerEvent<HTMLButtonElement>) => {
     if (busy || event.button > 0) return;
+    clearNudge();
+    setNudgeVisible(false);
     setHolding(true);
     clearHold();
     holdTimer.current = window.setTimeout(() => {
@@ -202,19 +302,56 @@ function FocusTask({
     }, HOLD_MS);
   };
 
-  const holdEnd = () => {
+  // Parmak kayması ya da sayfa kaydırması (pointerleave / pointercancel): sessizce vazgeçilir, dolgu geri sarar.
+  const holdCancel = () => {
     if (!holding) return;
     clearHold();
     setHolding(false);
   };
 
-  const label = success ? `Tamamlandı · +${task.xpReward} XP` : holding ? "Bırakma…" : "Tamamlamak için basılı tut";
+  // Süre dolmadan bırakıldı: dolgu yavaşça geri sarar, kısa titreşim ve ipucu (kısa dokunuş sessiz kalmaz).
+  const holdRelease = () => {
+    if (!holding) return;
+    const early = holdTimer.current !== null;
+    clearHold();
+    setHolding(false);
+    if (!early) return;
+    navigator.vibrate?.(10);
+    setNudge((value) => value + 1);
+    setNudgeVisible(true);
+    clearNudge();
+    nudgeTimer.current = window.setTimeout(() => {
+      nudgeTimer.current = null;
+      setNudgeVisible(false);
+    }, NUDGE_MS);
+  };
+
+  const nudging = nudgeVisible && !holding && !success;
+  const label = success
+    ? `Tamamlandı · +${task.xpReward} XP`
+    : holding
+      ? "Bırakma…"
+      : nudging
+        ? "Biraz daha basılı tut"
+        : "Tamamlamak için basılı tut";
   const eta = nowMinutes === null ? null : etaLabel(task, nowMinutes);
 
   return (
     <>
       <div className="relative" style={phaseStyle[phase]}>
-        <h2 className={cn(titleClass, "break-words")}>{task.title}</h2>
+        <h2 className={cn(titleClass, "break-words")}>
+          {/* Başlık görev detayını açar (listelerdeki satır gibi). */}
+          <button
+            type="button"
+            className="lm-hv -mx-[4px] rounded-[10px] px-[4px] text-left [font:inherit] [overflow-wrap:anywhere]"
+            aria-haspopup="dialog"
+            aria-label={`${task.title}. Ayrıntıları aç`}
+            disabled={busy}
+            onClick={() => onOpenTask(task)}
+          >
+            {task.title}
+          </button>
+        </h2>
         {/* Dar ekranda (320) saat aralığı kırpılmaz: kalan süre hapı alt satıra geçer. */}
         <div className="mt-[6px] flex flex-wrap items-center justify-between gap-x-[10px] gap-y-[6px]">
           <p className="m-0 min-w-0 text-lm-body text-lm-ink2">{focusMetaLabel(task)}</p>
@@ -258,15 +395,19 @@ function FocusTask({
         ) : null}
         <button
           type="button"
-          className={cn(styles.holdButton, "h-[56px] rounded-[20px] md:h-[58px]")}
+          className={cn(
+            styles.holdButton,
+            "h-[56px] rounded-[20px] md:h-[58px]",
+            nudging && !reduceMotion && (nudge % 2 === 0 ? styles.holdNudgeA : styles.holdNudgeB),
+          )}
           style={{ background: success ? "#17133A" : "#6D4AFF", transform: holding ? "scale(0.97)" : undefined }}
           aria-label={`${task.title}: tamamlamak için basılı tut`}
           aria-describedby={hintId}
           aria-disabled={busy || undefined}
           onPointerDown={holdStart}
-          onPointerUp={holdEnd}
-          onPointerLeave={holdEnd}
-          onPointerCancel={holdEnd}
+          onPointerUp={holdRelease}
+          onPointerLeave={holdCancel}
+          onPointerCancel={holdCancel}
           onContextMenu={(event) => event.preventDefault()}
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;
@@ -298,7 +439,8 @@ function FocusTask({
             style={{
               width: holding || success ? "100%" : "0%",
               background: "rgba(255, 255, 255, 0.24)",
-              transition: holding ? `width ${HOLD_MS}ms linear` : success ? "none" : "width 260ms ease",
+              // Bırakınca dolgu bulunduğu yerden yavaşça geri sarar.
+              transition: holding ? `width ${HOLD_MS}ms linear` : success ? "none" : "width 560ms var(--ease-premium)",
             }}
           />
           <span aria-hidden="true" className="relative inline-flex items-center justify-center gap-[8px]">
@@ -328,6 +470,20 @@ function FocusTask({
         <span id={hintId} className="sr-only">
           Klavyede Enter ya da Boşluk ile hemen tamamlanır.
         </span>
+      </div>
+      <div className="relative mt-[12px] flex flex-wrap items-center justify-between gap-[8px]" style={phaseStyle[phase]}>
+        <button
+          type="button"
+          className="lm-btn2 glass-tint lm-hv gap-[6px] rounded-full pl-[14px] pr-[16px]"
+          aria-label={`${task.title}: yarına ertele`}
+          aria-busy={postponing || undefined}
+          disabled={busy || postponing}
+          onClick={() => onPostpone(task)}
+        >
+          <SolarIcon name="calendar" size={16} />
+          {postponing ? "Erteleniyor…" : "Yarına ertele"}
+        </button>
+        {missed}
       </div>
     </>
   );

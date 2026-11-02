@@ -66,15 +66,94 @@ function durationLabel(minutes: number): string {
   return rest === 0 ? `${hours} sa` : `${hours} sa ${rest} dk`;
 }
 
+/** Görevin bitiş dakikası; bitiş saati yoksa ya da başlangıçtan sonra değilse başlangıç + 1. */
+function taskEndMinutes(task: AppTask): number {
+  const start = toMinutes(task.startTime);
+  const endTime = taskEndTime(task);
+  return Math.max(endTime ? toMinutes(endTime) : start, start + 1);
+}
+
 /**
  * Görev şu an sürüyor mu: başlangıç ≤ şimdi < bitiş (Europe/Istanbul dakikası). Bitiş saati yoksa ya da başlangıçtan
  * sonra değilse yalnız başlangıç dakikası. Bugün'deki "şimdi" ve Gün Akışı'ndaki "Şu an" aynı kurala bağlıdır.
  */
 export function isTaskInProgress(task: AppTask, nowMinutes: number): boolean {
   const start = toMinutes(task.startTime);
-  const endTime = taskEndTime(task);
-  const end = Math.max(endTime ? toMinutes(endTime) : start, start + 1);
-  return start <= nowMinutes && nowMinutes < end;
+  return start <= nowMinutes && nowMinutes < taskEndMinutes(task);
+}
+
+/** Kaçırılan görev: tamamlanmamış ve bitişi (bitişsizse başlangıcı) geçmiş. */
+export function isTaskMissed(task: AppTask, nowMinutes: number): boolean {
+  return isOpenTask(task) && taskEndMinutes(task) <= nowMinutes;
+}
+
+/**
+ * Odak sırası (Bugün'deki "Sıradaki" kartı ve Gün Akışı'ndaki mavi vurgu): önce şu an süren açık görev (birden fazlaysa
+ * en erken biten), yoksa en yakın gelecek açık görev. Süresi geçmiş görev odak olmaz; "Kaçırılanlar"da toplanır.
+ * nowMinutes null iken (sunucu / hidrasyon karesi) saat bilinmez: ilk açık görev.
+ */
+export function pickFocusTask(tasks: AppTask[], nowMinutes: number | null): AppTask | null {
+  const open = tasks.filter(isOpenTask);
+  if (nowMinutes === null) return open[0] ?? null;
+  let running: AppTask | null = null;
+  let next: AppTask | null = null;
+  for (const task of open) {
+    if (isTaskInProgress(task, nowMinutes)) {
+      if (!running || taskEndMinutes(task) < taskEndMinutes(running)) running = task;
+    } else if (toMinutes(task.startTime) > nowMinutes) {
+      if (!next || toMinutes(task.startTime) < toMinutes(next.startTime)) next = task;
+    }
+  }
+  return running ?? next;
+}
+
+/** Kaçırılanlar: süresi geçmiş açık görevler, listedeki (saat) sırasıyla. Saat bilinmiyorsa boş. */
+export function missedTasks(tasks: AppTask[], nowMinutes: number | null): AppTask[] {
+  if (nowMinutes === null) return [];
+  return tasks.filter((task) => isTaskMissed(task, nowMinutes));
+}
+
+/**
+ * Başka bir günün saat kuralı: geçmiş günde bütün açık görevler kaçırılmış, gelecek günde hepsi ileride sayılır
+ * (odak ilk açık görev). Bugün için gerçek dakika (null: henüz bilinmiyor).
+ */
+export function dayNowMinutes(dateKey: string, todayKey: string, nowMinutes: number | null): number | null {
+  if (dateKey < todayKey) return 24 * 60 + 1;
+  if (dateKey > todayKey) return -1;
+  return nowMinutes;
+}
+
+const priorityWeight: Record<AppTask["priority"], number> = { low: 0, medium: 1, high: 2, urgent: 3 };
+
+/**
+ * "Bugünü sadeleştir" önerisinin taşıyacağı görev: şu an sürmeyen açık görevlerden en düşük öncelikli olanı; eşitlikte
+ * en geç başlayan. Uygun görev yoksa null.
+ */
+export function pickPostponeCandidate(tasks: AppTask[], nowMinutes: number | null): AppTask | null {
+  let pick: AppTask | null = null;
+  for (const task of tasks) {
+    if (!isOpenTask(task) || (nowMinutes !== null && isTaskInProgress(task, nowMinutes))) continue;
+    if (
+      !pick ||
+      priorityWeight[task.priority] < priorityWeight[pick.priority] ||
+      (priorityWeight[task.priority] === priorityWeight[pick.priority] && task.startTime >= pick.startTime)
+    ) {
+      pick = task;
+    }
+  }
+  return pick;
+}
+
+/**
+ * Kısa mola görevinin saati: şimdiden sonraki ilk 5 dakikalık dilim, süre `minutes`. Gün içine sığmıyorsa ya da saat
+ * bilinmiyorsa null.
+ */
+export function breakSlot(nowMinutes: number | null, minutes = 10): { startTime: string; endTime: string } | null {
+  if (nowMinutes === null) return null;
+  const start = Math.ceil(nowMinutes / 5) * 5;
+  if (start + minutes > 23 * 60 + 59) return null;
+  const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
+  return { startTime: clock(start), endTime: clock(start + minutes) };
 }
 
 /**
@@ -110,26 +189,25 @@ export type FlowState = "done" | "current" | "upcoming" | "target";
 
 /**
  * P2/P3 stateOf: tamamlanan → done; son görev (en az 2 görev varken) → target (Hedef);
- * ilk açık görev → current (mavi vurgu; Bugün'deki "Sıradaki" kartıyla aynı görev); diğerleri → upcoming (Sonra).
- * "current" saate bakmaz: kartın etiketi "Şu an" yalnız görev sürerken (isTaskInProgress), değilse "Sıradaki".
+ * odak görevi (pickFocusTask; Bugün'deki "Sıradaki" kartıyla aynı görev) → current (mavi vurgu); diğerleri → upcoming.
+ * Kartın etiketi "Şu an" yalnız görev sürerken (isTaskInProgress), değilse "Sıradaki".
  */
-export function flowStates(tasks: AppTask[]): FlowState[] {
+export function flowStates(tasks: AppTask[], focusId: string | null): FlowState[] {
   const count = tasks.length;
-  const firstOpen = tasks.findIndex(isOpenTask);
   return tasks.map((task, index) => {
     if (!isOpenTask(task)) return "done";
     if (index === count - 1 && count > 1) return "target";
-    if (index === firstOpen) return "current";
+    if (task.id === focusId) return "current";
     return "upcoming";
   });
 }
 
-/** Yolun tamamlanan ve "şu an"a kadarki kısmının sıra numaraları (yoksa -1). */
-export function flowProgressIndexes(tasks: AppTask[]) {
+/** Yolun tamamlanan ve odak görevine kadarki kısmının sıra numaraları (yoksa -1). */
+export function flowProgressIndexes(tasks: AppTask[], focusId: string | null) {
   let lastDone = -1;
   tasks.forEach((task, index) => {
     if (!isOpenTask(task)) lastDone = index;
   });
-  const firstOpen = tasks.findIndex(isOpenTask);
-  return { lastDone, firstOpen };
+  const focus = focusId === null ? -1 : tasks.findIndex((task) => task.id === focusId);
+  return { lastDone, focus };
 }

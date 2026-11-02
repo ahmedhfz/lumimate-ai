@@ -160,7 +160,7 @@ test("addMealEntries silinmiş kütüphane kalemine bağlı taslağı (P0002) ba
 
   const result = await addMealEntries(client, "2026-10-30", [item, other], "ayran ve simit");
 
-  assert.deepEqual(result, { ok: true, data: undefined });
+  assert.deepEqual(result, { ok: true, data: [] });
   assert.equal(client.calls.length, 2);
   assert.deepEqual(
     client.calls[1].args.p_items.map((entry) => entry.food_id),

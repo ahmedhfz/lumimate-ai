@@ -346,13 +346,26 @@
   color: var(--ink2);
 }
 
-/* Hiç görev tamamlanmayan hafta: sayı kutuları yerine tek satır. */
+/* Hiç görev tamamlanmayan hafta: sayı kutuları yerine tek satır durum ve görev ekleme eylemi. */
+.weekEmptyRow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 4px;
+}
+
 .weekEmpty {
-  margin: 4px 0 0;
+  margin: 0;
   font-size: 15px;
   line-height: 21px;
   font-weight: 400;
   color: var(--ink2);
+}
+
+.weekAdd {
+  gap: 6px;
+  color: var(--pri-text);
 }
 
 .bars {
@@ -365,12 +378,47 @@
   align-items: end;
 }
 
+.barItem {
+  display: flex;
+  min-width: 0;
+}
+
+/* Çubuk düğmesi (gün özetini açar). Odak halkası global :focus-visible; köşe halkayı sütuna oturtur. */
 .bar {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  margin: 0;
+  padding: 0 0 2px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bar[data-open] .barTrack {
+  box-shadow: 0 0 0 2px var(--pri);
+}
+
+.bar[data-open] .barLabel {
+  font-weight: 600;
+  color: var(--pri-text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bar:hover .barTrack {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--pri) 45%, transparent);
+  }
+
+  .bar[data-open]:hover .barTrack {
+    box-shadow: 0 0 0 2px var(--pri);
+  }
 }
 
 /* Boş günde sayı yazılmaz; yükseklik sabit kalır ki izler hizalı dursun. */
@@ -415,6 +463,72 @@
 .barLabel[data-today="true"] {
   font-weight: 600;
   color: var(--ink);
+}
+
+/* Gün özeti: çubukların altında, seçili günün kısa durumu ve Plan bağlantısı. Kap (canlı bölge) boşken yüksekliği 0'dır;
+   display: none verilmez, gizli canlı bölge sonradan dolunca duyurulmayabilir. */
+/* Dar ekranda (≈320 px) metin ile bağlantı yan yana sığmazsa bağlantı alt satıra, sağa iner (üst üste binmez). */
+.daySummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin-top: 12px;
+  padding: 10px 6px 10px 14px;
+  border-radius: 16px;
+}
+
+.daySummaryBody {
+  flex: 1 1 auto;
+}
+
+.daySummaryTitle {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Parçalar ("3 / 5 görev tamamlandı", "· 40 XP") kendi içinde bölünmez; sığmayan parça bütün olarak alt satıra iner. */
+.daySummaryText {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--ink2);
+}
+
+.daySummaryPart {
+  white-space: nowrap;
+}
+
+.daySummaryLink {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--pri-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .daySummaryLink:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 /* Dar telefonlar (<390): en uzun etiket ("tamamlanma") ortadaki kutuda; kısa "görev" kutusu daralır. */
@@ -475,6 +589,12 @@
     align-self: start;
   }
 
+  .barsWrap {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+
   .bars {
     flex: 1 1 auto;
     align-items: stretch;
@@ -520,6 +640,40 @@
 
 .insRow strong {
   font-weight: 600;
+}
+
+.insText {
+  margin: 0;
+}
+
+/* İçgörünün tek gezinme eylemi (footnote 13/18, metnin altında). Görsel küçük; vuruş alanı ::before ile 44 px'e
+   büyür (satır dolgusu 12 px, komşu satırla çakışmaz). */
+.insAction {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: fit-content;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--pri-text);
+  text-decoration: none;
+  border-radius: 6px;
+}
+
+.insAction::before {
+  content: "";
+  position: absolute;
+  inset: -13px -8px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .insAction:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 .insEmpty {

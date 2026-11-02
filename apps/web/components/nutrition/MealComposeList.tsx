@@ -4,13 +4,16 @@ import { useRef, useState } from "react";
 import { SolarIcon } from "@/components/icons/solar";
 import { Sheet } from "@/components/ui/glass";
 import type { ReferenceOption } from "@/lib/ai/nutrition/grounding";
-import { countLabel, itemTotals, parseGrams, type ComposeItem } from "@/lib/features/nutrition/meal-compose";
+import { countLabel, itemTotals, parseGrams, type ComposeDuplicate, type ComposeItem } from "@/lib/features/nutrition/meal-compose";
 import { formatInteger } from "@/lib/features/nutrition/view-model";
 import { cn } from "@/lib/utils";
+import { FoodName } from "./MealAddSteps";
+import styles from "./nutrition.module.css";
 
 // Öğün taslağının sade satırları (canvas "T"): ad, gram kutusu, kcal, çıkar. Ad yalnız birden fazla eşleşmesi olan
 // kalemde dokunulabilir ("Bunu mu demek istedin?"). Kaynak adı, porsiyon önerisi ve açıklama gösterilmez; yalnız
-// tahmini gram ya da değer "tahmini" diye işaretlenir.
+// tahmini gram ya da değer "tahmini", çiğ ağırlık "çiğ" diye işaretlenir. Dar listede (320 px altı) ad tam genişlikte
+// üstte, gram ve kcal altta durur (ad harf harf kırılmasın).
 
 type MealComposeListProps = {
   items: ComposeItem[];
@@ -24,6 +27,10 @@ type MealComposeListProps = {
   onAddMore: () => void;
   /** Kalemler farklı öğünlere yazılacaksa satırda öğün adı. */
   mealLabel?: (item: ComposeItem) => string | null;
+  /** Taslakta ikinci kez eklenen kalemler: iki satır vurgulanır, sonrakinde "Birleştir" / "Ayrı kalsın" çıkar. */
+  duplicates?: readonly ComposeDuplicate[];
+  onMerge?: (duplicate: ComposeDuplicate) => void;
+  onKeepApart?: (key: string) => void;
   /** Liste tam ekran kameranın içindeyse "Bunu mu demek istedin?" paneli kameranın üstünde açılır. */
   elevated?: boolean;
 };
@@ -37,6 +44,9 @@ export function MealComposeList({
   onAlternative,
   onAddMore,
   mealLabel,
+  duplicates = [],
+  onMerge,
+  onKeepApart,
   elevated = false,
 }: MealComposeListProps) {
   // Panel kapanış geçişinde de son kalemi gösterir (liste boşalıp zıplamasın).
@@ -44,20 +54,25 @@ export function MealComposeList({
   const [altOpen, setAltOpen] = useState(false);
   const listRef = useRef<HTMLUListElement>(null);
   const addMoreRef = useRef<HTMLButtonElement>(null);
+  const duplicateOf = new Map(duplicates.map((duplicate) => [duplicate.key, duplicate]));
+  const involved = new Set(duplicates.flatMap((duplicate) => [duplicate.key, duplicate.of]));
 
   // Çıkarılan satırın düğmesi kaybolunca odak body'ye düşmesin: aynı sıradaki (yoksa son) satırın çıkar düğmesine,
   // liste boşaldıysa "Ekle"ye geçer.
-  const remove = (key: string, index: number) => {
-    onRemove(key);
+  const focusRowAfter = (index: number) =>
     window.requestAnimationFrame(() => {
       const buttons = listRef.current?.querySelectorAll<HTMLButtonElement>("button[data-remove]") ?? [];
       (buttons[Math.min(index, buttons.length - 1)] ?? addMoreRef.current)?.focus({ preventScroll: true });
     });
+
+  const remove = (key: string, index: number) => {
+    onRemove(key);
+    focusRowAfter(index);
   };
 
   return (
     <>
-      <ul ref={listRef} className="flex flex-col gap-2">
+      <ul ref={listRef} className={cn("flex flex-col gap-2", styles.composeList)}>
         {items.map((item, index) => {
           const text = gramsText[item.key] ?? (item.grams === null ? "" : String(item.grams));
           const totals = itemTotals(item);
@@ -66,16 +81,19 @@ export function MealComposeList({
           const sub = [item.per100 ? count : "", mealLabel?.(item) ?? "", estimated ? "tahmini" : ""].filter(Boolean).join(" · ");
           const hasAlternatives = item.alternatives.length > 1;
           const inputId = `meal-compose-grams-${item.key}`;
+          const duplicate = duplicateOf.get(item.key);
           return (
             <li
               key={item.key}
               className={cn(
-                "glass-tint lm-rise flex min-h-16 items-center gap-[10px] rounded-[18px] py-2 pl-[14px] pr-1",
+                "glass-tint lm-rise min-h-16 rounded-[18px] py-2 pl-[14px] pr-1",
+                styles.composeRow,
+                involved.has(item.key) && "border-[var(--warn)]",
                 invalidKey === item.key && "border-[var(--rose)]",
               )}
               style={{ animationDelay: `${Math.min(index, 6) * 60}ms` }}
             >
-              <div className="min-w-0 flex-1">
+              <div className={cn("min-w-0", styles.composeMain)}>
                 {hasAlternatives ? (
                   <button
                     type="button"
@@ -86,22 +104,27 @@ export function MealComposeList({
                     aria-label={`${item.name}. Başka bir eşleşme seç`}
                     className="flex max-w-full items-center gap-1 text-left text-lm-body font-medium text-lm-ink"
                   >
-                    <span className="line-clamp-3 [overflow-wrap:anywhere]">{item.name}</span>
+                    <span className="line-clamp-3 [overflow-wrap:anywhere]">
+                      <FoodName name={item.name} />
+                    </span>
                     <SolarIcon name="alt-arrow-down" size={14} className="flex-none text-lm-ink2" />
                   </button>
                 ) : (
-                  <p className="line-clamp-3 text-lm-body font-medium [overflow-wrap:anywhere]">{item.name}</p>
+                  <p className="line-clamp-3 text-lm-body font-medium [overflow-wrap:anywhere]">
+                    <FoodName name={item.name} />
+                  </p>
                 )}
                 {sub ? (
-                  <p className={`mt-[2px] text-lm-caption font-medium ${estimated ? "text-lm-warn-text" : "text-lm-ink2"}`}>
-                    {sub}
-                  </p>
+                  <p className={`mt-[2px] text-lm-caption font-medium ${estimated ? "text-lm-warn-text" : "text-lm-ink2"}`}>{sub}</p>
                 ) : null}
               </div>
               {item.per100 ? (
                 <label
                   htmlFor={inputId}
-                  className="glass-control flex h-[42px] w-[86px] flex-none items-center gap-[3px] rounded-[12px] px-[10px] focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]"
+                  className={cn(
+                    "glass-control flex h-[42px] w-[86px] items-center gap-[3px] rounded-[12px] px-[10px] focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]",
+                    styles.composeGrams,
+                  )}
                 >
                   <span className="sr-only">{`${item.name} miktarı (${item.unit})`}</span>
                   <input
@@ -117,9 +140,9 @@ export function MealComposeList({
                   <span className="flex-none text-lm-caption font-medium text-lm-ink2">{item.unit}</span>
                 </label>
               ) : (
-                <span className="flex-none text-lm-footnote font-medium text-lm-ink2">{count || "1 porsiyon"}</span>
+                <span className={cn("whitespace-nowrap text-lm-footnote font-medium text-lm-ink2", styles.composeGrams)}>{count || "1 porsiyon"}</span>
               )}
-              <span className="w-[50px] flex-none text-right">
+              <span className={cn("text-right", styles.composeKcal)}>
                 <span className="block text-lm-body font-semibold">{formatInteger(totals.kcal)}</span>
                 <span className="lm-mut block text-lm-caption font-medium">kcal</span>
               </span>
@@ -128,10 +151,37 @@ export function MealComposeList({
                 data-remove=""
                 onClick={() => remove(item.key, index)}
                 aria-label={`${item.name} öğünden çıkar`}
-                className="grid h-11 w-11 flex-none place-items-center rounded-full text-lm-ink2"
+                className={cn("grid h-11 w-11 place-items-center rounded-full text-lm-ink2", styles.composeRemove)}
               >
                 <SolarIcon name="close" size={16} />
               </button>
+              {duplicate && (onMerge || onKeepApart) ? (
+                <div className={cn("flex flex-wrap items-center gap-x-1 pr-2", styles.composeNote)}>
+                  <span className="mr-auto flex items-center gap-[6px] text-lm-footnote font-medium text-lm-warn-text">
+                    <SolarIcon name="danger-triangle" size={16} className="flex-none" />
+                    Taslakta zaten var
+                  </span>
+                  {duplicate.mergeable && onMerge ? (
+                    <button
+                      type="button"
+                      className="lm-link"
+                      aria-label={`${item.name} kalemlerini birleştir`}
+                      onClick={() => {
+                        onMerge(duplicate);
+                        // Satır kalkar; odak birleşen (ilk) kalemin satırına gider.
+                        focusRowAfter(Math.max(0, items.findIndex((other) => other.key === duplicate.of)));
+                      }}
+                    >
+                      Birleştir
+                    </button>
+                  ) : null}
+                  {onKeepApart ? (
+                    <button type="button" className="lm-link" aria-label={`${item.name} ayrı kalsın`} onClick={() => onKeepApart(item.key)}>
+                      Ayrı kalsın
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
             </li>
           );
         })}
@@ -165,7 +215,9 @@ export function MealComposeList({
                     on ? "border-[var(--pri)]" : "border-[var(--glass-border)]",
                   )}
                 >
-                  <span className="min-w-0 flex-1 text-lm-body font-medium [overflow-wrap:anywhere]">{option.name}</span>
+                  <span className="min-w-0 flex-1 text-lm-body font-medium [overflow-wrap:anywhere]">
+                    <FoodName name={option.name} />
+                  </span>
                   <span className="lm-mut flex-none text-lm-footnote font-medium">{`100 g · ${formatInteger(option.per100.kcal)} kcal`}</span>
                   <span
                     aria-hidden="true"

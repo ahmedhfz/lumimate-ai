@@ -20,8 +20,10 @@ const LABEL_CHAR_PX = 7.6;
 const RANGE_PX = 76;
 
 type FlowSnakeProps = {
-  /** Bugünün bütün görevleri, saat sırasıyla. */
+  /** Günün bütün görevleri, saat sırasıyla. */
   tasks: AppTask[];
+  /** Odak görevi (pickFocusTask); mavi vurgu. */
+  focusId: string | null;
   ready: boolean;
   /** Europe/Istanbul dakikası (useIstanbulNowMinutes); vurgulu görevin "Şu an" / "Sıradaki" etiketi buna göre. */
   nowMinutes: number | null;
@@ -34,7 +36,7 @@ type FlowSnakeProps = {
  * yol düğümden dikey iner ve yalnız iki kart arasındaki boşlukta yatay geçer. Genişlik kaba göre ölçülür
  * (P2'de 326 px sabit; 320 px ekranda da taşmasın diye).
  */
-export function FlowSnake({ tasks, ready, nowMinutes, onOpenTask, onToggleTask }: FlowSnakeProps) {
+export function FlowSnake({ tasks, focusId, ready, nowMinutes, onOpenTask, onToggleTask }: FlowSnakeProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number | null>(null);
   const id = useId().replace(/:/g, "");
@@ -51,11 +53,11 @@ export function FlowSnake({ tasks, ready, nowMinutes, onOpenTask, onToggleTask }
 
   const count = tasks.length;
   const height = count ? (count - 1) * PITCH + CARD_H : 0;
-  const states = flowStates(tasks);
-  const { lastDone, firstOpen } = flowProgressIndexes(tasks);
+  const states = flowStates(tasks, focusId);
+  const { lastDone, focus } = flowProgressIndexes(tasks, focusId);
   const fraction = (index: number) => (index < 0 ? 0 : count > 1 ? index / (count - 1) : 1);
   const doneFraction = ready ? fraction(lastDone) : 0;
-  const currentFraction = ready ? fraction(Math.max(lastDone, firstOpen)) : 0;
+  const currentFraction = ready ? fraction(Math.max(lastDone, focus)) : 0;
 
   const W = width ?? 0;
   const cardW = Math.max(0, W - 80);
@@ -184,7 +186,7 @@ export function FlowSnake({ tasks, ready, nowMinutes, onOpenTask, onToggleTask }
                 <FlowNodeButton
                   task={task}
                   state={state}
-                  ripple={current || (state === "target" && index === firstOpen)}
+                  ripple={current || (state === "target" && index === focus)}
                   onToggle={onToggleTask}
                   style={{ left: xs(index) - 24, top: ys(index) - 24 }}
                 />

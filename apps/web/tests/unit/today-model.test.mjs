@@ -1,0 +1,237 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { registerRouteHooks } from "./helpers/route-hooks.mjs";
+
+// Bugün / Gün Akışı odak sırası, kaçırılanlar, Lumi önerisi eylemleri, komut paleti sıralaması ve klavye kısayolları:
+// saf modeller. Dosyalar "@/..." içe aktardığı için kancalar yüklenir; ağ ve veritabanına gidilmez.
+registerRouteHooks();
+
+const {
+  breakSlot,
+  dayNowMinutes,
+  flowProgressIndexes,
+  flowStates,
+  isTaskInProgress,
+  isTaskMissed,
+  missedTasks,
+  pickFocusTask,
+  pickPostponeCandidate,
+} = await import("../../components/dashboard/today/today-model.ts");
+const { buildSuggestions } = await import("../../lib/dashboard-data.ts");
+const { getTodayDateKey } = await import("../../lib/features/date/today-key.ts");
+const { buildPaletteGroups, matchScore } = await import("../../components/layout/command-palette-model.ts");
+const { goShortcutHint, goShortcutTarget, shortcutLetter } = await import("../../components/layout/shortcuts.ts");
+
+const at = (clock) => {
+  const [hours, minutes] = clock.split(":").map(Number);
+  return hours * 60 + minutes;
+};
+
+let seq = 0;
+function task(start, end, overrides = {}) {
+  seq += 1;
+  return {
+    id: `t${seq}`,
+    title: `Görev ${seq}`,
+    description: "",
+    category: "İş",
+    color: "blue",
+    scope: "task",
+    priority: "medium",
+    dueDate: "2026-11-02",
+    startTime: start,
+    endTime: end ?? "10:00",
+    hasEndTime: end !== null,
+    status: "todo",
+    createdAt: "2026-11-01T08:00:00Z",
+    xpReward: 20,
+    ...overrides,
+  };
+}
+
+// --- Odak sırası ----------------------------------------------------------------
+
+test("pickFocusTask süresi geçmiş göreve takılmaz: önce şu an süren görev", () => {
+  const overdue = task("13:00", "13:30");
+  const running = task("16:30", "17:45");
+  const later = task("18:30", "19:00");
+  assert.equal(pickFocusTask([overdue, running, later], at("17:10")).id, running.id);
+});
+
+test("pickFocusTask süren görev yoksa en yakın gelecek görevi seçer", () => {
+  const overdue = task("13:00", "13:30");
+  const later = task("20:00", "21:00");
+  const next = task("18:30", "19:00");
+  // Liste saat sırasında olmasa da en yakın başlangıç seçilir.
+  assert.equal(pickFocusTask([overdue, later, next], at("17:50")).id, next.id);
+});
+
+test("pickFocusTask iç içe süren görevlerde en erken biteni seçer", () => {
+  const long = task("09:00", "18:00");
+  const short = task("16:30", "17:00");
+  assert.equal(pickFocusTask([long, short], at("16:45")).id, short.id);
+});
+
+test("pickFocusTask tamamlanan görevi ve yalnız kaçırılan kalmışsa hiçbirini seçmez", () => {
+  const done = task("17:00", "18:00", { status: "done" });
+  const overdue = task("09:00", "10:00");
+  assert.equal(pickFocusTask([done, overdue], at("17:30")), null);
+  assert.equal(pickFocusTask([], at("12:00")), null);
+});
+
+test("pickFocusTask saat bilinmiyorken (null) ilk açık görevi verir", () => {
+  const done = task("08:00", "08:30", { status: "done" });
+  const first = task("09:00", "10:00");
+  assert.equal(pickFocusTask([done, first, task("11:00", "12:00")], null).id, first.id);
+});
+
+test("bitişsiz görev başlangıç dakikasında sürer, sonra kaçırılır", () => {
+  const noEnd = task("22:00", null);
+  assert.equal(isTaskInProgress(noEnd, at("22:00")), true);
+  assert.equal(isTaskMissed(noEnd, at("22:00")), false);
+  assert.equal(isTaskMissed(noEnd, at("22:01")), true);
+  assert.equal(pickFocusTask([noEnd], at("21:00")).id, noEnd.id);
+});
+
+test("missedTasks yalnız süresi geçmiş açık görevleri saat sırasıyla verir", () => {
+  const a = task("08:00", "08:30");
+  const b = task("09:00", "09:30", { status: "done" });
+  const c = task("13:00", "13:30");
+  const running = task("16:30", "17:45");
+  assert.deepEqual(
+    missedTasks([a, b, c, running], at("17:10")).map((item) => item.id),
+    [a.id, c.id],
+  );
+  assert.deepEqual(missedTasks([a, c], null), []);
+});
+
+test("dayNowMinutes geçmiş günde her şeyi kaçırılmış, gelecek günde ileride sayar", () => {
+  const overdue = task("09:00", "10:00");
+  const evening = task("20:00", "21:00");
+  const past = dayNowMinutes("2026-11-01", "2026-11-02", at("12:00"));
+  const future = dayNowMinutes("2026-11-03", "2026-11-02", at("12:00"));
+  assert.equal(dayNowMinutes("2026-11-02", "2026-11-02", at("12:00")), at("12:00"));
+  assert.equal(pickFocusTask([overdue, evening], past), null);
+  assert.equal(missedTasks([overdue, evening], past).length, 2);
+  assert.equal(pickFocusTask([overdue, evening], future).id, overdue.id);
+  assert.equal(missedTasks([overdue, evening], future).length, 0);
+});
+
+test("flowStates mavi vurguyu odak görevine verir (ilk açık göreve değil)", () => {
+  const done = task("08:00", "08:30", { status: "done" });
+  const overdue = task("13:00", "13:30");
+  const running = task("16:30", "17:45");
+  const later = task("18:30", "19:00");
+  const goal = task("22:00", null);
+  const list = [done, overdue, running, later, goal];
+  assert.deepEqual(flowStates(list, running.id), ["done", "upcoming", "current", "upcoming", "target"]);
+  assert.deepEqual(flowProgressIndexes(list, running.id), { lastDone: 0, focus: 2 });
+  assert.deepEqual(flowProgressIndexes(list, null), { lastDone: 0, focus: -1 });
+});
+
+// --- Lumi önerileri ----------------------------------------------------------------
+
+test("pickPostponeCandidate süren görevi taşımaz; en düşük öncelikli, eşitlikte en geç olanı seçer", () => {
+  const runningLow = task("16:00", "18:00", { priority: "low" });
+  const lowEarly = task("18:30", "19:00", { priority: "low" });
+  const lowLate = task("21:00", "21:30", { priority: "low" });
+  const high = task("19:00", "20:00", { priority: "high" });
+  assert.equal(pickPostponeCandidate([runningLow, lowEarly, high, lowLate], at("17:00")).id, lowLate.id);
+  assert.equal(pickPostponeCandidate([runningLow], at("17:00")), null);
+});
+
+test("breakSlot şimdiden sonraki ilk 5 dakikalık dilimde 10 dakika verir, gün sonunda yok", () => {
+  assert.deepEqual(breakSlot(at("17:12")), { startTime: "17:15", endTime: "17:25" });
+  assert.deepEqual(breakSlot(at("17:10")), { startTime: "17:10", endTime: "17:20" });
+  assert.equal(breakSlot(at("23:52")), null);
+  assert.equal(breakSlot(null), null);
+});
+
+test("buildSuggestions her öneriye uygun tek dokunuşluk eylemi bağlar", () => {
+  const today = getTodayDateKey();
+  const list = [
+    task("08:00", "08:30", { dueDate: today, priority: "high" }),
+    task("10:00", "11:00", { dueDate: today, priority: "low", title: "Market" }),
+    task("18:00", "19:00", { dueDate: today }),
+    task("20:00", "21:00", { dueDate: today }),
+  ];
+  const suggestions = buildSuggestions(list, { nowMinutes: at("12:00") });
+  const byId = Object.fromEntries(suggestions.map((item) => [item.id, item]));
+  assert.equal(byId["simplify-today"].action.kind, "postpone");
+  assert.equal(byId["simplify-today"].action.task.title, "Market");
+  assert.equal(byId["start-streak"].action.kind, "open-next");
+  assert.equal(byId["start-streak"].action.task.startTime, "18:00");
+  assert.equal(byId["energy-break"].action.kind, "add-break");
+  assert.equal(byId["energy-break"].action.startTime, "12:00");
+  assert.equal(byId["energy-break"].action.dueDate, today);
+});
+
+test("buildSuggestions saat bilinmiyorken saate bağlı eylem üretmez", () => {
+  const today = getTodayDateKey();
+  const suggestions = buildSuggestions([task("18:00", "19:00", { dueDate: today })]);
+  assert.ok(suggestions.length > 0);
+  for (const item of suggestions) {
+    assert.ok(!item.action || item.action.kind === "postpone", `${item.id} saatsiz eylem taşımamalı`);
+  }
+});
+
+// --- Komut paleti ----------------------------------------------------------------
+
+const paletteBase = { tasks: [], todayRangeTasks: [], todayReady: true, todayKey: "2026-11-02" };
+const flatLabels = (groups) => groups.flatMap((group) => group.items.map((item) => item.label));
+
+test("matchScore başlığı açıklamanın önüne koyar", () => {
+  assert.equal(matchScore("rap", "Rapor taslağı"), 3);
+  assert.equal(matchScore("tas", "Rapor taslağı"), 3);
+  assert.equal(matchScore("por", "Rapor taslağı"), 2);
+  assert.equal(matchScore("rapor", "İlerleme", "Seri, XP ve haftalık rapor"), 1);
+  assert.equal(matchScore("yok", "İlerleme", "Seri"), 0);
+});
+
+test("palette: görev başlığı eşleşmesi sayfa açıklaması eşleşmesinin önüne geçer", () => {
+  const report = task("16:30", "17:45", { title: "Rapor taslağını bitir", dueDate: "2026-11-02" });
+  const groups = buildPaletteGroups({ ...paletteBase, query: "rapor", tasks: [report], todayRangeTasks: [report] });
+  assert.equal(groups[0].key, "tasks");
+  assert.equal(groups[0].items[0].command.taskId, report.id);
+  // "İlerleme" sayfası açıklamasıyla ("haftalık rapor") eşleşir ama görevden sonra gelir.
+  assert.ok(groups.some((group) => group.key === "pages" && group.items.some((item) => item.label === "İlerleme")));
+  // Başlık eşleşmesi varken "+ Görev ekle" en sondadır.
+  const last = groups.at(-1).items.at(-1);
+  assert.equal(last.command.type, "create-task");
+  assert.equal(last.command.title, "rapor");
+});
+
+test("palette: başlık eşleşmesi yoksa '+ Görev ekle: “…”' en üsttedir", () => {
+  const groups = buildPaletteGroups({ ...paletteBase, query: "  Fatura öde " });
+  const first = groups[0].items[0];
+  assert.equal(first.label, "+ Görev ekle: “Fatura öde”");
+  assert.deepEqual(first.command, { type: "create-task", title: "Fatura öde" });
+});
+
+test("palette: sorgu yokken eylemler, sayfalar ve bugünün açık görevleri", () => {
+  const open = task("18:00", "19:00", { dueDate: "2026-11-02", title: "Açık" });
+  const done = task("08:00", "09:00", { dueDate: "2026-11-02", status: "done", title: "Bitti" });
+  const groups = buildPaletteGroups({ ...paletteBase, query: "", todayRangeTasks: [open, done] });
+  assert.deepEqual(
+    groups.map((group) => group.key),
+    ["actions", "pages", "tasks"],
+  );
+  assert.deepEqual(flatLabels(groups.slice(0, 1)), ["Görev ekle", "Öğün ekle", "Klavye kısayolları"]);
+  assert.deepEqual(flatLabels(groups.slice(2)), ["Açık"]);
+  const today = groups[1].items.find((item) => item.label === "Bugün");
+  assert.equal(today.hint, "G T");
+});
+
+// --- Klavye kısayolları --------------------------------------------------------------
+
+test("G kısayolları Türkçe harfleri eşler (İ ve ı İlerleme'ye gider)", () => {
+  assert.equal(goShortcutTarget("t"), "/dashboard/today");
+  assert.equal(goShortcutTarget("T"), "/dashboard/today");
+  assert.equal(goShortcutTarget("İ"), "/dashboard/progress");
+  assert.equal(goShortcutTarget("i"), "/dashboard/progress");
+  assert.equal(goShortcutTarget("ı"), "/dashboard/progress");
+  assert.equal(goShortcutTarget("x"), null);
+  assert.equal(shortcutLetter("N"), "n");
+  assert.equal(goShortcutHint("/dashboard/progress"), "G İ");
+  assert.equal(goShortcutHint("/dashboard/settings"), null);
+});

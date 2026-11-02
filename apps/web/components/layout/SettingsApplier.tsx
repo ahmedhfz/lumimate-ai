@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 // Görünüm ayarları tarayıcıda (localStorage "lumimate:settings") tutulur; DB'ye taşınmadı.
 // SettingsApplier bunları <html> data özniteliklerine yazar, CSS token'ları buna göre değişir:
-//   data-appearance="Aydınlık|Karanlık" (Sistem → prefers-color-scheme), data-density="Rahat|Dengeli|Kompakt",
+//   data-appearance="Aydınlık|Karanlık" (Sistem → prefers-color-scheme, canlı izlenir), data-density="Rahat|Dengeli|Kompakt",
 //   data-reduce-transparency (cam düz zemin), data-reduce-motion (animasyonlar kısılır).
 // İlk boyamadan önceki karşılığı app/layout.tsx içindeki satır içi script'tir; davranış değişirse ikisi birlikte güncellenir.
 
@@ -25,8 +25,10 @@ export const settingsStorageKey = "lumimate:settings";
 export const settingsChangedEvent = "lumimate:settings-changed";
 const systemThemeQuery = "(prefers-color-scheme: dark)";
 
+// Görünüm varsayılanı "Sistem": kayıtlı tercih yokken (yeni kullanıcı) cihazın açık/koyu teması izlenir. Kullanıcının
+// açıkça seçtiği Aydınlık/Karanlık depoda durduğu için korunur.
 export const defaultAppSettings: AppSettings = {
-  appearanceMode: "Aydınlık",
+  appearanceMode: "Sistem",
   density: "Dengeli",
   reduceTransparency: false,
   reduceMotion: false,
@@ -44,7 +46,9 @@ function readStored(): StoredSettings {
 
 function normalizeSettings(stored: StoredSettings): AppSettings {
   const appearanceMode: AppearanceMode =
-    stored.appearanceMode === "Karanlık" || stored.appearanceMode === "Sistem" ? stored.appearanceMode : "Aydınlık";
+    stored.appearanceMode === "Aydınlık" || stored.appearanceMode === "Karanlık" || stored.appearanceMode === "Sistem"
+      ? stored.appearanceMode
+      : defaultAppSettings.appearanceMode;
   const density: DensityMode =
     stored.density === "Rahat" || stored.density === "Kompakt" ? stored.density : "Dengeli";
 
@@ -72,7 +76,7 @@ export function writeAppSettings(patch: Partial<AppSettings>) {
   window.dispatchEvent(new Event(settingsChangedEvent));
 }
 
-/** "Ayarları temizle": görünüm ayarlarını varsayılana döndürür. */
+/** "Görünümü varsayılana döndür": görünüm ayarlarını varsayılana (görünüm: Sistem) döndürür. */
 export function resetAppSettings() {
   writeAppSettings(defaultAppSettings);
 }

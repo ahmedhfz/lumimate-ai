@@ -122,16 +122,29 @@ export function AuthSubmit({
   );
 }
 
-/** Sunucudan gelen hata (ör. hatalı giriş bilgisi): formun içinde, birincil butonun üstünde. */
-export function FormAlert({ title, description }: { title: string; description: string }) {
+/**
+ * Sunucudan gelen hata (ör. hatalı giriş bilgisi): formun içinde, birincil butonun üstünde. `actions`: hatadan çıkış
+ * bağlantıları (ör. kayıtlı e-postada "Giriş yap" / "Şifremi unuttum"; AuthAlertLink).
+ */
+export function FormAlert({ title, description, actions }: { title: string; description: string; actions?: ReactNode }) {
   return (
     <div role="alert" className={styles.alert}>
       <SolarIcon name="danger-triangle" size={20} className="mt-[-1px]" />
       <div className="min-w-0">
         <p className={styles.alertTitle}>{title}</p>
         <p className={styles.alertText}>{description}</p>
+        {actions ? <p className={styles.alertActions}>{actions}</p> : null}
       </div>
     </div>
+  );
+}
+
+/** FormAlert içindeki bağlantı: görsel küçük (13 px), vuruş alanı 44 px. */
+export function AuthAlertLink({ href, onClick, children }: { href: string; onClick?: () => void; children: ReactNode }) {
+  return (
+    <Link href={href} className={styles.alertLink} onClick={onClick}>
+      {children}
+    </Link>
   );
 }
 
@@ -149,24 +162,28 @@ export function ResendButton({
 }) {
   const waiting = cooldown > 0;
   return (
-    <button
-      type="button"
-      className={cn("lm-btn2 glass-tint", styles.resend)}
-      disabled={disabled || busy || waiting}
-      aria-busy={busy || undefined}
-      onClick={onClick}
-    >
-      <SolarIcon name="restart" size={18} className={styles.resendIcon} />
-      {busy ? (
-        "Gönderiliyor…"
-      ) : waiting ? (
-        <span>
-          Kodu tekrar gönder · <span className={styles.resendCount}>0:{String(cooldown).padStart(2, "0")}</span>
-        </span>
-      ) : (
-        "Kodu tekrar gönder"
-      )}
-    </button>
+    <>
+      <button
+        type="button"
+        className={cn("lm-btn2 glass-tint", styles.resend)}
+        disabled={disabled || busy || waiting}
+        aria-busy={busy || undefined}
+        onClick={onClick}
+      >
+        <SolarIcon name="restart" size={18} className={styles.resendIcon} />
+        {busy ? (
+          "Gönderiliyor…"
+        ) : waiting ? (
+          <span>
+            Kodu tekrar gönder · <span className={styles.resendCount}>0:{String(cooldown).padStart(2, "0")}</span>
+          </span>
+        ) : (
+          "Kodu tekrar gönder"
+        )}
+      </button>
+      {/* Bekleme sürerken de sonra da geçerli; satır sabit kalır (geri sayım bitince düzen kaymaz). */}
+      <p className={styles.resendHint}>Gelmediyse spam klasörüne bak.</p>
+    </>
   );
 }
 

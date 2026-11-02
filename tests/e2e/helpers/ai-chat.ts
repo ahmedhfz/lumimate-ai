@@ -1,10 +1,5 @@
 import { expect, type Page } from "@playwright/test";
 
-type ChatApiResponse = {
-  reply?: string;
-  error?: string;
-};
-
 const RAW_CONTEXT_PATTERNS = [
   // Prompt context'i kullanıcıya sızarsa hem UX hem güvenlik açısından regresyon sayılır.
   /CURRENT_USER_CONTEXT/i,
@@ -81,31 +76,6 @@ export async function openAssistant(page: Page) {
   await expect(page.getByPlaceholder("Bugün ne yapayım?")).toBeVisible({ timeout: 30_000 });
 }
 
-export async function sendChatMessage(page: Page, message: string) {
-  // UI üzerinden gönderip API response'u beklemek, gerçek chat akışını smoke seviyesinde doğrular.
-  const responsePromise = page.waitForResponse(
-    (response) => response.url().includes("/api/ai/chat") && response.request().method() === "POST",
-    { timeout: 90_000 },
-  );
-
-  await page.getByPlaceholder("Bugün ne yapayım?").fill(message);
-  await page.getByRole("button", { name: "Mesaj gönder" }).click();
-
-  const response = await responsePromise;
-  const data = (await response.json().catch(() => ({}))) as ChatApiResponse;
-  const reply = typeof data.reply === "string" ? data.reply.trim() : "";
-
-  if (response.status() === 200 && reply) {
-    await expectReplyVisible(page, reply);
-  }
-
-  return {
-    status: response.status(),
-    reply,
-    error: data.error,
-  };
-}
-
 export function expectNoRawContextLeak(text: string) {
   for (const pattern of RAW_CONTEXT_PATTERNS) {
     expect(text).not.toMatch(pattern);
@@ -141,20 +111,6 @@ export function expectLowPressureStyle(text: string) {
   }
 
   expect(LOW_PRESSURE_TERMS.some((term) => normalizedText.includes(normalizeText(term)))).toBeTruthy();
-}
-
-async function expectReplyVisible(page: Page, reply: string) {
-  const snippet = reply.replace(/\s+/g, " ").trim().slice(0, 80);
-
-  if (!snippet) {
-    return;
-  }
-
-  await page.waitForFunction(
-    (expectedSnippet) => document.body.innerText.replace(/\s+/g, " ").includes(expectedSnippet),
-    snippet,
-    { timeout: 60_000 },
-  );
 }
 
 function normalizeText(text: string) {

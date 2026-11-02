@@ -28,7 +28,7 @@ export async function GET() {
   const { supabase, user } = await getAuthenticatedClient();
 
   if (!user) {
-    return errorResponse("Oturum bulunamadi.", 401);
+    return errorResponse("Oturum bulunamadı.", 401);
   }
 
   const { data, error } = await supabase
@@ -38,7 +38,7 @@ export async function GET() {
     .maybeSingle();
 
   if (error) {
-    return errorResponse("Tercihler okunamadi.", 500);
+    return errorResponse("Tercihler okunamadı.", 500);
   }
 
   return NextResponse.json({
@@ -49,19 +49,19 @@ export async function GET() {
 export async function PATCH(request: Request) {
   const body = await request.json().catch(() => null);
   if (!isRecord(body) || !hasExactKeys(body, ["preferences"])) {
-    return errorResponse("Tercih formati gecersiz.", 400);
+    return errorResponse("Tercih biçimi geçersiz.", 400);
   }
 
   const preferences = body.preferences;
 
   if (!isOnboardingAnswers(preferences)) {
-    return errorResponse("Tercih formati gecersiz.", 400);
+    return errorResponse("Tercih biçimi geçersiz.", 400);
   }
 
   const { supabase, user } = await getAuthenticatedClient();
 
   if (!user) {
-    return errorResponse("Oturum bulunamadi.", 401);
+    return errorResponse("Oturum bulunamadı.", 401);
   }
 
   const { error } = await supabase.rpc("update_user_preferences", {
