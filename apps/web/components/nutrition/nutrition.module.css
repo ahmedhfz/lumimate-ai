@@ -423,12 +423,19 @@
   animation: lmShimmer 1.2s linear infinite;
 }
 
+/* Ses görünümündeki büyük mikrofon bir düğmedir (96 px dokunma alanı): dinlerken bitirir, hatada yeniden dinler.
+   Odak halkası global button:focus-visible kuralından gelir ve yuvarlağı izler. */
 .micWrap {
   position: relative;
   display: grid;
   width: 96px;
   height: 96px;
   place-items: center;
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 220ms var(--ease-premium);
 }
 
 .micRipple {
@@ -436,12 +443,32 @@
   inset: 0;
   border-radius: 999px;
   border: 2px solid rgba(109, 74, 255, 0.5);
+  pointer-events: none;
   animation: lmRipple 1.8s ease-out infinite;
 }
 
 .micRipple + .micRipple {
   border-color: rgba(78, 141, 247, 0.5);
   animation-delay: 0.9s;
+}
+
+/* Hareketi azalt: halkalar dalgalanmaz; dinlerken mikrofonun çevresinde sabit tek halka kalır. */
+@media (prefers-reduced-motion: reduce) {
+  .micRipple {
+    animation: none;
+  }
+
+  .micRipple + .micRipple {
+    display: none;
+  }
+}
+
+:global(html[data-reduce-motion]) .micRipple {
+  animation: none;
+}
+
+:global(html[data-reduce-motion]) .micRipple + .micRipple {
+  display: none;
 }
 
 .micCore {
