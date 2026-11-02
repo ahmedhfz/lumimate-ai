@@ -52,9 +52,7 @@ export async function consumeAIUsage(supabase: AiSupabaseClient) {
  * (override → profil limiti → rol varsayılanı). RPC yoksa ya da okunamazsa hata döner; çağıran tahmin üretmez.
  */
 export async function readAIUsage(supabase: AiSupabaseClient) {
-  // Şema tipleri yeni RPC'yi migration uygulanıp tipler yeniden üretilene kadar tanımaz.
-  const client = supabase as unknown as { rpc: (name: string) => PromiseLike<{ data: unknown; error: unknown }> };
-  const { data, error } = await client.rpc("get_ai_usage");
+  const { data, error } = await supabase.rpc("get_ai_usage");
 
   if (error) {
     return { data: null, error };
