@@ -1,36 +1,126 @@
 "use client";
 
-import { useId, useRef, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { SolarIcon } from "@/components/icons/solar";
 import { ShellBottomDock } from "@/components/layout/shell-actions";
+import { useSpeechCapture, useVoiceInputAvailable } from "@/components/nutrition/use-voice-input";
 import { cn } from "@/lib/utils";
 import { CHAT_MESSAGE_MAX_LENGTH } from "./chat-format";
+import styles from "./assistant.module.css";
 
 // Sayaç sınıra bu kadar kala görünür (yapıştırılan uzun metin sessizce kesilmesin; kullanıcı sınırı görsün).
 const COUNTER_FROM = CHAT_MESSAGE_MAX_LENGTH - 200;
+// Yazma alanı satır yüksekliği ve en fazla satır: alan 1 satırdan 5 satıra kadar büyür, sonra içinde kayar.
+const LINE_HEIGHT = 22;
+const MAX_LINES = 5;
+// Tek satırda alan 56 px hap: (56 - 22) / 2 dikey dolgu.
+const FIELD_PADDING_Y = 17;
+const VOICE_ERROR_MS = 6_000;
 
 type ChatComposerProps = {
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
-  /** Gönder kapalı (cevap bekleniyor ya da geçmiş yükleniyor). Yazı alanı açık kalır, odak kaybolmaz. */
+  /** Lumi yanıtlıyor: gönder düğmesi "Durdur" olur ve isteği iptal eder. */
+  replying: boolean;
+  onStop: () => void;
+  /** Gönderim geçici olarak kapalı (geçmiş yükleniyor). Görünüm değişmez; yazı alanı açık kalır, odak kaybolmaz. */
   busy: boolean;
+  /** Gönderim kapalı (günlük AI hakkı bitti): gönder düğmesi soluklaşır. Yazı alanı açık kalır. */
+  sendBlocked: boolean;
+  /** Gönderim neden kapalı (ör. hak göstergesi): gönder düğmesi bu öğeyle açıklanır. */
+  blockedReasonId?: string;
   /** glass = sayfa üstünde (mobil, P2 .lgC), tint = cam sohbet kartının içinde (web, P3 .lgT). */
   surface: "glass" | "tint";
+  /** Ekranın yazma alanına odak vermesi için (ör. hızlı komut metni doldurunca). */
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
 };
 
-// Mesaj yazma alanı: "Bugün ne yapayım?" + "Mesaj gönder". Enter gönderir (form submit).
-export function ChatComposer({ value, onChange, onSubmit, busy, surface }: ChatComposerProps) {
+function joinTranscript(base: string, transcript: string) {
+  const head = base.replace(/\s+$/, "");
+  const tail = transcript.trim();
+  return (head && tail ? `${head} ${tail}` : head || tail).slice(0, CHAT_MESSAGE_MAX_LENGTH);
+}
+
+// Mesaj yazma alanı: kendiliğinden büyüyen metin alanı (en çok 5 satır), Enter gönderir, Shift+Enter yeni satır.
+// Mikrofon dinlemeyi kullanıcı bitirir; metin alana yazılır, kendiliğinden gönderilmez.
+export function ChatComposer({
+  value,
+  onChange,
+  onSubmit,
+  replying,
+  onStop,
+  busy,
+  sendBlocked,
+  blockedReasonId,
+  surface,
+  inputRef: externalInputRef,
+}: ChatComposerProps) {
   const inputId = useId();
   const counterId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
+  const voiceErrorId = useId();
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const sendRef = useRef<HTMLButtonElement>(null);
+  const voiceAvailable = useVoiceInputAvailable();
+  const speech = useSpeechCapture();
+  const voiceBaseRef = useRef("");
+  const [voiceError, setVoiceError] = useState("");
+  const listening = speech.status === "listening" || speech.status === "finishing";
   const empty = value.trim().length === 0;
-  const canSend = !busy && !empty;
+  const canSend = !busy && !sendBlocked && !empty && !listening;
   const showCounter = value.length >= COUNTER_FROM;
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  // Kendiliğinden büyüme: içerik yüksekliği 5 satıra kadar alanı uzatır, sonrası alanın içinde kayar.
+  useLayoutEffect(() => {
+    const field = inputRef.current;
+    if (!field) return;
+    const max = LINE_HEIGHT * MAX_LINES + FIELD_PADDING_Y * 2;
+    field.style.height = "auto";
+    const next = Math.min(field.scrollHeight, max);
+    field.style.height = `${next}px`;
+    field.style.overflowY = field.scrollHeight > max ? "auto" : "hidden";
+  }, [value]);
+
+  // Dinlerken söylenenler canlı olarak alana yazılır (dinleme başladığındaki metnin sonuna eklenir).
+  useEffect(() => {
+    if (speech.status === "idle") return;
+    if (speech.status === "error") {
+      onChange(joinTranscript(voiceBaseRef.current, speech.transcript));
+      setVoiceError(speech.error);
+      return;
+    }
+    onChange(joinTranscript(voiceBaseRef.current, speech.transcript));
+    if (speech.status === "done") inputRef.current?.focus({ preventScroll: true });
+  }, [onChange, speech.error, speech.status, speech.transcript]);
+
+  useEffect(() => {
+    if (!voiceError) return;
+    const timer = window.setTimeout(() => setVoiceError(""), VOICE_ERROR_MS);
+    return () => window.clearTimeout(timer);
+  }, [voiceError]);
+
+  const toggleVoice = useCallback(() => {
+    if (listening) {
+      speech.finish();
+      return;
+    }
+    setVoiceError("");
+    voiceBaseRef.current = value;
+    speech.start();
+  }, [listening, speech, value]);
+
+  const submit = () => {
     if (!canSend) {
       // Gönder butonu prototipteki gibi hep dolu görünür; alan boşken basılırsa yazma alanına götürür.
       if (empty) inputRef.current?.focus();
@@ -42,6 +132,22 @@ export function ChatComposer({ value, onChange, onSubmit, busy, surface }: ChatC
     if (fromButton) inputRef.current?.focus();
   };
 
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (replying) return;
+    submit();
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // IME bileşimi (ör. aksan seçimi) sürerken Enter metni onaylar, göndermez.
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (replying) return;
+    submit();
+  };
+
+  const describedBy = [showCounter ? counterId : null, voiceError ? voiceErrorId : null].filter(Boolean).join(" ") || undefined;
+
   return (
     <form
       onSubmit={handleSubmit}
@@ -49,30 +155,50 @@ export function ChatComposer({ value, onChange, onSubmit, busy, surface }: ChatC
       // kullanıcısı yer işaretleriyle doğrudan buraya atlayabilir.
       aria-label="Lumi'ye mesaj"
       className={cn(
-        "relative flex h-[56px] items-center gap-[8px] rounded-full pl-[18px] pr-[6px] transition-[border-color,box-shadow] duration-200",
+        "relative flex min-h-[56px] items-end gap-[6px] rounded-[28px] pl-[18px] pr-[6px] transition-[border-color,box-shadow] duration-200",
         surface === "glass" ? "glass-control lm-glass-chrome" : "glass-tint shadow-[inset_0_1px_0_var(--glass-hi)]",
         // Odak halkası kapsayıcıda (alanın kendi halkası hapın içinde sıkışık durur).
         "focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]",
       )}
     >
+      {voiceError ? (
+        <p
+          id={voiceErrorId}
+          role="alert"
+          className={cn(
+            styles.errorNote,
+            "absolute bottom-[calc(100%+8px)] left-[8px] right-[8px] m-0 rounded-[14px] px-[12px] py-[8px] text-lm-footnote font-medium shadow-glass",
+          )}
+        >
+          {voiceError}
+        </p>
+      ) : null}
       <label htmlFor={inputId} className="sr-only">
         Mesaj
       </label>
-      <input
-        ref={inputRef}
+      <textarea
+        ref={(node) => {
+          inputRef.current = node;
+          if (externalInputRef) externalInputRef.current = node;
+        }}
         id={inputId}
-        className="lm-in focus-visible:outline-none"
-        type="text"
-        placeholder="Bugün ne yapayım?"
+        rows={1}
+        className={cn(
+          "lm-in h-auto min-w-0 flex-1 resize-none bg-transparent py-[17px] leading-[22px] [overflow-wrap:anywhere] [scrollbar-width:thin] focus-visible:outline-none",
+          listening && "caret-transparent",
+        )}
+        placeholder={listening ? "Dinliyorum…" : "Bugün ne yapayım?"}
         value={value}
+        readOnly={listening}
         onChange={(event) => onChange(event.target.value)}
+        onKeyDown={handleKeyDown}
         maxLength={CHAT_MESSAGE_MAX_LENGTH}
-        aria-describedby={showCounter ? counterId : undefined}
+        aria-describedby={describedBy}
         autoComplete="off"
         enterKeyHint="send"
       />
       {showCounter ? (
-        <span id={counterId} className="lm-mut flex-none text-lm-caption font-medium tabular-nums">
+        <span id={counterId} className="lm-mut mb-[18px] flex-none text-lm-caption font-medium tabular-nums">
           <span aria-hidden="true">
             {value.length}/{CHAT_MESSAGE_MAX_LENGTH}
           </span>
@@ -81,21 +207,53 @@ export function ChatComposer({ value, onChange, onSubmit, busy, surface }: ChatC
           </span>
         </span>
       ) : null}
-      <button
-        ref={sendRef}
-        type="submit"
-        aria-label="Mesaj gönder"
-        // Pasifken de odaklanabilir ve prototipteki dolu görünümde kalır (P2/P3); gönderimi handleSubmit engeller.
-        aria-disabled={!canSend || undefined}
-        // Fare/dokunuşla gönderirken odak yazma alanında kalır (mobilde klavye kapanıp yeniden açılmaz).
-        onMouseDown={(event) => event.preventDefault()}
-        className={cn(
-          "lm-ib border-0 bg-[var(--pri)] text-[var(--on-pri)] shadow-[0_10px_20px_-10px_rgba(109,74,255,0.8)]",
-          busy && "cursor-progress",
-        )}
-      >
-        <SolarIcon name="plane" variant="bold" size={18} />
-      </button>
+      {voiceAvailable ? (
+        <button
+          type="button"
+          aria-label={listening ? "Dinlemeyi bitir" : "Sesle yaz"}
+          aria-pressed={listening}
+          onClick={toggleVoice}
+          disabled={speech.status === "finishing"}
+          // Dokunuşla açarken odak yazma alanında kalır (mobilde klavye kapanıp açılmaz).
+          onMouseDown={(event) => event.preventDefault()}
+          className={cn(
+            "lm-ib lm-hv mb-[6px] border-0",
+            listening ? cn(styles.micActive, "bg-[var(--pri-soft)] text-[var(--pri-text)]") : "bg-transparent text-[var(--ink2)]",
+          )}
+        >
+          <SolarIcon name="microphone" variant={listening ? "bold" : "linear"} size={20} />
+        </button>
+      ) : null}
+      {replying ? (
+        <button
+          ref={sendRef}
+          type="button"
+          aria-label="Yanıtı durdur"
+          onClick={onStop}
+          onMouseDown={(event) => event.preventDefault()}
+          className="lm-ib mb-[6px] border-0 bg-[var(--pri)] text-[var(--on-pri)] shadow-[0_10px_20px_-10px_rgba(109,74,255,0.8)]"
+        >
+          {/* Durdur işareti: dolu kare (Solar setinde durdur ikonu yok). */}
+          <span aria-hidden="true" className="block size-[13px] rounded-[3px] bg-current" />
+        </button>
+      ) : (
+        <button
+          ref={sendRef}
+          type="submit"
+          aria-label="Mesaj gönder"
+          // Pasifken de odaklanabilir ve prototipteki dolu görünümde kalır (P2/P3); gönderimi submit engeller.
+          aria-disabled={!canSend || undefined}
+          aria-describedby={sendBlocked ? blockedReasonId : undefined}
+          // Fare/dokunuşla gönderirken odak yazma alanında kalır (mobilde klavye kapanıp yeniden açılmaz).
+          onMouseDown={(event) => event.preventDefault()}
+          className={cn(
+            "lm-ib mb-[6px] border-0 bg-[var(--pri)] text-[var(--on-pri)] shadow-[0_10px_20px_-10px_rgba(109,74,255,0.8)]",
+            sendBlocked && "opacity-50 shadow-none",
+          )}
+        >
+          <SolarIcon name="plane" variant="bold" size={18} />
+        </button>
+      )}
     </form>
   );
 }
@@ -103,7 +261,8 @@ export function ChatComposer({ value, onChange, onSubmit, busy, surface }: ChatC
 /**
  * Mobil (<1024) yazma alanı: P2'deki gibi alt nav'ın hemen üstünde sabit. Kabuğun alt katman yuvasına portal edilir:
  * DOM'da sohbetten sonra, alt nav'dan önce (Tab sırası içerik → yazma alanı → nav). Konum, yan boşluk (güvenli alan
- * dahil), solma bandının üstündeki katman ve yazma alanının üstüne çıkan scroll-padding kabuktan gelir.
+ * dahil), solma bandının üstündeki katman ve yazma alanının üstüne çıkan scroll-padding kabuktan gelir. Alan çok
+ * satıra büyüyünce yukarı doğru uzar (yuva altta sabit).
  */
 export function MobileComposerDock({ children }: { children: ReactNode }) {
   return <ShellBottomDock>{children}</ShellBottomDock>;

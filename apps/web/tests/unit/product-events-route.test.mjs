@@ -82,6 +82,6 @@ test("bilinmeyen olay türü oturuma ve RPC'ye gitmeden reddedilir", async () =>
   const calls = fakeSupabase();
   const response = await post({ eventType: "bilinmeyen_olay", metadata: {} });
   assert.equal(response.status, 400);
-  assert.deepEqual(await response.json(), { error: "Event tipi gecersiz." });
+  assert.deepEqual(await response.json(), { error: "Event tipi geçersiz." });
   assert.equal(calls.length, 0);
 });

@@ -1,10 +1,16 @@
 /* Asistan ekranına özgü tema kuralları (ortak globals.css'e dokunmadan). */
 
-/* Hata notu (429 günlük limit, ağ hatası, geçmiş/yeni sohbet hatası). Yarı saydam gül zemini opak bir tabana oturur:
+/* Hata notu (yeniden yanıtlama, sohbet yönetimi, ses hatası). Yarı saydam gül zemini opak bir tabana oturur:
    arkadaki aurora lekesi notu pembeleştirip kontrastı düşürmez. Metin gül tonunun mürekkeple koyulaştırılmış hali
    (açık temada ~5:1, koyu temada ~6:1); color-mix desteklenmeyen tarayıcıda düz --rose-text. */
 .errorNote {
   background: linear-gradient(var(--rose-soft), var(--rose-soft)), var(--bg2);
+  color: var(--rose-text);
+  color: color-mix(in srgb, var(--rose-text) 85%, var(--ink));
+}
+
+/* Kullanıcı balonunun altındaki gönderim notu ("Gönderilemedi"): zemin yok, metin gül tonu (koyulaştırılmış). */
+.failureText {
   color: var(--rose-text);
   color: color-mix(in srgb, var(--rose-text) 85%, var(--ink));
 }
@@ -17,4 +23,118 @@
 
 :global(html[data-appearance="Karanlık"]) .sheetNewChat {
   color: var(--ink);
+}
+
+/* Akan cevabın imleci: yalnız akış sürerken yanıp söner (dokunmatikte de; etkileşim süresince çalışan animasyon). */
+.caret {
+  animation: assistantCaret 1s steps(2, start) infinite;
+}
+
+@keyframes assistantCaret {
+  to {
+    opacity: 0.2;
+  }
+}
+
+/* Dinlerken mikrofon düğmesi: yumuşak nabız halkası (yalnız dinleme süresince). */
+.micActive {
+  box-shadow: 0 0 0 0 rgba(109, 74, 255, 0.4);
+  animation: assistantMicPulse 1.4s ease-out infinite;
+}
+
+@keyframes assistantMicPulse {
+  to {
+    box-shadow: 0 0 0 10px rgba(109, 74, 255, 0);
+  }
+}
+
+/* Eski Lumi cevaplarının eylemleri (Kopyala): fareli cihazda üzerine gelince ya da odakta görünür; dokunmatikte yok
+   (metin uzun basarak seçilebilir). Son cevabın eylemleri hep görünür. */
+.reply .hoverActions {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reply .hoverActions {
+    display: block;
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+
+  .reply:hover .hoverActions,
+  .reply .hoverActions:focus-within {
+    opacity: 1;
+  }
+}
+
+/* Mobil (<1024) sohbet başlığı: kaydırınca üstte yapışık kalır. Kabuk payının (avatarın durduğu üst bar alanı) altından
+   başlayıp başlığın altına kadar uzanan bant mesajları örter; kabuğun avatarı bandın üstünde kalır (kabuk katmanı
+   içerikten önde). Bandın alt kenarı yumuşak solar. Fareli cihazda gerçek cam (bulanık), dokunmatikte performans kuralı
+   gereği bulanıksız ve neredeyse opak dolgu (DESIGN_SYSTEM: lm-glass-chrome). */
+.stickyHeader {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin-top: calc(-1 * var(--lm-top-chrome, 0px));
+  margin-inline: calc(-1 * var(--lm-gutter, 16px));
+  padding: var(--lm-top-chrome, 0px) var(--lm-gutter, 16px) 14px;
+}
+
+.stickyBand {
+  position: absolute;
+  inset: 0 0 -18px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg1) 90%, transparent) 0%,
+    color-mix(in srgb, var(--bg1) 84%, transparent) calc(100% - 30px),
+    transparent 100%
+  );
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 30px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 30px), transparent);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .stickyBand {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    /* Opak: yarı saydam dolguda alttan geçen yazı silik hayalet gibi görünüyordu. Sayfa zemini üstte zaten --bg1. */
+    background: linear-gradient(180deg, var(--bg1) 0%, var(--bg1) calc(100% - 30px), transparent 100%);
+  }
+}
+
+:global(html[data-reduce-transparency]) .stickyBand {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: linear-gradient(180deg, var(--bg2) 0%, var(--bg2) calc(100% - 30px), transparent 100%);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .stickyBand {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: linear-gradient(180deg, var(--bg2) 0%, var(--bg2) calc(100% - 30px), transparent 100%);
+  }
+}
+
+/* Yapışık başlık kabuk payından ~58 px aşağı uzanır: klavye odağı ve scrollIntoView başlığın altında kalmasın. Seçici
+   kabuğun html:has(.fadeTop) kuralından bir adım özgül (main): CSS modül sırası belirsiz olsa da bu kazanır. */
+@media (max-width: 1023px) {
+  :global(html):has(main .stickyHeader) {
+    scroll-padding-top: calc(76px + 58px + env(safe-area-inset-top, 0px));
+  }
+}
+
+@media (max-width: 1023px) and (max-height: 500px) {
+  :global(html):has(main .stickyHeader) {
+    scroll-padding-top: calc(60px + 58px + env(safe-area-inset-top, 0px));
+  }
+}
+
+@media (min-width: 1024px) {
+  .stickyHeader {
+    display: none;
+  }
 }

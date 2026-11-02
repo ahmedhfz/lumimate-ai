@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import type { MealEntryInput, MutationResult, NutritionMeal, TaskDateKey } from "@lumimate/shared";
+import { useHorizontalSwipe } from "@/components/dashboard/use-horizontal-swipe";
 import { SolarIcon } from "@/components/icons/solar";
 import { useShellAddAction } from "@/components/layout/shell-actions";
 import { useIntroSaved, useOnboarding } from "@/components/onboarding/OnboardingContext";
@@ -11,8 +12,7 @@ import { GOAL_LABELS } from "@/lib/features/nutrition/labels";
 import type { MealDraftValues } from "@/lib/features/nutrition/meal-draft";
 import {
   addMealEntries,
-  addWaterLog,
-  deleteWaterLog,
+  deleteMealEntries,
   saveNutritionProfile,
   updateMealEntry,
   upsertWeightLog,
@@ -22,22 +22,26 @@ import { NUTRITION_WEEK_ERROR, useNutritionDay } from "@/lib/features/nutrition/
 import {
   addedMessage,
   defaultMealForTime,
+  entryToMealInput,
   formatInteger,
   hideEntries,
   nutritionDayLabel,
+  nutritionDayNav,
   nutritionDayPhrase,
+  shiftNutritionDay,
   weightSavedMessage,
   weightTrendForDay,
 } from "@/lib/features/nutrition/view-model";
 import { cn } from "@/lib/utils";
 import { GoalsSheet } from "./GoalsSheet";
 import { KcalSummaryCard } from "./KcalSummaryCard";
-import { MealAddSheet, type MealAddMethod, type MealAddRequest } from "./MealAddSheet";
+import { MealAddSheet, type MealAddMethod, type MealAddRequest, type MealDraftSummary } from "./MealAddSheet";
 import { MealDetailSheet } from "./MealDetailSheet";
 import { MealAddMethods, MealRows } from "./MealList";
 import { NutritionDayNav } from "./NutritionDayNav";
 import { useDeferredMealDelete } from "./use-deferred-meal-delete";
 import { useVoiceInputAvailable } from "./use-voice-input";
+import { useWaterLog } from "./use-water-log";
 import { WATER_STEP_ML, WaterGlassCard, WeightTrendCard } from "./WaterWeightCards";
 import { WeeklyKcalCard } from "./WeeklyKcalCard";
 import { WeightSheet } from "./WeightSheet";
@@ -48,10 +52,11 @@ type MealEntry = NonNullable<ReturnType<typeof useNutritionDay>["day"]>["entries
 const titleId = "nutrition-title";
 
 // Başlık ve gün gezinmesi; bütün durumlarda (yükleniyor, hata, veri) aynı yerde render edilir: gün değişirken
-// gezinme düğmeleri DOM'da kalır, odak kaybolmaz.
-function Header({ subtitle, nav }: { subtitle?: string; nav: ReactNode }) {
+// gezinme düğmeleri DOM'da kalır, odak kaybolmaz. Dokunmatikte başlıkta yatay kaydırma günü değiştirir (dikey kaydırma
+// tarayıcıda kalır: touch-action pan-y).
+function Header({ subtitle, nav, gesture }: { subtitle?: string; nav: ReactNode; gesture?: HTMLAttributes<HTMLDivElement> }) {
   return (
-    <div className={cn(styles.header, "lm-rise")}>
+    <div {...gesture} className={cn(styles.header, "lm-rise", gesture && "touch-pan-y touch-pinch-zoom")}>
       <PageTitle id={titleId} title="Beslenme" subtitle={subtitle} />
       {nav}
     </div>
@@ -114,16 +119,23 @@ function EmptyState({ onSetup }: { onSetup: () => void }) {
   );
 }
 
+type SavedMeal = { names: string[]; meals: NutritionMeal[]; dayKey: TaskDateKey; ids: string[] };
+
 // Beslenme ekranı (SPEC §4, P2 Mobil-10, P3 Web-10). Veri: useNutritionDay (seçili gün + bugüne göre 7 gün); bütün
 // yazmalar RPC ile runMutation üzerinden seçili güne yapılır ve sonrasında veri yeniden okunur. Başlıktaki gezinmeyle
-// bugün ya da en çok 30 gün öncesi seçilir (unutulan öğün sonradan girilir); haftalık grafiğin penceresi bugüne göre
-// kalır, seçili gün penceredeyse grafikte vurgulanır.
-// Profil yoksa hedef kurulumu Beslenme tanıtımına (onboarding katmanı) bırakılır; tanıtım kaydedince veri yenilenir.
+// (dokunmatikte başlıkta yatay kaydırmayla da) bugün ya da en çok 30 gün öncesi seçilir (unutulan öğün sonradan
+// girilir); haftalık grafiğin penceresi bugüne göre kalır, seçili gün penceredeyse grafikte vurgulanır.
+// Gün değişince komşu günler önceden okunduysa yeni gün hemen gelir; okunmadıysa önceki günün kartları yeni gün
+// okunurken soluk ve etkisiz (inert) kalır: o arada ekleme, düzenleme ve su dokunuşu eski güne yazılamaz ("+" seçili
+// güne yazar). Profil yoksa hedef kurulumu Beslenme tanıtımına (onboarding katmanı) bırakılır; tanıtım kaydedince veri
+// yenilenir.
 export function NutritionScreen() {
   const {
     todayKey,
     dayKey,
-    day: loadedDay,
+    day: currentDay,
+    previous,
+    dayFetchedAt,
     profile: knownProfile,
     week: loadedWeek,
     loading,
@@ -131,29 +143,47 @@ export function NutritionScreen() {
     reload,
     runMutation,
     selectDay,
-  } = useNutritionDay({ includeWeek: true });
+  } = useNutritionDay({ includeWeek: true, prefetch: true });
+  // Yeni gün okunurken önceki günün verisi (yalnız profil varken; boş durum yerine iskelet gösterilmez).
+  const stale = !currentDay && loading && Boolean(previous?.day.profile);
+  const loadedDay = currentDay ?? (stale && previous ? previous.day : null);
+  // Gösterilen verinin günü: öğün saatleri ve kilo eğilimi veriyle tutarlı kalsın (başlık seçili günü gösterir).
+  const shownKey = currentDay ? dayKey : (previous?.dayKey ?? dayKey);
   // "Tekrar dene": okuma sürerken not ve odaktaki düğme yerinde kalır (spinner'lı).
   const { retrying, retry } = useRetry(reload);
   const { hiddenIds, deleteEntry } = useDeferredMealDelete(runMutation);
+  // Eklemesi "Geri al"la silinmekte olan kalemler: silme yazılana kadar ekrandan çıkar.
+  const [undoneIds, setUndoneIds] = useState<ReadonlySet<string>>(() => new Set());
+  const hidden = useMemo(
+    () => (undoneIds.size ? new Set([...hiddenIds, ...undoneIds]) : hiddenIds),
+    [hiddenIds, undoneIds],
+  );
   // Silinmesi "Geri al" süresince ertelenen kalemler ekrandan (toplamlar ve haftalık çubuk dahil) çıkarılır.
   const { day, week } = useMemo(
-    () => (loadedDay ? hideEntries(loadedDay, loadedWeek, hiddenIds) : { day: null, week: loadedWeek }),
-    [loadedDay, loadedWeek, hiddenIds],
+    () => (loadedDay ? hideEntries(loadedDay, loadedWeek, hidden) : { day: null, week: loadedWeek }),
+    [loadedDay, loadedWeek, hidden],
   );
   const { showToast } = useToast();
   const { openIntro } = useOnboarding();
   const voiceAvailable = useVoiceInputAvailable();
   const profile = day?.profile ?? null;
 
+  const waterServer = useMemo(
+    () => (day ? { day: shownKey, waterMl: day.water_ml, logs: day.water_logs, fetchedAt: dayFetchedAt } : null),
+    [day, shownKey, dayFetchedAt],
+  );
+  const water = useWaterLog({ server: waterServer, runMutation, reload });
+
   const [addRequest, setAddRequest] = useState<MealAddRequest>({ open: false, meal: "breakfast", explicit: false });
+  const [mealDraft, setMealDraft] = useState<MealDraftSummary | null>(null);
   const [detail, setDetail] = useState<{ open: boolean; meal: NutritionMeal | null }>({ open: false, meal: null });
   const [goalsOpen, setGoalsOpen] = useState(false);
   const [weightOpen, setWeightOpen] = useState(false);
-  const [waterBusy, setWaterBusy] = useState(false);
   const reduceMotion = useLmReducedMotion();
   const profileEditTimer = useRef<number | undefined>(undefined);
-  // Son öğün kaydı: başarı metnine gün eklemek için (metni MealAddSheet üretir; hangi güne yazıldığını bilmez).
-  const lastSavedMeal = useRef<{ names: string[]; meals: NutritionMeal[]; dayKey: TaskDateKey } | null>(null);
+  // Son öğün kaydı: başarı metnine gün eklemek ve "Geri al" için (metni MealAddSheet üretir; hangi güne yazıldığını
+  // ve kimlikleri bilmez).
+  const lastSavedMeal = useRef<SavedMeal | null>(null);
 
   useEffect(() => () => window.clearTimeout(profileEditTimer.current), []);
 
@@ -189,21 +219,26 @@ export function NutritionScreen() {
     selectDay(nextDay);
   };
 
-  const toastError = (result: MutationResult<unknown>) => {
-    if (!result.ok) showToast({ text: result.error, kind: "info" });
-  };
+  const dayNav = nutritionDayNav(dayKey, todayKey);
+  const swipe = useHorizontalSwipe<HTMLDivElement>((direction) => {
+    if (direction < 0 ? !dayNav.canGoBack : !dayNav.canGoForward) return;
+    changeDay(shiftNutritionDay(dayKey, direction, todayKey));
+  });
 
-  const changeWater = async (action: "add" | "undo") => {
-    if (!day || waterBusy) return;
-    // water_logs eski → yeni sıralı; geri al son eklemeyi siler.
-    const lastLogId = day.water_logs.at(-1)?.id ?? null;
-    if (action === "undo" && !lastLogId) return;
-    setWaterBusy(true);
-    const result = await runMutation((supabase, selectedDay) =>
-      action === "add" || !lastLogId ? addWaterLog(supabase, selectedDay, WATER_STEP_ML) : deleteWaterLog(supabase, lastLogId),
-    );
-    setWaterBusy(false);
-    toastError(result);
+  // Eklenen kalemlerin "Geri al"ı: kalemler hemen gizlenir, silme yazılıp veri yeniden okununca gizleme kalkar. Hata
+  // olursa kalemler geri görünür ve bildirilir.
+  const undoAdded = (ids: readonly string[]) => {
+    const setHidden = (on: boolean) =>
+      setUndoneIds((current) => {
+        const next = new Set(current);
+        ids.forEach((id) => (on ? next.add(id) : next.delete(id)));
+        return next;
+      });
+    setHidden(true);
+    void runMutation((supabase) => deleteMealEntries(supabase, ids)).then((result) => {
+      setHidden(false);
+      if (!result.ok) showToast({ text: result.error, kind: "info" });
+    });
   };
 
   const updateEntry = async (entry: MealEntry, values: MealDraftValues) => {
@@ -212,7 +247,7 @@ export function NutritionScreen() {
     return result;
   };
 
-  const saveEntries = async (entries: MealEntryInput[], rawText: string) => {
+  const saveEntries = async (entries: MealEntryInput[], rawText: string): Promise<MutationResult<void>> => {
     const written: { day?: TaskDateKey } = {};
     const result = await runMutation((supabase, selectedDay) => {
       written.day = selectedDay;
@@ -220,18 +255,47 @@ export function NutritionScreen() {
     });
     lastSavedMeal.current =
       result.ok && written.day
-        ? { names: entries.map((entry) => entry.name), meals: entries.map((entry) => entry.meal), dayKey: written.day }
+        ? { names: entries.map((entry) => entry.name), meals: entries.map((entry) => entry.meal), dayKey: written.day, ids: result.data }
         : null;
-    return result;
+    return result.ok ? { ok: true, data: undefined } : result;
   };
 
-  // Geçmiş güne eklenince başarı metni günü söyler ("Yumurta dün kahvaltıya eklendi"). Metin son kaydın standart
-  // metni değilse (başka bir bildirim) olduğu gibi gösterilir.
-  const mealAddedToast = (message: string) => {
+  // Kayıt toast'ı: geçmiş güne eklenince başarı metni günü söyler ("Yumurta dün kahvaltıya eklendi"); metin son kaydın
+  // standart metni değilse (başka bir bildirim) olduğu gibi gösterilir. "Geri al" eklenen kalemleri siler; kimlik
+  // dönmediyse (beklenmez) tek öğüne eklenen kayıt görünen gündeyse "Öğünü aç" öğün detayını açar.
+  const showMealAddedToast = (message: string) => {
     const saved = lastSavedMeal.current;
     lastSavedMeal.current = null;
-    if (!saved || message !== addedMessage(saved.names, saved.meals)) return message;
-    return addedMessage(saved.names, saved.meals, nutritionDayPhrase(saved.dayKey, getTodayDateKey()));
+    const standard = saved !== null && message === addedMessage(saved.names, saved.meals);
+    const text = saved && standard ? addedMessage(saved.names, saved.meals, nutritionDayPhrase(saved.dayKey, getTodayDateKey())) : message;
+    if (saved && saved.ids.length > 0) {
+      const ids = saved.ids;
+      showToast({ text, kind: "done", onUndo: () => undoAdded(ids) });
+      return;
+    }
+    const meal = saved && new Set(saved.meals).size === 1 ? saved.meals[0] : null;
+    if (saved && meal && saved.dayKey === dayKey) {
+      showToast({ text, kind: "done", undoLabel: "Öğünü aç", onUndo: () => setDetail({ open: true, meal }) });
+      return;
+    }
+    showToast({ text, kind: "done" });
+  };
+
+  // Öğün detayındaki "Bugüne tekrar ekle": geçmiş günün öğünü aynı değerlerle bugüne yazılır (seçili gün değişmez).
+  const repeatToToday = async (entries: MealEntry[]) => {
+    const items = entries.map(entryToMealInput);
+    const result = await runMutation((supabase) => addMealEntries(supabase, getTodayDateKey(), items, null));
+    if (result.ok) {
+      setDetail((current) => ({ ...current, open: false }));
+      const text = addedMessage(
+        entries.map((entry) => entry.name),
+        items.map((item) => item.meal),
+        "bugün",
+      );
+      const ids = result.data;
+      showToast(ids.length > 0 ? { text, kind: "done", onUndo: () => undoAdded(ids) } : { text, kind: "done" });
+    }
+    return result;
   };
 
   const saveWeight = async (weightKg: number) => {
@@ -266,9 +330,11 @@ export function NutritionScreen() {
 
   // Gün gezinmesi hedefler kuruluyken görünür (boş durumda gezilecek kayıt yok).
   const nav = knownProfile ? <NutritionDayNav dayKey={dayKey} todayKey={todayKey} onSelect={changeDay} /> : null;
+  const header = <Header subtitle={subtitle} nav={nav} gesture={knownProfile ? swipe : undefined} />;
 
   // Öğün ekleme paneli seçili gün okunurken de bağlı kalır: key ile her durumda aynı bileşen eşlenir; kaydedilmemiş
-  // taslak gün değişince kaybolmaz ve "+" yükleme sırasında da çalışır. Kayıt seçili güne yazılır.
+  // taslak gün değişince kaybolmaz ve "+" yükleme sırasında da çalışır. Kayıt seçili güne yazılır. Panel kapalıyken
+  // taslak "Öğün ekle" bölümünde hap olarak görünür (onDraftChange).
   const mealAddSheet = knownProfile ? (
     <MealAddSheet
       key="meal-add"
@@ -278,9 +344,10 @@ export function NutritionScreen() {
       voiceAvailable={voiceAvailable}
       onClose={() => setAddRequest((current) => ({ ...current, open: false }))}
       onSaveEntries={saveEntries}
+      onDraftChange={setMealDraft}
       onDone={(message) => {
         setAddRequest((current) => ({ ...current, open: false }));
-        showToast({ text: mealAddedToast(message), kind: "done" });
+        showMealAddedToast(message);
       }}
     />
   ) : null;
@@ -288,7 +355,7 @@ export function NutritionScreen() {
   if (!day) {
     return (
       <main aria-labelledby={titleId} className={styles.page}>
-        <Header subtitle={subtitle} nav={nav} />
+        {header}
         {loading ? <LoadingState /> : <ErrorState message={error} onRetry={retry} retrying={retrying} />}
         {mealAddSheet}
       </main>
@@ -298,7 +365,7 @@ export function NutritionScreen() {
   if (!profile) {
     return (
       <main aria-labelledby={titleId} className={styles.page}>
-        <Header subtitle={subtitle} nav={nav} />
+        {header}
         <EmptyState onSetup={() => openIntro("nutrition")} />
       </main>
     );
@@ -306,18 +373,18 @@ export function NutritionScreen() {
 
   // Kilo kartı seçili günün son kilosunu (o güne kadarki) ve 7 gün penceresinin o güne kadarki eğilimini gösterir.
   // "Son kayıt" notu bugüne göredir: geçmiş günde gösterilen kaydın tarihini söyler.
-  const { trend, referenceKg: weightReference } = weightTrendForDay(week, dayKey);
+  const { trend, referenceKg: weightReference } = weightTrendForDay(week, shownKey);
   const latestWeight = day.latest_weight ? { logged_on: day.latest_weight.logged_on, weight_kg: Number(day.latest_weight.weight_kg) } : null;
   const weightStart = day.weight_kg !== null ? Number(day.weight_kg) : latestWeight?.weight_kg ?? null;
   // Hedef önerisi güncel kiloyla hesaplanır: geçmiş günde son 7 günün son kaydı (yoksa o güne kadarki son kilo).
   const currentWeightKg =
-    dayKey === todayKey
+    shownKey === todayKey
       ? latestWeight?.weight_kg ?? null
       : weightTrendForDay(week, todayKey).trend.points.at(-1)?.kg ?? latestWeight?.weight_kg ?? null;
 
   return (
     <main aria-labelledby={titleId} className={styles.page}>
-      <Header subtitle={subtitle} nav={nav} />
+      {header}
 
       {/* Haftalık özet hiç yoksa hata "Son 7 gün" kartında gösterilir; üstte ikinci kez yazılmaz. */}
       {error && !(error === NUTRITION_WEEK_ERROR && week === null) ? (
@@ -325,7 +392,11 @@ export function NutritionScreen() {
         <ErrorNotice compact title={error} onRetry={retry} retrying={retrying} radius={22} className="mt-d-14 lg:mt-0" />
       ) : null}
 
-      <div className={cn(styles.grid, "mt-d-18 lg:mt-0")}>
+      <div
+        className={cn(styles.grid, stale && styles.dayStale, "mt-d-18 lg:mt-0")}
+        inert={stale}
+        aria-busy={stale || undefined}
+      >
         <KcalSummaryCard
           className={styles.kcal}
           totals={day.totals}
@@ -334,9 +405,14 @@ export function NutritionScreen() {
         />
 
         <div className={cn(styles.col, "mt-d-14 flex flex-col gap-d-16 md:mt-0 md:gap-d-12")}>
-          <MealAddMethods voiceAvailable={voiceAvailable} onOpen={(method) => openMealAdd(undefined, method)} />
+          <MealAddMethods
+            voiceAvailable={voiceAvailable}
+            onOpen={(method) => openMealAdd(undefined, method)}
+            draft={addRequest.open ? null : mealDraft}
+            onResumeDraft={() => openMealAdd()}
+          />
           <MealRows
-            dayKey={dayKey}
+            dayKey={shownKey}
             entries={day.entries}
             meals={day.meals}
             onOpenMeal={(meal) => setDetail({ open: true, meal })}
@@ -346,12 +422,11 @@ export function NutritionScreen() {
 
         <div className={cn(styles.side, "mt-d-16 md:mt-0")}>
           <WaterGlassCard
-            waterMl={day.water_ml}
+            waterMl={water.waterMl}
             targetMl={profile.water_ml_target}
-            canUndo={day.water_logs.length > 0}
-            busy={waterBusy}
-            onAdd={() => void changeWater("add")}
-            onUndo={() => void changeWater("undo")}
+            canUndo={water.canUndo}
+            onAdd={() => water.add(WATER_STEP_ML)}
+            onUndo={water.undo}
           />
           <WeightTrendCard
             latestWeight={latestWeight}
@@ -377,12 +452,14 @@ export function NutritionScreen() {
       <MealDetailSheet
         open={detail.open}
         meal={detail.meal}
-        dayKey={dayKey}
+        dayKey={shownKey}
+        todayKey={todayKey}
         entries={day.entries}
         onClose={() => setDetail((current) => ({ ...current, open: false }))}
         onAddToMeal={(meal) => openMealAdd(meal)}
         onUpdate={updateEntry}
         onDelete={deleteEntry}
+        onRepeatToday={repeatToToday}
       />
       <GoalsSheet
         open={goalsOpen}

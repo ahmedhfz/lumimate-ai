@@ -4,7 +4,8 @@ import { COUNT_UNITS, MAX_MEAL_ITEMS, MEAL_ITEM_LIMITS } from "../../ai/nutritio
 import type { LabelParseResult } from "../../ai/nutrition/label-parser.ts";
 import type { LibraryHit, ReferenceHit } from "../../nutrition-reference/food-search.ts";
 import type { BarcodeProduct } from "../../nutrition-reference/open-food-facts.ts";
-import { totalsFor } from "../../nutrition-reference/search.ts";
+import { foldText, totalsFor } from "../../nutrition-reference/search.ts";
+import { MEAL_TARGET_COPY } from "./view-model.ts";
 
 // Yeni "Öğün ekle" akışının taslak kalemleri (saf dönüşümler). Her kalem gram (içecekte ml) tutar; kalori ve makrolar
 // 100 g değerinden hesaplanır. Ayrıştırma, arama ve kütüphane aynı taslağa eklenir; kullanıcı gramı yazar, eşleşmeyi
@@ -36,7 +37,11 @@ export type ComposeItem = {
   source: MealEntrySource;
   /** Okutulan paketin barkodu: kayıttan sonra ürün kütüphaneye barkoduyla eklenir. */
   barcode: string | null;
+  /** Aramadan eklenen kalemin hızlı porsiyonları (Türkçe etiketli USDA porsiyonu ya da kütüphane porsiyonu). */
+  portions: QuickPortion[];
 };
+
+export type QuickPortion = { label: string; grams: number };
 
 const BASE_ITEM = {
   meal: null,
@@ -49,6 +54,7 @@ const BASE_ITEM = {
   alternatives: [],
   libraryFoodId: null,
   barcode: null,
+  portions: [],
 } satisfies Partial<ComposeItem>;
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
@@ -106,9 +112,67 @@ export function fromParsedItem(item: GroundedMealItem, key: string): ComposeItem
   };
 }
 
-/** Aramadaki genel besinden taslak kalem: varsayılan 100 g, kullanıcı gramı yazar. */
+// USDA porsiyon etiketlerinden Türkçe karşılığı açık olanlar (tam eşleşme), tercih sırasıyla. Diğerleri ("1 cup,
+// chopped", "1 stalk, large (11"-12" long)") çevrilmez, gösterilmez.
+const PORTION_LABELS: readonly (readonly [string, string])[] = [
+  ["1 serving", "1 porsiyon"],
+  ["1 piece", "1 adet"],
+  ["1 medium", "1 orta boy"],
+  ["1 large", "1 büyük boy"],
+  ["1 small", "1 küçük boy"],
+  ["1 slice", "1 dilim"],
+  ["1 fillet", "1 fileto"],
+  ["1 cup", "1 bardak"],
+  ["0.5 cup", "½ bardak"],
+  ["1 tbsp", "1 yemek kaşığı"],
+  ["1 tablespoon", "1 yemek kaşığı"],
+];
+const SPOON_LABEL = "1 yemek kaşığı";
+/** Genel besinde porsiyonların yanında sunulan sabit miktarlar (varsayılan 100 g). */
+const GRAM_STEPS = [100, 150, 200];
+const MAX_QUICK_PORTIONS = 4;
+
+/**
+ * Genel besinin Türkçe etiketli en çok iki porsiyonu ("1 bardak", "1 orta boy"). Kaşık yalnız başka porsiyon yoksa
+ * sunulur (yağda anlamlı, yumurtada değil).
+ */
+export function referencePortions(portions: readonly { label: string; grams: number }[]): QuickPortion[] {
+  const mapped: QuickPortion[] = [];
+  for (const [en, tr] of PORTION_LABELS) {
+    const hit = portions.find((portion) => portion.label.trim().toLowerCase() === en && portion.grams > 0);
+    if (hit && !mapped.some((item) => item.label === tr)) mapped.push({ label: tr, grams: Math.max(1, Math.round(hit.grams)) });
+  }
+  const withoutSpoon = mapped.filter((item) => item.label !== SPOON_LABEL);
+  return (withoutSpoon.length > 0 ? withoutSpoon : mapped).slice(0, 2);
+}
+
+/**
+ * Aramadan eklenen kalemin hızlı miktar çipleri. Kütüphane kalemi: ½, 1 ve 2 porsiyon. Genel besin: Türkçe porsiyonlar ve
+ * 100/150/200 g; porsiyona %15'ten yakın sabit miktar atılır, gram sırasıyla en çok dört çip.
+ */
+export function quickPortions(item: ComposeItem): QuickPortion[] {
+  if (!item.per100) return [];
+  if (item.libraryFoodId) return item.portions;
+  const steps = GRAM_STEPS.filter((grams) => !item.portions.some((portion) => Math.abs(portion.grams - grams) <= grams * 0.15)).map((grams) => ({
+    label: `${grams} ${item.unit}`,
+    grams,
+  }));
+  return [...item.portions, ...steps].sort((a, b) => a.grams - b.grams).slice(0, MAX_QUICK_PORTIONS);
+}
+
+/** Aramadaki genel besinden taslak kalem: varsayılan 100 g; hızlı porsiyonlar USDA porsiyonlarından gelir. */
 export function fromReferenceHit(hit: ReferenceHit, key: string): ComposeItem {
-  return { ...BASE_ITEM, key, name: hit.name, grams: 100, unit: "g", per100: hit.per100, referenceId: hit.id, source: "manual" };
+  return {
+    ...BASE_ITEM,
+    key,
+    name: hit.name,
+    grams: 100,
+    unit: "g",
+    per100: hit.per100,
+    referenceId: hit.id,
+    source: "manual",
+    portions: referencePortions(hit.portions),
+  };
 }
 
 /** Kütüphane kaleminden taslak: değerler bir porsiyon içindir; porsiyon gramı biliniyorsa gramla ölçeklenir. */
@@ -126,6 +190,13 @@ export function fromLibraryHit(hit: LibraryHit, key: string): ComposeItem {
     fixed: grams ? null : totals,
     libraryFoodId: hit.id,
     source: "library",
+    portions: grams
+      ? [
+          { label: "½ porsiyon", grams: Math.max(1, Math.round(grams / 2)) },
+          { label: "1 porsiyon", grams: Math.max(1, Math.round(grams)) },
+          { label: "2 porsiyon", grams: Math.round(grams * 2) },
+        ]
+      : [],
   };
 }
 
@@ -363,6 +434,253 @@ export function composeMeals(items: readonly ComposeItem[], slot: NutritionMeal,
 
 export function toComposeEntries(items: readonly ComposeItem[], slot: NutritionMeal, slotExplicit: boolean): MealEntryInput[] {
   return items.map((item) => toComposeEntryInput(item, itemMeal(item, slot, slotExplicit)));
+}
+
+// ---------- Öğün: tek doğruluk kaynağı ----------
+// Kalemin öğünü `itemMeal`dir; çip, panel düğmesi ve kamera düğmesi aynı hesaptan okur (kayıt da `toComposeEntries`).
+
+/**
+ * Taslağa AI kalemleri eklenince seçili öğün: öğün elle seçilmediyse ve gelenler tek öğündeyse Lumi'nin seçtiği öğün
+ * (aramadan eklenen, öğünü olmayan kalemler de oraya yazılır); diğer durumda değişmez.
+ */
+export function slotAfterAdding(slot: NutritionMeal, slotExplicit: boolean, added: readonly ComposeItem[]): NutritionMeal {
+  if (slotExplicit) return slot;
+  const meals = new Set(added.flatMap((item) => (item.meal ? [item.meal] : [])));
+  return meals.size === 1 ? [...meals][0] : slot;
+}
+
+/** Kaydet düğmesinin etiketi: kalemlerin gerçekten yazılacağı öğün ("Öğle yemeğine ekle"), birden çoksa "Öğünlerine ekle". */
+export function composeAddLabel(items: readonly ComposeItem[], slot: NutritionMeal, slotExplicit: boolean) {
+  const meals = composeMeals(items, slot, slotExplicit);
+  return meals.length > 1 ? "Öğünlerine ekle" : MEAL_TARGET_COPY[meals[0] ?? slot].add;
+}
+
+/**
+ * Öğün çiplerinin durumu. selected: kalemlerin yazılacağı tek öğün (elle seçildiyse o; karışıksa null, hiçbiri seçili
+ * görünmez). lumi: öğün elle seçilmediyse Lumi'nin kalemler için seçtiği öğünler (çipte işaretlenir).
+ */
+export function composeSlotView(items: readonly ComposeItem[], slot: NutritionMeal, slotExplicit: boolean) {
+  if (slotExplicit) return { selected: slot, lumi: [] as NutritionMeal[] };
+  const meals = composeMeals(items, slot, slotExplicit);
+  const lumi = [...new Set(items.flatMap((item) => (item.meal ? [item.meal] : [])))];
+  return { selected: meals.length > 1 ? null : (meals[0] ?? slot), lumi };
+}
+
+// ---------- Çiğ ----------
+
+/** "Pirinç, beyaz, çiğ" → { base: "Pirinç, beyaz", raw: true }: virgülle ayrılan "çiğ" bölümü addan çıkar, rozet olur. */
+export function splitRawName(name: string) {
+  const parts = name.split(",").map((part) => part.trim());
+  const rawIndex = parts.findIndex((part, index) => index > 0 && part.toLocaleLowerCase("tr-TR") === "çiğ");
+  if (rawIndex < 0) return { base: name, raw: false };
+  return { base: parts.filter((_, index) => index !== rawIndex).join(", "), raw: true };
+}
+
+// ---------- Mükerrer kalem ----------
+
+export type ComposeDuplicate = { key: string; of: string; mergeable: boolean };
+
+function sameFood(a: ComposeItem, b: ComposeItem) {
+  if (a.referenceId && a.referenceId === b.referenceId) return true;
+  if (a.libraryFoodId && a.libraryFoodId === b.libraryFoodId) return true;
+  const name = foldText(a.name);
+  return name !== "" && name === foldText(b.name);
+}
+
+const samePer100 = (a: Per100Values, b: Per100Values) =>
+  (["kcal", "protein_g", "carbs_g", "fat_g"] as const).every((field) => Math.abs(a[field] - b[field]) < 0.05);
+
+/** Birleştirilebilir mi: aynı 100 g değerli gramlı iki kalem ya da aynı birimli iki porsiyon kalemi. */
+function canMerge(a: ComposeItem, b: ComposeItem) {
+  if (a.unit !== b.unit) return false;
+  if (a.per100 && b.per100) return a.grams !== null && b.grams !== null && samePer100(a.per100, b.per100);
+  if (a.per100 || b.per100 || a.grams !== null || b.grams !== null || !a.fixed || !b.fixed) return false;
+  return (a.fixedAmount?.unit ?? "porsiyon") === (b.fixedAmount?.unit ?? "porsiyon");
+}
+
+/**
+ * Taslakta aynı öğüne ikinci kez eklenen kalemler (aynı referans, aynı kütüphane kalemi ya da aynı ad): `of` ilk eklenen.
+ * Kullanıcının "Ayrı kalsın" dediği kalemler (keptApart) sayılmaz. Farklı öğünlere yazılan aynı yiyecek mükerrer değildir.
+ */
+export function composeDuplicates(
+  items: readonly ComposeItem[],
+  slot: NutritionMeal,
+  slotExplicit: boolean,
+  keptApart: ReadonlySet<string> = new Set(),
+): ComposeDuplicate[] {
+  const duplicates: ComposeDuplicate[] = [];
+  items.forEach((item, index) => {
+    if (keptApart.has(item.key)) return;
+    const meal = itemMeal(item, slot, slotExplicit);
+    const original = items.slice(0, index).find((other) => itemMeal(other, slot, slotExplicit) === meal && sameFood(other, item));
+    if (original) duplicates.push({ key: item.key, of: original.key, mergeable: canMerge(original, item) });
+  });
+  return duplicates;
+}
+
+/** İki kalemi birleştirir (gramlar ya da porsiyonlar toplanır); ilk kalemin kimliği, adı ve eşleşmesi kalır. */
+export function mergeComposeItems(first: ComposeItem, second: ComposeItem): ComposeItem {
+  const flags = {
+    estimated: first.estimated || second.estimated,
+    gramsEstimated: first.gramsEstimated || second.gramsEstimated,
+  };
+  if (first.per100 && first.grams !== null && second.grams !== null) {
+    return { ...first, ...flags, grams: Math.round((first.grams + second.grams) * 10) / 10 };
+  }
+  const fixed = first.fixed && second.fixed ? sumValues(first.fixed, second.fixed) : first.fixed;
+  return {
+    ...first,
+    ...flags,
+    fixed,
+    fixedAmount: {
+      quantity: (first.fixedAmount?.quantity ?? 1) + (second.fixedAmount?.quantity ?? 1),
+      unit: first.fixedAmount?.unit ?? second.fixedAmount?.unit ?? "porsiyon",
+    },
+  };
+}
+
+function sumValues(a: Per100Values, b: Per100Values): Per100Values {
+  return {
+    kcal: a.kcal + b.kcal,
+    protein_g: round1(a.protein_g + b.protein_g),
+    carbs_g: round1(a.carbs_g + b.carbs_g),
+    fat_g: round1(a.fat_g + b.fat_g),
+  };
+}
+
+// ---------- Son öğünler ----------
+
+export type RecentMealRow = RecentFood & { eaten_on: string; meal: NutritionMeal };
+
+export type RecentMealCombo = { id: string; day: string; meal: NutritionMeal; foods: RecentFood[]; kcal: number };
+
+/**
+ * "Son öğünler": son kalemlerden (en yeniden eskiye) gün + öğün grupları; en az iki kalemli, en yeni `limit` tanesi.
+ * Seçili günün öğünleri (zaten kayıtlı) ve aynı yiyeceklerden oluşan tekrar eden öğünler atlanır. `truncated`: satırlar
+ * okuma sınırında kesildiyse en eski grup eksik olabilir, atılır.
+ */
+export function pickRecentMeals(
+  rows: readonly RecentMealRow[],
+  { excludeDay, truncated = false, limit = 3, minItems = 2 }: { excludeDay: string; truncated?: boolean; limit?: number; minItems?: number },
+): RecentMealCombo[] {
+  const groups = new Map<string, RecentMealRow[]>();
+  for (const row of rows) {
+    const id = `${row.eaten_on}:${row.meal}`;
+    groups.set(id, [...(groups.get(id) ?? []), row]);
+  }
+  const last = rows.at(-1);
+  const cut = truncated && last ? `${last.eaten_on}:${last.meal}` : null;
+  const seen = new Set<string>();
+  const combos: RecentMealCombo[] = [];
+
+  for (const [id, group] of groups) {
+    if (id === cut || group[0].eaten_on === excludeDay || group.length < minItems) continue;
+    // Satırlar en yeniden eskiye gelir; öğün kendi sırasıyla (ilk eklenen önce) gösterilir.
+    const foods: RecentFood[] = group
+      .map((row) => ({
+        name: row.name,
+        grams: row.grams,
+        unit: row.unit,
+        quantity: row.quantity,
+        kcal: row.kcal,
+        protein_g: row.protein_g,
+        carbs_g: row.carbs_g,
+        fat_g: row.fat_g,
+        food_id: row.food_id,
+      }))
+      .reverse();
+    const signature = foods
+      .map((food) => foldText(food.name))
+      .sort()
+      .join("|");
+    if (seen.has(signature)) continue;
+    seen.add(signature);
+    combos.push({ id, day: group[0].eaten_on, meal: group[0].meal, foods, kcal: foods.reduce((sum, food) => sum + food.kcal, 0) });
+    if (combos.length === limit) break;
+  }
+  return combos;
+}
+
+// ---------- Taslak saklama (sessionStorage) ----------
+
+/** Yenileme ya da sekme değişiminde taslak kaybolmasın: kullanıcı ve gün başına bir kayıt. */
+export const DRAFT_STORAGE_PREFIX = "lumimate:meal-draft:";
+
+export type StoredDraft = {
+  v: 1;
+  items: ComposeItem[];
+  gramsText: Record<string, string>;
+  sources: Record<string, string>;
+  combos: Record<string, string[]>;
+  notes: string | null;
+  rawTexts: string[];
+  slot: NutritionMeal;
+  slotExplicit: boolean;
+  keptApart: string[];
+  /** Kalem anahtarı sayacı: geri yüklenen taslağa eklenen kalemin anahtarı çakışmasın. */
+  seq: number;
+};
+
+export function draftStorageKey(userId: string, dayKey: string) {
+  return `${DRAFT_STORAGE_PREFIX}${userId}:${dayKey}`;
+}
+
+const MEALS = new Set<string>(["breakfast", "lunch", "dinner", "snack"]);
+const SOURCES = new Set<string>(["ai", "manual", "library", "barcode"]);
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const isValues = (value: unknown) =>
+  isRecord(value) && ["kcal", "protein_g", "carbs_g", "fat_g"].every((field) => typeof value[field] === "number" && Number.isFinite(value[field]));
+const isNullableNumber = (value: unknown) => value === null || (typeof value === "number" && Number.isFinite(value));
+const isStringRecord = (value: unknown): value is Record<string, string> =>
+  isRecord(value) && Object.values(value).every((entry) => typeof entry === "string");
+
+function isStoredItem(value: unknown): value is ComposeItem {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.key === "string" &&
+    typeof value.name === "string" &&
+    (value.meal === null || MEALS.has(value.meal as string)) &&
+    isNullableNumber(value.grams) &&
+    (value.unit === "g" || value.unit === "ml") &&
+    (value.per100 === null || isValues(value.per100)) &&
+    (value.fixed === null || isValues(value.fixed)) &&
+    SOURCES.has(value.source as string) &&
+    Array.isArray(value.alternatives)
+  );
+}
+
+/** sessionStorage'daki taslağı okur; bozuk, eski sürüm ya da boş kayıtta null (sayfa taslaksız açılır). */
+export function parseStoredDraft(raw: string | null): StoredDraft | null {
+  if (!raw) return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isRecord(data) || data.v !== 1 || !Array.isArray(data.items) || data.items.length === 0 || data.items.length > MAX_MEAL_ITEMS * 2) return null;
+  const items = data.items.filter(isStoredItem);
+  if (items.length !== data.items.length || !MEALS.has(data.slot as string)) return null;
+  const combos = isRecord(data.combos)
+    ? Object.fromEntries(
+        Object.entries(data.combos).filter(
+          (entry): entry is [string, string[]] => Array.isArray(entry[1]) && entry[1].every((key) => typeof key === "string"),
+        ),
+      )
+    : {};
+  return {
+    v: 1,
+    items: items.map((item) => ({ ...item, portions: Array.isArray(item.portions) ? item.portions : [] })),
+    gramsText: isStringRecord(data.gramsText) ? data.gramsText : {},
+    sources: isStringRecord(data.sources) ? data.sources : {},
+    combos,
+    notes: typeof data.notes === "string" ? data.notes : null,
+    rawTexts: Array.isArray(data.rawTexts) ? data.rawTexts.filter((text): text is string => typeof text === "string") : [],
+    slot: data.slot as NutritionMeal,
+    slotExplicit: data.slotExplicit === true,
+    keptApart: Array.isArray(data.keptApart) ? data.keptApart.filter((key): key is string => typeof key === "string") : [],
+    seq: typeof data.seq === "number" && Number.isFinite(data.seq) ? data.seq : 0,
+  };
 }
 
 /**

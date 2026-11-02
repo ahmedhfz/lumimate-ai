@@ -121,7 +121,7 @@ export async function listUserMemories(
       .limit(50);
 
     if (error) {
-      return { ok: false, error: "Memory kayıtları okunamadı." };
+      return { ok: false, error: "Bellek kayıtları okunamadı." };
     }
 
     return {
@@ -145,7 +145,7 @@ export async function listUserMemories(
         .filter((memory): memory is UserMemoryManagementRow => Boolean(memory)),
     };
   } catch {
-    return { ok: false, error: "Memory kayıtları okunamadı." };
+    return { ok: false, error: "Bellek kayıtları okunamadı." };
   }
 }
 
@@ -155,17 +155,17 @@ export async function createUserMemory(
   const content = sanitizeMemoryContent(params.content);
 
   if (!content) {
-    return { ok: false, error: "Memory içeriği boş olamaz." };
+    return { ok: false, error: "Bellek notu boş olamaz." };
   }
 
   if (content.length > MAX_MEMORY_CONTENT_LENGTH) {
-    return { ok: false, error: "Memory notu 300 karakterden kısa olmalı." };
+    return { ok: false, error: "Bellek notu 300 karakterden kısa olmalı." };
   }
 
   if (containsSensitiveMemoryContent(content)) {
     return {
       ok: false,
-      error: "Secret, şifre, token, kimlik, finans veya sağlık bilgisini memory olarak saklamıyorum.",
+      error: "Gizli anahtar, şifre, token, kimlik, finans veya sağlık bilgisini belleğe kaydetmiyorum.",
     };
   }
 
@@ -193,7 +193,7 @@ export async function createUserMemory(
         .single();
 
       if (error) {
-        return { ok: false, error: "Memory güncellenemedi." };
+        return { ok: false, error: "Bellek kaydı güncellenemedi." };
       }
 
       return { ok: true, memory: mapManagementMemory(data) };
@@ -202,7 +202,7 @@ export async function createUserMemory(
     if (activeMemories.length >= MAX_ACTIVE_USER_MEMORIES) {
       return {
         ok: false,
-        error: `Aktif memory sınırına ulaştın. En fazla ${MAX_ACTIVE_USER_MEMORIES} aktif memory saklanabilir; yeni not eklemek için önce eski bir memory kaydını sil.`,
+        error: `Bellek sınırına ulaştın. Bellekte en fazla ${MAX_ACTIVE_USER_MEMORIES} bilgi saklanabilir; yenisini eklemek için önce eski bir kaydı sil.`,
       };
     }
 
@@ -219,12 +219,117 @@ export async function createUserMemory(
       .single();
 
     if (error) {
-      return { ok: false, error: "Memory kaydedilemedi." };
+      return { ok: false, error: "Bilgi belleğe kaydedilemedi." };
     }
 
     return { ok: true, memory: mapManagementMemory(data) };
   } catch {
-    return { ok: false, error: "Memory kaydedilemedi." };
+    return { ok: false, error: "Bilgi belleğe kaydedilemedi." };
+  }
+}
+
+type UpdateUserMemoryParams = {
+  supabase: SupabaseClient;
+  userId: string;
+  memoryId: string;
+  /** Verilmezse içerik değişmez. */
+  content?: string | null;
+  /** Verilmezse tür değişmez. */
+  type?: UserMemoryType;
+};
+
+export type UpdateUserMemoryResult =
+  | { ok: true; memory: UserMemoryManagementRow }
+  | { ok: false; error: string; status: 400 | 404 | 409 | 500 };
+
+const MEMORY_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * Kullanıcının kendi aktif memory kaydının içeriğini ve/veya türünü günceller (Ayarlar > AI ve Bellek). İçerik,
+ * createUserMemory ile aynı kurallardan geçer: boş olamaz, 300 karakteri aşamaz, hassas bilgi (secret, şifre, kimlik,
+ * finans, sağlık) saklanmaz. Tür değişirse önem türün varsayılanına çekilir. Aynı türde aynı içerikli başka aktif kayıt
+ * varsa 409 döner (veritabanındaki tekil indeks de bunu korur). Satır sahipliği user_id filtresi ve RLS ile korunur.
+ */
+export async function updateUserMemory(params: UpdateUserMemoryParams): Promise<UpdateUserMemoryResult> {
+  if (!params.memoryId || !MEMORY_ID_PATTERN.test(params.memoryId)) {
+    return { ok: false, error: "Bellek kaydı seçilmedi.", status: 400 };
+  }
+
+  const contentProvided = params.content !== undefined;
+  const content = contentProvided ? sanitizeMemoryContent(params.content ?? null) : null;
+
+  if (!contentProvided && !params.type) {
+    return { ok: false, error: "Güncellenecek bir alan yok.", status: 400 };
+  }
+
+  if (contentProvided) {
+    if (!content) {
+      return { ok: false, error: "Bellek notu boş olamaz.", status: 400 };
+    }
+
+    if (content.length > MAX_MEMORY_CONTENT_LENGTH) {
+      return { ok: false, error: "Bellek notu 300 karakterden kısa olmalı.", status: 400 };
+    }
+
+    if (containsSensitiveMemoryContent(content)) {
+      return {
+        ok: false,
+        error: "Gizli anahtar, şifre, token, kimlik, finans veya sağlık bilgisini belleğe kaydetmiyorum.",
+        status: 400,
+      };
+    }
+  }
+
+  try {
+    const activeMemories = await fetchActiveMemories(params.supabase, params.userId);
+    const current = activeMemories.find((memory) => memory.id === params.memoryId);
+
+    if (!current) {
+      return { ok: false, error: "Bellek kaydı bulunamadı. Silinmiş olabilir.", status: 404 };
+    }
+
+    const nextContent = content ?? current.content;
+    const nextType = params.type ?? current.type;
+    const duplicate = activeMemories.find(
+      (memory) =>
+        memory.id !== current.id &&
+        memory.type === nextType &&
+        normalizeForComparison(memory.content) === normalizeForComparison(nextContent),
+    );
+
+    if (duplicate) {
+      return { ok: false, error: "Bu bilgi zaten kayıtlı.", status: 409 };
+    }
+
+    const { data, error } = await params.supabase
+      .from("user_memories")
+      .update({
+        content: nextContent,
+        type: nextType,
+        ...(nextType !== current.type ? { importance: getMemoryImportance(nextType) } : {}),
+      })
+      .eq("id", current.id)
+      .eq("user_id", params.userId)
+      .is("deleted_at", null)
+      .select("id,type,content,importance,source,updated_at")
+      .maybeSingle();
+
+    if (error) {
+      // 23505: user_memories_active_unique_idx (eşzamanlı bir kayıt aynı içeriği yazdı).
+      if ((error as { code?: string }).code === "23505") {
+        return { ok: false, error: "Bu bilgi zaten kayıtlı.", status: 409 };
+      }
+
+      return { ok: false, error: "Bellek kaydı güncellenemedi.", status: 500 };
+    }
+
+    if (!data) {
+      return { ok: false, error: "Bellek kaydı bulunamadı. Silinmiş olabilir.", status: 404 };
+    }
+
+    return { ok: true, memory: mapManagementMemory(data) };
+  } catch {
+    return { ok: false, error: "Bellek kaydı güncellenemedi.", status: 500 };
   }
 }
 
@@ -234,7 +339,7 @@ export async function softDeleteUserMemory(
   memoryId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!memoryId) {
-    return { ok: false, error: "Memory kaydı seçilmedi." };
+    return { ok: false, error: "Bellek kaydı seçilmedi." };
   }
 
   try {
@@ -246,12 +351,12 @@ export async function softDeleteUserMemory(
       .is("deleted_at", null);
 
     if (error) {
-      return { ok: false, error: "Memory silinemedi." };
+      return { ok: false, error: "Bellek kaydı silinemedi." };
     }
 
     return { ok: true };
   } catch {
-    return { ok: false, error: "Memory silinemedi." };
+    return { ok: false, error: "Bellek kaydı silinemedi." };
   }
 }
 
@@ -322,7 +427,7 @@ async function rememberExplicitMemory(
       handled: true,
       status: "clarification",
       routeType: "memory_ambiguous",
-      reply: "Bu memory notu fazla uzun. 300 karakterden kısa ve kalıcı bir tercih olarak yaz.",
+      reply: "Bu bellek notu fazla uzun. 300 karakterden kısa ve kalıcı bir tercih olarak yaz.",
     };
   }
 
@@ -331,7 +436,7 @@ async function rememberExplicitMemory(
       handled: true,
       status: "rejected",
       routeType: "memory_rejected",
-      reply: "Bunu memory olarak saklamam doğru değil. Secret, şifre, token, kimlik, finans veya sağlık bilgisini hatırlamam.",
+      reply: "Bunu bellekte saklamam doğru değil. Gizli anahtar, şifre, token, kimlik, finans veya sağlık bilgisini hatırlamam.",
     };
   }
 
@@ -374,7 +479,7 @@ async function rememberExplicitMemory(
         handled: true,
         status: "rejected",
         routeType: "memory_rejected",
-        reply: `Aktif memory sınırına ulaştın. En fazla ${MAX_ACTIVE_USER_MEMORIES} aktif memory saklanabilir; yeni not eklemek için önce eski bir memory kaydını sil.`,
+        reply: `Bellek sınırına ulaştın. Bellekte en fazla ${MAX_ACTIVE_USER_MEMORIES} bilgi saklanabilir; yenisini eklemek için önce eski bir kaydı sil.`,
       };
     }
 
@@ -413,7 +518,7 @@ async function forgetExplicitMemory(
       handled: true,
       status: "clarification",
       routeType: "memory_ambiguous",
-      reply: 'Hangi memory bilgisini unutacağımı net yaz. Örnek: "Kısa cevap sevdiğimi unut."',
+      reply: 'Hangi bilgiyi unutacağımı net yaz. Örnek: "Kısa cevap sevdiğimi unut."',
     };
   }
 
@@ -425,7 +530,7 @@ async function forgetExplicitMemory(
         handled: true,
         status: "clarification",
         routeType: "memory_ambiguous",
-        reply: "Henüz unutabileceğim aktif bir memory bilgisi yok.",
+        reply: "Bellekte unutabileceğim bir bilgi yok.",
       };
     }
 
@@ -437,7 +542,7 @@ async function forgetExplicitMemory(
         handled: true,
         status: "clarification",
         routeType: "memory_ambiguous",
-        reply: "Buna uyan aktif memory bulamadım. Daha net yazarsan silebilirim.",
+        reply: "Bellekte buna uyan bir bilgi bulamadım. Daha net yazarsan silebilirim.",
       };
     }
 
@@ -448,7 +553,7 @@ async function forgetExplicitMemory(
         handled: true,
         status: "clarification",
         routeType: "memory_ambiguous",
-        reply: "Birden fazla benzer memory buldum. Hangisini unutacağımı daha net yaz.",
+        reply: "Bellekte birden fazla benzer bilgi buldum. Hangisini unutacağımı daha net yaz.",
       };
     }
 
@@ -703,6 +808,6 @@ function createMemoryFailureReply(): ExplicitMemoryCommandResult {
     handled: true,
     status: "failed",
     routeType: "validation_error",
-    reply: "Memory işlemini şu an tamamlayamadım. Biraz sonra tekrar dene.",
+    reply: "Bellek işlemini şu an tamamlayamadım. Biraz sonra tekrar dene.",
   };
 }

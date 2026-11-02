@@ -76,6 +76,8 @@ function ForgotPasswordFlow() {
   const passwordRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLInputElement>(null);
   const firstStep = useRef(true);
+  // Otomatik doğrulama ile Enter/düğme aynı karede gelirse istek iki kez gitmesin.
+  const verifyInFlight = useRef(false);
   // Sunucu HTML'inde yalnız 1. adımın e-posta alanı var; sonraki adımlar istemcide açılır.
   usePrehydrationInput(emailRef, email, setEmail);
 
@@ -150,9 +152,16 @@ function ForgotPasswordFlow() {
     await sendRecoveryCode("send");
   }
 
-  async function handleCodeSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (isBusy) return;
+  // Hata sonrası kod alanı odakta ve seçili kalır: yeni kod yazmak ya da yapıştırmak eskisinin yerine geçer.
+  function selectCode() {
+    const input = codeRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+  }
+
+  async function verifyCode(token: string) {
+    if (isBusy || verifyInFlight.current) return;
     setAlert(null);
 
     if (emailError(email)) {
@@ -160,32 +169,35 @@ function ForgotPasswordFlow() {
       return;
     }
 
-    if (code.length !== OTP_LENGTH) {
+    if (token.length !== OTP_LENGTH) {
       setCodeMessage(forgotMessages.missing_code);
       codeRef.current?.focus();
       return;
     }
 
+    verifyInFlight.current = true;
     setLoadingAction("verify");
 
     const supabase = createClient();
     const { data, error } = await supabase.auth.verifyOtp({
       email: cleanEmail,
-      token: code,
+      token,
       type: "recovery",
     });
 
+    verifyInFlight.current = false;
     setLoadingAction(null);
 
     // Yalnız sunucu kodu reddettiyse kod alanında hata; hız sınırı ve bağlantı/sunucu hatası formda uyarı olur.
     if (error && !isRejectedCodeError(error)) {
       setAlert({ title: forgotMessages.verify_failed_title, description: getSafeAuthErrorMessage(error) });
+      selectCode();
       return;
     }
 
     if (error || !data.session) {
       setCodeMessage(forgotMessages.invalid_code);
-      codeRef.current?.focus();
+      selectCode();
       return;
     }
 
@@ -193,6 +205,11 @@ function ForgotPasswordFlow() {
     setConfirmPassword("");
     setPasswordErrors({});
     go("password");
+  }
+
+  function handleCodeSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void verifyCode(code);
   }
 
   async function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
@@ -315,9 +332,13 @@ function ForgotPasswordFlow() {
                 value={code}
                 error={codeMessage}
                 onChange={(next) => {
+                  // Altıncı hane girilince doğrulama kendiliğinden başlar (yalnız kod değiştiyse; reddedilen kodu yeniden
+                  // yapıştırmak isteği tekrarlamaz).
+                  const completed = next.length === OTP_LENGTH && next !== code;
                   setCode(next);
                   setCodeMessage(null);
                   setAlert(null);
+                  if (completed) void verifyCode(next);
                 }}
               />
               {alert ? <FormAlert title={alert.title} description={alert.description} /> : null}

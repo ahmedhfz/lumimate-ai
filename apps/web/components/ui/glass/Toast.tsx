@@ -12,18 +12,24 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { SolarIcon } from "@/components/icons/solar";
-import { toastAnnouncement, toastDurationMs } from "./toast-model";
+import { cn } from "@/lib/utils";
+import { toastAnnouncement, toastDurationMs, type ToastActionKind } from "./toast-model";
 
-export type ToastKind = "done" | "delete" | "info" | "calendar";
+export type ToastKind = "done" | "delete" | "info" | "calendar" | "error";
 
 export type ToastOptions = {
   text: string;
-  /** done = tamamlandı/kaydedildi, delete = silindi, calendar = ertelendi/tarih, info = bilgi. */
+  /** done = tamamlandı/kaydedildi, delete = silindi, calendar = ertelendi/tarih, info = bilgi, error = işlem olmadı. */
   kind?: ToastKind;
   /** Verilirse "Geri al" butonu çıkar; tıklanınca çağrılır ve toast kapanır. */
   onUndo?: () => void;
   undoLabel?: string;
-  /** Toast kapanınca bir kez çağrılır: süre doldu, kapatıldı, "Geri al"a basıldı ya da yeni toast yerini aldı. */
+  /** Verilirse (ve onUndo yoksa) "Tekrar dene" butonu çıkar: başarısız işlemi yeniden başlatır, toast kapanır. */
+  onRetry?: () => void;
+  retryLabel?: string;
+  /** Düğmesiz kısa onay (3 sn), ör. "Görev geri yüklendi". */
+  short?: boolean;
+  /** Toast kapanınca bir kez çağrılır: süre doldu, kapatıldı, düğmeye basıldı ya da yeni toast yerini aldı. */
   onClose?: () => void;
 };
 
@@ -35,9 +41,15 @@ type ToastContextValue = {
 
 type ActiveToast = Required<Pick<ToastOptions, "text" | "kind">> & {
   id: number;
-  onUndo?: () => void;
-  undoLabel: string;
+  action: { label: string; kind: ToastActionKind; run: () => void } | null;
+  short: boolean;
 };
+
+function toastAction(options: ToastOptions): ActiveToast["action"] {
+  if (options.onUndo) return { label: options.undoLabel ?? "Geri al", kind: "undo", run: options.onUndo };
+  if (options.onRetry) return { label: options.retryLabel ?? "Tekrar dene", kind: "retry", run: options.onRetry };
+  return null;
+}
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
@@ -50,6 +62,7 @@ export function useToast(): ToastContextValue {
 function MobileIcon({ kind }: { kind: ToastKind }) {
   if (kind === "done") return <SolarIcon name="check" variant="bold" size={16} />;
   if (kind === "delete") return <SolarIcon name="trash-bin-minimalistic" size={16} />;
+  if (kind === "error") return <SolarIcon name="danger-triangle" size={17} />;
   return <SolarIcon name="info-circle" size={17} />;
 }
 
@@ -57,6 +70,7 @@ function DesktopIcon({ kind }: { kind: ToastKind }) {
   if (kind === "done") return <SolarIcon name="check-circle" size={18} />;
   if (kind === "delete") return <SolarIcon name="trash-bin-trash" size={18} />;
   if (kind === "calendar") return <SolarIcon name="calendar" size={18} />;
+  if (kind === "error") return <SolarIcon name="danger-triangle" size={18} />;
   return <SolarIcon name="info-circle" size={18} />;
 }
 
@@ -70,7 +84,8 @@ type ToastProviderProps = {
 };
 
 // Genel toast (tek bileşen): mobilde alt nav'ın üstünde ortalı (panel açıkken ekranın tepesinde),
-// ≥1024 sağ altta; 5 sn ("Geri al"lı 10 sn); isteğe bağlı "Geri al". Üzerine gelince/odaklanınca süre durur.
+// ≥1024 sağ altta; 5 sn (düğmeli 10 sn, kısa onay 3 sn); isteğe bağlı "Geri al" ya da "Tekrar dene".
+// Üzerine gelince/odaklanınca süre durur.
 // Panel (Sheet) açıkken toast panelin Tab tuzağına katılır (focus-trap.ts); toast'tan düğmeyle çıkınca odak geldiği yere döner.
 export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProviderProps) {
   const [toast, setToast] = useState<ActiveToast | null>(null);
@@ -102,8 +117,8 @@ export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProvid
       id: sequenceRef.current,
       text: options.text,
       kind: options.kind ?? "info",
-      onUndo: options.onUndo,
-      undoLabel: options.undoLabel ?? "Geri al",
+      action: toastAction(options),
+      short: Boolean(options.short),
     });
     setVisible(true);
     // Yeni toast süresini baştan sayar (önceki toast'tan kalan hover/odak duraklatması taşınmaz).
@@ -113,7 +128,7 @@ export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProvid
   // Otomatik kapanma: her yeni toast süreyi baştan başlatır; fare üstündeyken ya da odaktayken bekler.
   useEffect(() => {
     if (!visible || paused || !toast) return;
-    const timer = window.setTimeout(closeToast, toastDurationMs(Boolean(toast.onUndo)));
+    const timer = window.setTimeout(closeToast, toastDurationMs(toast.action !== null, toast.short));
     return () => window.clearTimeout(timer);
   }, [visible, paused, toast, closeToast]);
 
@@ -138,7 +153,7 @@ export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProvid
             >
               {/* Duyuru: her zaman DOM'da duran görünmez canlı bölge (görsel toast gizliyken de güvenilir okunur). */}
               <p className="sr-only" role="status" aria-live="polite">
-                {visible && toast ? toastAnnouncement(toast.text, toast.onUndo ? toast.undoLabel : undefined) : ""}
+                {visible && toast ? toastAnnouncement(toast.text, toast.action?.label, toast.action?.kind) : ""}
               </p>
               <div
                 className="lm-toast glass-control lm-glass-live"
@@ -158,7 +173,12 @@ export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProvid
               >
                 {toast ? (
                   <>
-                    <span aria-hidden="true" className="lm-toast-icon" data-kind={toast.kind}>
+                    {/* Hata türünün rengi burada verilir (globals.css data-kind kuralları done/delete/info/calendar içindir). */}
+                    <span
+                      aria-hidden="true"
+                      className={cn("lm-toast-icon", toast.kind === "error" && "bg-lm-rose-soft text-lm-rose-text")}
+                      data-kind={toast.kind}
+                    >
                       <span className="grid place-items-center lg:hidden">
                         <MobileIcon kind={toast.kind} />
                       </span>
@@ -169,19 +189,19 @@ export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProvid
                     <span key={toast.id} className="lm-toast-text">
                       {toast.text}
                     </span>
-                    {toast.onUndo ? (
+                    {toast.action ? (
                       <button
                         type="button"
                         className="lm-toast-undo lm-hv"
                         tabIndex={visible ? 0 : -1}
                         onClick={() => {
                           leaveToast();
-                          // Önce kapat: geri alma yeni bir toast gösterirse o görünür kalsın.
+                          // Önce kapat: geri alma ya da yeniden deneme yeni bir toast gösterirse o görünür kalsın.
                           closeToast();
-                          toast.onUndo?.();
+                          toast.action?.run();
                         }}
                       >
-                        {toast.undoLabel}
+                        {toast.action.label}
                       </button>
                     ) : null}
                     <button

@@ -12,8 +12,8 @@ import styles from "./progress.module.css";
 const MEMORY_CHIP_LIMIT = 3;
 export const memoryManageHref = "/dashboard/settings?tab=ai-memory";
 
-// İçgörüler kartı (P2/P3): son 7 günün içgörüleri + Lumi önerileri, "Senden öğrenilenler" bellek chip'leri ve
-// "Belleği yönet" (Ayarlar → AI). rows null iken satırlar yükleniyor gösterilir. analyticsFailed: seri ve haftalık
+// İçgörüler kartı (P2/P3): son 7 günün içgörüleri + Lumi önerileri (her satırda tek gezinme eylemi: Bugün'e / Plana git),
+// "Senden öğrenilenler" bellek chip'leri ve "Belleği yönet" (Ayarlar → AI). rows null iken satırlar yükleniyor gösterilir. analyticsFailed: seri ve haftalık
 // rapor yüklenemedi; satır yoksa "henüz veri yok" yerine yüklenemedi denir (boş durum gerçek durumla çelişmesin;
 // yeniden deneme üstteki hata kartında).
 export function InsightsCard({
@@ -55,13 +55,23 @@ export function InsightsCard({
         </p>
       ) : (
         <ul className={styles.insList}>
-          {rows.map((row) => (
-            <li key={row.key} className={styles.insRow}>
-              {row.parts.map((part, index) =>
-                part.strong ? <strong key={index}>{part.text}</strong> : <span key={index}>{part.text}</span>,
-              )}
-            </li>
-          ))}
+          {rows.map((row) => {
+            const textId = `${titleId}-${row.key}`;
+            return (
+              <li key={row.key} className={styles.insRow}>
+                <p id={textId} className={styles.insText}>
+                  {row.parts.map((part, index) =>
+                    part.strong ? <strong key={index}>{part.text}</strong> : <span key={index}>{part.text}</span>,
+                  )}
+                </p>
+                {/* Tek eylem gezinmedir; bağlantı adı satırlar arasında tekrar edebildiği için satır metni açıklama olur. */}
+                <Link href={row.action.href} aria-describedby={textId} className={styles.insAction}>
+                  {row.action.label}
+                  <SolarIcon name="alt-arrow-right" size={16} />
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
 

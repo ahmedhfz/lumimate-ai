@@ -11,11 +11,18 @@ import {
   useRef,
   useState,
 } from "react";
-import type { DataResult, MutationResult } from "@lumimate/shared";
+import { isTaskDateKey, type DataResult, type MutationResult } from "@lumimate/shared";
 import { getMonthGridRange } from "@/lib/features/date/range";
+import { taskFailureMessage, taskFailureToastText, type TaskAction } from "@/lib/features/tasks/feedback";
+import {
+  createTaskMutationController,
+  type TaskMutationApi,
+  type TaskMutationController,
+} from "@/lib/features/tasks/mutation-controller";
 import { createSerialQueue } from "@/lib/features/tasks/mutation-queue";
+import { createOptimisticJournal, createTaskIdRegistry, type ListTransform } from "@/lib/features/tasks/optimistic";
 import { getTodayDateKey } from "@/lib/task-data";
-import type { AppTask, TaskFormValues, TaskStatus } from "@/lib/task-data";
+import type { AppTask, TaskFormValues } from "@/lib/task-data";
 import {
   type DashboardProfile,
   type TaskAnalytics,
@@ -34,14 +41,29 @@ import { PROFILE_CHANGED_EVENT } from "@/lib/events";
 
 type DataStatus = DataResult<unknown>["status"];
 
+/**
+ * Sunucuda başarısız olan kaydetmenin bildirimi (görev ekleme, düzenleme, erteleme). Kaydetme iyimser olduğu için
+ * panel çoktan kapanmıştır; bildirimi TaskNoticeToast "Tekrar dene"li hata toast'ı olarak gösterir. Aynı türden art
+ * arda gelen hatalar (ör. toplu erteleme) tek bildirimde birleşir; "Tekrar dene" hepsini yeniden dener.
+ */
+export type TaskNotice = {
+  id: number;
+  action: TaskAction;
+  count: number;
+  text: string;
+  retry: () => void;
+};
+
 type TaskDataState = {
   tasks: AppTask[];
   loading: boolean;
   dataStatus: DataStatus;
   error: string;
+  /** Geri alınabilir son silme: silme anında (iyimser) dolar, toast kapanınca ya da yeni silmede değişir. */
   deletedTask: AppTask | null;
   /** `tasks` listesinin yüklendiği aralık (ilk yükleme bitene kadar null). */
   loadedRange: TaskQueryRange | null;
+  taskNotice: TaskNotice | null;
 };
 
 /** Yüklü aralık bugünü içermiyorsa bugünün ayı için ayrı tutulan anlık görüntü (bkz. todayRangeTasks). */
@@ -49,6 +71,11 @@ type TodaySnapshot = {
   range: TaskQueryRange;
   tasks: AppTask[];
   status: DataStatus;
+};
+
+export type SaveTaskOptions = {
+  /** Hata bildiriminin dili; verilmezse görev kimliğine göre "create" ya da "update". */
+  intent?: Extract<TaskAction, "create" | "update" | "postpone">;
 };
 
 type DashboardTasksApi = TaskDataState & {
@@ -62,11 +89,25 @@ type DashboardTasksApi = TaskDataState & {
   todayRangeStatus: DataStatus;
   reload: (options?: { showLoading?: boolean; range?: TaskQueryRange }) => Promise<void>;
   ensureRange: (range: TaskQueryRange) => void;
-  saveTask: (values: TaskFormValues, taskId?: string) => Promise<MutationResult<void>>;
+  /**
+   * İyimser kaydetme: değişiklik listeye hemen uygulanır ve sonuç sunucuyu beklemeden döner (panel hemen kapanır).
+   * Yalnız yerel doğrulama hatası (geçersiz tarih) `ok: false` döner. Sunucu hatasında değişiklik geri alınır ve
+   * `taskNotice` yayımlanır ("Tekrar dene"li toast). Yeni görev sunucu cevabına kadar geçici kimlikle listededir.
+   */
+  saveTask: (values: TaskFormValues, taskId?: string, options?: SaveTaskOptions) => Promise<MutationResult<void>>;
+  /** İyimser tamamla/yeniden aç; sonuç sunucu cevabıyla döner, hatada değişiklik geri alınmış olur. */
   toggleTask: (task: AppTask) => Promise<MutationResult<void>>;
+  /**
+   * İyimser silme: görev listeden hemen kalkar ve `deletedTask` aynı anda dolar ("Geri al" toast'ı hemen çıkar).
+   * Sonuç sunucu cevabıyla döner; hatada görev geri gelir ve `deletedTask` temizlenir.
+   */
   deleteTask: (taskId: string) => Promise<MutationResult<void>>;
+  /** `deletedTask`'ı iyimser geri yükler (görev listeye hemen döner); hatada yeniden kalkar. */
   undoDeleteTask: () => Promise<MutationResult<void>>;
-  dismissDeletedTask: () => void;
+  /** Verilirse yalnız o silme hâlâ güncelse temizler (eski toast'ın kapanışı yeni silmeyi silmez). */
+  dismissDeletedTask: (task?: AppTask | null) => void;
+  /** Bildirim gösterildi/kapandı; yalnız aynı kimlikteki bildirim temizlenir. */
+  dismissTaskNotice: (id: number) => void;
 };
 
 type DashboardAnalyticsApi = {
@@ -133,11 +174,26 @@ function useRefreshOnReturn(refresh: () => void) {
   }, [refresh]);
 }
 
+/** Görev servislerinin tarayıcı istemcisiyle bağlanmış hâli (denetleyicinin sunucu sınırı). */
+const supabaseTaskApi: TaskMutationApi = {
+  create: (values) => createTask(createClient(), values),
+  update: (id, values) => updateTask(createClient(), id, values),
+  setCompletion: (task) => toggleTaskStatus(createClient(), task),
+  archive: (id) => deleteTask(createClient(), id),
+  restore: (task) => restoreTask(createClient(), task),
+};
+
+const OK: MutationResult<void> = { ok: true, data: undefined };
+
 function useDashboardTasksController(): DashboardTasksApi {
   const eventSource = useRef(Symbol("dashboard-tasks"));
   const activeRange = useRef<TaskQueryRange>(getDefaultTaskRange());
   const latestRequest = useRef(0);
   const tasksRef = useRef<AppTask[]>([]);
+  const loadedRangeRef = useRef<TaskQueryRange | null>(null);
+  /** Son başarılı okumanın aralığı (okuma başarısızsa null): arka plan yenilemesi hatasında gösterilen liste korunur. */
+  const readyRangeRef = useRef<TaskQueryRange | null>(null);
+  const noticeSequence = useRef(0);
   const [state, setState] = useState<TaskDataState>({
     tasks: [],
     loading: true,
@@ -145,10 +201,13 @@ function useDashboardTasksController(): DashboardTasksApi {
     error: "",
     deletedTask: null,
     loadedRange: null,
+    taskNotice: null,
   });
   const snapshotRef = useRef<TodaySnapshot | null>(null);
   const [todaySnapshot, setTodaySnapshotState] = useState<TodaySnapshot | null>(null);
   const [mutations] = useState(createSerialQueue);
+  const [taskIds] = useState(createTaskIdRegistry);
+  const [journal] = useState(createOptimisticJournal);
 
   const setTodaySnapshot = useCallback((snapshot: TodaySnapshot | null) => {
     snapshotRef.current = snapshot;
@@ -158,8 +217,12 @@ function useDashboardTasksController(): DashboardTasksApi {
   const loadTasks = useCallback(async (options?: { showLoading?: boolean; range?: TaskQueryRange }) => {
     const range = options?.range ?? activeRange.current;
     activeRange.current = range;
+    // Arka plan yenilemesi (yazma sonrası, sekmeye dönüş, olay): aralık değişmez, yükleniyor gösterilmez.
+    const background = !options?.showLoading && options?.range === undefined;
     // Yalnız en son istek state'e yazar; geç dönen eski aralık yeni aralığı ezmez.
     const requestId = ++latestRequest.current;
+    // Okuma sürerken yapılan yazmalar okumayı geçersizlemez: sonuç gelince bekleyen iyimser değişiklikler üstüne uygulanır.
+    const readId = journal.startRead();
     setState((current) => ({
       ...current,
       loading: options?.showLoading ? true : current.loading,
@@ -186,19 +249,33 @@ function useDashboardTasksController(): DashboardTasksApi {
 
     if (!needsSnapshot) {
       if (snapshotRef.current) setTodaySnapshot(null);
-    } else if (snapshotResult) {
+    } else if (snapshotResult && !(background && snapshotResult.status !== "ready" && cached?.status === "ready")) {
       setTodaySnapshot({
         range: todayRange,
-        tasks: snapshotResult.status === "ready" ? snapshotResult.data.tasks : [],
+        // Bu oturumda eklenen görevler ilk (geçici) kimlikleriyle kalır: açık panel ve liste anahtarı değişmez.
+        tasks:
+          snapshotResult.status === "ready" ? journal.apply(taskIds.toClient(snapshotResult.data.tasks), todayRange) : [],
         status: snapshotResult.status,
       });
     }
 
+    // Gösterilen liste varken arka plan yenilemesi düşerse (ör. çevrimdışı, başarısız yazmanın ardından) liste silinmez:
+    // eski ama tutarlı veri kalır, sonraki yenileme yeniden dener. Aralık değişimi ve elle "Tekrar dene" hatayı gösterir.
+    if (result.status !== "ready" && background && readyRangeRef.current && isSameRange(readyRangeRef.current, range)) {
+      console.error("[tasks] background_refresh_failed", getResultError(result));
+      setState((current) => ({ ...current, loading: false }));
+      return;
+    }
+
+    loadedRangeRef.current = range;
+    readyRangeRef.current = result.status === "ready" ? range : null;
     if (result.status === "ready") {
-      tasksRef.current = result.data.tasks;
+      const tasks = journal.apply(taskIds.toClient(result.data.tasks), range);
+      journal.commit(readId);
+      tasksRef.current = tasks;
       setState((current) => ({
         ...current,
-        tasks: result.data.tasks,
+        tasks,
         loading: false,
         dataStatus: "ready",
         error: "",
@@ -216,7 +293,7 @@ function useDashboardTasksController(): DashboardTasksApi {
       error: getResultError(result),
       loadedRange: range,
     }));
-  }, [setTodaySnapshot]);
+  }, [journal, setTodaySnapshot, taskIds]);
 
   const ensureRange = useCallback(
     (range: TaskQueryRange) => {
@@ -259,113 +336,143 @@ function useDashboardTasksController(): DashboardTasksApi {
   useRefreshOnReturn(refreshTasks);
 
   /**
-   * Görev yazması: RPC önceki yazma bitince gider (hızlı "Geri al" ilk isteğin önüne geçmez). Başarıda profil/analitik
-   * hemen yenilenir (XP/seri liste okumasını beklemez); liste yalnız kuyruktaki son yazma bitince yeniden okunur, böylece
-   * önceki yazmanın yenilemesi sonrakinin iyimser durumunu geri almaz. Hata yolunda da bu okuma iyimser durumu düzeltir.
+   * Görev yazmaları (lib/features/tasks/mutation-controller.ts): değişiklik ana listeye ve bugün görüntüsüne hemen
+   * uygulanır; havadaki okuma (ör. aralık değişimi) atılmaz, sonucuna bekleyen değişiklikler yeniden uygulanır
+   * (OptimisticJournal). RPC önceki yazma bitince gider. Başarıda
+   * profil/analitik hemen yenilenir (XP/seri liste okumasını beklemez); liste yalnız kuyruktaki son yazma bitince
+   * yeniden okunur, böylece önceki yazmanın yenilemesi sonrakinin iyimser durumunu geri almaz.
    */
-  const runMutation = useCallback(
-    async <T>(request: () => Promise<MutationResult<T>>): Promise<MutationResult<T>> => {
-      const { value: result, idle } = await mutations.run(request);
-      if (result.ok) notifyProfileDataChanged();
-      if (idle) await loadTasks();
-      return result;
-    },
-    [loadTasks, mutations, notifyProfileDataChanged],
-  );
+  // Denetleyici ilk yazmada kurulur (render sırasında ref okunmaz); bağımlılıklar kararlıdır, tek örnek kalır.
+  const controllerRef = useRef<TaskMutationController | null>(null);
+  const getController = useCallback(() => {
+    controllerRef.current ??= createTaskMutationController({
+      queue: mutations,
+      api: supabaseTaskApi,
+      ids: taskIds,
+      journal,
+      hooks: {
+        apply: (transform: ListTransform) => {
+          const tasks = transform(tasksRef.current, loadedRangeRef.current ?? activeRange.current);
+          if (tasks !== tasksRef.current) {
+            tasksRef.current = tasks;
+            setState((current) => ({ ...current, tasks, error: "" }));
+          }
+          const snapshot = snapshotRef.current;
+          if (snapshot?.status === "ready") {
+            const snapshotTasks = transform(snapshot.tasks, snapshot.range);
+            if (snapshotTasks !== snapshot.tasks) setTodaySnapshot({ ...snapshot, tasks: snapshotTasks });
+          }
+        },
+        find: (id: string) =>
+          tasksRef.current.find((task) => task.id === id) ??
+          snapshotRef.current?.tasks.find((task) => task.id === id) ??
+          null,
+        settled: ({ ok, idle }) => {
+          if (ok) notifyProfileDataChanged();
+          if (idle) void loadTasks();
+        },
+      },
+    });
+    return controllerRef.current;
+  }, [journal, loadTasks, mutations, notifyProfileDataChanged, setTodaySnapshot, taskIds]);
+
+  const publishNotice = useCallback((action: TaskAction, retry: () => void) => {
+    setState((current) => {
+      const previous = current.taskNotice;
+      const merged = previous?.action === action;
+      const count = merged ? previous.count + 1 : 1;
+      const retries = merged ? [previous.retry, retry] : [retry];
+      noticeSequence.current += 1;
+      return {
+        ...current,
+        taskNotice: {
+          id: noticeSequence.current,
+          action,
+          count,
+          text: taskFailureToastText(action, undefined, count),
+          retry: () => retries.forEach((run) => run()),
+        },
+      };
+    });
+  }, []);
+
+  const dismissTaskNotice = useCallback((id: number) => {
+    setState((current) => (current.taskNotice?.id === id ? { ...current, taskNotice: null } : current));
+  }, []);
 
   const saveTask = useCallback(
-    async (values: TaskFormValues, taskId?: string): Promise<MutationResult<void>> => {
-      const result = await runMutation<unknown>(() => {
-        const supabase = createClient();
-        return taskId ? updateTask(supabase, taskId, values) : createTask(supabase, values);
-      });
-
-      if (!result.ok) {
-        setState((current) => ({ ...current, error: result.error }));
-        return result;
+    (values: TaskFormValues, taskId?: string, options?: SaveTaskOptions): Promise<MutationResult<void>> => {
+      if (!isTaskDateKey(values.dueDate)) {
+        return Promise.resolve({ ok: false, error: "Geçerli bir görev tarihi seçin." });
       }
-
-      return { ok: true, data: undefined };
+      const action = options?.intent ?? (taskId ? "update" : "create");
+      const run = () => {
+        const controller = getController();
+        const { settled } = taskId ? controller.update(taskId, values) : controller.create(values);
+        void settled.then((result) => {
+          if (result.ok) return;
+          setState((current) => ({ ...current, error: result.error }));
+          publishNotice(action, run);
+        });
+      };
+      run();
+      return Promise.resolve(OK);
     },
-    [runMutation],
+    [getController, publishNotice],
   );
 
   const toggleTask = useCallback(
     async (task: AppTask): Promise<MutationResult<void>> => {
-      const completed = task.status !== "done";
-      const nextStatus: TaskStatus = completed ? "done" : "todo";
-      const optimisticTasks = tasksRef.current.map((item) =>
-        item.id === task.id
-          ? {
-              ...item,
-              status: nextStatus,
-              completedAt: completed ? new Date().toISOString() : undefined,
-            }
-          : item,
-      );
-
-      latestRequest.current += 1; // Havadaki eski yükleme optimistic state'i geri almaz.
-      tasksRef.current = optimisticTasks;
-      setState((current) => ({
-        ...current,
-        tasks: optimisticTasks,
-        loading: false,
-        error: "",
-      }));
-
-      const result = await runMutation(() => toggleTaskStatus(createClient(), task));
-      if (!result.ok) setState((current) => ({ ...current, error: result.error }));
-      return result;
+      const result = await getController().toggle(task).settled;
+      if (result.ok) return result;
+      setState((current) => ({ ...current, error: result.error }));
+      return { ok: false, error: taskFailureMessage(task.status === "done" ? "reopen" : "complete") };
     },
-    [runMutation],
+    [getController],
   );
 
   const removeTask = useCallback(
     async (taskId: string): Promise<MutationResult<void>> => {
-      const previousTasks = tasksRef.current;
-      const task = previousTasks.find((item) => item.id === taskId) ?? null;
-      if (!task) return { ok: false, error: "Silinecek görev bulunamadı." };
+      const { task, settled } = getController().remove(taskId);
+      if (!task) return settled;
 
-      const optimisticTasks = previousTasks.filter((item) => item.id !== taskId);
-      latestRequest.current += 1; // Havadaki eski yükleme optimistic state'i geri almaz.
-      tasksRef.current = optimisticTasks;
+      // Her silme yeni nesnedir: TaskUndoToast her silmeyi bir kez duyurur, aynı görevi yeniden silmek de duyurulur.
+      const deleted = { ...task };
+      setState((current) => ({ ...current, deletedTask: deleted }));
+      const result = await settled;
+      if (result.ok) return result;
+
       setState((current) => ({
         ...current,
-        tasks: optimisticTasks,
-        loading: false,
-        error: "",
-        deletedTask: null,
+        error: result.error,
+        deletedTask: current.deletedTask === deleted ? null : current.deletedTask,
       }));
-
-      const result = await runMutation(() => deleteTask(createClient(), taskId));
-      if (!result.ok) {
-        setState((current) => ({ ...current, error: result.error, deletedTask: null }));
-        return result;
-      }
-
-      setState((current) => ({ ...current, deletedTask: task }));
-      return { ok: true, data: undefined };
+      return { ok: false, error: taskFailureMessage("delete") };
     },
-    [runMutation],
+    [getController],
   );
 
-  const dismissDeletedTask = useCallback(() => {
-    setState((current) => ({ ...current, deletedTask: null }));
+  const dismissDeletedTask = useCallback((task?: AppTask | null) => {
+    setState((current) =>
+      current.deletedTask && (!task || current.deletedTask === task) ? { ...current, deletedTask: null } : current,
+    );
   }, []);
 
   const undoDeleteTask = useCallback(async (): Promise<MutationResult<void>> => {
     const task = state.deletedTask;
     if (!task) return { ok: false, error: "Geri alınacak görev bulunamadı." };
 
-    const result = await runMutation(() => restoreTask(createClient(), task));
-    if (!result.ok) {
-      setState((current) => ({ ...current, error: result.error }));
-      return result;
-    }
+    setState((current) => ({
+      ...current,
+      deletedTask: current.deletedTask === task ? null : current.deletedTask,
+      error: "",
+    }));
+    const result = await getController().restore(task).settled;
+    if (result.ok) return result;
 
-    setState((current) => ({ ...current, deletedTask: null, error: "" }));
-    return { ok: true, data: undefined };
-  }, [runMutation, state.deletedTask]);
+    setState((current) => ({ ...current, error: result.error }));
+    return { ok: false, error: taskFailureMessage("restore") };
+  }, [getController, state.deletedTask]);
 
   const todayKey = getTodayDateKey();
   const coversToday = state.loadedRange !== null && rangeIncludes(state.loadedRange, todayKey);
@@ -390,6 +497,7 @@ function useDashboardTasksController(): DashboardTasksApi {
       deleteTask: removeTask,
       undoDeleteTask,
       dismissDeletedTask,
+      dismissTaskNotice,
     }),
     [
       state,
@@ -402,6 +510,7 @@ function useDashboardTasksController(): DashboardTasksApi {
       removeTask,
       undoDeleteTask,
       dismissDeletedTask,
+      dismissTaskNotice,
     ],
   );
 }
@@ -499,6 +608,11 @@ export function useDashboardTasks() {
   const tasks = useContext(dashboardTasksContext);
   if (!tasks) throw new Error("useDashboardTasks must be used inside DashboardDataProvider.");
   return tasks;
+}
+
+/** Sağlayıcı dışında (ör. kabuksuz test sayfası) null döner; görev toast köprüleri bunu kullanır. */
+export function useOptionalDashboardTasks() {
+  return useContext(dashboardTasksContext);
 }
 
 // Her sayfa ihtiyaç duyduğu aralığı bildirir; Plan'ın seçtiği aralık diğer sayfalarda kalmaz.

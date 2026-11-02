@@ -10,6 +10,7 @@ import { ErrorNotice, useRetry } from "@/components/ui/glass";
 import { BirthdayCard } from "@/components/dashboard/today/BirthdayCard";
 import { FirstTaskCard } from "@/components/dashboard/today/FirstTaskCard";
 import { FocusCard } from "@/components/dashboard/today/FocusCard";
+import { MissedTasksSheet } from "@/components/dashboard/today/MissedTasksSheet";
 import { ProgressOrb } from "@/components/dashboard/today/ProgressOrb";
 import { TodayLumiCard } from "@/components/dashboard/today/TodayLumiCard";
 import { NutritionCard, NutritionRow } from "@/components/dashboard/today/TodayNutrition";
@@ -19,10 +20,11 @@ import {
   useFocusCompletion,
   useIstanbulNowMinutes,
   useLevelReady,
+  usePostponeTasks,
   useToggleTaskWithToast,
   useUndoDeleteWithToast,
 } from "@/components/dashboard/today/today-hooks";
-import { datePillLabel, isOpenTask } from "@/components/dashboard/today/today-model";
+import { datePillLabel, isOpenTask, isTaskMissed, missedTasks } from "@/components/dashboard/today/today-model";
 import { useIntroSaved } from "@/components/onboarding/OnboardingContext";
 import { PROFILE_CHANGED_EVENT } from "@/lib/events";
 import { getRemainingKcal } from "@/lib/features/nutrition/calculations";
@@ -71,10 +73,14 @@ export default function TodayPage() {
   const greeting = useDayGreeting();
   const toggleWithToast = useToggleTaskWithToast(toggleTask);
   const undoDelete = useUndoDeleteWithToast(undoDeleteTask);
+  const postponeTasks = usePostponeTasks(saveTask);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [initialTaskTitle, setInitialTaskTitle] = useState("");
   const [detailTaskId, setDetailTaskId] = useState<string | null>(null);
+  const [missedOpen, setMissedOpen] = useState(false);
+  // Erteleme sürüyor: "focus" (odak kartındaki "Yarına ertele") ya da "missed" (Kaçırılanlar'da toplu taşıma).
+  const [postponing, setPostponing] = useState<"focus" | "missed" | null>(null);
   const [firstTaskSuggestion, setFirstTaskSuggestion] = useState<string | null>(null);
   const shownSuggestionRef = useRef<string | null>(null);
   const focusColumnRef = useRef<HTMLDivElement>(null);
@@ -94,10 +100,16 @@ export default function TodayPage() {
   const percent = Math.round(ratio * 100);
   const tempo = calculateTaskTempo({ completedCount: doneCount, remainingCount });
 
-  const { focus, phase, burst, complete } = useFocusCompletion(todayTasks, toggleWithToast);
+  const { focus, phase, burst, complete } = useFocusCompletion(todayTasks, nowMinutes, toggleWithToast);
+  // Süresi geçmiş açık görevler odak olmaz ve "Sonra"da yer almaz: "Kaçırılanlar · N" hapında toplanır.
+  const missed = useMemo(() => missedTasks(todayTasks, nowMinutes), [todayTasks, nowMinutes]);
   const upcoming = useMemo(
-    () => todayTasks.filter((task) => isOpenTask(task) && task.id !== focus?.id),
-    [todayTasks, focus?.id],
+    () =>
+      todayTasks.filter(
+        (task) =>
+          isOpenTask(task) && task.id !== focus?.id && (nowMinutes === null || !isTaskMissed(task, nowMinutes)),
+      ),
+    [todayTasks, focus?.id, nowMinutes],
   );
 
   const ready = levelReady && tasksReady;
@@ -198,6 +210,27 @@ export default function TodayPage() {
   };
 
   const openTask = useCallback((task: AppTask) => setDetailTaskId(task.id), []);
+
+  const postponeFocus = async (task: AppTask) => {
+    if (postponing) return;
+    setPostponing("focus");
+    await postponeTasks([task]);
+    setPostponing(null);
+  };
+
+  const postponeMissed = async () => {
+    if (postponing) return;
+    setPostponing("missed");
+    const moved = await postponeTasks(missed);
+    setPostponing(null);
+    if (moved > 0) setMissedOpen(false);
+  };
+
+  // Kaçırılanlar'dan bir görev: panel kapanır, görevin detayı açılır.
+  const openMissedTask = (task: AppTask) => {
+    setMissedOpen(false);
+    setDetailTaskId(task.id);
+  };
   const detailTask =
     (detailTaskId && (tasks.find((task) => task.id === detailTaskId) ?? todayRangeTasks.find((task) => task.id === detailTaskId))) ||
     null;
@@ -293,8 +326,13 @@ export default function TodayPage() {
             loading={tasksLoading}
             error={showError}
             taskCount={taskCount}
+            missedCount={missed.length}
             nowMinutes={nowMinutes}
             onComplete={complete}
+            onOpenTask={openTask}
+            onPostpone={postponeFocus}
+            postponing={postponing === "focus"}
+            onOpenMissed={() => setMissedOpen(true)}
             onAddTask={() => openCreate()}
           />
           {/* Hiç görev yoksa "Sonra" gösterilmez: Sıradaki kartı ilk görevi ekletir. */}
@@ -332,6 +370,14 @@ export default function TodayPage() {
         onSave={saveTask}
         onDelete={deleteTask}
         returnFocusFallbackRef={focusColumnRef}
+      />
+      <MissedTasksSheet
+        open={missedOpen}
+        tasks={missed}
+        onClose={() => setMissedOpen(false)}
+        onOpenTask={openMissedTask}
+        onPostponeAll={postponeMissed}
+        busy={postponing === "missed"}
       />
       <TaskUndoToast task={deletedTask} onUndo={undoDelete} onDismiss={dismissDeletedTask} />
     </main>

@@ -3,13 +3,19 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { MealEntryInput, MutationResult, NutritionMeal, TaskDateKey } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
-import { Button, IconButton, SectionCaption, Sheet, useToast } from "@/components/ui/glass";
+import { Button, Chip, IconButton, SectionCaption, Sheet, useToast } from "@/components/ui/glass";
 import type { ReferenceOption } from "@/lib/ai/nutrition/grounding";
 import { MAX_MEAL_TEXT_LENGTH } from "@/lib/ai/nutrition/limits";
+import { getTodayDateKey } from "@/lib/features/date/today-key";
 import {
   barcodeLibraryFood,
+  composeAddLabel,
+  composeDuplicates,
   composeMeals,
+  composeSlotView,
   composeTotals,
+  DRAFT_STORAGE_PREFIX,
+  draftStorageKey,
   fromBarcodeProduct,
   fromLibraryHit,
   fromParsedItem,
@@ -18,36 +24,44 @@ import {
   homeSuggestionsView,
   itemMeal,
   looksLikeMealSentence,
+  mergeComposeItems,
   parseGrams,
+  parseStoredDraft,
   pickRecentFoods,
+  pickRecentMeals,
+  quickPortions,
+  slotAfterAdding,
   toComposeEntries,
   validateCompose,
   withAlternative,
+  type ComposeDuplicate,
   type ComposeItem,
+  type QuickPortion,
+  type RecentMealCombo,
+  type RecentMealRow,
+  type StoredDraft,
 } from "@/lib/features/nutrition/meal-compose";
 import type { FoodSearchResult } from "@/lib/nutrition-reference/food-search";
 import { BARCODE_PATTERN } from "@/lib/nutrition-reference/open-food-facts";
-import { MEAL_LABELS } from "@/lib/features/nutrition/labels";
+import { formatDateKey, MEAL_LABELS } from "@/lib/features/nutrition/labels";
 import { libraryFocusAfterRemoval, withLibraryFood, withoutLibraryFood } from "@/lib/features/nutrition/library-foods";
 import {
   deleteLibraryFood,
   fetchLibraryFoods,
-  fetchRecentMealEntries,
   rememberBarcodeFood,
   restoreLibraryFood,
   type LibraryFoodRecord,
-  type RecentMealEntry,
 } from "@/lib/features/nutrition/services/client";
 import { requestMealParse } from "@/lib/features/nutrition/services/parse";
+import { fetchRecentMealRows, RECENT_MEAL_ROW_LIMIT } from "@/lib/features/nutrition/services/recent-meals";
 import { requestBarcodeLookup, requestFoodSearch } from "@/lib/features/nutrition/services/search";
-import { addedMessage, formatInteger, formatMacroLine, MEAL_TARGET_COPY } from "@/lib/features/nutrition/view-model";
+import { addedMessage, daysBeforeToday, formatInteger, formatMacroLine } from "@/lib/features/nutrition/view-model";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { AnalyzingCard } from "./CameraAnalyzing";
 import { MealCamera, type CameraAddition, type CameraMode } from "./MealCamera";
 import { MealComposeList } from "./MealComposeList";
-import { LumiNote, StepError } from "./MealAddSteps";
-import { MealSlotPicker } from "./MealItemEditor";
+import { ComposeSlotPicker, FoodName, LumiNote, StepError } from "./MealAddSteps";
 import { useSpeechCapture } from "./use-voice-input";
 import styles from "./nutrition.module.css";
 
@@ -56,6 +70,9 @@ import styles from "./nutrition.module.css";
 export type MealAddMethod = "camera" | "voice" | "type" | "saved";
 
 export type MealAddRequest = { open: boolean; meal: NutritionMeal; explicit: boolean; method?: MealAddMethod };
+
+/** Panelin dışına bildirilen taslak özeti (ana ekrandaki "Taslak: 3 kalem · 674 kcal" hapı); boşsa null. */
+export type MealDraftSummary = { count: number; kcal: number };
 
 type MealAddSheetProps = {
   request: MealAddRequest;
@@ -68,6 +85,11 @@ type MealAddSheetProps = {
   dayKey: TaskDateKey;
   /** Seçili gün geçmişteyse panelde hangi güne ekleneceği ("Dün için ekleniyor"). */
   dayHint?: string | null;
+  /**
+   * Taslak değiştikçe çağrılır: kalem sayısı ve toplam kcal; taslak boşalınca ya da kaydedilince null. Panel kapalıyken
+   * de (korunan ya da yenilemeden geri yüklenen taslak) bildirir.
+   */
+  onDraftChange?: (draft: MealDraftSummary | null) => void;
 };
 
 type SearchState =
@@ -75,6 +97,8 @@ type SearchState =
   | { status: "loading"; query: string }
   | { status: "ready"; query: string; result: FoodSearchResult }
   | { status: "error"; query: string; error: string };
+
+type RecentMealView = RecentMealCombo & { title: string };
 
 const SEARCH_DELAY_MS = 250;
 /** "Kayıtlı öğünler" listesi: barkodla hatırlanan ürünler de burada birikir. */
@@ -86,23 +110,69 @@ const PARSE_STEPS = ["Lumi düşünüyor…", "Yiyecekler ayrılıyor…", "Kalo
 // 40 px görünen yuvarlak düğmenin vuruş alanı 44 px'e uzar (satır yüksekliği ve hizası değişmez; DESIGN_SYSTEM ≥44 px).
 const HIT_44 = "relative before:absolute before:-inset-[2px] before:content-['']";
 
+// ---------- Taslak saklama: sessionStorage (yalnız bu sekme), kullanıcı + gün anahtarı ----------
+
+function readStoredDraft(key: string) {
+  try {
+    return parseStoredDraft(window.sessionStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredDraft(key: string, draft: StoredDraft | null) {
+  try {
+    if (draft) window.sessionStorage.setItem(key, JSON.stringify(draft));
+    else window.sessionStorage.removeItem(key);
+  } catch {
+    // Depolama kapalı ya da dolu: taslak yalnız bellekte kalır.
+  }
+}
+
+/** Aynı sekmede başka hesapla açılmış oturumun taslakları silinir (sağlık verisi başka kullanıcıya kalmasın). */
+function removeOtherUsersDrafts(userId: string) {
+  try {
+    const own = `${DRAFT_STORAGE_PREFIX}${userId}:`;
+    for (let index = window.sessionStorage.length - 1; index >= 0; index -= 1) {
+      const key = window.sessionStorage.key(index);
+      if (key?.startsWith(DRAFT_STORAGE_PREFIX) && !key.startsWith(own)) window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Depolama kapalı.
+  }
+}
+
+function recentMealTitle(combo: RecentMealCombo, todayKey: string) {
+  const back = daysBeforeToday(combo.day, todayKey);
+  const day = back === 0 ? "Bugün" : back === 1 ? "Dün" : formatDateKey(combo.day);
+  return `${day} · ${MEAL_LABELS[combo.meal]}`;
+}
+
+const omitKeys = <T,>(record: Record<string, T>, keys: ReadonlySet<string>) =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => !keys.has(key)));
+
 // Öğün ekle (canvas "Öğün ekleme" A + T): tek kutu yazar, arar ve söyler; kamera tabak, barkod ve etiketi tanır.
 // Her yöntem aynı taslağa kalem ekler; kalemler aynı ekranda gramla düzeltilir ve tek "…e ekle" ile kaydedilir.
 // AI kayıt yapmaz; değerler sunucuda besin referansına bağlanmış gelir.
-export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, onDone, dayKey, dayHint = null }: MealAddSheetProps) {
+export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, onDone, dayKey, dayHint = null, onDraftChange }: MealAddSheetProps) {
   const [slot, setSlot] = useState<NutritionMeal>(request.meal);
   const [slotExplicit, setSlotExplicit] = useState(request.explicit);
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<ComposeItem[]>([]);
   const [gramsText, setGramsText] = useState<Record<string, string>>({});
   const [sources, setSources] = useState<Record<string, string>>({});
+  // "Son öğünler" kartından eklenen kalemler (kart kimliği → kalem anahtarları): kart ikinci dokunuşta hepsini çıkarır.
+  const [combos, setCombos] = useState<Record<string, string[]>>({});
+  // "Ayrı kalsın" denen mükerrer kalemler: uyarı yeniden çıkmaz.
+  const [keptApart, setKeptApart] = useState<string[]>([]);
   const [notes, setNotes] = useState<string | null>(null);
   const [rawTexts, setRawTexts] = useState<string[]>([]);
   const [parsing, setParsing] = useState<string | null>(null);
   const [parseError, setParseError] = useState("");
   const [search, setSearch] = useState<SearchState>({ status: "idle" });
   const [saved, setSaved] = useState<LibraryFoodRecord[]>([]);
-  const [recents, setRecents] = useState<RecentMealEntry[]>([]);
+  const [recents, setRecents] = useState<RecentMealRow[]>([]);
+  const [recentMeals, setRecentMeals] = useState<RecentMealView[]>([]);
   const [showAllSaved, setShowAllSaved] = useState(false);
   // "Kayıtlı öğünler" düzenleme kipi: satırlar eklemez, her satırda sil düğmesi çıkar (yanlışlıkla silme olmasın).
   const [editingSaved, setEditingSaved] = useState(false);
@@ -113,12 +183,17 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   // "Yaz" (ya da ses desteklenmezken "Söyle"): panelin ilk odağı kutudur (Sheet initialFocusRef).
   const [focusInputOnOpen, setFocusInputOnOpen] = useState(false);
   const [focusSaved, setFocusSaved] = useState(false);
+  // Kameradan "Numarayı yaz": kutu barkod numarası için sayısal klavyeyle açılır (odak kutudan çıkınca normale döner).
+  const [numericEntry, setNumericEntry] = useState(false);
   const [voiceActive, setVoiceActive] = useState(false);
   const [camera, setCamera] = useState<CameraMode | null>(null);
   const [saving, setSaving] = useState(false);
   const [barcodeBusy, setBarcodeBusy] = useState(false);
   const [error, setError] = useState("");
   const [invalidKey, setInvalidKey] = useState<string | null>(null);
+  // Taslak saklama: oturum sahibinin kimliği ve geri yüklemenin yapıldığı anahtar (yüklemeden önce boş taslak yazılmasın).
+  const [userId, setUserId] = useState<string | null>(null);
+  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
   const keyRef = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // Ayrıştırma sürerken öğün elle değişirse dönen cevap seçimi ezmesin (async kapanış eski değeri görür).
@@ -133,6 +208,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   // Silinen satırın düğmesi kalkınca odak sıradaki satırın sil düğmesine, liste boşaldıysa "Bitti"ye gider.
   const savedDeleteButtonsRef = useRef(new Map<string, HTMLButtonElement>());
   const savedToggleRef = useRef<HTMLButtonElement>(null);
+  const onDraftChangeRef = useRef(onDraftChange);
   const { showToast } = useToast();
   const speech = useSpeechCapture();
   const { start: startSpeech, finish: finishSpeech, abort: abortSpeech } = speech;
@@ -142,17 +218,20 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
 
   const nextKey = () => `k${(keyRef.current += 1)}`;
 
-  // Her açılışta öğün isteğe göre ayarlanır. Kaydedilmeden kapanan panelin taslağı ve yazısı korunur (yanlışlıkla
-  // kapatınca geri gelir); başarılı kayıtta temizlenir. Kapanışta iptal edilen ayrıştırma ve dinleme durumu sıfırlanır,
-  // yazı kutuda kaldığı için yeniden gönderilebilir.
+  // Her açılışta öğün isteğe göre ayarlanır; korunan taslak varken genel "+" (öğünsüz istek) taslağın öğününü bozmaz,
+  // öğün satırındaki "+" (elle öğün) her zaman kazanır. Kaydedilmeden kapanan panelin taslağı ve yazısı korunur
+  // (yanlışlıkla kapatınca geri gelir); başarılı kayıtta temizlenir. Kapanışta iptal edilen ayrıştırma ve dinleme durumu
+  // sıfırlanır, yazı kutuda kaldığı için yeniden gönderilebilir.
   const [seen, setSeen] = useState(request);
   if (seen !== request) {
     setSeen(request);
     // Panel kapanınca kamera da kapanır (kayıt bitince açık kalmasın).
     if (!request.open) setCamera(null);
     if (request.open && !seen.open) {
-      setSlot(request.meal);
-      setSlotExplicit(request.explicit);
+      if (request.explicit || items.length === 0) {
+        setSlot(request.meal);
+        setSlotExplicit(request.explicit);
+      }
       setError("");
       setParseError("");
       setShowAllSaved(false);
@@ -160,6 +239,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
       setSavedError("");
       setParsing(null);
       setVoiceActive(false);
+      setNumericEntry(false);
       setFocusSaved(request.method === "saved");
       if (request.method === "saved") {
         setShowAllSaved(true);
@@ -174,7 +254,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     }
   }
 
-  // Kayıtlı öğünler ve son yenenler açılışta okunur (salt okunur, RLS).
+  // Kayıtlı öğünler ve son yenenler (son kalemler ve son öğünler) açılışta okunur (salt okunur, RLS).
   useEffect(() => {
     if (!request.open) {
       parseAbortRef.current?.abort();
@@ -184,16 +264,25 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     }
     let cancelled = false;
     const supabase = createClient();
-    void Promise.all([fetchLibraryFoods(supabase, SAVED_LIMIT), fetchRecentMealEntries(supabase)]).then(([library, recent]) => {
+    void Promise.all([fetchLibraryFoods(supabase, SAVED_LIMIT), fetchRecentMealRows(supabase)]).then(([library, recent]) => {
       if (cancelled) return;
       if (library.status === "ready") setSaved(library.data.filter((food) => !deletedSavedRef.current.has(food.id)));
-      if (recent.status === "ready") setRecents(pickRecentFoods(recent.data));
+      if (recent.status === "ready") {
+        const todayKey = getTodayDateKey();
+        setRecents(pickRecentFoods(recent.data));
+        setRecentMeals(
+          pickRecentMeals(recent.data, { excludeDay: dayKey, truncated: recent.data.length >= RECENT_MEAL_ROW_LIMIT }).map((combo) => ({
+            ...combo,
+            title: recentMealTitle(combo, todayKey),
+          })),
+        );
+      }
       setSavedLoaded(true);
     });
     return () => {
       cancelled = true;
     };
-  }, [request.open, abortSpeech]);
+  }, [request.open, abortSpeech, dayKey]);
 
   useEffect(
     () => () => {
@@ -206,6 +295,63 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   useEffect(() => {
     slotExplicitRef.current = slotExplicit;
   }, [slotExplicit]);
+
+  // ---------- Taslak saklama ----------
+  // Oturum sahibi yerel oturumdan okunur (ağ isteği yok); başka hesabın taslakları temizlenir.
+  useEffect(() => {
+    let cancelled = false;
+    createClient()
+      .auth.getSession()
+      .then(({ data }) => {
+        const id = data.session?.user.id ?? null;
+        if (cancelled || !id) return;
+        removeOtherUsersDrafts(id);
+        setUserId(id);
+      })
+      .catch(() => {
+        // Oturum okunamadı: taslak yalnız bellekte kalır.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const storageKey = userId ? draftStorageKey(userId, dayKey) : null;
+  const draftEmpty = items.length === 0;
+
+  // Anahtar (kullanıcı ya da gün) değişince: bellekte taslak yoksa o günün saklanan taslağı geri yüklenir; varsa taslak
+  // yeni güne taşınır (gün değişse de taslak korunur, kayıt seçili güne yazılır) ve eski anahtar silinir.
+  useEffect(() => {
+    if (!storageKey || hydratedKey === storageKey) return;
+    if (draftEmpty) {
+      const stored = readStoredDraft(storageKey);
+      if (stored) {
+        keyRef.current = Math.max(keyRef.current, stored.seq);
+        setItems(stored.items);
+        setGramsText(stored.gramsText);
+        setSources(stored.sources);
+        setCombos(stored.combos);
+        setNotes(stored.notes);
+        setRawTexts(stored.rawTexts);
+        setSlot(stored.slot);
+        setSlotExplicit(stored.slotExplicit);
+        setKeptApart(stored.keptApart);
+      }
+    } else if (hydratedKey) {
+      writeStoredDraft(hydratedKey, null);
+    }
+    setHydratedKey(storageKey);
+  }, [storageKey, hydratedKey, draftEmpty]);
+
+  useEffect(() => {
+    if (!storageKey || hydratedKey !== storageKey) return;
+    writeStoredDraft(
+      storageKey,
+      items.length === 0
+        ? null
+        : { v: 1, items, gramsText, sources, combos, notes, rawTexts, slot, slotExplicit, keptApart, seq: keyRef.current },
+    );
+  }, [storageKey, hydratedKey, items, gramsText, sources, combos, notes, rawTexts, slot, slotExplicit, keptApart]);
 
   const trimmed = query.trim();
   const sentence = looksLikeMealSentence(trimmed);
@@ -262,16 +408,28 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     setInvalidKey(null);
   }, []);
 
-  const removeItem = (key: string) => {
-    setItems((current) => current.filter((item) => item.key !== key));
-    setSources((current) => Object.fromEntries(Object.entries(current).filter(([, value]) => value !== key)));
-    setInvalidKey((current) => (current === key ? null : current));
+  const removeItems = (keys: readonly string[]) => {
+    const gone = new Set(keys);
+    setItems((current) => current.filter((item) => !gone.has(item.key)));
+    setGramsText((current) => omitKeys(current, gone));
+    setSources((current) => Object.fromEntries(Object.entries(current).filter(([, value]) => !gone.has(value))));
+    setCombos((current) =>
+      Object.fromEntries(
+        Object.entries(current)
+          .map(([id, comboKeys]) => [id, comboKeys.filter((key) => !gone.has(key))] as const)
+          .filter(([, comboKeys]) => comboKeys.length > 0),
+      ),
+    );
+    setKeptApart((current) => current.filter((key) => !gone.has(key)));
+    setInvalidKey((current) => (current && gone.has(current) ? null : current));
     // Taslak boşalınca eski ayrıştırma metni ve notu da gider (kayda yanlış raw_input gitmesin).
-    if (items.every((item) => item.key === key)) {
+    if (items.every((item) => gone.has(item.key))) {
       setRawTexts([]);
       setNotes(null);
     }
   };
+
+  const removeItem = (key: string) => removeItems([key]);
 
   const focusDraft = () => window.requestAnimationFrame(() => draftHeadingRef.current?.focus({ preventScroll: true }));
 
@@ -293,6 +451,23 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
       return;
     }
     appendItems([create()], sourceId);
+  };
+
+  // "Son öğünler" kartı: öğünün bütün kalemleri aynı miktarlarla taslağa eklenir (seçili öğüne); ikinci dokunuş çıkarır.
+  const toggleRecentMeal = (combo: RecentMealView) => {
+    const present = (combos[combo.id] ?? []).filter((key) => items.some((item) => item.key === key));
+    if (present.length > 0) {
+      removeItems(present);
+      return;
+    }
+    const added = combo.foods.map((food) => fromRecentFood(food, nextKey()));
+    appendItems(added);
+    setCombos((current) => ({ ...current, [combo.id]: added.map((item) => item.key) }));
+  };
+
+  const chooseSlot = (meal: NutritionMeal) => {
+    setSlot(meal);
+    setSlotExplicit(true);
   };
 
   const parseText = async (text: string) => {
@@ -318,10 +493,11 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
         focusInputEnd(true);
         return;
       }
-      // Tek öğünlü cevap seçili öğünü günceller; karışık cevapta kalemler kendi öğünlerine yazılır (elle seçim yoksa).
-      const meals = new Set(result.data.items.map((item) => item.meal));
-      if (!slotExplicitRef.current && meals.size === 1) setSlot(result.data.items[0].meal);
-      appendItems(result.data.items.map((item) => fromParsedItem(item, nextKey())));
+      const added = result.data.items.map((item) => fromParsedItem(item, nextKey()));
+      // Tek öğünlü cevap seçili öğünü Lumi'nin seçimine çeker (çipte işaretli); karışık cevapta kalemler kendi öğünlerine
+      // yazılır. Öğün elle seçildiyse (ayrıştırma sürerken de) değişmez.
+      setSlot((current) => slotAfterAdding(current, slotExplicitRef.current, added));
+      appendItems(added);
       setNotes(result.data.notes);
       setRawTexts((current) => [...current, clean]);
       // Ayrıştırılan metin kutudan kalkar; kutu bir sonraki ekleme için boşalır.
@@ -396,6 +572,15 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     });
   };
 
+  // Kameradan "Numarayı yaz" (barkod okunmadı ya da kamera izni yok): panel döner, kutu barkod numarası için odaklanır.
+  const typeBarcode = () => {
+    setCamera(null);
+    setQuery("");
+    setParseError("");
+    setNumericEntry(true);
+    setFocusInputOnOpen(true);
+  };
+
   const lookupBarcodeNumber = async (code: string) => {
     // Tek istek: sürerken gelen ikinci Enter (düğme zaten yükleniyor) yok sayılır.
     if (barcodeAbortRef.current) return;
@@ -420,6 +605,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
       }
       appendItems([fromBarcodeProduct(result.data.product, nextKey())]);
       setQuery("");
+      setNumericEntry(false);
       focusDraft();
     } catch {
       // Panel kapandı: cevap korunan taslağa eklenmez.
@@ -450,14 +636,36 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   const chooseAlternative = (key: string, option: ReferenceOption) =>
     setItems((current) => current.map((item) => (item.key === key ? withAlternative(item, option) : item)));
 
+  // Mükerrer kalem: "Birleştir" ikinciyi ilkine katar (gramlar ya da porsiyonlar toplanır); arama ve "Son öğünler"
+  // bağları birleşen kaleme geçer. "Ayrı kalsın" uyarıyı o kalem için kapatır.
+  const mergeDuplicate = (duplicate: ComposeDuplicate) => {
+    const first = items.find((item) => item.key === duplicate.of);
+    const second = items.find((item) => item.key === duplicate.key);
+    if (!first || !second) return;
+    const merged = mergeComposeItems(first, second);
+    setItems((current) => current.flatMap((item) => (item.key === first.key ? [merged] : item.key === second.key ? [] : [item])));
+    setGramsText((current) => omitKeys(current, new Set([first.key, second.key])));
+    setSources((current) => Object.fromEntries(Object.entries(current).map(([id, key]) => [id, key === second.key ? first.key : key])));
+    setCombos((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([id, keys]) => [id, [...new Set(keys.map((key) => (key === second.key ? first.key : key)))]]),
+      ),
+    );
+    setInvalidKey((current) => (current === second.key ? null : current));
+  };
+
+  const keepApart = (key: string) => setKeptApart((current) => (current.includes(key) ? current : [...current, key]));
+
   // Kameradan gelen kalemler: "save" taslakla birlikte hemen kaydeder, "draft" taslağa ekleyip kutuya döner,
-  // "more" taslağa ekler ve kamerada kalır.
+  // "more" taslağa ekler ve kamerada kalır. Lumi'nin öğün seçimi panelle aynı kuralla uygulanır (slotAfterAdding).
   const addFromCamera = (addition: CameraAddition) => {
     const added = addition.items.map((item) => ({ ...item, key: nextKey() }));
     if (addition.notes) setNotes(addition.notes);
+    const target = slotAfterAdding(slot, slotExplicit, added);
+    if (target !== slot) setSlot(target);
     if (addition.action === "save") {
       setCamera(null);
-      void confirm(added);
+      void confirm(added, target);
       return;
     }
     appendItems(added);
@@ -467,7 +675,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     }
   };
 
-  const confirm = async (extra: ComposeItem[] = []) => {
+  const confirm = async (extra: ComposeItem[] = [], targetSlot: NutritionMeal = slot) => {
     const all = [...items, ...extra];
     // Kameradan gelenler kayıt başarısız olsa ya da başka kayıt sürse de kaybolmasın: önce taslağa eklenir.
     if (extra.length > 0) appendItems(extra);
@@ -480,7 +688,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     }
     setSaving(true);
     setError("");
-    const entries = toComposeEntries(all, slot, slotExplicit);
+    const entries = toComposeEntries(all, targetSlot, slotExplicit);
     const result = await onSaveEntries(entries, rawTexts.join("\n"));
     setSaving(false);
     if (!result.ok) {
@@ -501,8 +709,16 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     // Yalnız kaydedilenler çıkar: kayıt sürerken eklenen kalem taslakta kalır.
     const savedKeys = new Set(all.map((item) => item.key));
     setItems((current) => current.filter((item) => !savedKeys.has(item.key)));
-    setGramsText((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !savedKeys.has(key))));
+    setGramsText((current) => omitKeys(current, savedKeys));
     setSources((current) => Object.fromEntries(Object.entries(current).filter(([, key]) => !savedKeys.has(key))));
+    setCombos((current) =>
+      Object.fromEntries(
+        Object.entries(current)
+          .map(([id, keys]) => [id, keys.filter((key) => !savedKeys.has(key))] as const)
+          .filter(([, keys]) => keys.length > 0),
+      ),
+    );
+    setKeptApart((current) => current.filter((key) => !savedKeys.has(key)));
     setNotes(null);
     setRawTexts([]);
     setQuery("");
@@ -557,11 +773,36 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   const totals = composeTotals(items);
   const meals = composeMeals(items, slot, slotExplicit);
   const mixedMeals = meals.length > 1;
+  // Çip, kaydet düğmesi ve kamera düğmesi aynı hesaptan: kalemler gerçekte hangi öğüne yazılacaksa o.
+  const slotView = composeSlotView(items, slot, slotExplicit);
+  const addLabel = composeAddLabel(items, slot, slotExplicit);
+  const duplicates = composeDuplicates(items, slot, slotExplicit, new Set(keptApart));
+  const lastDuplicate = duplicates.at(-1) ?? null;
+  const lastDuplicateName = lastDuplicate ? (items.find((item) => item.key === lastDuplicate.key)?.name ?? "") : "";
   const searchReady = search.status === "ready" && search.query === trimmed ? search.result : null;
   const searchLoading = mode === "search" && (search.status === "loading" || (search.status !== "ready" && trimmed.length >= 2) || (search.status === "ready" && search.query !== trimmed));
   const visibleSaved = showAllSaved ? saved : saved.slice(0, VISIBLE_SAVED);
   const suggestions = homeSuggestionsView(items.length, thinking, focusSaved);
   const listening = voiceActive && !thinking;
+  const draftKcal = totals.kcal;
+  const draftCount = items.length;
+
+  // Taslak özeti dışarıya (ana ekrandaki "Taslak" hapı): her değişimde; boşalınca ya da kaydedilince null.
+  useEffect(() => {
+    onDraftChangeRef.current = onDraftChange;
+  }, [onDraftChange]);
+  useEffect(() => {
+    onDraftChangeRef.current?.(draftCount > 0 ? { count: draftCount, kcal: draftKcal } : null);
+  }, [draftCount, draftKcal]);
+
+  // Kalem eklenince taslak sayacı kısa bir "pop" yapar (yeniden bağlanan span animasyonu baştan oynatır).
+  const [countSeen, setCountSeen] = useState(draftCount);
+  const [popTick, setPopTick] = useState(0);
+  if (countSeen !== draftCount) {
+    setCountSeen(draftCount);
+    if (draftCount > countSeen) setPopTick((tick) => tick + 1);
+  }
+  const popClass = popTick > 0 ? styles.draftPop : undefined;
 
   return (
     <>
@@ -574,13 +815,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
         size="lg"
         initialFocusRef={focusInputOnOpen ? inputRef : undefined}
       >
-        <MealSlotPicker
-          value={slot}
-          onChange={(meal) => {
-            setSlot(meal);
-            setSlotExplicit(true);
-          }}
-        />
+        <ComposeSlotPicker selected={slotView.selected} lumi={slotView.lumi} onChange={chooseSlot} />
 
         {/* Tek kutu: yaz (cümle → Lumi ayrıştırır), ara (tek sözcük), söyle, kamera. */}
         <div
@@ -597,12 +832,14 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
               <SolarIcon name="stars" variant="duotone" size={20} />
             ) : listening ? (
               <SolarIcon name="microphone" variant="bold" size={20} />
+            ) : numericEntry ? (
+              <SolarIcon name="barcode" size={20} />
             ) : (
               <SolarIcon name="magnifier" size={20} />
             )}
           </span>
           <label className="min-w-0 flex-1 py-[9px]">
-            <span className="sr-only">Ne yedin? Yaz ya da ara</span>
+            <span className="sr-only">{numericEntry ? "Barkod numarası" : "Ne yedin? Yaz ya da ara"}</span>
             {voiceActive ? (
               <p aria-live="polite" className={cn("min-h-[22px] text-lm-input [overflow-wrap:anywhere]", thinking && "text-lm-ink2")}>
                 {speech.transcript || <span className="text-lm-ink2">{voiceFailed ? "Dinleme durdu" : "Dinliyorum…"}</span>}
@@ -613,14 +850,16 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 rows={1}
                 value={query}
                 maxLength={MAX_MEAL_TEXT_LENGTH}
-                enterKeyHint="send"
+                enterKeyHint={numericEntry ? "search" : "send"}
+                inputMode={numericEntry ? "numeric" : undefined}
                 autoComplete="off"
-                placeholder="Ne yedin? Yaz ya da ara"
+                placeholder={numericEntry ? "Barkod numarası" : "Ne yedin? Yaz ya da ara"}
                 readOnly={thinking}
                 onChange={(event) => {
                   setQuery(event.target.value);
                   setParseError("");
                 }}
+                onBlur={() => setNumericEntry(false)}
                 onKeyDown={handleKeyDown}
                 className={cn(
                   "block max-h-[110px] w-full resize-none bg-transparent text-lm-input outline-none placeholder:text-lm-ink2 focus-visible:outline-none",
@@ -722,12 +961,10 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
           ) : null}
 
           {mode === "barcode" ? (
-            <>
-              <Button fullWidth onClick={() => void lookupBarcodeNumber(trimmed)} loading={barcodeBusy}>
-                <SolarIcon name="barcode" size={20} />
-                Barkodu ara
-              </Button>
-            </>
+            <Button fullWidth onClick={() => void lookupBarcodeNumber(trimmed)} loading={barcodeBusy}>
+              <SolarIcon name="barcode" size={20} />
+              Barkodu ara
+            </Button>
           ) : null}
 
           {mode === "sentence" ? (
@@ -748,6 +985,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
               onParse={() => void parseText(trimmed)}
               onToggleLibrary={(hit) => toggleSource(`lib:${hit.id}`, () => fromLibraryHit(hit, nextKey()))}
               onToggleReference={(hit) => toggleSource(`ref:${hit.id}`, () => fromReferenceHit(hit, nextKey()))}
+              onPortion={(key, grams) => setGrams(key, String(grams))}
               onBarcode={() => setCamera("barcode")}
             />
           ) : null}
@@ -792,6 +1030,9 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                     onAlternative={chooseAlternative}
                     onAddMore={focusInput}
                     mealLabel={mixedMeals ? (item) => MEAL_LABELS[itemMeal(item, slot, slotExplicit)] : undefined}
+                    duplicates={duplicates}
+                    onMerge={mergeDuplicate}
+                    onKeepApart={keepApart}
                   />
                   {notes ? <LumiNote text={notes} /> : null}
                 </>
@@ -801,40 +1042,14 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
 
           {error ? <StepError>{error}</StepError> : null}
 
-          {items.length > 0 && mode === "home" ? (
-            <Button fullWidth className="mt-4" onClick={() => void confirm()} loading={saving} disabled={thinking}>
-              {`${mixedMeals ? "Öğünlerine ekle" : MEAL_TARGET_COPY[meals[0] ?? slot].add} · ${formatInteger(totals.kcal)} kcal`}
-            </Button>
-          ) : null}
-
-          {items.length > 0 && (mode === "search" || mode === "sentence") ? (
-            <div className="mt-4 flex items-center gap-3 border-t border-lm-track pt-3">
-              {/* Kalem sayısı yanındaki metinde yazar; ikonda ayrıca rozet yok. */}
-              <span aria-hidden="true" className="grid h-11 w-11 flex-none place-items-center rounded-[14px] bg-lm-pri-soft text-lm-pri-text">
-                <SolarIcon name="chef-hat-minimalistic" variant="duotone" size={22} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-lm-body font-semibold">{`${items.length} kalem · ${formatInteger(totals.kcal)} kcal`}</span>
-                <span className="lm-mut block truncate text-lm-caption">{items.map((item) => item.name).join(", ")}</span>
-              </span>
-              <Button
-                className="h-12 flex-none px-[18px]"
-                onClick={() => {
-                  setQuery("");
-                  focusDraft();
-                }}
-              >
-                Gözden geçir
-              </Button>
-            </div>
-          ) : null}
-
-          {/* Kutunun ana görünümündeki öneriler. "Kayıtlı" kartıyla açıldıysa kayıtlı öğünler taslak doluyken de ekle
-              düğmesinin altında kalır; hep aynı yerde render edilir, ilk seçimde liste yeniden kurulmaz (kaydırma yinelenmez). */}
+          {/* Kutunun ana görünümündeki öneriler. "Kayıtlı" kartıyla açıldıysa kayıtlı öğünler taslak doluyken de taslağın
+              altında kalır; hep aynı yerde render edilir, ilk seçimde liste yeniden kurulmaz (kaydırma yinelenmez). */}
           {mode === "home" && suggestions ? (
             <HomeSuggestions
               savedOnly={suggestions === "saved"}
               recents={recents}
+              recentMeals={recentMeals}
+              combos={combos}
               saved={visibleSaved}
               savedTotal={saved.length}
               showAllSaved={showAllSaved}
@@ -845,8 +1060,10 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 window.requestAnimationFrame(() => inputRef.current?.focus());
               }}
               onRecent={(recent) => toggleSource(`rec:${recent.name}`, () => fromRecentFood(recent, nextKey()))}
+              onRecentMeal={toggleRecentMeal}
               onSaved={(food) => toggleSource(`lib:${food.id}`, () => fromLibraryHit(food, nextKey()))}
               onToggleSaved={() => setShowAllSaved((value) => !value)}
+              onScanBarcode={() => setCamera("barcode")}
               editing={editingSaved}
               focusSaved={focusSaved}
               savedLoaded={savedLoaded}
@@ -857,14 +1074,80 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
               onDeleteSaved={(food) => void deleteSaved(food)}
             />
           ) : null}
+
+          {/* Taslak çubuğu ve kaydet düğmesi panelin altına yapışık: aramada ya da uzun taslakta ekran dışında kalmaz. */}
+          {items.length > 0 && (mode === "home" || mode === "search" || mode === "sentence") ? (
+            <div className={styles.draftDock}>
+              {mode === "home" ? (
+                <Button fullWidth onClick={() => void confirm()} loading={saving} disabled={thinking}>
+                  <span>
+                    {`${addLabel} · `}
+                    <span key={popTick} className={popClass}>
+                      {`${formatInteger(totals.kcal)} kcal`}
+                    </span>
+                  </span>
+                </Button>
+              ) : (
+                <>
+                  {lastDuplicate ? (
+                    <div className="-mt-1 mb-2 flex items-center gap-2">
+                      <span className="flex min-w-0 flex-1 items-center gap-[6px] text-lm-footnote font-medium text-lm-warn-text">
+                        <SolarIcon name="danger-triangle" size={16} className="flex-none" />
+                        <span className="min-w-0 truncate">{`${lastDuplicateName} taslakta zaten var`}</span>
+                      </span>
+                      {lastDuplicate.mergeable ? (
+                        <button type="button" className="lm-link -mr-[6px] flex-none" onClick={() => mergeDuplicate(lastDuplicate)}>
+                          Birleştir
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <div className="flex items-center gap-3">
+                    {/* Kalem sayısı yanındaki metinde yazar; ikonda ayrıca rozet yok. 360 px altında ikon kalkar, sayaç tek
+                        satırda kalır. */}
+                    <span
+                      aria-hidden="true"
+                      className="grid h-11 w-11 flex-none place-items-center rounded-[14px] bg-lm-pri-soft text-lm-pri-text max-[359px]:hidden"
+                    >
+                      <SolarIcon name="chef-hat-minimalistic" variant="duotone" size={22} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      {/* Dar ekranda satır yalnız "·"dan sonra kırılır ("570 / kcal" bölünmez). */}
+                      <span key={popTick} className={cn("block text-lm-body font-semibold", popClass)}>
+                        <span className="whitespace-nowrap">{`${items.length} kalem ·`}</span>{" "}
+                        <span className="whitespace-nowrap">{`${formatInteger(totals.kcal)} kcal`}</span>
+                      </span>
+                      <span className="lm-mut block truncate text-lm-caption">{items.map((item) => item.name).join(", ")}</span>
+                    </span>
+                    <Button
+                      className="h-12 flex-none px-[18px] max-[359px]:px-4"
+                      onClick={() => {
+                        setQuery("");
+                        focusDraft();
+                      }}
+                    >
+                      Gözden geçir
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
+
+          {/* Mükerrer kalem eklenince ekran okuyucuya bir kez duyurulur (bölge hep var, metni değişir). */}
+          <p role="status" className="sr-only">
+            {lastDuplicate ? `${lastDuplicateName} taslakta zaten var` : ""}
+          </p>
         </div>
       </Sheet>
 
       <MealCamera
         mode={camera}
         slot={slot}
-        draftCount={items.length}
-        draftKcal={totals.kcal}
+        slotExplicit={slotExplicit}
+        draftItems={items}
+        onSlotChange={chooseSlot}
+        onTypeBarcode={typeBarcode}
         onModeChange={setCamera}
         onClose={() => setCamera(null)}
         onAdd={addFromCamera}
@@ -883,15 +1166,21 @@ type SearchResultsProps = {
   onParse: () => void;
   onToggleLibrary: (hit: FoodSearchResult["library"][number]) => void;
   onToggleReference: (hit: FoodSearchResult["reference"][number]) => void;
+  /** Eklenen kalemin hızlı porsiyon çipi: kalemin gramını yazar. */
+  onPortion: (key: string, grams: number) => void;
   onBarcode: () => void;
 };
 
-function isAdded(sources: Record<string, string>, items: ComposeItem[], sourceId: string) {
+function addedItem(sources: Record<string, string>, items: ComposeItem[], sourceId: string) {
   const key = sources[sourceId];
-  return Boolean(key) && items.some((item) => item.key === key);
+  return key ? (items.find((item) => item.key === key) ?? null) : null;
 }
 
-function SearchResults({ query, result, loading, error, sources, items, onParse, onToggleLibrary, onToggleReference, onBarcode }: SearchResultsProps) {
+function isAdded(sources: Record<string, string>, items: ComposeItem[], sourceId: string) {
+  return addedItem(sources, items, sourceId) !== null;
+}
+
+function SearchResults({ query, result, loading, error, sources, items, onParse, onToggleLibrary, onToggleReference, onPortion, onBarcode }: SearchResultsProps) {
   const empty = result !== null && result.library.length === 0 && result.reference.length === 0;
 
   return (
@@ -927,8 +1216,9 @@ function SearchResults({ query, result, loading, error, sources, items, onParse,
                 name={hit.name}
                 sub={hit.serving_description ?? (hit.serving_grams ? `${formatInteger(hit.serving_grams)} g` : "1 porsiyon")}
                 kcal={hit.kcal}
-                added={isAdded(sources, items, `lib:${hit.id}`)}
+                item={addedItem(sources, items, `lib:${hit.id}`)}
                 onToggle={() => onToggleLibrary(hit)}
+                onPortion={onPortion}
               />
             ))}
           </ul>
@@ -948,8 +1238,9 @@ function SearchResults({ query, result, loading, error, sources, items, onParse,
                 name={hit.name}
                 sub=""
                 kcal={hit.per100.kcal}
-                added={isAdded(sources, items, `ref:${hit.id}`)}
+                item={addedItem(sources, items, `ref:${hit.id}`)}
                 onToggle={() => onToggleReference(hit)}
+                onPortion={onPortion}
               />
             ))}
           </ul>
@@ -972,31 +1263,67 @@ function SearchResults({ query, result, loading, error, sources, items, onParse,
   );
 }
 
-function ResultRow({ name, sub, kcal, added, onToggle }: { name: string; sub: string; kcal: number; added: boolean; onToggle: () => void }) {
+/** Hızlı porsiyon çipinin metni: sabit miktar "150 g", porsiyon "1 bardak · 158 g". */
+function portionLabel(portion: QuickPortion, unit: string) {
+  return portion.label === `${portion.grams} ${unit}` ? portion.label : `${portion.label} · ${formatInteger(portion.grams)} ${unit}`;
+}
+
+type ResultRowProps = {
+  name: string;
+  sub: string;
+  kcal: number;
+  /** Bu sonuçtan taslağa eklenen kalem (yoksa null): eklendiyse altında hızlı porsiyon çipleri çıkar. */
+  item: ComposeItem | null;
+  onToggle: () => void;
+  onPortion: (key: string, grams: number) => void;
+};
+
+function ResultRow({ name, sub, kcal, item, onToggle, onPortion }: ResultRowProps) {
+  const added = item !== null;
+  const portions = item ? quickPortions(item) : [];
   return (
-    <li className="glass-tint flex min-h-[56px] items-center gap-[10px] rounded-[16px] py-2 pl-3 pr-2">
-      <span className="min-w-0 flex-1">
-        <span className="block text-lm-body font-medium [overflow-wrap:anywhere]">{name}</span>
-        {sub ? <span className="lm-mut block text-lm-caption">{sub}</span> : null}
-      </span>
-      <span className="flex-none text-right">
-        <span className="block text-lm-body font-semibold">{formatInteger(kcal)}</span>
-        <span className="lm-mut block text-lm-caption font-medium">kcal</span>
-      </span>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-pressed={added}
-        aria-label={added ? `${name} eklendi, çıkar` : `${name} ekle`}
-        className={cn(
-          HIT_44,
-          "lm-press grid h-10 w-10 flex-none place-items-center rounded-full",
-          // Eklendi: yumuşak yeşil zeminde koyu yeşil tik (beyaz tik --ok üstünde 3:1'in altında kalıyordu; iki temada da okunur).
-          added ? "bg-lm-ok-soft text-lm-ok-text" : "bg-lm-pri-soft text-lm-pri-text",
-        )}
-      >
-        <SolarIcon name={added ? "check" : "add"} size={18} />
-      </button>
+    <li className="glass-tint rounded-[16px] py-2 pl-3 pr-2">
+      <div className="flex min-h-10 items-center gap-[10px]">
+        <span className="min-w-0 flex-1">
+          <span className="block text-lm-body font-medium [overflow-wrap:anywhere]">
+            <FoodName name={name} />
+          </span>
+          {sub ? <span className="lm-mut block text-lm-caption">{sub}</span> : null}
+        </span>
+        <span className="flex-none text-right">
+          <span className="block text-lm-body font-semibold">{formatInteger(kcal)}</span>
+          <span className="lm-mut block text-lm-caption font-medium">kcal</span>
+        </span>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-pressed={added}
+          aria-label={added ? `${name} eklendi, çıkar` : `${name} ekle`}
+          className={cn(
+            HIT_44,
+            "lm-press grid h-10 w-10 flex-none place-items-center rounded-full",
+            // Eklendi: yumuşak yeşil zeminde koyu yeşil tik (beyaz tik --ok üstünde 3:1'in altında kalıyordu; iki temada da okunur).
+            added ? "bg-lm-ok-soft text-lm-ok-text" : "bg-lm-pri-soft text-lm-pri-text",
+          )}
+        >
+          <SolarIcon name={added ? "check" : "add"} size={18} />
+        </button>
+      </div>
+      {item && portions.length > 0 ? (
+        // Eklenince miktar burada tek dokunuşla seçilir (varsayılan 100 g ya da kütüphane porsiyonu); gram taslakta da yazılır.
+        <div role="group" aria-label={`${name} miktarı`} className="-mr-2 mt-2 flex gap-[6px] overflow-x-auto pb-1 pr-2 [scrollbar-width:none]">
+          {portions.map((portion) => (
+            <Chip
+              key={`${portion.label}-${portion.grams}`}
+              selected={item.grams !== null && Math.abs(item.grams - portion.grams) < 0.5}
+              onClick={() => onPortion(item.key, portion.grams)}
+              className="flex-none"
+            >
+              {portionLabel(portion, item.unit)}
+            </Chip>
+          ))}
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -1004,16 +1331,21 @@ function ResultRow({ name, sub, kcal, added, onToggle }: { name: string; sub: st
 type HomeSuggestionsProps = {
   /** Yalnız kayıtlı öğünler (taslak doluyken "Kayıtlı" kartıyla açılan panel): örnek ve son yenenler gösterilmez. */
   savedOnly: boolean;
-  recents: RecentMealEntry[];
+  recents: RecentMealRow[];
+  recentMeals: RecentMealView[];
+  combos: Record<string, string[]>;
   saved: LibraryFoodRecord[];
   savedTotal: number;
   showAllSaved: boolean;
   sources: Record<string, string>;
   items: ComposeItem[];
   onExample: () => void;
-  onRecent: (recent: RecentMealEntry) => void;
+  onRecent: (recent: RecentMealRow) => void;
+  onRecentMeal: (combo: RecentMealView) => void;
   onSaved: (food: LibraryFoodRecord) => void;
   onToggleSaved: () => void;
+  /** Kayıtlı öğün yokken yol gösteren eylem: barkod kamerası. */
+  onScanBarcode: () => void;
   /** Düzenleme kipi: satırlar taslağa eklemez, her satırda sil düğmesi vardır. */
   editing: boolean;
   /** "Kayıtlı" kartıyla açıldı: liste gelince ona kaydırılır; liste boşsa ne birikeceği söylenir. */
@@ -1026,7 +1358,7 @@ type HomeSuggestionsProps = {
   onDeleteSaved: (food: LibraryFoodRecord) => void;
 };
 
-function recentLabel(recent: RecentMealEntry) {
+function recentLabel(recent: RecentMealRow) {
   if (recent.quantity !== null && recent.unit) return `${recent.name} · ${formatInteger(recent.quantity)} ${recent.unit}`;
   return recent.grams !== null ? `${recent.name} · ${formatInteger(recent.grams)} g` : recent.name;
 }
@@ -1034,6 +1366,8 @@ function recentLabel(recent: RecentMealEntry) {
 function HomeSuggestions({
   savedOnly,
   recents,
+  recentMeals,
+  combos,
   saved,
   savedTotal,
   showAllSaved,
@@ -1041,8 +1375,10 @@ function HomeSuggestions({
   items,
   onExample,
   onRecent,
+  onRecentMeal,
   onSaved,
   onToggleSaved,
+  onScanBarcode,
   editing,
   focusSaved,
   savedLoaded,
@@ -1053,6 +1389,7 @@ function HomeSuggestions({
   onDeleteSaved,
 }: HomeSuggestionsProps) {
   const savedHeadingId = useId();
+  const recentMealsHeadingId = useId();
   const savedRef = useRef<HTMLDivElement>(null);
   const scrolledRef = useRef(false);
 
@@ -1106,10 +1443,53 @@ function HomeSuggestions({
         </>
       ) : null}
 
+      {/* Son günlerin öğünleri: tek dokunuşla bütün kalemler aynı miktarlarla taslağa (seçili öğüne) eklenir. */}
+      {recentMeals.length > 0 && !savedOnly ? (
+        <>
+          <SectionCaption id={recentMealsHeadingId} className="mt-[18px]">
+            Son öğünler
+          </SectionCaption>
+          <ul aria-labelledby={recentMealsHeadingId} className="mt-2 flex flex-col gap-[6px]">
+            {recentMeals.map((combo) => {
+              const added = (combos[combo.id] ?? []).some((key) => items.some((item) => item.key === key));
+              const names = combo.foods.map((food) => food.name).join(", ");
+              return (
+                <li key={combo.id}>
+                  <button
+                    type="button"
+                    aria-pressed={added}
+                    aria-label={`${combo.title}: ${names}, ${formatInteger(combo.kcal)} kcal. ${added ? "Eklendi, çıkar" : "Ekle"}`}
+                    onClick={() => onRecentMeal(combo)}
+                    className="glass-tint lm-press lm-hv flex min-h-[52px] w-full items-center gap-[10px] rounded-[16px] py-2 pl-[14px] pr-2 text-left text-lm-ink"
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-lm-body font-medium">{combo.title}</span>
+                      <span className="lm-mut truncate text-lm-caption">{names}</span>
+                    </span>
+                    <span className="flex-none whitespace-nowrap text-lm-footnote font-semibold">{formatInteger(combo.kcal)} kcal</span>
+                    <span aria-hidden="true" className="grid h-[34px] w-[34px] flex-none place-items-center rounded-full">
+                      {added ? (
+                        <SolarIcon name="check-circle" variant="bold" size={22} className="text-lm-ok-text" />
+                      ) : (
+                        <SolarIcon name="add-circle" size={22} className="text-lm-pri-text" />
+                      )}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : null}
+
       {focusSaved && savedLoaded && savedTotal === 0 && !editing ? (
         <div ref={savedRef} className="mt-[18px] scroll-mt-4">
           <SectionCaption>Kayıtlı öğünler</SectionCaption>
-          <p className="lm-mut mt-1 text-lm-footnote">Barkodla eklediğin ürünler burada birikir.</p>
+          <p className="lm-mut mt-1 text-lm-footnote">Barkodunu okuttuğun paketli ürünler burada birikir, sonra tek dokunuşla eklenir.</p>
+          <Button variant="tint" className="mt-3" onClick={onScanBarcode}>
+            <SolarIcon name="barcode" size={20} />
+            Barkod okut
+          </Button>
         </div>
       ) : null}
 

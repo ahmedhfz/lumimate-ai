@@ -15,7 +15,7 @@ Bu dosya web uygulamasının (`apps/web`) tasarım sistemini ve UI guardrail'ini
 
 Yön:
 
-- Light-first: varsayılan Aydınlık; Karanlık ve Sistem Ayarlar'dan seçilir.
+- Varsayılan görünüm Sistem (cihazın açık/koyu teması); Aydınlık ve Karanlık Ayarlar'dan seçilir. Tasarım önce açık temada kurulur, koyu tema aynı token'ların karşılığıdır.
 - Soft lilac/purple (`--pri`).
 - Sakin, premium, kişisel.
 - Liquid glass: yavaş sürüklenen aurora zemin üstünde buzlu cam yüzeyler.
@@ -68,7 +68,11 @@ Kaçınılacaklar:
 - `GlassCard`, `Avatar` / `formatInitials`, `PageTitle`, `SectionCaption`, `AppBackground`.
 - `Sheet` (panel), `ToastProvider` / `useToast` (tek genel toast), `lockPageScroll` / `unlockPageScroll`, `useLmReducedMotion`.
 
-Görev panelleri `components/tasks` altındadır: `TaskDetailSheet`, `TaskFormModal`, `TaskForm`, `TaskUndoToast`. Ekran bileşenleri kendi klasörlerindedir: `components/dashboard/{today,day-flow,plan}`, `components/assistant`, `components/nutrition`, `components/progress`, `components/settings`, `components/auth`, `components/onboarding`, `components/layout`.
+Görev panelleri `components/tasks` altındadır: `TaskDetailSheet`, `TaskFormModal`, `TaskForm`, `TaskUndoToast`, `TaskNoticeToast` (iyimser kaydetmenin sunucu hatası: veri katmanının `taskNotice`'ını "Tekrar dene"li toast olarak bir kez gösterir).
+- Görev ekleme hızlıdır: başta yalnız ad ve "Ekle" görünür, tarih ve saat altta çip olarak özetlenir, gerisi katlanır "Ayrıntılar"dadır. Addaki "yarın 9'da", "cuma 14:30" gibi ifadeler yerelde ayrıştırılır ve çipe uygulanır; çipe dokununca geri alınır (`components/tasks/quick-add.ts`). Düzenlemede bütün alanlar açıktır.
+- Görev detayındaki "Ertele" menüsü: Yarın / Hafta sonu / Gelecek hafta (yarın ya da sonrasına planlı görevde "Ertesi gün" de) ve "Tarih seç"; yalnız görevin tarihinden sonraki seçenekler gösterilir (`lib/features/tasks/postpone.ts`). Bugün'deki tek dokunuşluk "Yarına ertele" / "Yarına taşı" aynı kaydetme yolunu kullanır.
+
+Ekran bileşenleri kendi klasörlerindedir: `components/dashboard/{today,day-flow,plan}`, `components/assistant`, `components/nutrition`, `components/progress`, `components/settings`, `components/auth`, `components/onboarding`, `components/layout`.
 
 Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`, `RankLadder`, `ReportsCharts`, `lib/assets.ts` ve `lib/motion-presets.ts` kaldırıldı.
 
@@ -85,17 +89,22 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
 - Ayarlar (`/dashboard/settings`) mobilde üst bardaki avatardan, web'de kenar çubuğundaki profil satırından açılır; nav'da aktif hedef olmaz.
 - Gün Akışı (`/dashboard/day-flow`) Bugün'ün alt görünümüdür. "Tümünü gör" ile açılır ve nav'da Bugün aktif görünür. Geri kontrolü "‹ Bugün" mobilde üst barda, web'de başlığın üstündedir.
 - Mobil kabuk (<1024):
-  - Üst bar: solda avatar (Gün Akışı'nda "‹ Bugün"), ortada Lumi adası (Asistan ve Ayarlar'da yok), sağda "+". "+" sayfanın ekleme eylemidir: Bugün, Gün Akışı ve Plan'da görev ekler; sayfa `useShellAddAction` ile kendi eylemini kaydedebilir (Beslenme "Öğün ekle", Plan seçili gün).
+  - Üst bar: solda avatar (Gün Akışı'nda "‹ Bugün"), ortada Lumi adası (Asistan ve Ayarlar'da yok), sağda "+". "+" sayfanın ekleme eylemidir: Bugün, Gün Akışı ve Plan'da görev ekler; sayfa `useShellAddAction` ile kendi eylemini kaydedebilir (Beslenme "Öğün ekle", Plan ve Gün Akışı seçili gün).
   - Alt nav: React Bits GooeyNav uyarlaması. Aktif sekmede ikon ve ad sıvı hap içinde görünür; en fazla 480 px genişlikte ortalanır; çok dar ekranda yalnız ikon kalır.
   - İçerik bar ve nav altından kayar; üstte ve altta solma bandı vardır.
 - Web kabuğu (≥1024):
   - Sol cam kenar çubuğu: logo, gooey gezinme, profil satırı ve ayarlar dişlisi. Yapışkandır; pencere 680 px'ten kısaysa normal akışa döner.
   - Sağ üstte "Ara ⌘K" (Apple dışında "Ctrl K"). İçerik en fazla 1200 px.
   - Prototipteki 880 px altı yatay sekme çubuğu yoktur; 1024 altında mobil kabuk kullanılır.
-- Lumi adası kural tabanlı önerileri (`buildSuggestions`) bugünün görevlerinden (`todayRangeTasks`) gösterir. Ada Esc ya da dışarı dokunmayla kapanır. Dar ekranda selam kademeli kısalır, kırpılmış metin gösterilmez.
+- Lumi adası kural tabanlı önerileri (`buildSuggestions`) bugünün görevlerinden (`todayRangeTasks`) gösterir. Her önerinin uygun hedef varsa tek dokunuşluk eylemi vardır (bkz. Ekran Kuralları). Ada Esc ya da dışarı dokunmayla kapanır. Dar ekranda selam kademeli kısalır, kırpılmış metin gösterilmez.
 - Komut paleti ⌘K / Ctrl+K ile her genişlikte açılır; panel ya da onboarding açıkken kısayol çalışmaz.
-  - Sayfaları ve görevleri arar; combobox + listbox desenidir. ↑/↓, Enter ve Esc document seviyesinde işlenir.
-  - Görev seçimi Plan'da görevi açar (`/dashboard/plan?task=&date=`).
+  - Eylemleri ("Görev ekle", "Öğün ekle", "Klavye kısayolları"), sayfaları ve görevleri arar; combobox + listbox desenidir. ↑/↓, Enter ve Esc document seviyesinde işlenir. Sonuç modeli `command-palette-model.ts`'tedir.
+  - Başlık eşleşmesi açıklama/kategori eşleşmesinin önüne geçer; gruplar en iyi eşleşmelerine göre dizilir.
+  - Sorgu varken her zaman "+ Görev ekle: “…”" satırı vardır ve görev ekleme panelini o başlıkla açar. Hiçbir başlık eşleşmiyorsa en üsttedir, eşleşen varsa en sondadır.
+  - Görev seçimi detayı bulunulan sayfada açar: kabuk kendi `TaskDetailSheet`'ini taşır (`shell-commands.ts`). "Öğün ekle" Beslenme'de değilse oraya gider ve sayfanın kaydettiği "Öğün ekle" eylemini çalıştırır.
+- Klavye kısayolları (`shortcuts.ts`, kabuk işler): `N` yeni görev (Plan ve Gün Akışı'nda seçili güne), `G` ardından `T/P/A/B/İ` sayfa geçişi (Türkçe klavyede `ı` da İlerleme), `?` kısayol listesi.
+  - Odak yazı alanında (input, textarea, select, contenteditable) ya da panel, palet veya onboarding açıkken çalışmaz; Ctrl, ⌘ ve Alt ile basılanlar yok sayılır.
+  - Tek tuş kısayolları liste panelindeki anahtarla kapatılabilir (WCAG 2.1.4); tercih tarayıcıda `lumimate:shortcuts` anahtarındadır. ⌘K / Ctrl+K her zaman çalışır.
 - Onboarding katmanı açıkken mobil bar ve nav gizlenir, kenar çubuğu etkisiz olur, toast 24 px'e iner, ⌘K kapanır.
 - Sayfa sözleşmesi: her sayfa tek `<main>` render eder, dış boşluk ve genişlik vermez; bunları kabuk verir (`--lm-gutter`, `--lm-top-chrome`, `--lm-bottom-chrome`). İçerik `isolation: isolate` katmanındadır; kabuğun üstünde görünmesi gereken katmanlar body'ye portal edilir.
 
@@ -128,7 +137,8 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
 - Toast (tek, `useToast`):
   - <1024 alt nav'ın üstünde ortalı durur (98 px + safe-area; nav olmayan auth/onboarding'de 24 px); panel açıkken ekranın tepesine çıkar.
   - ≥1024 sağ altta, kapat butonuyla durur.
-  - 5 sn ("Geri al"lı toast 10 sn) görünür, isteğe bağlı "Geri al" taşır; üzerine gelince ya da odaktayken süre durur. Canlı bölge geri alma düğmesini de duyurur (`toast-model.ts`).
+  - En fazla bir düğme taşır: "Geri al" (`onUndo`) ya da "Tekrar dene" (`onRetry`). Düğmeli toast 10 sn, düğmesiz 5 sn, kısa onay (`short`, ör. "Görev geri yüklendi") 3 sn görünür; üzerine gelince ya da odaktayken süre durur. Canlı bölge düğmeyi ve ne yaptığını da duyurur (`toast-model.ts`).
+  - Türler: `done`, `delete`, `calendar`, `info` ve `error` (gül renkli uyarı ikonu). Görev yazması başarısız olunca hata gizlenmez: `kind: "error"`, metin `taskFailureToastText(...)` (`lib/features/tasks/feedback.ts`; ör. "Görev tamamlanamadı", çevrimdışıyken "Bağlantı yok · …") ve "Tekrar dene". Bugün, Gün Akışı, Plan, görev detayı ve Lumi eylemleri aynı metni kullanır.
 - Doğrulama: `tests/e2e/responsive.spec.ts`, 12 route (5 auth + 7 dashboard) × 11 viewport (320–1920) için yatay taşmayı ve viewport dışında kırpılan metin/kontrolleri assert eder.
   - `/`, `/onboarding` ve İlerleme'ye yönlenen eski route'lar yalnız yönlendirdiği için matriste yoktur.
   - Varsayılan `test:e2e`'de skip edilir; `RESPONSIVE_E2E=1` ile açılır (dashboard route'ları `E2E_USER_*` ister).
@@ -137,15 +147,15 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
 ## Tema, Yoğunluk ve Erişilebilirlik Ayarları
 
 - Ayarlar > Genel > Deneyim:
-  - Görünüm: Aydınlık / Karanlık / Sistem. Varsayılan Aydınlık, sistem temasından bağımsızdır.
+  - Görünüm: Aydınlık / Karanlık / Sistem. Kayıtlı tercih yokken Sistem'dir ve `prefers-color-scheme` canlı izlenir; açıkça seçilen Aydınlık/Karanlık korunur.
   - Yoğunluk: Rahat 1.22 / Dengeli 1 / Kompakt 0.72. Değer `--dS` ile boşlukları ölçekler.
   - Şeffaflığı azalt ve Hareketi azalt anahtarları.
 - Ayarlar tarayıcıda `localStorage` `lumimate:settings` anahtarında tutulur; DB'ye taşınmadı.
   - `writeAppSettings` diğer anahtarları koruyarak yazar ve `lumimate:settings-changed` olayını yayar.
-  - "Ayarları temizle" görünüm ayarlarını varsayılana döndürür.
+  - "Görünümü varsayılana döndür" görünüm ayarlarını varsayılana (görünüm: Sistem) döndürür.
 - `SettingsApplier` ayarları `html` özniteliklerine yazar: `data-appearance`, `data-density`, `data-reduce-transparency`, `data-reduce-motion`. "Sistem" seçiliyse `prefers-color-scheme`'i izler.
   - Sistem tercihleri `prefers-reduced-transparency` ve `prefers-reduced-motion` uygulama ayarından bağımsız olarak da uygulanır.
-- İlk kare: `app/layout.tsx` ilk boyama betiği aynı ayarları temalı route'larda boyamadan önce yazar. `theme-color`'u da uygulamanın geçerli temasına göre ekler ve günceller. Betik ve `SettingsApplier` birlikte güncellenir.
+- İlk kare: `app/layout.tsx` ilk boyama betiği aynı ayarları (kayıtlı tercih yokken Sistem dahil) temalı route'larda boyamadan önce yazar. `theme-color`'u da uygulamanın geçerli temasına göre ekler ve günceller. Betik ve `SettingsApplier` birlikte güncellenir.
 - Tema kapsamı: `SettingsApplier`'ı bağlayan iki kabuk, `DashboardShell` (`/dashboard/*`) ve `AuthShell` (`/login`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`).
   - Liste `layout.tsx` içindeki `themedPathPrefixes`'tir; yeni bir kabuk `SettingsApplier` bağlarsa öneki buraya eklenir.
   - `/` ve `/onboarding` yalnız yönlendirir. Temalı kabuktan çıkınca öznitelikler kaldırılır.
@@ -158,12 +168,16 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
 - Bugün ana günlük akıştır ve kalabalıklaştırılmaz. İçeriği:
   - Tarih hapı (tempo hapı yalnız açık görev varken), ilerleme küresi (yalnız yüzde).
   - Üç istatistik: seri ve XP/rank İlerleme'ye, kalan kcal Beslenme'ye gider.
-  - "Sıradaki" odak kartı: basılı tutarak tamamlanır; klavyede Enter/Boşluk doğrudan tamamlar.
+  - "Sıradaki" odak kartı: önce şu an süren görev (birden fazlaysa en erken biten), yoksa en yakın gelecek görev (`pickFocusTask`). Süresi geçmiş açık görevler odak olmaz ve "Sonra"da yer almaz; kartın altındaki "Kaçırılanlar · N" hapında toplanır. Hap bir panel açar: satır görevin detayını açar, altta toplu "Yarına taşı" ("Geri al"lı toast). Açık görevlerin hepsi kaçırıldıysa kart "Sırada görev yok" ve hapı gösterir.
+  - Kart başlığına dokununca görev detayı açılır; altta ikincil "Yarına ertele" ("Geri al"lı toast). Tamamlama basılı tutmadır (850 ms); klavyede Enter/Boşluk doğrudan tamamlar. Erken bırakılırsa dolgu yavaşça geri sarar, düğme kısa sarsılır (hareket azaltmada yok), `navigator.vibrate(10)` ve 1,5 sn "Biraz daha basılı tut" yazar. Kaydırma ya da parmak kayması (pointercancel/leave) sessizce vazgeçer.
   - "Sonra" destesi ve "Tümünü gör".
   - Beslenme özeti.
   - Doğum günü kartı (yalnız o gün, Europe/Istanbul) ve ilk görev önerisi.
+- Tamamlama hareketi: odak kartında basılı tut (yanlışlıkla tamamlamaya karşı; kısa dokunuşta ipucu), listelerde ve Gün Akışı haritasında tek dokunuşla daire; her tamamlama "Geri al"lı toast gösterir.
+- Gün Akışı Bugün ile aynı odak kuralını kullanır (mavi vurgu `pickFocusTask`; geçmiş günde vurgu yok, gelecek günde ilk açık görev). Tarihin yanındaki ‹ › ve dokunmatikte yatay kaydırma günü değiştirir, başka günde "Bugün" hapı görünür. Seçili günün ayı veri katmanından yüklenir (`useDashboardTaskRange`, Plan ile aynı yol); "+" ve "Görev" seçili güne ekler.
+- Plan: ajanda satırının solunda Gün Akışı ızgarasındaki tamamlama dairesi (`TaskCheckButton`) vardır. Hafta panosunda (≥768) görev kartına tıklamak görevi açar; kart gün düğmesinin içinde olduğu için ayrı odak durağı değildir, klavyede aynı görev ajandadan açılır. Mobil hafta şeridinde yatay kaydırma haftayı değiştirir (`use-horizontal-swipe.ts`: yalnız dokunmatik/kalem, `touch-action: pan-y pinch-zoom`).
 - AI günü destekler, dashboard'un yerini almaz: sohbet Asistan sekmesindedir, Bugün'de sohbet kartı yoktur.
-- Öneriler read-only'dir (Lumi adası, İlerleme içgörüleri); veri mutate etmez.
+- Öneriler (Lumi adası, İlerleme içgörüleri) veriyi kendiliğinden değiştirmez. Lumi adasındaki öneri, kullanıcı dokununca çalışan tek bir eylem taşıyabilir: "Yarına taşı" (en düşük öncelikli, sürmeyen açık görev), "Sıradakine git" (sıradaki görevin detayı) ya da "10 dk yürüyüş ekle". Hedef görev düğmede yazar; veriyi değiştiren eylem "Geri al"lı toast gösterir.
 - İlerleme seri, rank/XP, son 7 gün ve içgörü verisini task-derived aggregate'ten okur. XP ödülü önceliğe göre 10/20/30'dur; sabit "+10 XP" yazılmaz.
 - Rank görsel asset kullanmaz (CSS rozet, "Rank N").
 - Backend'i olmayan kontrol gösterilmez: bellek aç/kapa anahtarı, hesabı sil ve verilerimi indir yok. "Sesle söyle" tarayıcı desteklemiyorsa ya da mikrofon kapalıysa gizlenir.
@@ -182,7 +196,7 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
 
 - Auth ekranları `components/auth/AuthShell` kabuğunu kullanır: <1024 telefon düzeni; ≥1024 iki kolon (solda küre, başlık ve üç madde; sağda cam form kartı).
 - Login ve signup şifre göster/gizle destekler. Kayıtta 3 çizgili şifre gücü ve eşleşme kontrolü vardır.
-- E-posta doğrulama 6 kutulu OTP ve 30 sn sonra "Kodu tekrar gönder" kullanır. Şifremi unuttum 3 adımdır (E-posta / Kod / Şifre).
+- E-posta doğrulama 6 kutulu OTP ve 30 sn sonra "Kodu tekrar gönder" kullanır. Altıncı hane girilince kod kendiliğinden doğrulanır; hata gelirse alan seçili kalır (yeniden yazmak için). Kod satırının altında "Gelmediyse spam klasörüne bak." yazar. Şifremi unuttum 3 adımdır (E-posta / Kod / Şifre).
 - Verify, forgot ve reset akışları mevcut Supabase Auth akışını korur. Validation mesajları sadedir; raw provider error gösterilmez.
 - E2E sözleşmesi: placeholder "E-Posta" ve "Şifre", buton "Giriş Yap".
 

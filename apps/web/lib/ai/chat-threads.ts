@@ -206,3 +206,52 @@ export async function createChatThread(supabase: AiSupabaseClient, userId: strin
     error,
   };
 }
+
+/** Kullanıcının verdiği sohbet adının üst sınırı (liste satırında ve başlıkta tek/iki satır). */
+export const THREAD_TITLE_INPUT_MAX_LENGTH = 80;
+
+/** Yeniden adlandırma girdisi: boşluklar sadeleşir, kontrol karakterleri atılır; boşsa null. */
+export function cleanThreadTitleInput(value: unknown) {
+  if (typeof value !== "string") return null;
+  const title = value
+    .normalize("NFKC")
+    .replace(/\p{Cc}/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, THREAD_TITLE_INPUT_MAX_LENGTH)
+    .trim();
+
+  return title || null;
+}
+
+// Yeniden adlandırma ve silme: satır sahipliği hem sorgudaki user_id filtresiyle hem RLS (ai_threads_*_own) ile korunur.
+// authenticated'a ai_threads üzerinde yalnız title kolonu için update ve delete yetkisi verilir (migration 20261102120000).
+export async function renameChatThread(supabase: AiSupabaseClient, userId: string, threadId: string, title: string) {
+  const { data, error } = await supabase
+    .from("ai_threads")
+    .update({ title })
+    .eq("user_id", userId)
+    .eq("id", threadId)
+    .select("id,title,thread_date,created_at,updated_at")
+    .maybeSingle();
+
+  return {
+    thread: data ? mapChatThread(data as AiThreadRow) : null,
+    error,
+  };
+}
+
+/** Sohbeti siler; mesajları FK (on delete cascade) ile, ai_logs bağlantısı on delete set null ile gider. */
+export async function deleteChatThread(supabase: AiSupabaseClient, userId: string, threadId: string) {
+  const { data, error } = await supabase
+    .from("ai_threads")
+    .delete()
+    .eq("user_id", userId)
+    .eq("id", threadId)
+    .select("id");
+
+  return {
+    deleted: Array.isArray(data) && data.length > 0,
+    error,
+  };
+}

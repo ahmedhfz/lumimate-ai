@@ -2,43 +2,20 @@
 
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { SolarIcon, type SolarIconName } from "@/components/icons/solar";
-import { longDateLabel, relativeDayLabel, taskEndTime } from "@/components/tasks/task-visuals";
+import { SolarIcon } from "@/components/icons/solar";
 import { lockPageScroll, unlockPageScroll } from "@/components/ui/glass/scroll-lock";
-import { dashboardPageResults } from "@/lib/navigation";
-import { getTodayDateKey, sortTasksByTime, type AppTask } from "@/lib/task-data";
+import { getTodayDateKey } from "@/lib/task-data";
 import { useDashboardTasks } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
+import { buildPaletteGroups, type PaletteItem } from "./command-palette-model";
+import { useShellCommands } from "./shell-commands";
 import styles from "./shell.module.css";
 
-// Komut paleti (P3 "KOMUT PALETİ"): sayfalar ve görevler, filtre, ↑/↓ seçim, Enter açar, Esc kapatır.
-// Kısayol ipuçları satırın ve arama alanının içindedir (seçili satırda ↵, alanda esc); ayrı ipucu şeridi yok.
+// Komut paleti (P3 "KOMUT PALETİ"): eylemler, sayfalar ve görevler; filtre, ↑/↓ seçim, Enter çalıştırır, Esc kapatır.
+// Sonuç modeli ve sıralama command-palette-model.ts'te (başlık eşleşmesi açıklama eşleşmesinin önünde; sorguyla her
+// zaman "+ Görev ekle: “…”"). Kısayol ipucu satırdadır (seçili satırda ↵), arama alanında esc; ayrı ipucu şeridi yok.
 // Erişilebilirlik: combobox + listbox deseni (odak arama alanında kalır, seçili satır aria-activedescendant ile okunur).
-// Görev seçimi Plan'da görev detayını açar: /dashboard/plan?task=&date=.
-
-type PaletteItem = {
-  id: string;
-  kind: "page" | "task";
-  label: string;
-  sub: string;
-  icon: SolarIconName;
-  href: string;
-};
-
-/** "Bugün" / "Yarın" / "Dün", diğer günler "22 Ekim Perşembe" (P3 biçimi; görev panelleriyle aynı yardımcılar). */
-function dayLabel(dateKey: string, todayKey: string) {
-  return relativeDayLabel(dateKey, todayKey) ?? longDateLabel(dateKey, todayKey);
-}
-
-/** Bitiş saati yoksa (ya da başlangıçla aynıysa) yalnız başlangıç: bitişsiz görevin ham endTime'ı gösterilmez. */
-function taskTime(task: AppTask) {
-  const end = taskEndTime(task);
-  return end && end !== task.startTime ? `${task.startTime}–${end}` : task.startTime;
-}
-
-function normalize(value: string) {
-  return value.toLocaleLowerCase("tr-TR");
-}
+// Görev seçimi detayı bulunulan sayfada açar (kabuğun paneli); görev ekleme ve öğün ekleme kabuğun komutlarıdır.
 
 type CommandPaletteProps = {
   open: boolean;
@@ -47,6 +24,7 @@ type CommandPaletteProps = {
 
 export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const router = useRouter();
+  const commands = useShellCommands();
   const { tasks, todayRangeTasks, todayRangeStatus } = useDashboardTasks();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
@@ -65,61 +43,31 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     }
   }
 
-  const { pages, taskItems } = useMemo(() => {
-    const q = normalize(query.trim());
-    const todayKey = getTodayDateKey();
-    const pageItems: PaletteItem[] = dashboardPageResults
-      .filter((page) => !q || normalize(`${page.title} ${page.description}`).includes(q))
-      .map((page) => ({
-        id: `page-${page.href}`,
-        kind: "page",
-        label: page.title,
-        sub: page.description,
-        icon: page.icon,
-        href: page.href,
-      }));
-    // Sorgu yoksa bugünün açık görevleri (4); sorguyla yüklenmiş bütün görevlerde arama (6).
-    // "Bugün" listesi aktif aralıktan değil bugünü içeren listeden gelir (todayRangeTasks; Plan başka bir aydayken de
-    // doğru); o liste hazır değilse gösterilmez. Arama havuzu: aktif aralık + bugünün listesi (tekrarsız).
-    // Sıralama: bugün, sonra yaklaşan günler (yakından uzağa), en son geçmiş günler (yakından uzağa).
-    const rank = (dateKey: string) => (dateKey === todayKey ? 0 : dateKey > todayKey ? 1 : 2);
-    const byDay = (a: AppTask, b: AppTask) => {
-      const byRank = rank(a.dueDate) - rank(b.dueDate);
-      if (byRank !== 0) return byRank;
-      return rank(a.dueDate) === 2 && a.dueDate !== b.dueDate ? b.dueDate.localeCompare(a.dueDate) : 0;
-    };
-    let matched: AppTask[];
-    if (q) {
-      const seen = new Set(tasks.map((task) => task.id));
-      const pool = todayRangeTasks === tasks ? tasks : [...tasks, ...todayRangeTasks.filter((task) => !seen.has(task.id))];
-      matched = sortTasksByTime(pool)
-        .sort(byDay)
-        .filter((task) => normalize(`${task.title} ${task.description} ${task.category}`).includes(q));
-    } else {
-      matched =
-        todayRangeStatus === "ready"
-          ? sortTasksByTime(todayRangeTasks.filter((task) => task.dueDate === todayKey && task.status !== "done"))
-          : [];
-    }
-    const items: PaletteItem[] = matched.slice(0, q ? 6 : 4).map((task) => ({
-      id: `task-${task.id}`,
-      kind: "task",
-      label: task.title,
-      sub: `${dayLabel(task.dueDate, todayKey)} · ${taskTime(task)} · ${task.category}${task.status === "done" ? " · tamamlandı" : ""}`,
-      icon: "checklist-minimalistic",
-      href: `/dashboard/plan?task=${encodeURIComponent(task.id)}&date=${encodeURIComponent(task.dueDate)}`,
-    }));
-    return { pages: pageItems, taskItems: items };
-  }, [query, tasks, todayRangeTasks, todayRangeStatus]);
+  const groups = useMemo(
+    () =>
+      buildPaletteGroups({
+        query,
+        tasks,
+        todayRangeTasks,
+        todayReady: todayRangeStatus === "ready",
+        todayKey: getTodayDateKey(),
+      }),
+    [query, tasks, todayRangeTasks, todayRangeStatus],
+  );
 
-  const flat = useMemo(() => [...pages, ...taskItems], [pages, taskItems]);
+  const flat = useMemo(() => groups.flatMap((group) => group.items), [groups]);
   const active = flat.length ? Math.min(selected, flat.length - 1) : -1;
   const optionId = (index: number) => `${baseId}-opt-${index}`;
 
   const run = (item: PaletteItem | undefined) => {
     if (!item) return;
     onClose();
-    router.push(item.href);
+    const { command } = item;
+    if (command.type === "href") router.push(command.href);
+    else if (command.type === "task") commands?.openTask(command.taskId);
+    else if (command.type === "create-task") commands?.createTask(command.title);
+    else if (command.type === "add-meal") commands?.addMeal();
+    else commands?.showShortcuts();
   };
 
   // Klavye: ↑/↓ seçim, Enter açar (IME birleştirmesi sürerken değil), Esc kapatır, Tab paletin dışına çıkmaz.
@@ -181,11 +129,9 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const state = open ? "open" : "closed";
   const trimmedQuery = query.trim();
   // Ekran okuyucu duyurusu: hep DOM'da duran canlı bölge (sonradan eklenen role="status" çoğu zaman okunmaz).
-  const resultStatus = !open || !trimmedQuery ? "" : flat.length ? `${flat.length} sonuç` : "Sonuç bulunamadı.";
-  const groups = [
-    { key: "pages", label: "Sayfalar", items: pages, offset: 0 },
-    { key: "tasks", label: "Görevler", items: taskItems, offset: pages.length },
-  ].filter((group) => group.items.length > 0);
+  // Sorguyla her zaman en az bir sonuç ("+ Görev ekle: “…”") vardır.
+  const resultStatus = !open || !trimmedQuery ? "" : `${flat.length} sonuç`;
+  const offsets = groups.map((_, index) => groups.slice(0, index).reduce((sum, group) => sum + group.items.length, 0));
 
   return (
     <>
@@ -213,7 +159,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       >
         <label className={styles.paletteInputRow}>
           <SolarIcon name="magnifier" size={20} />
-          <span className="sr-only">Sayfa ya da görev ara</span>
+          <span className="sr-only">Sayfa, görev ya da eylem ara</span>
           <input
             ref={inputRef}
             className={styles.paletteInput}
@@ -223,7 +169,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             aria-controls={listId}
             aria-autocomplete="list"
             aria-activedescendant={active >= 0 ? optionId(active) : undefined}
-            placeholder="Sayfa ya da görev ara…"
+            placeholder="Ara ya da görev ekle…"
             autoComplete="off"
             spellCheck={false}
             value={query}
@@ -237,14 +183,14 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
           </span>
         </label>
         <ul id={listId} role="listbox" aria-label="Sonuçlar" className={styles.paletteResults}>
-          {groups.map((group) => (
+          {groups.map((group, groupIndex) => (
             <li key={group.key} role="presentation">
               <p id={`${baseId}-${group.key}`} className={cn("lm-cap", styles.paletteGroupLabel)} aria-hidden="true">
                 {group.label}
               </p>
               <ul role="group" aria-labelledby={`${baseId}-${group.key}`} className="m-0 list-none p-0">
                 {group.items.map((item, j) => {
-                  const index = group.offset + j;
+                  const index = offsets[groupIndex] + j;
                   const isActive = index === active;
                   return (
                     <li
@@ -265,8 +211,13 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                         <span className="truncate text-lm-body font-medium">{item.label}</span>
                         <span className="truncate text-lm-footnote font-medium text-[var(--ink2)]">{item.sub}</span>
                       </span>
-                      <span className="lm-kbd" aria-hidden="true" style={{ opacity: isActive ? 1 : 0 }}>
-                        ↵
+                      {/* Seçili satırda ↵; diğerlerinde varsa kısayol ipucu (N, G T, ?). */}
+                      <span
+                        className="lm-kbd"
+                        aria-hidden="true"
+                        style={{ opacity: isActive ? 1 : item.hint ? 0.7 : 0 }}
+                      >
+                        {isActive || !item.hint ? "↵" : item.hint}
                       </span>
                     </li>
                   );
@@ -278,11 +229,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         <p className="sr-only" role="status" aria-live="polite">
           {resultStatus}
         </p>
-        {flat.length === 0 ? (
-          <p className="lm-sub m-0 px-[20px] pb-[18px] pt-[4px]" aria-hidden="true">
-            Sonuç bulunamadı.
-          </p>
-        ) : null}
       </section>
     </>
   );

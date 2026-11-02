@@ -1,7 +1,8 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { dayNumber, taskHex, weekdayShort } from "@/components/tasks/task-visuals";
+import type { AppTask } from "@/lib/features/tasks/types";
 import { cn } from "@/lib/utils";
 import { dayAriaLabel, type PlanDay } from "./plan-dates";
 import styles from "./plan.module.css";
@@ -18,14 +19,35 @@ type PlanWeekBoardProps = {
   /** Kart başlığının sağındaki dönem gezinmesi. */
   nav: ReactNode;
   onSelect: (dateKey: string, source: DaySelectSource) => void;
+  /** Sütundaki görev kartına tıklanınca görev detayı (sayfa günü de seçer). */
+  onOpenTask: (task: AppTask) => void;
   className?: string;
   style?: CSSProperties;
 };
 
 // P3 hafta görünümü (≥768): 7 sütun; her sütun gün başlığı (bugün "Bugün"), en fazla 5 görev kartı ve "+N görev".
-// Boş gün yalnız başlığıyla kalır (her sütunda tekrarlanan "Boş" yazısı yok).
-export function PlanWeekBoard({ days, selectedKey, todayKey, title, nav, onSelect, className, style }: PlanWeekBoardProps) {
+// Boş gün yalnız başlığıyla kalır (her sütunda tekrarlanan "Boş" yazısı yok). Sütun bir gün düğmesidir (radiogroup);
+// içindeki görev kartına tıklamak görevi açar. Kartlar düğmenin içinde olduğu için ayrı odak durağı değildir (iç içe
+// etkileşimli öğe yok); klavyede aynı görevler seçili günün ajandasından açılır.
+export function PlanWeekBoard({
+  days,
+  selectedKey,
+  todayKey,
+  title,
+  nav,
+  onSelect,
+  onOpenTask,
+  className,
+  style,
+}: PlanWeekBoardProps) {
   const { containerRef, onKeyDown } = useDayRoving<HTMLDivElement>({ selectedKey, onSelect, mode: "week" });
+
+  const handleColumnClick = (event: MouseEvent<HTMLButtonElement>, dayKey: string, tasks: AppTask[]) => {
+    const taskId = (event.target as Element).closest<HTMLElement>("[data-task-id]")?.dataset.taskId;
+    const task = taskId ? tasks.find((item) => item.id === taskId) : undefined;
+    if (task) onOpenTask(task);
+    else onSelect(dayKey, "pointer");
+  };
 
   return (
     <section aria-label="Hafta görünümü" className={cn("glass-card", styles.board, className)} style={style}>
@@ -56,7 +78,7 @@ export function PlanWeekBoard({ days, selectedKey, todayKey, title, nav, onSelec
               tabIndex={on ? 0 : -1}
               data-day={day.key}
               aria-label={dayAriaLabel(day, todayKey)}
-              onClick={() => onSelect(day.key, "pointer")}
+              onClick={(event) => handleColumnClick(event, day.key, tasks)}
               className={cn(styles.col, today && styles.isToday)}
             >
               {/* Görevler sütunda listelendiği için başlıkta ayrıca sayı noktası yok (mobil şeritte var). */}
@@ -67,7 +89,12 @@ export function PlanWeekBoard({ days, selectedKey, todayKey, title, nav, onSelec
               {shown.length > 0 ? (
                 <span className={styles.items}>
                   {shown.map((task) => (
-                    <span key={task.id} className={styles.item} style={{ borderLeftColor: taskHex(task) }}>
+                    <span
+                      key={task.id}
+                      data-task-id={task.id}
+                      className={styles.item}
+                      style={{ borderLeftColor: taskHex(task) }}
+                    >
                       <span className={styles.itemTime}>{task.startTime}</span>
                       <span className={cn(styles.itemTitle, task.status === "done" && styles.isDone)}>{task.title}</span>
                     </span>

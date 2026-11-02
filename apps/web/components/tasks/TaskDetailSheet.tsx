@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { addDaysToDateKey, type MutationResult } from "@lumimate/shared";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { isTaskDateKey, type MutationResult } from "@lumimate/shared";
 import { SolarIcon, type SolarIconName } from "@/components/icons/solar";
 import { Button, Sheet, useLmReducedMotion, useToast } from "@/components/ui/glass";
 import { priorityLabel } from "@/lib/features/tasks/constants";
+import { taskFailureToastText } from "@/lib/features/tasks/feedback";
+import { postponeOptions } from "@/lib/features/tasks/postpone";
 import type { AppTask, TaskFormValues } from "@/lib/features/tasks/types";
 import { getTodayDateKey } from "@/lib/task-data";
+import type { SaveTaskOptions } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
 import { TaskFormBody } from "./TaskForm";
 import { prefersFieldAutofocus, useOpenSession } from "./task-hooks";
@@ -17,10 +20,12 @@ import {
   priorityPillClass,
   priorityTextClass,
   relativeDayLabel,
+  shortDateLabel,
   taskDurationMinutes,
   taskHex,
   taskToFormValues,
   timeRangeLabel,
+  weekdayShort,
 } from "./task-visuals";
 
 type TaskView = "detail" | "edit";
@@ -30,11 +35,20 @@ export type TaskDetailSheetProps = {
   /** Gösterilen görev. Açıkken null olursa (silindi, aralık dışına taşındı) panel kapanır. */
   task: AppTask | null;
   onClose: () => void;
-  /** useDashboardTasks().toggleTask (iyimser). Tamamlama toast'ını ve "+XP"yi panel gösterir. */
+  /**
+   * useDashboardTasks().toggleTask (iyimser; sonuç sunucu cevabıyla gelir). Tamamlama toast'ını ve "+XP"yi panel
+   * hemen gösterir; sunucu hatasında "Görev tamamlanamadı · Tekrar dene" yerini alır.
+   */
   onToggle: (task: AppTask) => Promise<MutationResult<void>>;
-  /** useDashboardTasks().saveTask: düzenleme ve erteleme (tarih +1 gün). */
-  onSave: (values: TaskFormValues, taskId?: string) => Promise<MutationResult<void>>;
-  /** useDashboardTasks().deleteTask. "Görev silindi · Geri al" toast'ını sayfadaki TaskUndoToast gösterir. */
+  /**
+   * useDashboardTasks().saveTask (iyimser, sunucuyu beklemez): düzenleme ve erteleme. Sunucu hatasını veri katmanının
+   * bildirimi (TaskNoticeToast) "Tekrar dene"li toast olarak gösterir.
+   */
+  onSave: (values: TaskFormValues, taskId?: string, options?: SaveTaskOptions) => Promise<MutationResult<void>>;
+  /**
+   * useDashboardTasks().deleteTask (iyimser). "Görev silindi · Geri al" toast'ını sayfadaki TaskUndoToast silmeyle
+   * aynı anda gösterir; sunucu hatasında panel "Görev silinemedi · Tekrar dene" gösterir.
+   */
   onDelete: (taskId: string) => Promise<MutationResult<void>>;
   /** Açılış görünümü; derin bağlantıdan doğrudan düzenleme için "edit". */
   initialView?: TaskView;
@@ -66,7 +80,9 @@ const phaseStyle: Record<ViewState["phase"], CSSProperties> = {
 
 /**
  * Görev detayı paneli (P2 "task" sheet / P3 görev diyaloğu). Aksiyonlar: Tamamla / Geri al, Düzenle
- * (aynı panelde forma geçer), Yarına ertele (bugün değilse "Ertesi güne"), Sil.
+ * (aynı panelde forma geçer), Ertele (Yarın / Hafta sonu / Gelecek hafta / Tarih seç), Sil. Bütün aksiyonlar
+ * iyimserdir: panel hemen kapanır, toast hemen çıkar; sunucu hatasında değişiklik geri alınır ve hata toast'ı
+ * "Tekrar dene" sunar.
  * Sayfada ayrıca <TaskUndoToast task={deletedTask} onUndo={undoDeleteTask} onDismiss={dismissDeletedTask} /> bulunmalı.
  */
 export function TaskDetailSheet(props: TaskDetailSheetProps) {
@@ -91,7 +107,6 @@ function TaskDetailPanel({
   const reduceMotion = useLmReducedMotion();
   // Kapanış animasyonu sürerken (görev silinip null olsa da) son görev gösterilmeye devam eder.
   const [lastTask, setLastTask] = useState<AppTask | null>(task);
-  const [busy, setBusy] = useState<"postpone" | null>(null);
   const shown = task ?? lastTask;
   const isOpen = open && task !== null;
   const session = useOpenSession(isOpen);
@@ -101,6 +116,10 @@ function TaskDetailPanel({
     viewState.key === viewKey ? viewState : { key: viewKey, view: initialView, phase: "idle" };
   if (viewState.key !== viewKey) setViewState(current);
 
+  // Erteleme seçenekleri bu oturumda (panelin bu açılışında, bu görev için) açık mı.
+  const [postponeKey, setPostponeKey] = useState<string | null>(null);
+  const postponeOpen = postponeKey === viewKey;
+  const postponeId = useId();
   const contentRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const focusAfterSwap = useRef(false);
@@ -152,59 +171,71 @@ function TaskDetailPanel({
   const hex = taskHex(shown);
   const isEdit = current.view === "edit";
 
-  // "Geri al" sunucuda başarısız olursa sessiz kalınmaz (kullanıcı geri alındı sanmasın). Metin sabit (Plan'daki silme
-  // geri al hatasıyla aynı dil); servis zaten ham veritabanı/ağ hatası yerine sabit Türkçe metin döndürür. Arayüz sunucu
-  // durumunda kalır: toggleTask hatada listeyi yeniden okur, kaydetme hatasında değişiklik zaten uygulanmamıştır.
-  const undoWith = (undo: () => Promise<MutationResult<void>>) => () =>
-    void undo().then((result) => {
-      if (!result.ok) showToast({ text: "Görev geri alınamadı.", kind: "info" });
-    });
-
-  const handleToggle = () => {
-    const target = shown;
+  // Tamamla / yeniden aç: iyimser, toast hemen çıkar (kutlama dahil). Sunucu hatasında görev eski durumuna döner ve
+  // kutlamanın yerini açık bir hata alır: "Görev tamamlanamadı · Tekrar dene" (sessiz geri dönüş yok).
+  const toggleWithFeedback = (target: AppTask) => {
     const completing = target.status !== "done";
-    onClose();
-    // Tamamlama iyimser; toast hemen çıkar, sunucu hatasında hata toast'ı yerini alır.
+    const reopen = { ...target, status: "done" as const };
+    const undoCompletion = () =>
+      void onToggle(reopen).then((result) => {
+        if (!result.ok) {
+          showToast({ text: taskFailureToastText("reopen"), kind: "error", onRetry: undoCompletion });
+        }
+      });
     showToast(
       completing
-        ? {
-            text: `Görev tamamlandı · +${target.xpReward} XP`,
-            kind: "done",
-            onUndo: undoWith(() => onToggle({ ...target, status: "done" })),
-          }
+        ? { text: `Görev tamamlandı · +${target.xpReward} XP`, kind: "done", onUndo: undoCompletion }
         : { text: "Görev yeniden açıldı", kind: "info" },
     );
     void onToggle(target).then((result) => {
-      if (!result.ok) showToast({ text: result.error || "Görev güncellenemedi.", kind: "info" });
+      if (!result.ok) {
+        showToast({
+          text: taskFailureToastText(completing ? "complete" : "reopen"),
+          kind: "error",
+          onRetry: () => toggleWithFeedback(target),
+        });
+      }
     });
   };
 
-  const handlePostpone = async () => {
-    const target = shown;
-    if (busy || target.status === "done") return;
-    const nextDate = addDaysToDateKey(target.dueDate, 1);
-    setBusy("postpone");
-    const result = await onSave({ ...taskToFormValues(target), dueDate: nextDate }, target.id);
-    setBusy(null);
-    if (!result.ok) {
-      showToast({ text: "Görev ertelenemedi.", kind: "info" });
-      return;
-    }
+  const handleToggle = () => {
     onClose();
-    showToast({
-      text: `Görev ${dativeDayLabel(nextDate, todayKey)} ertelendi`,
-      kind: "calendar",
-      onUndo: undoWith(() => onSave(taskToFormValues(target), target.id)),
+    toggleWithFeedback(shown);
+  };
+
+  // Erteleme iyimser (saveTask sunucuyu beklemez): panel hemen kapanır, "Geri al"lı toast hemen çıkar. Sunucu hatasını
+  // veri katmanının bildirimi gösterir ("Görev ertelenemedi · Tekrar dene"); geri alma eski değerleri yazar.
+  const postponeTo = (dateKey: string) => {
+    const target = shown;
+    if (target.status === "done" || !isTaskDateKey(dateKey) || dateKey === target.dueDate) return;
+    void onSave({ ...taskToFormValues(target), dueDate: dateKey }, target.id, { intent: "postpone" }).then((result) => {
+      if (!result.ok) {
+        showToast({ text: taskFailureToastText("postpone"), kind: "error", onRetry: () => postponeTo(dateKey) });
+        return;
+      }
+      onClose();
+      showToast({
+        text: `Görev ${dativeDayLabel(dateKey, todayKey)} ertelendi`,
+        kind: "calendar",
+        onUndo: () => void onSave(taskToFormValues(target), target.id),
+      });
+    });
+  };
+
+  const deleteWithFeedback = (target: AppTask) => {
+    void onDelete(target.id).then((result) => {
+      if (!result.ok) {
+        showToast({ text: taskFailureToastText("delete"), kind: "error", onRetry: () => deleteWithFeedback(target) });
+      }
     });
   };
 
   const handleDelete = () => {
-    const target = shown;
     onClose();
-    void onDelete(target.id).then((result) => {
-      if (!result.ok) showToast({ text: result.error || "Görev silinemedi.", kind: "info" });
-    });
+    deleteWithFeedback(shown);
   };
+
+  const postponeChoices = done ? [] : postponeOptions(shown.dueDate, todayKey);
 
   const handleEditSubmit = async (values: TaskFormValues) => {
     const result = await onSave(values, shown.id);
@@ -333,13 +364,23 @@ function TaskDetailPanel({
               <ActionButton
                 icon="calendar-add"
                 webIcon="calendar"
-                label={relative === "Bugün" ? "Yarına ertele" : "Ertesi güne"}
+                label="Ertele"
                 disabled={done}
-                busy={busy === "postpone"}
-                onClick={handlePostpone}
+                expanded={postponeOpen}
+                controls={postponeId}
+                onClick={() => setPostponeKey(postponeOpen ? null : viewKey)}
               />
               <ActionButton icon="trash-bin-minimalistic" webIcon="trash-bin-trash" label="Sil" danger onClick={handleDelete} />
             </div>
+            {postponeOpen && !done ? (
+              <PostponeMenu
+                id={postponeId}
+                options={postponeChoices}
+                dueDate={shown.dueDate}
+                todayKey={todayKey}
+                onPick={postponeTo}
+              />
+            ) : null}
           </>
         )}
       </div>
@@ -384,7 +425,8 @@ function ActionButton({
   label,
   danger = false,
   disabled = false,
-  busy = false,
+  expanded,
+  controls,
   onClick,
 }: {
   icon: SolarIconName;
@@ -392,7 +434,9 @@ function ActionButton({
   label: string;
   danger?: boolean;
   disabled?: boolean;
-  busy?: boolean;
+  /** Açılır seçenekleri olan düğme (Ertele): aria-expanded + aria-controls. */
+  expanded?: boolean;
+  controls?: string;
   onClick: () => void;
 }) {
   const iconClass = cn("lg:h-[17px] lg:w-[17px]", !danger && "text-lm-pri-text lg:text-current");
@@ -400,22 +444,75 @@ function ActionButton({
     <button
       type="button"
       disabled={disabled}
-      aria-busy={busy || undefined}
-      onClick={busy ? undefined : onClick}
+      aria-expanded={expanded}
+      aria-controls={expanded ? controls : undefined}
+      onClick={onClick}
       className={cn(
         "glass-tint lm-press lm-hv flex h-16 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-[18px] px-1 disabled:cursor-default disabled:opacity-50 lg:h-[52px] lg:flex-row lg:gap-[7px] lg:rounded-[16px] lg:px-[10px]",
         danger ? "text-lm-rose-text" : "text-lm-ink",
+        expanded && "border-lm-pri",
       ) + actionText}
     >
-      {busy ? (
-        <span aria-hidden="true" className="lm-spin h-[18px] w-[18px]" />
-      ) : (
-        <>
-          <SolarIcon name={icon} size={20} className={cn(iconClass, webIcon && "lg:hidden")} />
-          {webIcon ? <SolarIcon name={webIcon} size={17} className={cn(iconClass, "hidden lg:block")} /> : null}
-        </>
-      )}
+      <SolarIcon name={icon} size={20} className={cn(iconClass, webIcon && "lg:hidden")} />
+      {webIcon ? <SolarIcon name={webIcon} size={17} className={cn(iconClass, "hidden lg:block")} /> : null}
       <span className="max-w-full text-center lg:truncate">{label}</span>
     </button>
+  );
+}
+
+const menuRowClass =
+  "glass-tint lm-press lm-hv flex h-12 w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-[16px] px-4 text-left text-lm-body font-medium text-lm-ink";
+
+/**
+ * Erteleme seçenekleri (Ertele düğmesinin altında açılır): Yarın / Hafta sonu / Gelecek hafta (yalnız mevcut tarihten
+ * sonrakiler) ve tarayıcının tarih seçicisiyle "Tarih seç". Sağdaki tarih seçeneğin hangi güne düştüğünü söyler.
+ */
+function PostponeMenu({
+  id,
+  options,
+  dueDate,
+  todayKey,
+  onPick,
+}: {
+  id: string;
+  options: ReturnType<typeof postponeOptions>;
+  dueDate: string;
+  todayKey: string;
+  onPick: (dateKey: string) => void;
+}) {
+  return (
+    <div id={id} role="group" aria-label="Erteleme seçenekleri" className="mt-2 flex animate-lm-fade flex-col gap-[6px]">
+      {options.map((option) => (
+        <button key={option.id} type="button" className={menuRowClass} onClick={() => onPick(option.dateKey)}>
+          <span className="truncate">{option.label}</span>
+          <span className="flex-none text-lm-footnote font-medium text-lm-ink2">
+            {weekdayShort(option.dateKey)}, {shortDateLabel(option.dateKey, todayKey)}
+          </span>
+        </button>
+      ))}
+      <label className={cn(menuRowClass, "relative focus-within:border-lm-pri")}>
+        <span>Tarih seç</span>
+        <SolarIcon name="calendar" size={18} className="flex-none text-lm-pri-text" />
+        <input
+          type="date"
+          aria-label="Ertelenecek tarihi seç"
+          min={todayKey}
+          value={isTaskDateKey(dueDate) ? dueDate : ""}
+          onChange={(event) => {
+            // Klavyeyle yıl yazılırken ara değerler ("0002-…") geçmişte kalır; yalnız bugünden sonrası seçilir.
+            if (isTaskDateKey(event.target.value) && event.target.value >= todayKey) onPick(event.target.value);
+          }}
+          onClick={(event) => {
+            // Masaüstü Chromium tıklamada seçiciyi açmaz; destekleyen tarayıcılarda açık çağrılır.
+            try {
+              event.currentTarget.showPicker?.();
+            } catch {
+              /* seçici açılamazsa alan klavyeyle düzenlenebilir kalır */
+            }
+          }}
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        />
+      </label>
+    </div>
   );
 }

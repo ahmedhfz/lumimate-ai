@@ -11,6 +11,11 @@ export { nextRankLabel, numberDativeSuffix, rankDative } from "../../lib/feature
 
 const DAY_MS = 86_400_000;
 
+// Gezinme hedefleri (lib/navigation.ts dashboardNavItems ile aynı yollar; bu dosya Node'da doğrudan çalıştığı için "@/"
+// içe aktarılmaz).
+const TODAY_HREF = "/dashboard/today";
+const PLAN_HREF = "/dashboard/plan";
+
 // getUTCDay sırası (0 = Pazar). Kısaltmalar prototiple aynı (seri: "Pz Pt Sa…", çubuklar: "Paz Pzt Sal…").
 const WEEKDAY_TINY = ["Pz", "Pt", "Sa", "Ça", "Pe", "Cu", "Ct"];
 const WEEKDAY_SHORT = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
@@ -216,11 +221,41 @@ export function summarizeLastSevenDays(stats: DailyTaskStat[], todayKey: string)
   };
 }
 
+/**
+ * Çubuğa dokununca açılan gün özeti: başlık "Bugün, 21 Ekim Salı", ayrıntı ["3 / 5 görev tamamlandı", "40 XP"] (arayüz
+ * " · " ile birleştirir; dar ekranda parçalar bölünmeden alt satıra iner), Plan'da o gün.
+ */
+export type DaySummary = { title: string; detail: string[]; planHref: string };
+
+export function daySummary(day: WeekDay): DaySummary {
+  // Tamamlanan görev planlanandan fazla görünmesin (RPC sayıları aynı günün alt kümesi; yine de savunmacı).
+  const total = Math.max(day.total, day.completed);
+  const tasks = total === 0 ? "Planlanan görev yok" : `${day.completed} / ${total} görev tamamlandı`;
+  return {
+    title: day.isToday ? `Bugün, ${day.label}` : day.label,
+    detail: day.xp > 0 ? [tasks, `${formatNumber(day.xp)} XP`] : [tasks],
+    planHref: `${PLAN_HREF}?date=${day.date}`,
+  };
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // İçgörüler: son 7 günün verisi (kartla aynı pencere) + kural tabanlı öneriler (buildSuggestions)
 
 export type InsightPart = { text: string; strong?: boolean };
-export type InsightRow = { key: string; parts: InsightPart[] };
+/** Her içgörünün tek eylemi gezinmedir (öneriler read-only; veri değiştirmez). */
+export type InsightAction = { label: string; href: string };
+export type InsightRow = { key: string; parts: InsightPart[]; action: InsightAction };
+
+const goToday: InsightAction = { label: "Bugün'e git", href: TODAY_HREF };
+const goPlan: InsightAction = { label: "Plana git", href: PLAN_HREF };
+
+// Öneri → eylem: bugünün listesiyle ilgili olanlar Bugün'e, planı (gün dağılımı, mola bloğu) ilgilendirenler Plan'a.
+const suggestionActions: Record<Suggestion["id"], InsightAction> = {
+  "simplify-today": goToday,
+  "start-streak": goToday,
+  "energy-break": goPlan,
+  "keep-rhythm": goToday,
+};
 
 export type InsightOptions = {
   /**
@@ -251,17 +286,21 @@ export function buildInsightRows(
           { text: week.best.long, strong: true },
           { text: `. Zor işleri ${WEEKDAY_PLURAL_DATIVE[weekdayIndex(week.best.date)]} koymayı dene.` },
         ],
+        action: goPlan,
       });
     }
 
     if (week.completionRate !== null && week.completed > 0) {
+      const strong = week.completionRate >= 70;
       rows.push({
         key: "rhythm",
         parts: [
           { text: "Son 7 günde tamamlama oranın " },
           { text: `%${week.completionRate}`, strong: true },
-          { text: week.completionRate >= 70 ? ". Ritmin güçlü." : ". Güne daha az ama net görev koymayı dene." },
+          { text: strong ? ". Ritmin güçlü." : ". Güne daha az ama net görev koymayı dene." },
         ],
+        // Güçlü ritimde sıradaki iş Bugün'de; zayıfta öneri günlere daha az görev koymak (Plan).
+        action: strong ? goToday : goPlan,
       });
     }
 
@@ -276,7 +315,7 @@ export function buildInsightRows(
           { text: ` yaklaşık ${days} günde ulaşırsın.` },
         );
       }
-      rows.push({ key: "xp-pace", parts });
+      rows.push({ key: "xp-pace", parts, action: goToday });
     }
   }
 
@@ -285,6 +324,7 @@ export function buildInsightRows(
     rows.push({
       key: `suggestion-${suggestion.id}`,
       parts: [{ text: `${suggestion.title}.`, strong: true }, { text: ` ${suggestion.description}` }],
+      action: suggestionActions[suggestion.id] ?? goToday,
     });
   }
 

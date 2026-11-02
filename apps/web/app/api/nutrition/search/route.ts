@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   const { user } = await getSessionUser(supabase);
 
   if (!user) {
-    return NextResponse.json({ error: "Oturum bulunamadi." }, { status: 401 });
+    return NextResponse.json({ error: "Oturum bulunamadı." }, { status: 401 });
   }
 
   // Kütüphane küçüktür (kişisel); Türkçe katlamalı eşleşme için satırlar sunucuda süzülür.

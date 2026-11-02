@@ -81,24 +81,49 @@ RLS:
 Normal chat:
 
 1. Auth kontrol edilir.
-2. Thread ve kısa history okunur.
+2. Thread ve kısa history okunur. `threadId` yoksa thread bu ilk mesajla oluşturulur; web'deki "Yeni sohbet" boş kayıt açmaz. Yeni sohbette kota thread açılmadan tüketilir: limit doluysa boş thread kaydı kalmaz.
 3. Günlük AI kullanım limiti RPC ile kontrol edilir.
-4. User message persist edilir.
-5. Context/memory hazırlanır.
-6. Anthropic Claude çağrılır; `stop_reason` content okunmadan önce kontrol edilir, yalnız text block'lar cevap olarak alınır.
-7. Assistant message persist edilir.
-8. `normal_chat` log yazılır.
+4. User message persist edilir. Bundan sonraki JSON hataları `threadId` ve `thread` da taşır; "Tekrar dene" aynı thread'e gider.
+5. İstemci `Accept: text/event-stream` gönderirse SSE akışı burada açılır: önce `start`, sonra `delta`…, en sonda `done` ya da `error` (sözleşme `lib/ai/chat-sse.ts`). Göndermezse tek JSON döner.
+6. Context/memory hazırlanır.
+7. Anthropic Claude `messages.stream` ile çağrılır. Yalnız text block'lar akar; thinking istemciye gitmez. Bağlantı ve HTTP hataları SSE'de `error` olayıdır (`status: 502`), JSON'da HTTP `502`. API anahtarı yoksa aynı yoldan `500` döner.
+8. Akış bitince `stop_reason` kontrol edilir. `refusal` / `max_tokens` / boş cevapta `error` olayı (`422` / `502`) gelir; cevap persist edilmez.
+9. Assistant message akış sonunda tek seferde persist edilir; `normal_chat` log yazılır.
+10. İstemci akıştan ayrılsa da (sayfa değişti, bağlantı koptu, "Durdur") cevap tamamlanır, persist edilir ve loglanır. Next `after` fonksiyonu iş bitene kadar ayakta tutar; route `maxDuration` 300 sn'dir. Web istemcisi dönüşte son mesaj cevapsız ve yeniyse geçmişi kısa aralıkla yeniden okur.
+11. Cevabı hâlâ üretilen mesaj varken aynı thread'e gelen yeni istek (`send`, `retry`, `regenerate`, bellek komutu) `409` ve `code: "reply_in_progress"` alır. Bu durumun koşulları: son satır cevapsız kullanıcı mesajı, 150 sn'den yeni ve ardından başarısız `ai_logs` kaydı yok. Kota tüketilmez, mesaj yazılmaz; istemci cevabı geçmişten bekler. Böylece iki cevap ve iki hak harcanmaz, sıra da bozulmaz.
+
+Cevap kipleri (`POST` gövdesinde `mode`):
+
+- `send` (varsayılan): normal mesaj.
+- `retry` ("Tekrar dene"):
+  - Son satır aynı metinli, kayıtlı ama cevapsız kullanıcı mesajıysa yeniden persist edilmez; yalnız cevap üretilir.
+  - Mesajın cevabı bu arada kaydedildiyse (istemci akıştan ayrılmıştı) kayıtlı cevap `alreadyAnswered: true` ile JSON döner. Sağlayıcı çağrılmaz, kota tüketilmez.
+  - İkisi de değilse `send` gibi davranır.
+  - Bellek komutları da bu kurala uyar: kayıtlı cevap döner, komut yeniden çalışmaz.
+- `regenerate` ("Yeniden yanıtla"): son kullanıcı mesajına yeni cevap üretilir, mesaj yeniden yazılmaz. `threadId` zorunludur. İstemcinin gönderdiği metin son kullanıcı mesajıyla aynı değilse `409` döner. Açık bellek komutu yeniden yanıtlanamaz (`400`).
+  - Kota tüketir ve `normal_chat` loglanır.
+  - Yeni asistan satırı `metadata.regenerated: true` taşır.
+  - Eski cevap silinmez. Ardından `regenerated` işaretli cevap gelen asistan satırı geçmişte gösterilmez ve modele gitmez.
+Geçmiş okuma (`GET /api/ai/chat`): son mesaj cevapsız kullanıcı mesajıysa ve ondan sonra başarısız bir `ai_logs` kaydı varsa `replyFailure: { retryable }` döner (red: `retryable: false`). Web istemcisi bu durumda cevap beklemez.
+
+Kota görünürlüğü:
+
+- Kotayı tüketen cevaplar (`start` / `done` olayı, JSON ve `429`) `usage: { limit, used, remaining, resetsAt }` taşır. Rol ve override bilgisi gönderilmez.
+- `GET /api/ai/usage` kotayı tüketmeden okur ve aynı biçimde `{ usage }` döner. Kaynak `get_ai_usage` RPC'sidir (migration `20261102120000`).
+  - Efektif limit `consume_ai_daily_usage` ile aynı kuralla çözülür: override, sonra profil limiti, sonra rol varsayılanı.
+  - `resetsAt` sonraki Europe/Istanbul gece yarısıdır.
+  - RPC okunamazsa `500` döner; tahmin üretilmez.
 
 Limit doluysa:
 
 - LLM çağrısı yapılmaz.
-- Client'a sade `429` mesajı döner.
+- Client'a sade `429` mesajı ve `usage` (kalan `0`) döner.
 - `validation_error` loglanır.
 
 Provider/persistence hatası olursa:
 
 - Kullanım sayacı refund edilmez; `refund_ai_daily_usage` authenticated kullanıcıya açık değildir.
-- Client'a generic hata döner.
+- Client'a generic hata döner. Akış açıldıysa bu, `error` olayıdır (`status` alanıyla).
 - Güvenli hata özeti loglanır.
 
 Memory command:

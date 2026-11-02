@@ -6,13 +6,14 @@ Bu dosya AI chat, explicit memory, auth guard ve observability E2E kapsamını �
 
 Playwright smoke seti şunları yakalamak için var:
 
-- Unauthenticated API ve route guard'ları.
+- Unauthenticated API ve route guard'ları: chat, thread oluştur / yeniden adlandır / sil, `GET /api/ai/usage`, memory listele / ekle / düzenle / sil.
 - Authenticated AI chat'in cevap döndürmesi.
 - Raw context/prompt/memory sızıntısı.
 - AI'ın task/DB action yaptığını iddia etmemesi.
 - Explicit remember/forget akışları.
 - Duplicate/ambiguous/sensitive memory guard'ları.
-- Chat history ve deterministic thread title davranışı.
+- Chat history ve deterministic thread title davranışı. "Yeni sohbet" sunucuya istek atmaz; thread ilk mesajla oluşur ve listeye o zaman girer.
+- Chat cevabının SSE akışı. Spec cevabı akıştan okur (`start` olayındaki thread, `done` olayındaki cevap, `error` olayındaki `status`); akış öncesi hatalar ve bellek komutları JSON'dur.
 - `ai_logs` minimal ve güvenli kayıtları.
 - Auth session redirect davranışı.
 - AI usage limit RPC entegrasyonu.

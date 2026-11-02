@@ -164,6 +164,26 @@
   transition: width 1200ms var(--ease-premium);
 }
 
+/* Açılış dolumu bitince (KcalSummaryCard) veri değişimi kısa ve sakin geçer; "Hareketi azalt" global kuralla 0s. */
+.settled .ringArc,
+.settled .barFill {
+  transition-duration: 600ms;
+}
+
+/* Gün değişirken yeni gün okunurken önceki günün içeriği soluk kalır. Opaklık cam yüzeye ya da atasına verilmez
+   (atadaki opaklık backdrop-filter'ı bozar; kartların lm-rise dolgusu da opaklığı 1'de tutar): kartın içeriğine ve
+   bölüm başlıklarına verilir. Kısa okumada yanıp sönmesin diye gecikmeyle başlar. */
+.dayStale :global(.glass-card) > *,
+.dayStale h2 {
+  animation: dayStaleDim 220ms ease 120ms both;
+}
+
+@keyframes dayStaleDim {
+  to {
+    opacity: 0.5;
+  }
+}
+
 /* ---------- Su bardağı ---------- */
 .glass {
   position: relative;
@@ -924,5 +944,107 @@
   }
   50% {
     transform: translateY(130px);
+  }
+}
+
+/* ---------- Öğün ekle: taslak satırları, yapışık taslak çubuğu ---------- */
+/* Taslak satırı: geniş listede ad | gram | kcal | çıkar; 320 px'ten dar listede (≈360 px altı ekran, kamera kartı) ad tam
+   genişlikte üstte, gram ve kcal altta. Gram kutusu ve kcal sütunu adı daraltıp harf harf kırdırmasın. */
+.composeList {
+  container: compose-list / inline-size;
+}
+
+.composeRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 50px 44px;
+  grid-template-areas:
+    "main grams kcal remove"
+    "note note note note";
+  column-gap: 10px;
+  align-items: center;
+}
+
+.composeMain {
+  grid-area: main;
+}
+
+.composeGrams {
+  grid-area: grams;
+}
+
+.composeKcal {
+  grid-area: kcal;
+}
+
+.composeRemove {
+  grid-area: remove;
+}
+
+.composeNote {
+  grid-area: note;
+  margin-top: 4px;
+}
+
+@container compose-list (width < 320px) {
+  .composeRow {
+    grid-template-columns: minmax(0, 1fr) auto 50px;
+    grid-template-areas:
+      "main main remove"
+      ". grams kcal"
+      "note note note";
+    row-gap: 4px;
+  }
+
+  .composeRemove {
+    justify-self: end;
+    align-self: start;
+  }
+}
+
+/* Taslak çubuğu ve kaydet düğmesi panelin altına yapışır: aramada ya da uzun taslakta ekran dışında kalmaz. Panel
+   kenarına kadar uzanan opak bant (cam içinde cam yok); negatif kenar boşlukları panelin iç boşluğunu karşılar. */
+.draftDock {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 16px -18px -20px;
+  padding: 12px 18px 20px;
+  /* Tam opak: --glass-chrome %97-99 opak; altından kayan yazı sızmasın diye zemin rengi altta. */
+  background: var(--glass-chrome), var(--bg2);
+  border-top: 1px solid var(--track);
+}
+
+@media (min-width: 1024px) {
+  .draftDock {
+    margin: 16px -24px -24px;
+    padding: 12px 24px 24px;
+  }
+}
+
+:global(html[data-reduce-transparency]) .draftDock {
+  background: var(--bg2);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .draftDock {
+    background: var(--bg2);
+  }
+}
+
+/* Kalem eklenince taslak sayacı kısa bir "pop" yapar. Hareketi azalt açıkken globals.css animasyonu 0.01 ms'ye indirir. */
+.draftPop {
+  display: inline-block;
+  animation: draftPop 460ms var(--ease-spring);
+}
+
+@keyframes draftPop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
   }
 }

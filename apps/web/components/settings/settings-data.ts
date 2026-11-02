@@ -41,17 +41,26 @@ export function preferenceOptionLabel(key: PreferenceKey, option: string): strin
 
 type MemoryTypeOption = { value: UserMemoryType; label: string; bg: string; fg: string };
 
-/** Bellek türleri ve etiket renkleri (prototip P2 tagC; token karşılıkları). Sıra eski ekrandakiyle aynı. */
+/**
+ * Bellek türleri ve etiket renkleri (prototip P2 tagC; token karşılıkları). Sıra ekleme panelindeki tür seçimidir; ilk
+ * seçenek varsayılandır: en genel tür "Tercih" (yeni bilgi fark edilmeden "İletişim tarzı" olarak kaydedilmesin).
+ */
 export const memoryTypeOptions: readonly MemoryTypeOption[] = [
-  { value: "communication_style", label: "İletişim tarzı", bg: "var(--help-soft)", fg: "var(--help-text)" },
   { value: "preference", label: "Tercih", bg: "var(--pri-soft)", fg: "var(--pri-text)" },
+  { value: "communication_style", label: "İletişim tarzı", bg: "var(--help-soft)", fg: "var(--help-text)" },
   { value: "constraint", label: "Kısıt", bg: "var(--warn-soft)", fg: "var(--warn-text)" },
   { value: "behavior_pattern", label: "Davranış", bg: "var(--rose-soft)", fg: "var(--rose-text)" },
   { value: "long_term_goal", label: "Uzun vadeli hedef", bg: "var(--ok-soft)", fg: "var(--ok-text)" },
 ];
 
+export const defaultMemoryType: UserMemoryType = "preference";
+
 export function memoryTypeOption(type: UserMemoryType): MemoryTypeOption {
-  return memoryTypeOptions.find((option) => option.value === type) ?? memoryTypeOptions[1];
+  return (
+    memoryTypeOptions.find((option) => option.value === type) ??
+    memoryTypeOptions.find((option) => option.value === defaultMemoryType) ??
+    memoryTypeOptions[0]
+  );
 }
 
 /** Sunucu sınırı (lib/ai/memory-service.ts MAX_MEMORY_CONTENT_LENGTH). */

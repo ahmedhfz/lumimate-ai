@@ -324,3 +324,32 @@ function restoreEnv(key, value) {
     process.env[key] = value;
   }
 }
+
+test("toClaudeMessages 'Yeniden yanıtla' ile geçersiz kalan eski cevabı modele göndermez", () => {
+  const messages = toClaudeMessages(
+    [
+      row("user", "Plan yap"),
+      row("assistant", "ESKI_CEVAP"),
+      { ...row("assistant", "Yeni cevap"), metadata: { regenerated: true } },
+      row("user", "Sonra?"),
+      row("assistant", "Kısa mola ver."),
+    ],
+    "Teşekkürler",
+    USER_CONTEXT,
+  );
+  const sent = JSON.stringify(messages);
+
+  assert.equal(sent.includes("ESKI_CEVAP"), false);
+  assert.equal(sent.includes("Yeni cevap"), true);
+  assert.deepEqual(messages.map((message) => message.role), ["user", "assistant", "user", "assistant", "user"]);
+
+  // İşaretsiz art arda cevaplar (ör. durdurulan cevap sonradan kaydedildi) ikisi de kalır.
+  const both = JSON.stringify(
+    toClaudeMessages([row("user", "Soru"), row("assistant", "CEVAP_A"), row("assistant", "CEVAP_B")], "Devam", USER_CONTEXT),
+  );
+  assert.equal(both.includes("CEVAP_A") && both.includes("CEVAP_B"), true);
+});
+
+test("describeReplyFailure boş cevapta Türkçe karakterli güvenli metin döner", () => {
+  assert.equal(describeReplyFailure({ status: "empty" }).userMessage, "Lumi'den cevap alınamadı. Biraz sonra tekrar dene.");
+});

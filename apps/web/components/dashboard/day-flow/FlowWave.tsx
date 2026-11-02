@@ -6,7 +6,6 @@ import type { AppTask } from "@/lib/features/tasks/types";
 import {
   flowProgressIndexes,
   flowStates,
-  isOpenTask,
   isTaskInProgress,
   timeRangeLabel,
   type FlowState,
@@ -41,35 +40,40 @@ const WAVE_SLOTS = 5;
 export type WaveWindow = {
   /** Haritadaki görevler (en fazla 5): son yuva her zaman günün son görevi (hedef). */
   tasks: AppTask[];
-  /** Pencereden önce kalan görev sayısı; hepsi tamamlanmıştır (pencere ilk açık görevden bir önce başlar). */
-  doneBefore: number;
+  /** Pencereden önce kalan görev sayısı (pencere odak görevinden bir önce başlar). */
+  before: number;
+  /** Pencereden önce kalanların hepsi tamamlandı mı (değilse aralarında kaçırılan görev var). */
+  beforeAllDone: boolean;
   /** Pencere ile hedef arasında kalan görev sayısı (ızgarada listelenir). */
   hiddenBeforeGoal: number;
 };
 
 /**
- * Haritaya giren görevler. 5 ya da daha az görevde hepsi. Fazlasında pencere ilk açık göreve ("sıradaki") göre kayar:
- * son tamamlanan, sıradaki, sonraki iki görev ve günün son görevi (hedef). Böylece gerçek sıradaki görev haritadan
- * düşmez; hepsi bittiyse son dört görev ve hedef. Bütün görevler alttaki ızgarada.
+ * Haritaya giren görevler. 5 ya da daha az görevde hepsi. Fazlasında pencere odak görevine (pickFocusTask: şu an süren
+ * ya da en yakın gelecek görev) göre kayar: ondan önceki görev, odak, sonraki iki görev ve günün son görevi (hedef).
+ * Böylece sıradaki görev haritadan düşmez; odak yoksa son dört görev ve hedef. Bütün görevler alttaki ızgarada.
  */
-export function waveWindow(tasks: AppTask[]): WaveWindow {
+export function waveWindow(tasks: AppTask[], focusId: string | null): WaveWindow {
   const count = tasks.length;
-  if (count <= WAVE_SLOTS) return { tasks, doneBefore: 0, hiddenBeforeGoal: 0 };
+  if (count <= WAVE_SLOTS) return { tasks, before: 0, beforeAllDone: true, hiddenBeforeGoal: 0 };
   const lead = WAVE_SLOTS - 1;
   const goalIndex = count - 1;
-  const firstOpen = tasks.findIndex(isOpenTask);
-  const anchor = firstOpen === -1 ? goalIndex : firstOpen;
+  const focusIndex = focusId === null ? -1 : tasks.findIndex((task) => task.id === focusId);
+  const anchor = focusIndex === -1 ? goalIndex : focusIndex;
   const start = Math.max(0, Math.min(anchor - 1, goalIndex - lead));
   return {
     tasks: [...tasks.slice(start, start + lead), tasks[goalIndex]],
-    doneBefore: start,
+    before: start,
+    beforeAllDone: tasks.slice(0, start).every((task) => task.status === "done"),
     hiddenBeforeGoal: goalIndex - (start + lead),
   };
 }
 
 type FlowWaveProps = {
-  /** waveWindow(bugünün görevleri). */
+  /** waveWindow(günün görevleri, odak). */
   wave: WaveWindow;
+  /** Odak görevi (pickFocusTask); mavi vurgu. */
+  focusId: string | null;
   ready: boolean;
   /** Europe/Istanbul dakikası (useIstanbulNowMinutes); vurgulu görevin "Şu an" / "Sıradaki" etiketi buna göre. */
   nowMinutes: number | null;
@@ -77,19 +81,20 @@ type FlowWaveProps = {
   onToggleTask: (task: AppTask) => void;
 };
 
-export function FlowWave({ wave, ready, nowMinutes, onOpenTask, onToggleTask }: FlowWaveProps) {
+export function FlowWave({ wave, focusId, ready, nowMinutes, onOpenTask, onToggleTask }: FlowWaveProps) {
   const id = useId().replace(/:/g, "");
   const visible = wave.tasks;
   const count = visible.length;
-  const states = flowStates(visible);
-  const { lastDone, firstOpen } = flowProgressIndexes(visible);
+  const states = flowStates(visible, focusId);
+  const { lastDone, focus } = flowProgressIndexes(visible, focusId);
   const progress = (index: number) => (index < 0 ? 0 : FPROG[index]);
   const doneFraction = ready ? progress(lastDone) : 0;
-  const currentFraction = ready ? progress(Math.max(lastDone, firstOpen)) : 0;
+  const currentFraction = ready ? progress(Math.max(lastDone, focus)) : 0;
   const cx = (index: number) => `${((FX[index] / 1036) * 100).toFixed(3)}%`;
 
   return (
-    <div className={styles.flowScroll}>
+    // Kendi yatay kaydırması var: Gün Akışı'nın gün değiştiren kaydırması burada başlamaz.
+    <div className={styles.flowScroll} data-swipe-ignore="">
       <div className={cn("relative mx-auto h-[560px] min-w-[620px] max-w-[1100px]", styles.flowWave)}>
         <svg
           aria-hidden="true"
@@ -151,10 +156,11 @@ export function FlowWave({ wave, ready, nowMinutes, onOpenTask, onToggleTask }: 
           />
         </svg>
 
-        {/* Pencere öncesi tamamlananlar: yolun başında (altında) özet. */}
-        {wave.doneBefore > 0 ? (
-          <WaveNote className="left-0" icon="check-circle">
-            +{wave.doneBefore} tamamlandı<span className="sr-only"> (haritanın öncesinde)</span>
+        {/* Pencere öncesi görevler: yolun başında (altında) özet. */}
+        {wave.before > 0 ? (
+          <WaveNote className="left-0" icon={wave.beforeAllDone ? "check-circle" : "clock-circle"}>
+            {wave.beforeAllDone ? `+${wave.before} tamamlandı` : `+${wave.before} önceki görev`}
+            <span className="sr-only"> (haritanın öncesinde, listede)</span>
           </WaveNote>
         ) : null}
 
@@ -239,7 +245,7 @@ export function FlowWave({ wave, ready, nowMinutes, onOpenTask, onToggleTask }: 
               <FlowNodeButton
                 task={task}
                 state={state}
-                ripple={state === "current" || (state === "target" && index === firstOpen)}
+                ripple={state === "current" || (state === "target" && index === focus)}
                 onToggle={onToggleTask}
                 style={{ left: `calc(${cx(index)} - 24px)`, top: FY[index] - 24 }}
               />

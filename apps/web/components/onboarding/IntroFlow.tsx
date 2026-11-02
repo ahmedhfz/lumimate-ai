@@ -16,13 +16,7 @@ import { firstNameOf } from "@/components/layout/LumiIsland";
 import { Button, IconButton, useLmReducedMotion, useToast } from "@/components/ui/glass";
 import { getTodayDateKey } from "@/lib/features/date/today-key";
 import { fetchNutritionDay, saveNutritionProfile, type NutritionProfileValues } from "@/lib/features/nutrition/services/client";
-import {
-  birthKeyFromParts,
-  birthPartsFromKey,
-  clampBirthParts,
-  DEFAULT_BIRTH_PARTS,
-  type BirthParts,
-} from "@/lib/onboarding/birth-date";
+import { birthKeyFromParts, initialBirthSelection, type BirthParts } from "@/lib/onboarding/birth-date";
 import { clampHeightCm, clampWeightDg, defaultBodyFor } from "@/lib/onboarding/body-metrics";
 import { writeFirstTaskSuggestion } from "@/lib/onboarding/draft";
 import {
@@ -326,6 +320,7 @@ function IntroSteps({ flow, controller, leaving, entering, seed }: FlowProps & {
     const knownSex: PersonalSex | null = meta.sex ?? ((nutritionProfile?.sex as PersonalSex | undefined) || null);
     const knownBirth = (meta.birthDate ?? nutritionProfile?.birth_date ?? null) as TaskDateKey | null;
     const body = defaultBodyFor(knownSex);
+    const birth = initialBirthSelection(knownBirth, todayKey);
     const initialAnswers: Partial<Record<ChoiceKey, string>> = nutritionProfile
       ? { goal: nutritionProfile.goal, activity: nutritionProfile.activity_level }
       : {};
@@ -338,7 +333,8 @@ function IntroSteps({ flow, controller, leaving, entering, seed }: FlowProps & {
       }),
       knownSex,
       knownBirth,
-      birth: clampBirthParts(birthPartsFromKey(knownBirth) ?? DEFAULT_BIRTH_PARTS, todayKey),
+      birth: birth.parts,
+      birthChosen: birth.chosen,
       heightCm: nutritionProfile ? clampHeightCm(Number(nutritionProfile.height_cm)) : body.heightCm,
       weightDg: seed?.latestWeightKg != null ? clampWeightDg(Number(seed.latestWeightKg) * 10) : body.weightDg,
       answers: initialAnswers,
@@ -353,6 +349,8 @@ function IntroSteps({ flow, controller, leaving, entering, seed }: FlowProps & {
   const [direction, setDirection] = useState<1 | -1>(1);
   const [sex, setSex] = useState<PersonalSex | null>(init.knownSex);
   const [birth, setBirth] = useState<BirthParts>(init.birth);
+  // Kayıtlı doğum günü yoksa çark "seçilmedi" açılır; kullanıcı çarkı oynatana kadar "Devam" kapalı kalır.
+  const [birthChosen, setBirthChosen] = useState(init.birthChosen);
   const [heightCm, setHeightCm] = useState(init.heightCm);
   const [weightDg, setWeightDg] = useState(init.weightDg);
   const [answers, setAnswers] = useState<Partial<Record<ChoiceKey, string>>>(init.answers);
@@ -724,7 +722,8 @@ function IntroSteps({ flow, controller, leaving, entering, seed }: FlowProps & {
   const canBack = flow.key !== "edit" && index > 0;
   const canClose = flow.key === "edit";
   const canSkip = step !== null && flow.key !== "edit" && step.kind !== "hello";
-  const primaryDisabled = (kind === "choice" && !!choiceKey && !answers[choiceKey]) || (kind === "sex" && !sex);
+  const primaryDisabled =
+    (kind === "choice" && !!choiceKey && !answers[choiceKey]) || (kind === "sex" && !sex) || (kind === "bday" && !birthChosen);
   // Kayıt hatası (tanışma sonu ya da tanıtımın son sorusu): ana buton yeniden dener, yanında "Şimdilik geç" çıkar.
   const deferrable = Boolean(error?.deferrable) && kind !== "result";
   const primaryLabel = deferrable
@@ -747,12 +746,22 @@ function IntroSteps({ flow, controller, leaving, entering, seed }: FlowProps & {
   else if (kind === "sex") visual = <SexPicker value={sex} onChange={(value) => !locked && setSex(value)} />;
   else if (kind === "bday") {
     const age = calculateAgeYears(birthKeyFromParts(birth), todayKey);
+    const ageId = `${titleId}-age`;
     // Kutlamadan hiç bahsedilmez (SPEC §5): doğum günü kartı Bugün'de sürpriz olarak çıkar.
     visual = (
       <>
-        <BirthdayWheel value={birth} todayKey={todayKey} onChange={setBirth} />
-        <p aria-live="polite" className={styles.age}>
-          {age} yaşındasın
+        <BirthdayWheel
+          value={birth}
+          todayKey={todayKey}
+          pristine={!birthChosen}
+          describedBy={ageId}
+          onChange={(value) => {
+            setBirth(value);
+            setBirthChosen(true);
+          }}
+        />
+        <p id={ageId} aria-live="polite" className={styles.age} data-pristine={!birthChosen || undefined}>
+          {birthChosen ? `${age} yaşındasın` : "Henüz seçilmedi"}
         </p>
       </>
     );

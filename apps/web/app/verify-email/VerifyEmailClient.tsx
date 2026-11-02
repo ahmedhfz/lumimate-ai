@@ -56,6 +56,8 @@ function VerifyEmailForm({ initialEmail, codeJustSent }: VerifyEmailClientProps)
   const [cooldown, startCooldown] = useCooldown(codeJustSent ? RESEND_COOLDOWN_SECONDS : 0);
   const emailRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
+  // Otomatik doğrulama ile Enter/düğme aynı karede gelirse istek iki kez gitmesin (state bir sonraki render'da güncellenir).
+  const verifyInFlight = useRef(false);
   // Kod alanı kendi içinde aynısını yapar (OtpField).
   usePrehydrationInput(emailRef, email, setEmail);
   // Başarı sonrası Bugün'e gecikmeli geçiş; bu sürede bir bağlantıya basılırsa (ör. geri hapı) iptal edilir.
@@ -73,37 +75,46 @@ function VerifyEmailForm({ initialEmail, codeJustSent }: VerifyEmailClientProps)
     return true;
   }
 
-  async function handleVerify(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (verifying) return;
+  // Hata sonrası kod alanı odakta ve seçili kalır: yeni kod yazmak ya da yapıştırmak eskisinin yerine geçer.
+  function selectCode() {
+    const input = codeRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+  }
+
+  async function verify(token: string) {
+    if (verifying || verifyInFlight.current) return;
     setAlert(null);
 
     if (!checkEmail()) return;
 
-    if (code.length !== OTP_LENGTH) {
+    if (token.length !== OTP_LENGTH) {
       setCodeMessage(verifyMessages.missing_code);
       codeRef.current?.focus();
       return;
     }
 
+    verifyInFlight.current = true;
     setVerifying(true);
 
     const supabase = createClient();
     const { error } = await supabase.auth.verifyOtp({
       email: cleanEmail,
-      token: code,
+      token,
       type: "signup",
     });
+    verifyInFlight.current = false;
 
     if (error) {
       setVerifying(false);
       // Yalnız sunucu kodu reddettiyse kod alanında hata; hız sınırı ve bağlantı/sunucu hatası formda uyarı olur.
       if (isRejectedCodeError(error)) {
         setCodeMessage(verifyMessages.invalid_code);
-        codeRef.current?.focus();
       } else {
         setAlert({ title: verifyMessages.verify_failed_title, description: getSafeAuthErrorMessage(error) });
       }
+      selectCode();
       return;
     }
 
@@ -113,6 +124,11 @@ function VerifyEmailForm({ initialEmail, codeJustSent }: VerifyEmailClientProps)
       router.replace("/dashboard/today");
       router.refresh();
     }, 450);
+  }
+
+  function handleVerify(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void verify(code);
   }
 
   async function handleResend() {
@@ -197,9 +213,14 @@ function VerifyEmailForm({ initialEmail, codeJustSent }: VerifyEmailClientProps)
             error={codeMessage}
             autoFocus={!askEmail}
             onChange={(next) => {
+              // Altıncı hane (yazma, yapıştırma ya da tarayıcının kod önerisi) girilince doğrulama kendiliğinden başlar.
+              // Yalnız kod değiştiyse: reddedilen kodu yeniden yapıştırmak isteği tekrarlamaz. E-posta alanı geçersizse
+              // beklenir (odak kullanıcı yazarken e-posta alanına atlamasın); "Doğrula" hatayı gösterir.
+              const completed = next.length === OTP_LENGTH && next !== code;
               setCode(next);
               setCodeMessage(null);
               setAlert(null);
+              if (completed && !emailError(email)) void verify(next);
             }}
           />
           {alert ? <FormAlert title={alert.title} description={alert.description} /> : null}

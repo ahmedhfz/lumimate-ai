@@ -10,6 +10,10 @@ import {
   threadLabel,
   toMemoryAction,
   upsertThreadInOrder,
+  buildQuickPrompts,
+  filterThreadsByQuery,
+  usageLabel,
+  usageLevel,
 } from "../../components/assistant/chat-format.ts";
 
 const TONES = ["friend", "life_coach", "calm_supporter", "direct_assistant"];
@@ -176,4 +180,55 @@ test("mesaj sınırı sunucuyla aynı (lib/ai/today-assistant.ts MAX_USER_MESSAG
   const route = await readFile(new URL("../../app/api/ai/chat/route.ts", import.meta.url), "utf8");
   assert.match(route, /\.slice\(0, MAX_USER_MESSAGE_LENGTH\)/, "route yeni mesajı ortak sınırla kesmeli");
   assert.equal(CHAT_MESSAGE_MAX_LENGTH, MAX_USER_MESSAGE_LENGTH);
+});
+
+test("upsertThreadInOrder: sunucunun varsayılan adı listedeki türetilmiş adı ezmez", () => {
+  const thread = { id: "t", title: "Odak planı", threadDate: "2026-10-23", createdAt: "2026-10-23T06:05:00Z", updatedAt: "" };
+  const fromServer = { ...thread, title: "Yeni sohbet", updatedAt: "2026-10-23T09:00:00Z" };
+  const [kept] = upsertThreadInOrder([thread], fromServer);
+  assert.equal(kept.title, "Odak planı");
+  assert.equal(kept.updatedAt, "2026-10-23T09:00:00Z");
+
+  // Kullanıcının verdiği yeni ad yazılır.
+  assert.equal(upsertThreadInOrder([thread], { ...thread, title: "Haftalık plan" })[0].title, "Haftalık plan");
+});
+
+test("filterThreadsByQuery: Türkçe büyük/küçük harf duyarsız ada göre süzer", () => {
+  const threads = [
+    { id: "a", title: "İş planı", threadDate: "2026-10-23", createdAt: "", updatedAt: "" },
+    { id: "b", title: "Akşam yürüyüşü", threadDate: "2026-10-23", createdAt: "", updatedAt: "" },
+    { id: "c", title: null, threadDate: "2026-10-22", createdAt: "", updatedAt: "" },
+  ];
+  assert.deepEqual(filterThreadsByQuery(threads, "iş").map((thread) => thread.id), ["a"]);
+  assert.deepEqual(filterThreadsByQuery(threads, "  YÜRÜ ").map((thread) => thread.id), ["b"]);
+  assert.deepEqual(filterThreadsByQuery(threads, "yeni").map((thread) => thread.id), ["c"]);
+  assert.equal(filterThreadsByQuery(threads, "").length, 3);
+});
+
+test("günlük hak göstergesi: sakin, az kaldı ve bitti", () => {
+  const resetsAt = "2026-11-02T21:00:00.000Z";
+  assert.equal(usageLevel({ limit: 5, remaining: 3 }), "calm");
+  assert.equal(usageLevel({ limit: 5, remaining: 1 }), "low");
+  assert.equal(usageLevel({ limit: 20, remaining: 4 }), "low");
+  assert.equal(usageLevel({ limit: 20, remaining: 5 }), "calm");
+  assert.equal(usageLevel({ limit: 5, remaining: 0 }), "out");
+  assert.equal(usageLabel({ limit: 5, used: 2, remaining: 3, resetsAt }), "Bugün 3/5 kaldı");
+  assert.equal(usageLabel({ limit: 5, used: 5, remaining: 0, resetsAt }), "Bugünkü AI hakkın doldu · 00:00'da yenilenir");
+});
+
+test("hızlı komutlar eylem vaat etmez; görev yoksa plan önerir", () => {
+  const withTasks = buildQuickPrompts({ openTasks: 3 });
+  assert.deepEqual(withTasks.map((prompt) => prompt.label), ["Günü sadeleştir", "1 görev seç", "Nefes egzersizi"]);
+  assert.equal(buildQuickPrompts({ openTasks: 0 })[1].label, "Günü planla");
+  for (const prompt of withTasks) assert.doesNotMatch(prompt.text, /başlat|ekle|tamamla|kaydet/i);
+});
+
+test("upsertThreadInOrder: istek başladıktan sonra yeniden adlandırılan sohbetin adı cevaptaki eski adla ezilmez", () => {
+  const renamed = { id: "t", title: "Sabah planı", threadDate: "2026-10-23", createdAt: "2026-10-23T06:05:00Z", updatedAt: "" };
+  const fromDoneEvent = { ...renamed, title: "Bugün ne yapayım", updatedAt: "2026-10-23T09:00:00Z" };
+
+  const [kept] = upsertThreadInOrder([renamed], fromDoneEvent, { keepTitle: true });
+  assert.equal(kept.title, "Sabah planı");
+  assert.equal(kept.updatedAt, "2026-10-23T09:00:00Z");
+  assert.equal(upsertThreadInOrder([renamed], fromDoneEvent)[0].title, "Bugün ne yapayım");
 });

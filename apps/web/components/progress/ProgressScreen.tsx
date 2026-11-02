@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { preload } from "react-dom";
 import { useLumiSuggestions } from "@/components/layout/LumiIsland";
+import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { ErrorNotice, PageTitle } from "@/components/ui/glass";
-import { getTodayDateKey } from "@/lib/task-data";
+import { getTodayDateKey, type TaskFormValues } from "@/lib/task-data";
 import {
   useDashboardAnalytics,
   useDashboardProfile,
@@ -27,6 +28,7 @@ type RetryPhase = "idle" | "retrying" | "done";
 // İlerleme (SPEC §2): seri, rank/XP, son 7 gün, içgörüler ve bellek tek akışta. Eski Seri, Raporlar ve
 // Öneriler sayfaları buraya yönlenir. Veri: useDashboardAnalytics (get_task_dashboard_analytics),
 // useDashboardProfile (XP/rank), useLumiSuggestions (buildSuggestions), GET /api/ai/memories.
+// Boş "Son 7 gün" kartındaki görev ekleme, Bugün/Plan'daki gibi görev panelini (TaskFormModal, bugün tarihli) açar.
 // Düzen: ≤1100 tek kolon (P2 ve P3 dar), >1100 iki kolon (P3 .lm-prow): Seri | XP, Son 7 gün | İçgörüler.
 export function ProgressScreen() {
   // Seri kartı analitik gelince takılır; alev görseli sayfa açılırken (SSR <head>'de) önden istenir.
@@ -35,7 +37,8 @@ export function ProgressScreen() {
   const profile = useDashboardProfile();
   const reloadProfile = useDashboardProfileReload();
   const { ready: suggestionsReady, suggestions } = useLumiSuggestions();
-  const { loading: tasksLoading } = useDashboardTasks();
+  const { loading: tasksLoading, saveTask } = useDashboardTasks();
+  const [createOpen, setCreateOpen] = useState(false);
 
   // Yeniden denerken hata kartı (ve odaktaki "Tekrar dene") DOM'da kalır; iskelete dönmez. Başarıda odak gelen kartın
   // başlığına taşınır, başarısızlıkta düğmede kalır ve durum bölgesi sonucu duyurur.
@@ -100,6 +103,14 @@ export function ProgressScreen() {
     void reload().finally(() => setAnalyticsRetry((phase) => (phase === "retrying" ? "done" : phase)));
   };
 
+  const handleCreate = async (values: TaskFormValues) => {
+    const result = await saveTask(values);
+    if (!result.ok) throw new Error(result.error);
+    setCreateOpen(false);
+  };
+  // Hiç XP yoksa (hiç görev tamamlanmadı) ilk görev dili; profil bilinmiyorsa genel ifade.
+  const addTaskLabel = rank && rank.totalXp === 0 ? "İlk görevini ekle" : "Görev ekle";
+
   const retryProfile = () => {
     if (profileRetry === "retrying") return;
     focusAfterRetry.current.rank = true;
@@ -143,10 +154,22 @@ export function ProgressScreen() {
           <RankCard profile={profile} headingRef={rankHeadingRef} />
         )}
 
-        {week ? <WeekCard week={week} /> : analyticsInitialLoading ? <WeekSkeleton /> : null}
+        {week ? (
+          <WeekCard week={week} onAddTask={() => setCreateOpen(true)} addTaskLabel={addTaskLabel} />
+        ) : analyticsInitialLoading ? (
+          <WeekSkeleton />
+        ) : null}
 
         <InsightsCard rows={rows} analyticsFailed={analyticsFailed} />
       </div>
+
+      <TaskFormModal
+        open={createOpen}
+        mode="create"
+        defaultDate={getTodayDateKey()}
+        onClose={() => setCreateOpen(false)}
+        onSubmit={handleCreate}
+      />
     </main>
   );
 }

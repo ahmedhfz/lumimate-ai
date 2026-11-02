@@ -194,12 +194,17 @@ test.describe("onboarding browser flow", () => {
 
       await expect(layer.getByRole("heading", { name: "Doğum günün ne zaman?" })).toBeVisible();
       await settled(layer);
+      // Kayıtlı doğum günü yok: çark "seçilmedi" açılır, varsayılan yaş seçilmeden "Devam" kapalıdır.
+      await expect(layer.getByText("Henüz seçilmedi", { exact: true })).toBeVisible();
+      await expect(next).toBeDisabled();
       // Çark klavyeyle de çalışır: ↓ sonraki yılı ortaya getirir.
       const year = layer.getByRole("slider", { name: "Yıl" });
       const startYear = Number(await year.inputValue());
       await year.focus();
       await page.keyboard.press("ArrowDown");
       await expect(year).toHaveValue(String(startYear + 1));
+      await expect(layer.getByText(/yaşındasın$/)).toBeVisible();
+      await expect(next).toBeEnabled();
       await next.click();
 
       await expect(layer.getByRole("heading", { name: "Tanıştığımıza memnun oldum" })).toBeVisible();

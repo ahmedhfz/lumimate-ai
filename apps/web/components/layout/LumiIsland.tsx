@@ -1,14 +1,33 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from "react";
 import Link from "next/link";
-import { buildSuggestions, type Suggestion } from "@/lib/dashboard-data";
+import { useIstanbulNowMinutes, usePostponeTasks } from "@/components/dashboard/today/today-hooks";
+import { useOptionalToast } from "@/components/tasks/task-toast";
+import { Chip } from "@/components/ui/glass";
+import { buildSuggestions, type Suggestion, type SuggestionAction } from "@/lib/dashboard-data";
+import { categoryDefaultColor } from "@/lib/features/tasks/constants";
+import { taskFailureToastText } from "@/lib/features/tasks/feedback";
+import type { AppTask } from "@/lib/features/tasks/types";
 import { useDashboardProfile, useDashboardTasks } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
+import { useShellCommands } from "./shell-commands";
 import styles from "./shell.module.css";
 
 // Lumi: kural tabanlı öneriler (buildSuggestions) için ortak parçalar. Mobil üst bardaki ada (P2) ve webde Bugün
-// başlığındaki hap (P3 .lm-pill; Bugün sayfası kullanır) buradan beslenir.
+// başlığındaki hap (P3 .lm-pill; Bugün sayfası kullanır) buradan beslenir. Öneri veriyi kendisi değiştirmez: her
+// önerinin varsa tek dokunuşluk eylemi (Yarına taşı, Sıradakine git, 10 dk yürüyüş ekle) kullanıcı dokununca çalışır;
+// veriyi değiştiren eylem "Geri al"lı toast gösterir.
 
 export const assistantHref = "/dashboard/companion";
 
@@ -110,11 +129,93 @@ export function firstNameOf(displayName: string | null | undefined) {
  */
 export function useLumiSuggestions(): { ready: boolean; failed: boolean; suggestions: Suggestion[] } {
   const { todayRangeTasks, todayRangeStatus } = useDashboardTasks();
+  const nowMinutes = useIstanbulNowMinutes();
   const ready = todayRangeStatus === "ready";
   // Okuma hatası "yükleniyor" gibi gösterilmez; sayfadaki "Görevler yüklenemedi" notuyla çelişmesin.
   const failed = todayRangeStatus === "error";
-  const suggestions = useMemo(() => (ready ? buildSuggestions(todayRangeTasks) : []), [ready, todayRangeTasks]);
+  const suggestions = useMemo(
+    () => (ready ? buildSuggestions(todayRangeTasks, { nowMinutes }) : []),
+    [ready, todayRangeTasks, nowMinutes],
+  );
   return { ready, failed, suggestions };
+}
+
+/**
+ * Öneri eylemini çalıştırır. Yarına taşı: görev detayındaki ertelemeyle aynı yol ve "Geri al"lı toast. Sıradakine git:
+ * görevin detayı bulunulan sayfada açılır (veri değişmez). 10 dk yürüyüş ekle: bugüne görev ekler; "Geri al" eklenen
+ * görevi kaldırır. Sonuç: eylem başarılı mı.
+ */
+function useSuggestionActionRunner() {
+  const { tasks, todayRangeTasks, saveTask, deleteTask, dismissDeletedTask } = useDashboardTasks();
+  const postpone = usePostponeTasks(saveTask);
+  const commands = useShellCommands();
+  const toast = useOptionalToast();
+  // Geri alma anında eklenen görevi bulmak için güncel liste (yazma bitince liste yeniden okunur).
+  const latestTasks = useRef<AppTask[]>([]);
+  useEffect(() => {
+    latestTasks.current = tasks === todayRangeTasks ? tasks : [...tasks, ...todayRangeTasks];
+  }, [tasks, todayRangeTasks]);
+
+  return useCallback(
+    async (action: SuggestionAction): Promise<boolean> => {
+      if (action.kind === "open-next") {
+        commands?.openTask(action.task.id);
+        return true;
+      }
+      if (action.kind === "postpone") return (await postpone([action.task])) > 0;
+
+      const addBreak = async (): Promise<boolean> => {
+        const before = new Set(latestTasks.current.map((task) => task.id));
+        const values = {
+          title: action.title,
+          description: "",
+          category: "Sağlık",
+          color: categoryDefaultColor["Sağlık"] ?? "green",
+          priority: "low" as const,
+          dueDate: action.dueDate,
+          startTime: action.startTime,
+          endTime: action.endTime,
+        };
+        // Ekleme iyimser: sunucu hatasını veri katmanı "Görev eklenemedi · Tekrar dene" olarak duyurur; burada yalnız yerel
+        // doğrulama hatası (ok: false) gelir.
+        const result = await saveTask(values);
+        if (!result.ok) {
+          toast?.showToast({ text: taskFailureToastText("create"), kind: "error", onRetry: () => void addBreak() });
+          return false;
+        }
+        toast?.showToast({
+          text: `Yürüyüş eklendi · ${action.startTime}`,
+          kind: "done",
+          onUndo: () => {
+            const created = latestTasks.current.find(
+              (task) =>
+                !before.has(task.id) &&
+                task.title === values.title &&
+                task.dueDate === values.dueDate &&
+                task.startTime === values.startTime,
+            );
+            if (!created) {
+              toast?.showToast({ text: taskFailureToastText("delete"), kind: "error" });
+              return;
+            }
+            // Eklemeyi geri almak bir silme değildir: "Görev silindi · Geri al" ikinci kez sorulmaz. Silme iyimserdir ve
+            // geri alınabilir silmeyi eşzamanlı yazar; aynı tıklamada temizlenir (iki güncelleme tek render'da birleşir).
+            const remove = () => {
+              const removal = deleteTask(created.id);
+              dismissDeletedTask();
+              void removal.then((removed) => {
+                if (!removed.ok) toast?.showToast({ text: taskFailureToastText("delete"), kind: "error", onRetry: remove });
+              });
+            };
+            remove();
+          },
+        });
+        return true;
+      };
+      return addBreak();
+    },
+    [commands, deleteTask, dismissDeletedTask, postpone, saveTask, toast],
+  );
 }
 
 function SuggestionList({
@@ -122,11 +223,17 @@ function SuggestionList({
   failed,
   suggestions,
   compact,
+  busyId,
+  onAction,
 }: {
   ready: boolean;
   failed: boolean;
   suggestions: Suggestion[];
   compact?: boolean;
+  /** Eylemi süren öneri (düğme meşgul). */
+  busyId?: Suggestion["id"] | null;
+  /** Verilirse eylemli öneriler düğmesiyle çizilir. */
+  onAction?: (suggestion: Suggestion, action: SuggestionAction) => void;
 }) {
   if (!ready) {
     return (
@@ -136,12 +243,31 @@ function SuggestionList({
     );
   }
   return (
-    <ul className={cn("m-0 flex list-none flex-col p-0", compact ? "gap-[8px]" : "gap-[10px]")}>
-      {suggestions.map((item) => (
-        <li key={item.title} className="text-lm-body whitespace-normal">
-          <span className="font-semibold">{item.title}.</span> {item.description}
-        </li>
-      ))}
+    <ul className={cn("m-0 flex list-none flex-col p-0", compact ? "gap-[8px]" : "gap-[12px]")}>
+      {suggestions.map((item) => {
+        const action = item.action;
+        // Görevi değiştiren ya da açan eylemde hedef görev düğmede yazar (kullanıcı neye dokunduğunu bilir).
+        const target = action && action.kind !== "add-break" ? action.task.title : null;
+        const busy = busyId === item.id;
+        return (
+          <li key={item.title} className="text-lm-body whitespace-normal">
+            <span className="font-semibold">{item.title}.</span> {item.description}
+            {action && onAction ? (
+              <Chip
+                className="mt-[8px] flex max-w-full justify-start text-[var(--pri-text)]"
+                aria-label={target ? `${action.label}: ${target}` : action.label}
+                aria-busy={busy || undefined}
+                disabled={Boolean(busyId)}
+                onClick={() => onAction(item, action)}
+              >
+                <span className="truncate">
+                  {busy ? "Bir saniye…" : target ? `${action.label} · ${target}` : action.label}
+                </span>
+              </Chip>
+            ) : null}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -175,6 +301,8 @@ export function LumiIsland({
 }: LumiIslandProps) {
   const profile = useDashboardProfile();
   const { ready, failed, suggestions } = useLumiSuggestions();
+  const runAction = useSuggestionActionRunner();
+  const [busyId, setBusyId] = useState<Suggestion["id"] | null>(null);
   const [open, setOpen] = useState(false);
   // level: 0 tam selam, 1 yalnız selam, 2 "Lumi", 3 ipucusuz "Lumi" (dar ekranda ipucu düşer, aria-label'da kalır).
   const [geo, setGeo] = useState<{ closedW: number; openW: number; level: number; shift: number } | null>(null);
@@ -283,6 +411,22 @@ export function LumiIsland({
   const width = geo ? (open ? geo.openW : geo.closedW) : undefined;
   const height = open ? 44 + bodyH : 44;
 
+  // Eylem: kullanıcı dokununca çalışır. Sıradakine git ada kapanınca görev detayını açar; değiştiren eylem bitene kadar
+  // düğme meşgul kalır, sonra ada kapanır ve sonuç toast'la bildirilir (odak ada düğmesine döner).
+  const handleAction = async (suggestion: Suggestion, action: SuggestionAction) => {
+    if (busyId) return;
+    if (action.kind === "open-next") {
+      setOpen(false);
+      void runAction(action);
+      return;
+    }
+    setBusyId(suggestion.id);
+    await runAction(action);
+    setBusyId(null);
+    setOpen(false);
+    toggleRef.current?.focus();
+  };
+
   const island = (
     <div
       ref={rootRef}
@@ -326,7 +470,13 @@ export function LumiIsland({
         style={{ width: geo ? geo.openW - 2 : undefined }}
         inert={!open}
       >
-        <SuggestionList ready={ready} failed={failed} suggestions={suggestions} />
+        <SuggestionList
+          ready={ready}
+          failed={failed}
+          suggestions={suggestions}
+          busyId={busyId}
+          onAction={handleAction}
+        />
         <div className="mt-[12px] flex gap-[8px]">
           <Link
             href={assistantHref}

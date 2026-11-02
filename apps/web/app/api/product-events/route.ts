@@ -88,20 +88,20 @@ function sanitizeMetadata(value: unknown) {
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   if (!isRecord(body) || !hasAllowedBodyKeys(body)) {
-    return errorResponse("Event payload gecersiz.", 400);
+    return errorResponse("Event payload geçersiz.", 400);
   }
 
   const eventType = typeof body.eventType === "string" ? body.eventType : "";
 
   if (!allowedEvents.has(eventType)) {
-    return errorResponse("Event tipi gecersiz.", 400);
+    return errorResponse("Event tipi geçersiz.", 400);
   }
 
   const supabase = await createClient();
   const { user, error: userError } = await getSessionUser(supabase);
 
   if (userError || !user) {
-    return errorResponse("Oturum bulunamadi.", 401);
+    return errorResponse("Oturum bulunamadı.", 401);
   }
 
   const { error } = await supabase.rpc("track_product_event", {

@@ -1,12 +1,13 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { NutritionDaySummary } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
 import { IconButton } from "@/components/ui/glass";
 import { getProgressPercent, getRemainingKcal } from "@/lib/features/nutrition/calculations";
 import { formatInteger } from "@/lib/features/nutrition/view-model";
 import { cn } from "@/lib/utils";
+import { CountUpInteger } from "./CountUpInteger";
 import { KCAL_RING_STOPS, MACRO_TONES } from "./meal-visuals";
 import { useCountUp } from "./use-count-up";
 import styles from "./nutrition.module.css";
@@ -54,17 +55,28 @@ function useUniformMacroLines() {
   return { rowRef, stacked };
 }
 
+// Açılış dolumu (halka 1300 ms, çubuklar 1200 ms) bitince sonraki değişiklikler kısa geçer.
+const SETTLE_MS = 1400;
+
 // Kalori özeti: kalan kalori halkası ve üç makro kutusu. Halkaya ya da sağ üstteki düzenle düğmesine dokununca
 // hedefler paneli açılır. Günlük hedef sayfa başlığının altında yazar; halkada yalnız kalan (ya da aşan) kalori
-// görünür. Halka ve çubuklar açılışta 0'dan dolar; sayı sayarak gelir.
+// görünür. Halka ve çubuklar açılışta 0'dan dolar; sayı sayarak gelir. Sonra veri değişince (kalem düzenleme, gün
+// değişimi) halka, çubuklar ve sayılar kısa ve sakin geçer, sıçramaz.
 export function KcalSummaryCard({ totals, profile, onEditGoals, className }: KcalSummaryCardProps) {
   const gradientId = `lmKcal${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const remaining = getRemainingKcal(profile.kcal_target, totals.kcal);
   const percent = getProgressPercent(totals.kcal, profile.kcal_target);
-  const shownRemaining = useCountUp(remaining.amount, 1300);
+  const shownRemaining = useCountUp(remaining.amount, { durationMs: 1300 });
   // Açılışta halka ve çubuklar boş başlar, bir kare sonra hedef değere geçer (CSS geçişi).
   const ready = useAfterFirstFrame();
+  const [settled, setSettled] = useState(false);
   const { rowRef: macroRowRef, stacked: macrosStacked } = useUniformMacroLines();
+
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
 
   const ringLabel = remaining.over
     ? `Hedefleri düzenle: günlük ${formatInteger(profile.kcal_target)} kcal, ${formatInteger(remaining.amount)} kcal fazla`
@@ -80,6 +92,7 @@ export function KcalSummaryCard({ totals, profile, onEditGoals, className }: Kca
       aria-label="Kalori özeti"
       className={cn(
         "glass-card lm-rise relative flex flex-col rounded-[30px] p-d-20 md:rounded-[32px] md:p-d-22",
+        settled && styles.settled,
         className,
       )}
       style={{ animationDelay: "60ms" }}
@@ -137,7 +150,9 @@ export function KcalSummaryCard({ totals, profile, onEditGoals, className }: Kca
                 macrosStacked ? "flex-col items-start" : "flex-wrap items-baseline",
               )}
             >
-              <span className="whitespace-nowrap">{formatInteger(macro.value)}</span>
+              <span className="whitespace-nowrap">
+                <CountUpInteger value={macro.value} />
+              </span>
               <span className="lm-mut whitespace-nowrap text-lm-footnote font-medium">{`/ ${formatInteger(macro.target)} g`}</span>
             </span>
             <span aria-hidden="true" className="mt-auto block h-[6px] overflow-hidden rounded-full bg-lm-track">

@@ -7,22 +7,25 @@ import { SolarIcon } from "@/components/icons/solar";
 import { Button, useOverlayLayer } from "@/components/ui/glass";
 import type { LabelParseResult } from "@/lib/ai/nutrition/label-parser";
 import {
+  composeAddLabel,
+  composeSlotView,
   composeTotals,
   fromBarcodeProduct,
   fromLabel,
   fromParsedItem,
   parseGrams,
+  slotAfterAdding,
   withAlternative,
   type ComposeItem,
 } from "@/lib/features/nutrition/meal-compose";
 import { requestLabelParse, requestPlateParse } from "@/lib/features/nutrition/services/parse";
 import { requestBarcodeLookup } from "@/lib/features/nutrition/services/search";
-import { formatInteger, formatMacroGrams, MEAL_TARGET_COPY } from "@/lib/features/nutrition/view-model";
+import { formatInteger, formatMacroGrams } from "@/lib/features/nutrition/view-model";
 import { cn } from "@/lib/utils";
 import { AnalyzingCard, AnalyzingFrame } from "./CameraAnalyzing";
 import { createBarcodeReader, useCameraStream, type BarcodeReader } from "./camera-helpers";
 import { prepareLabelImage } from "./label-image";
-import { StepError } from "./MealAddSteps";
+import { ComposeSlotPicker, StepError } from "./MealAddSteps";
 import { MealComposeList } from "./MealComposeList";
 import styles from "./nutrition.module.css";
 
@@ -33,10 +36,15 @@ export type CameraAddition = { items: ComposeItem[]; notes: string | null; actio
 
 type MealCameraProps = {
   mode: CameraMode | null;
+  /** Paneldeki öğün seçimi: kaydet düğmesi ve öğün çipleri panelle aynı hesaptan (gerçekten yazılacak öğün). */
   slot: NutritionMeal;
-  /** Panelde bekleyen taslak (buton etiketinde toplam kalori ve kalem sayısı için). */
-  draftCount: number;
-  draftKcal: number;
+  slotExplicit: boolean;
+  /** Panelde bekleyen taslak: "Kaydet" onunla birlikte yazar (etiket, toplam kalori ve kalem sayısı için). */
+  draftItems: readonly ComposeItem[];
+  /** Sonuç kartında öğün elle seçildi (panelde de seçili olur, bütün kalemler o öğüne yazılır). */
+  onSlotChange: (meal: NutritionMeal) => void;
+  /** "Numarayı yaz": kamera kapanır, panelin kutusu barkod numarası için odaklanır. */
+  onTypeBarcode: () => void;
   onModeChange: (mode: CameraMode) => void;
   onClose: () => void;
   onAdd: (addition: CameraAddition) => void;
@@ -79,7 +87,7 @@ const SAME_CODE_COOLDOWN_MS = 3000;
 // Öğün kamerası (canvas "B"): tam ekran, arka kamera. Fotoğraf → Lumi tabaktaki kalemleri ayırır ve gram tahmin eder;
 // Barkod → kütüphane, sonra Open Food Facts; Etiket → Lumi besin tablosunu okur. Sonuç aynı düzenlenebilir satırlarla
 // gelir; doğrudan kaydedilir ya da taslağa eklenir. Kamera açılmazsa galeriden fotoğraf seçilir.
-export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, onClose, onAdd }: MealCameraProps) {
+export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange, onTypeBarcode, onModeChange, onClose, onAdd }: MealCameraProps) {
   const open = mode !== null;
   const [phase, setPhase] = useState<Phase>({ status: "live" });
   const [gramsText, setGramsText] = useState<Record<string, string>>({});
@@ -185,6 +193,8 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
       const last = lastScanRef.current;
       if (code && !(last && last.code === code && Date.now() - last.at < SAME_CODE_COOLDOWN_MS)) {
         lastScanRef.current = { code, at: Date.now() };
+        // Kısa titreşim: okutmanın gerçekleştiği elde hissedilir (desteklemeyen tarayıcıda, ör. iOS Safari, yok).
+        navigator.vibrate?.(30);
         void lookupBarcode(code);
         return;
       }
@@ -271,6 +281,17 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
   const resultTotals = composeTotals(resultItems);
   const labelPer100 = phase.status === "result" && phase.label ? (phase.items[0]?.per100 ?? null) : null;
   const invalid = resultItems.some((item) => item.per100 !== null && item.grams === null);
+  const draftCount = draftItems.length;
+  const draftKcal = composeTotals(draftItems).kcal;
+  // "Kaydet" taslakla birlikte yazar: etiket ve çipler kaydın gerçekte gideceği öğünlerden (panelle aynı kural; tek
+  // öğünlü AI sonucu öğün elle seçilmediyse Lumi'nin seçimine geçer).
+  const savedTogether = [...draftItems, ...resultItems];
+  const targetSlot = slotAfterAdding(slot, slotExplicit, resultItems);
+  const saveLabel = composeAddLabel(savedTogether, targetSlot, slotExplicit);
+  const slotView = composeSlotView(savedTogether, targetSlot, slotExplicit);
+  // Kamera açılırken (izin sorulurken ya da akış başlarken) boş siyah ekran yerine soluk kadraj ve "Kamera açılıyor…".
+  const opening = (status === "idle" || status === "starting") && phase.status === "live" && !shot;
+  const blocked = status === "denied" || status === "unavailable";
 
   if (mode === null || typeof document === "undefined") return null;
 
@@ -282,27 +303,39 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
       ) : null}
       {phase.status === "busy" ? <div aria-hidden="true" className={styles.analyzeDim} /> : null}
 
-      {status === "denied" || status === "unavailable" ? (
+      {/* Kamera yoksa: galeriden fotoğraf ya da barkod numarası. Galeriden seçilen fotoğraf analiz edilirken ve sonuçta
+          gizlenir (analiz görünümünün arkasında kalmasın). */}
+      {blocked && phase.status === "live" ? (
         <div className="absolute inset-x-6 top-1/3 flex flex-col items-center gap-3 text-center">
           <SolarIcon name="camera" size={34} className="text-white/80" />
           <p className="text-lm-body font-medium">
-            {status === "denied" ? "Kamera izni verilmedi." : "Kamera açılamadı."} Fotoğrafı galeriden seçebilirsin.
+            {status === "denied" ? "Kamera izni verilmedi." : "Kamera açılamadı."}{" "}
+            {mode === "barcode" ? "Barkodun altındaki numarayı yazabilirsin." : "Fotoğrafı galeriden seçebilirsin."}
           </p>
           {mode !== "barcode" ? (
             <Button onClick={() => fileRef.current?.click()}>Fotoğraf seç</Button>
           ) : (
-            <Button onClick={() => onModeChange("label")}>Etiketi fotoğrafla</Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button onClick={onTypeBarcode}>Numarayı yaz</Button>
+              <button
+                type="button"
+                onClick={() => onModeChange("label")}
+                className={cn(styles.camGlass, "lm-press h-[52px] rounded-full px-5 text-lm-body font-medium")}
+              >
+                Etiketi fotoğrafla
+              </button>
+            </div>
           )}
         </div>
       ) : null}
 
-      {phase.status === "live" && status === "live" ? (
-        <div aria-hidden="true" className={cn(styles.camFrame, FRAME_SIZE[mode])}>
+      {(phase.status === "live" && status === "live") || opening ? (
+        <div aria-hidden="true" className={cn(styles.camFrame, FRAME_SIZE[mode], opening && "opacity-40")}>
           <span />
           <span />
           <span />
           <span />
-          {mode === "barcode" ? <span className={styles.scanLine} /> : null}
+          {mode === "barcode" && !opening ? <span className={styles.scanLine} /> : null}
         </div>
       ) : null}
 
@@ -319,9 +352,9 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
         ) : null}
       </div>
 
-      {phase.status === "live" && status === "live" ? (
+      {(phase.status === "live" && status === "live") || opening ? (
         <p role="status" className={cn(styles.camGlass, "absolute left-1/2 top-[calc(76px+env(safe-area-inset-top,0px))] -translate-x-1/2 whitespace-nowrap rounded-full px-[14px] py-2 text-lm-footnote font-medium")}>
-          {HINTS[mode]}
+          {opening ? "Kamera açılıyor…" : HINTS[mode]}
         </p>
       ) : null}
 
@@ -334,6 +367,17 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
 
       {phase.status === "live" ? (
         <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-[18px] bg-gradient-to-b from-transparent to-black/65 px-5 pb-[calc(28px+env(safe-area-inset-bottom,0px))] pt-12">
+          {/* Barkod okunmuyorsa (buruşuk, parlak paket) numara elle yazılır; kamera yokken bu yol yukarıdaki katmanda. */}
+          {mode === "barcode" && !blocked ? (
+            <button
+              type="button"
+              onClick={onTypeBarcode}
+              className={cn(styles.camGlass, "flex h-11 items-center gap-2 rounded-full px-4 text-lm-footnote font-medium")}
+            >
+              <SolarIcon name="barcode" size={18} />
+              Numarayı yaz
+            </button>
+          ) : null}
           <div role="tablist" aria-label="Kamera modu" className="flex gap-1 rounded-full bg-black/40 p-1">
             {MODES.map((item) => (
               <button
@@ -460,8 +504,11 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
                 </p>
               ) : null}
 
+              {/* Öğün: seçili hap kaydın gideceği öğün, yıldız Lumi'nin seçimi; dokunmak bütün kalemleri o öğüne yazar. */}
+              <ComposeSlotPicker className="mt-4" selected={slotView.selected} lumi={slotView.lumi} onChange={onSlotChange} />
+
               {/* Kart parlak bir kamera görüntüsünün üstünde durabilir: ikincil düğme kontrol camıyla (kenarlıklı) çizilir. */}
-              <div className="mt-4 flex gap-2">
+              <div className="mt-3 flex gap-2">
                 {mode === "photo" ? (
                   <Button variant="secondary" size="lg" className="flex-none rounded-[18px] px-4" onClick={reset}>
                     Tekrar çek
@@ -472,7 +519,7 @@ export function MealCamera({ mode, slot, draftCount, draftKcal, onModeChange, on
                   </Button>
                 )}
                 <Button className="min-w-0 flex-1 px-3" onClick={() => finish("save")} disabled={invalid || resultItems.length === 0}>
-                  {MEAL_TARGET_COPY[slot].add}
+                  {saveLabel}
                 </Button>
               </div>
               {mode === "barcode" ? (

@@ -6,9 +6,13 @@ import { SolarIcon } from "@/components/icons/solar";
 import { ErrorNotice, useLmReducedMotion } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import styles from "./assistant.module.css";
-import type { ChatMemoryAction, ChatMessage } from "./types";
+import type { ChatMemoryAction, ChatMessage, ChatPendingPhase } from "./types";
 
 export const memorySettingsHref = "/dashboard/settings?tab=ai-memory";
+
+/** Bu kadar beklemeden sonra "Lumi düşünüyor" yerine uzun bekleme metni gösterilir. */
+const SLOW_REPLY_MS = 6_000;
+const COPY_FEEDBACK_MS = 2_000;
 
 /**
  * Lumi balonunun zemini. Mobilde (P2) balon doğrudan sayfa üstünde: buzlu cam kart. ≥1024'te (P3) cam sohbet
@@ -68,42 +72,22 @@ function MessageText({ content }: { content: string }) {
   );
 }
 
-/** Yeni cevabı harf harf yazar (en fazla ~6 sn); hareketi azalt açıkken metin anında görünür. */
-function TypewriterText({ content, onDone, onTick }: { content: string; onDone: () => void; onTick: () => void }) {
-  const reduceMotion = useLmReducedMotion();
-  const [count, setCount] = useState(0);
-  const callbacks = useRef({ onDone, onTick });
+/** Akan cevap: metin parça parça büyür; her büyümede (kullanıcı sondaysa) sohbet aşağı izlenir. */
+function StreamingText({ content, onTick }: { content: string; onTick: () => void }) {
+  const tickRef = useRef(onTick);
 
   useEffect(() => {
-    callbacks.current = { onDone, onTick };
-  }, [onDone, onTick]);
+    tickRef.current = onTick;
+  }, [onTick]);
 
   useEffect(() => {
-    if (reduceMotion) {
-      callbacks.current.onDone();
-      return;
-    }
-    const step = Math.max(1, Math.ceil(content.length / 400));
-    let shown = 0;
-    const timer = window.setInterval(() => {
-      shown = Math.min(content.length, shown + step);
-      setCount(shown);
-      callbacks.current.onTick();
-      if (shown >= content.length) {
-        window.clearInterval(timer);
-        callbacks.current.onDone();
-      }
-    }, 16);
-    return () => window.clearInterval(timer);
-  }, [content, reduceMotion]);
+    tickRef.current();
+  }, [content]);
 
-  const visible = reduceMotion ? content : content.slice(0, count);
   return (
     <>
-      <MessageText content={visible} />
-      {visible.length < content.length ? (
-        <span aria-hidden="true" className="ml-[2px] inline-block h-[16px] w-[3px] translate-y-[3px] animate-pulse rounded-full bg-[var(--pri)]" />
-      ) : null}
+      <MessageText content={content} />
+      <span aria-hidden="true" className={cn(styles.caret, "ml-[2px] inline-block h-[16px] w-[3px] translate-y-[3px] rounded-full bg-[var(--pri)]")} />
     </>
   );
 }
@@ -121,7 +105,7 @@ function MemoryNote({ action, onRevealEnd }: { action: ChatMemoryAction; onRevea
   }, [onRevealEnd]);
 
   // Açılan not görünür alana getirilir (webde kart içi kaydırma, mobilde sayfa; sabit yazma alanı payı html
-  // scroll-padding'inde). Son mesajın notuysa sohbetin sonuna inilir ki altındaki hızlı komutlar yarım kalmasın.
+  // scroll-padding'inde). Son mesajın notuysa sohbetin sonuna inilir ki altındaki içerik yarım kalmasın.
   useEffect(() => {
     if (!open) return;
     if (revealEndRef.current) {
@@ -180,18 +164,163 @@ function LumiBubble({ children, className }: { children: ReactNode; className?: 
   );
 }
 
-function TypingIndicator() {
+/** Cevap beklenirken: üç nokta ve ne olduğunu söyleyen etiket; uzun beklemede metin değişir. */
+function TypingIndicator({ phase, startedAt }: { phase: ChatPendingPhase; startedAt: number }) {
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    if (phase === "remote") return;
+    const timer = window.setTimeout(() => setSlow(true), Math.max(0, SLOW_REPLY_MS - (Date.now() - startedAt)));
+    return () => window.clearTimeout(timer);
+  }, [phase, startedAt]);
+
+  const label = phase === "remote" ? "Lumi hâlâ yanıtlıyor…" : slow ? "Biraz uzun sürdü, hâlâ çalışıyorum…" : "Lumi düşünüyor…";
+
   return (
-    <div className="lm-rise relative flex gap-[5px] self-start rounded-[20px_20px_20px_6px] px-d-16 py-d-14 lg:px-[16px] lg:py-[14px]">
+    <div className="lm-rise relative flex items-center gap-[10px] self-start rounded-[20px_20px_20px_6px] px-d-16 py-d-12 lg:px-[16px] lg:py-[12px]">
       <LumiSurface />
-      {[0, 150, 300].map((delay) => (
-        <span
-          key={delay}
-          aria-hidden="true"
-          className="relative size-[7px] rounded-full bg-[var(--pri)]"
-          style={{ animation: `lmDot 1.1s ${delay}ms ease-in-out infinite` }}
-        />
-      ))}
+      <span aria-hidden="true" className="relative flex gap-[5px]">
+        {[0, 150, 300].map((delay) => (
+          <span
+            key={delay}
+            className="relative size-[7px] rounded-full bg-[var(--pri)]"
+            style={{ animation: `lmDot 1.1s ${delay}ms ease-in-out infinite` }}
+          />
+        ))}
+      </span>
+      {/* Duyuru ekranın canlı bölgesinden yapılır; görünür etiket ayrıca okunmaz. */}
+      <span aria-hidden="true" className="relative text-lm-footnote font-medium text-[var(--ink2)]">
+        {label}
+      </span>
+    </div>
+  );
+}
+
+/** Kullanıcı balonunun altındaki not: "Gönderilemedi · Tekrar dene" / "Yanıt alınamadı · Tekrar dene" / "Durduruldu". */
+function FailureNote({
+  message,
+  onRetry,
+  disabled,
+}: {
+  message: ChatMessage;
+  onRetry?: () => void;
+  disabled: boolean;
+}) {
+  const failure = message.failure;
+  if (!failure) return null;
+  const canRetry = Boolean(onRetry) && failure.retryable;
+  const label =
+    failure.kind === "stopped"
+      ? "Durduruldu"
+      : !failure.retryable
+        ? failure.message
+        : failure.kind === "send"
+          ? "Gönderilemedi"
+          : "Yanıt alınamadı";
+
+  return (
+    <div className="flex max-w-[82%] flex-wrap items-center justify-end gap-x-[4px] self-end text-lm-footnote font-medium lg:max-w-[72%]">
+      <span className={cn(styles.failureText, "inline-flex items-center gap-[6px] py-[4px] text-right")}>
+        <SolarIcon name="danger-triangle" size={15} />
+        {label}
+      </span>
+      {canRetry ? (
+        <>
+          <span aria-hidden="true" className="text-[var(--ink2)]">
+            ·
+          </span>
+          <button
+            type="button"
+            onClick={onRetry}
+            disabled={disabled}
+            aria-label={`Tekrar dene: ${message.content.slice(0, 60)}`}
+            className="lm-link min-h-[44px] px-[6px] text-lm-footnote"
+          >
+            Tekrar dene
+          </button>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/** Lumi balonunun altındaki eylemler: Kopyala (her zaman) ve Yeniden yanıtla (son cevapta; bir AI hakkı kullanır). */
+function ReplyActions({
+  message,
+  regenerate,
+}: {
+  message: ChatMessage;
+  regenerate?: { onConfirm: () => void; disabled: boolean; remaining: number | null };
+}) {
+  const [copyState, setCopyState] = useState<"idle" | "done" | "failed">("idle");
+  const [confirming, setConfirming] = useState(false);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (copyState === "idle") return;
+    const timer = window.setTimeout(() => setCopyState("idle"), COPY_FEEDBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
+
+  useEffect(() => {
+    if (confirming) confirmRef.current?.focus();
+  }, [confirming]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopyState("done");
+    } catch {
+      setCopyState("failed");
+    }
+  };
+
+  if (confirming && regenerate) {
+    return (
+      <div role="group" aria-label="Yeniden yanıtla" className="flex flex-wrap items-center gap-x-[4px] text-lm-footnote font-medium">
+        <span className="py-[4px] pl-[6px] pr-[2px] text-[var(--ink2)]">
+          1 AI hakkı kullanır{regenerate.remaining !== null ? ` · kalan ${regenerate.remaining}` : ""}
+        </span>
+        <button type="button" className="lm-link min-h-[44px] px-[6px] text-lm-footnote text-[var(--ink2)]" onClick={() => setConfirming(false)}>
+          Vazgeç
+        </button>
+        <button
+          ref={confirmRef}
+          type="button"
+          aria-label="Yeniden yanıtla, 1 AI hakkı kullanır"
+          className="lm-link min-h-[44px] px-[6px] text-lm-footnote"
+          disabled={regenerate.disabled}
+          onClick={() => {
+            setConfirming(false);
+            regenerate.onConfirm();
+          }}
+        >
+          Yanıtla
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-[2px] text-lm-footnote font-medium">
+      <button type="button" onClick={() => void copy()} className="lm-link min-h-[44px] gap-[6px] px-[6px] text-lm-footnote text-[var(--ink2)]">
+        <SolarIcon name={copyState === "done" ? "check" : "document-text"} size={16} />
+        {copyState === "done" ? "Kopyalandı" : copyState === "failed" ? "Kopyalanamadı" : "Kopyala"}
+      </button>
+      {regenerate ? (
+        <button
+          type="button"
+          onClick={() => setConfirming(true)}
+          disabled={regenerate.disabled}
+          className="lm-link min-h-[44px] gap-[6px] px-[6px] text-lm-footnote text-[var(--ink2)]"
+        >
+          <SolarIcon name="restart" size={16} />
+          Yeniden yanıtla
+        </button>
+      ) : null}
+      <span className="sr-only" role="status">
+        {copyState === "done" ? "Cevap kopyalandı" : copyState === "failed" ? "Cevap kopyalanamadı" : ""}
+      </span>
     </div>
   );
 }
@@ -202,36 +331,47 @@ type ChatMessageListProps = {
   greeting: string | null;
   /** Geçmiş ilk kez yüklenirken. */
   initialLoading: boolean;
-  /** Cevap bekleniyor ("Lumi yazıyor"). */
-  typing: boolean;
+  /** Cevap bekleniyor (düşünüyor / başka yerde üretiliyor); akış başlayınca gösterge balona dönüşür. */
+  pending: { phase: ChatPendingPhase; startedAt: number } | null;
   error: string;
   /** Geçmiş okunamadıysa: ortak hata notu (ErrorNotice) ve "Tekrar dene". Yoksa hata (gönderim) sohbet içi nottur. */
   onRetry?: () => void;
   /** Geçmiş yeniden okunuyor (onRetry ile): not ve odaktaki düğme yerinde kalır, iskelet gösterilmez. */
   retrying?: boolean;
-  onFinishAnimation: (messageId: string) => void;
+  /** Başarısız son kullanıcı mesajını aynı metinle yeniden gönderir. */
+  onRetryMessage: (messageId: string) => void;
+  /** Son Lumi cevabını yeniden üretir; null: şu an yapılamaz (bekleniyor, hak yok, bellek cevabı). */
+  onRegenerate: (() => void) | null;
+  /** Kalan günlük hak (bilinmiyorsa null): "Yeniden yanıtla" onayında gösterilir. */
+  remaining: number | null;
+  /** Cevap beklenirken ya da hak bitmişken mesaj eylemleri kapalı. */
+  actionsDisabled: boolean;
   onTick: () => void;
   /** Son mesajın bellek notu açılınca sohbetin sonuna kaydırır. */
   onRevealEnd: () => void;
 };
 
-// Mesaj akışı. Ekran okuyucu duyuruları (yeni cevap, yazıyor, hata) ekrandaki ayrı canlı bölgeden yapılır;
-// daktilo efekti her harfte okunmasın diye bu liste canlı bölge değildir. memo: yazma alanındaki her tuş vuruşu
-// ekranı yeniden çizer; uzun sohbette bütün balonlar yeniden render olmasın (callback'ler kararlı verilir).
+// Mesaj akışı. Ekran okuyucu duyuruları (yeni cevap, düşünüyor, hata) ekrandaki ayrı canlı bölgeden yapılır; akan
+// metin her parçada okunmasın diye bu liste canlı bölge değildir. memo: yazma alanındaki her tuş vuruşu ekranı
+// yeniden çizer; uzun sohbette bütün balonlar yeniden render olmasın (callback'ler kararlı verilir).
 export const ChatMessageList = memo(function ChatMessageList({
   messages,
   greeting,
   initialLoading,
-  typing,
+  pending,
   error,
   onRetry,
   retrying = false,
-  onFinishAnimation,
+  onRetryMessage,
+  onRegenerate,
+  remaining,
+  actionsDisabled,
   onTick,
   onRevealEnd,
 }: ChatMessageListProps) {
-  const lastId = messages[messages.length - 1]?.id;
+  const last = messages[messages.length - 1];
   const historyFailed = Boolean(onRetry) && (Boolean(error) || retrying);
+  const streaming = messages.some((message) => message.streaming);
 
   return (
     <div className="flex flex-col gap-[12px]">
@@ -243,38 +383,68 @@ export const ChatMessageList = memo(function ChatMessageList({
         </div>
       ) : null}
 
-      {messages.map((message) =>
-        message.role === "user" ? (
-          <p
+      {messages.map((message) => {
+        const isLast = message.id === last?.id;
+
+        if (message.role === "user") {
+          return (
+            <div key={message.id} className="flex flex-col items-end gap-[2px]">
+              <p
+                className={cn(
+                  "lm-rise m-0 max-w-[82%] self-end whitespace-pre-wrap break-words rounded-[20px_20px_6px_20px] bg-[var(--pri)] px-[15px] py-[12px] text-lm-body text-[var(--on-pri)] shadow-[0_14px_28px_-14px_rgba(109,74,255,0.8)] [overflow-wrap:anywhere] lg:max-w-[72%] lg:px-[16px]",
+                  message.failure && "opacity-80",
+                )}
+              >
+                {message.content}
+              </p>
+              <FailureNote
+                message={message}
+                onRetry={isLast ? () => onRetryMessage(message.id) : undefined}
+                disabled={actionsDisabled}
+              />
+            </div>
+          );
+        }
+
+        const showActions = !message.streaming && message.content.trim().length > 0;
+        const regenerate =
+          isLast && onRegenerate && !message.memoryReply
+            ? { onConfirm: onRegenerate, disabled: actionsDisabled, remaining }
+            : undefined;
+
+        return (
+          <div
             key={message.id}
-            className="lm-rise m-0 max-w-[82%] self-end whitespace-pre-wrap break-words rounded-[20px_20px_6px_20px] bg-[var(--pri)] px-[15px] py-[12px] text-lm-body text-[var(--on-pri)] shadow-[0_14px_28px_-14px_rgba(109,74,255,0.8)] [overflow-wrap:anywhere] lg:max-w-[72%] lg:px-[16px]"
+            className={cn(styles.reply, "lm-rise flex max-w-[88%] flex-col items-start gap-d-8 self-start lg:max-w-[78%] lg:gap-[8px]")}
           >
-            {message.content}
-          </p>
-        ) : (
-          <div key={message.id} className="lm-rise flex max-w-[88%] flex-col items-start gap-d-8 self-start lg:max-w-[78%] lg:gap-[8px]">
             <LumiBubble>
-              {message.animate ? (
-                <TypewriterText
-                  content={message.content}
-                  onDone={() => onFinishAnimation(message.id)}
-                  onTick={onTick}
-                />
-              ) : (
-                <MessageText content={message.content} />
-              )}
+              {message.streaming ? <StreamingText content={message.content} onTick={onTick} /> : <MessageText content={message.content} />}
             </LumiBubble>
+            {message.stopped ? (
+              <span className="inline-flex items-center gap-[6px] text-lm-footnote font-medium text-[var(--ink2)]">
+                <SolarIcon name="info-circle" size={15} />
+                Durduruldu
+              </span>
+            ) : null}
             {message.memoryAction ? (
               <MemoryNote
                 action={message.memoryAction}
-                onRevealEnd={message.id === lastId && !typing ? onRevealEnd : undefined}
+                onRevealEnd={isLast && !pending ? onRevealEnd : undefined}
               />
             ) : null}
+            {showActions ? (
+              // Eski cevaplarda eylemler fareli cihazda üzerine gelince/odakta görünür; son cevapta hep görünür.
+              <div className={cn("-ml-[6px] -mt-[6px]", !isLast && styles.hoverActions)}>
+                <ReplyActions message={message} regenerate={regenerate} />
+              </div>
+            ) : null}
           </div>
-        ),
-      )}
+        );
+      })}
 
-      {typing ? <TypingIndicator /> : null}
+      {pending && !streaming ? (
+        <TypingIndicator key={`${pending.phase}-${pending.startedAt}`} phase={pending.phase} startedAt={pending.startedAt} />
+      ) : null}
 
       {historyFailed && onRetry ? (
         // Okuma hatası: diğer ekranlarla aynı not. Zemin balonlarla aynı katman (mobilde cam kart, ≥1024 kart içi tint);
@@ -321,8 +491,8 @@ function ChatSkeleton() {
 }
 
 /**
- * Gül renkli işlem hatası notu (gönderim hatası sohbet akışında, sohbet açma hatası geçmiş panelinde). Okuma hatası
- * ("Tekrar dene"li) bu not değil, ortak ErrorNotice'tir.
+ * Gül renkli işlem hatası notu (sohbet düzeyi hata: yeniden yanıtlama, sohbet yönetimi). Okuma hatası ("Tekrar dene"li)
+ * bu not değil, ortak ErrorNotice'tir; mesaj gönderim hatası kullanıcı balonunun altındaki FailureNote'tur.
  */
 export function ErrorNote({ message, role, className }: { message: string; role?: "alert"; className?: string }) {
   return (

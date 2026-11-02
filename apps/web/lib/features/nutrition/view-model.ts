@@ -259,6 +259,90 @@ export function hideEntries<D extends HideableDay, W extends HideableWeekDay>(
   };
 }
 
+// ---------- Su: iyimser ekleme ve geri alma kuyruğu -----------------------------------------------------
+// Her dokunuş bir işlemdir ve sırayla yazılır (biri bitmeden diğeri gönderilmez); ekran sunucu verisine bekleyen
+// işlemleri ekleyerek anında güncellenir. Biten işlem, yazmadan sonra başlayan bir okuma gelene kadar sayılır.
+
+export type WaterOp = {
+  key: number;
+  /** İşlemin günü (dokunulduğu anda gösterilen gün). */
+  day: string;
+  kind: "add" | "remove";
+  amountMl: number;
+  /** add: yazılan kaydın kimliği (cevap gelince); remove: silinecek kayıt. */
+  logId: string | null;
+  status: "queued" | "sending" | "done";
+  /** Yazmanın bittiği an (performance.now()); bundan sonra başlayan okuma işlemi yansıtır. */
+  completedAt: number | null;
+  /** Gönderilirken "−" ile geri alınan ekleme: sayılmaz, cevap gelince kaydı silinir. */
+  cancelled: boolean;
+};
+
+type WaterLogLike = { id: string; amount_ml: number };
+
+/** Gösterilen günün sunucu verisi ve okumanın başladığı an (performance.now()). */
+export type WaterServerState = { day: string; waterMl: number; logs: readonly WaterLogLike[]; fetchedAt: number };
+
+/**
+ * Artık ekranı etkilemeyen işlemler çıkar: bitmiş ve okumaya yansımış (okuma yazmadan sonra başladı) ya da başka güne
+ * ait bitmiş işlemler (o gün yeniden okunurken yazmadan sonra okunur). Değişiklik yoksa aynı dizi döner.
+ */
+export function pruneWaterOps(ops: readonly WaterOp[], server: Pick<WaterServerState, "day" | "fetchedAt">): readonly WaterOp[] {
+  const next = ops.filter(
+    (op) => !(op.status === "done" && op.completedAt !== null && (op.day !== server.day || server.fetchedAt > op.completedAt)),
+  );
+  return next.length === ops.length ? ops : next;
+}
+
+function activeWater(server: WaterServerState, ops: readonly WaterOp[]) {
+  const active = pruneWaterOps(
+    ops.filter((op) => op.day === server.day),
+    server,
+  );
+  const serverIds = new Set(server.logs.map((log) => log.id));
+  const removed = new Set(active.flatMap((op) => (op.kind === "remove" && op.logId ? [op.logId] : [])));
+  // Sayılan eklemeler: geri alınmamış, silinmeyecek ve sunucu verisinde henüz olmayanlar (kimliği okumada görünen
+  // ekleme sunucu toplamında zaten var).
+  const adds = active.filter(
+    (op) => op.kind === "add" && !op.cancelled && !(op.logId && (removed.has(op.logId) || serverIds.has(op.logId))),
+  );
+  const remainingLogs = server.logs.filter((log) => !removed.has(log.id));
+  const removedMl = server.logs.reduce((sum, log) => sum + (removed.has(log.id) ? Number(log.amount_ml) : 0), 0);
+  return { adds, remainingLogs, removedMl };
+}
+
+/** "−" neyi geri alır: kuyruktaki eklemeyi düşürür, gönderilen eklemeyi iptal eder ya da son kaydı siler. */
+export type WaterUndoTarget =
+  | { type: "drop"; key: number }
+  | { type: "cancel"; key: number }
+  | { type: "remove"; logId: string; amountMl: number };
+
+/**
+ * En yeni görünen su kaydının geri alma yolu: önce bekleyen eklemeler (en yeniden), sonra sunucudaki son kayıt
+ * (water_logs eski → yeni). Kimliği bilinmeyen bitmiş ekleme hedeflenemez, bir öncekine geçilir. Yoksa null.
+ */
+export function waterUndoTarget(server: WaterServerState, ops: readonly WaterOp[]): WaterUndoTarget | null {
+  const { adds, remainingLogs } = activeWater(server, ops);
+  for (let index = adds.length - 1; index >= 0; index -= 1) {
+    const op = adds[index];
+    if (op.status === "queued") return { type: "drop", key: op.key };
+    if (op.status === "sending") return { type: "cancel", key: op.key };
+    if (op.logId) return { type: "remove", logId: op.logId, amountMl: op.amountMl };
+  }
+  const last = remainingLogs.at(-1);
+  return last ? { type: "remove", logId: last.id, amountMl: Number(last.amount_ml) } : null;
+}
+
+/** Ekrandaki su: sunucu toplamı − silinmekte olan kayıtlar + bekleyen eklemeler (yalnız gösterilen günün işlemleri). */
+export function waterView(server: WaterServerState, ops: readonly WaterOp[]) {
+  const { adds, removedMl } = activeWater(server, ops);
+  const addedMl = adds.reduce((sum, op) => sum + op.amountMl, 0);
+  return {
+    waterMl: Math.max(0, Number(server.waterMl) - removedMl + addedMl),
+    canUndo: waterUndoTarget(server, ops) !== null,
+  };
+}
+
 // ---------- Kilo eğilimi --------------------------------------------------------------------------------
 
 type WeekWeight = Pick<NutritionWeekDay, "day" | "weight_kg">;

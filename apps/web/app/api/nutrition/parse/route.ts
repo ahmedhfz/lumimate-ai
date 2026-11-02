@@ -158,7 +158,7 @@ export async function POST(request: Request) {
   const { supabase, user } = await getAuthenticatedUser();
 
   if (!user) {
-    return errorResponse("Oturum bulunamadi.", 401);
+    return errorResponse("Oturum bulunamadı.", 401);
   }
 
   const body = await request.json().catch(() => null);
@@ -205,7 +205,7 @@ export async function POST(request: Request) {
       errorMessage: "AI provider is not configured.",
     });
 
-    return errorResponse("AI servisi su an yapilandirilmamis.", 500);
+    return errorResponse("Lumi şu an kullanılamıyor. Biraz sonra tekrar dene.", 500);
   }
 
   // Bağlam okunamazsa kota tüketilmeden dönülür.
@@ -235,7 +235,7 @@ export async function POST(request: Request) {
       errorMessage: "AI usage limit check failed.",
     });
 
-    return errorResponse("AI kullanim limiti kontrol edilemedi.", 500);
+    return errorResponse("Günlük AI hakkın kontrol edilemedi. Biraz sonra tekrar dene.", 500);
   }
 
   if (!usage.data?.allowed) {
@@ -284,7 +284,7 @@ export async function POST(request: Request) {
       errorMessage: failure.errorMessage,
     });
 
-    return errorResponse("AI cevabi alinamadi.", 502);
+    return errorResponse("Lumi'den cevap alınamadı. Biraz sonra tekrar dene.", 502);
   }
 
   if (outcome.status !== "ok") {

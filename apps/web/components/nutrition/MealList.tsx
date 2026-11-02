@@ -7,12 +7,20 @@ import { IconButton } from "@/components/ui/glass";
 import { MEAL_LABELS } from "@/lib/features/nutrition/labels";
 import { MEAL_DISPLAY_ORDER, MEAL_TARGET_COPY, formatInteger, mealStartTime } from "@/lib/features/nutrition/view-model";
 import { cn } from "@/lib/utils";
-import type { MealAddMethod } from "./MealAddSheet";
+import { CountUpInteger } from "./CountUpInteger";
+import type { MealAddMethod, MealDraftSummary } from "./MealAddSheet";
 import { MEAL_ICONS } from "./meal-visuals";
 
 type MealEntry = NutritionDaySummary["entries"][number];
 
-type MealAddMethodsProps = { voiceAvailable: boolean; onOpen: (method: MealAddMethod) => void };
+type MealAddMethodsProps = {
+  voiceAvailable: boolean;
+  onOpen: (method: MealAddMethod) => void;
+  /** Panel kapalıyken bekleyen taslak; null ya da boşsa hap gösterilmez. */
+  draft?: MealDraftSummary | null;
+  /** Taslak hapı: paneli taslakla açar. */
+  onResumeDraft?: () => void;
+};
 
 const METHODS: { method: MealAddMethod; label: string; ariaLabel: string; icon: SolarIconName }[] = [
   { method: "camera", label: "Kamera", ariaLabel: "Kamerayla ekle: tabak, barkod ya da etiket", icon: "camera" },
@@ -23,16 +31,37 @@ const METHODS: { method: MealAddMethod; label: string; ariaLabel: string; icon: 
 ];
 
 // "Öğün ekle" yöntem kartları: her biri paneli o yöntemle açar. Kamera (tabak, barkod, etiket) en zengin yol olduğu
-// için dolu birincil ikonla öne çıkar. "Söyle" yalnız tarayıcı sesle eklemeyi destekliyorsa görünür.
-export function MealAddMethods({ voiceAvailable, onOpen }: MealAddMethodsProps) {
+// için dolu birincil ikonla öne çıkar. "Söyle" yalnız tarayıcı sesle eklemeyi destekliyorsa görünür. Panel kaydedilmeden
+// kapandıysa başlığın altında taslak hapı çıkar ("Taslak · 3 kalem · 674 kcal · Devam et"); dokununca panel taslakla açılır.
+export function MealAddMethods({ voiceAvailable, onOpen, draft = null, onResumeDraft }: MealAddMethodsProps) {
   const headingId = useId();
   const methods = METHODS.filter((item) => item.method !== "voice" || voiceAvailable);
+  const showDraft = Boolean(draft && draft.count > 0 && onResumeDraft);
 
   return (
     <section aria-labelledby={headingId} className="lm-rise" style={{ animationDelay: "120ms" }}>
       <h2 id={headingId} className="lm-h2 mb-d-10 px-[2px]">
         Öğün ekle
       </h2>
+      {showDraft && draft ? (
+        <button
+          type="button"
+          onClick={onResumeDraft}
+          aria-label={`Taslağa devam et: ${draft.count} kalem, ${formatInteger(draft.kcal)} kcal`}
+          className="glass-control lm-press lm-hv animate-lm-fade mb-d-10 flex min-h-11 w-full min-w-0 items-center gap-2 rounded-full py-[6px] pl-[14px] pr-[10px] text-left text-lm-ink"
+        >
+          <span aria-hidden="true" className="h-2 w-2 flex-none rounded-full bg-[var(--pri)]" />
+          <span aria-hidden="true" className="min-w-0 flex-1 text-lm-footnote font-medium">
+            <span className="whitespace-nowrap">Taslak</span>
+            <span className="lm-mut whitespace-nowrap">{` · ${draft.count} kalem · `}</span>
+            <span className="lm-mut whitespace-nowrap">{`${formatInteger(draft.kcal)} kcal`}</span>
+          </span>
+          <span aria-hidden="true" className="flex flex-none items-center gap-[2px] text-lm-footnote font-semibold text-lm-pri-text">
+            Devam et
+            <SolarIcon name="alt-arrow-right" size={16} />
+          </span>
+        </button>
+      ) : null}
       <div className={cn("grid gap-d-10", methods.length === 4 ? "grid-cols-4" : "grid-cols-3")}>
         {methods.map((item) => {
           const primary = item.method === "camera";
@@ -131,7 +160,9 @@ export function MealRows({ dayKey, entries, meals, onOpenMeal, onAddToMeal }: Me
                 {list.map((entry) => entry.name).join(", ")}
               </span>
             </span>
-            <span className="flex-none whitespace-nowrap text-lm-body font-semibold">{formatInteger(kcal)} kcal</span>
+            <span className="flex-none whitespace-nowrap text-lm-body font-semibold">
+              <CountUpInteger value={kcal} /> kcal
+            </span>
             {/* 360 px altında ok gizlenir (dekoratif): öğün adı ve saati tek satıra sığsın. */}
             <SolarIcon name="alt-arrow-right" size={16} className="flex-none opacity-60 max-[359px]:hidden" />
           </button>

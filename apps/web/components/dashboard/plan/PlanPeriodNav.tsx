@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 import styles from "./plan.module.css";
 
 type PlanPeriodNavProps = {
-  mode: "week" | "month";
+  /** day: Gün Akışı'nın gün gezinmesi. */
+  mode: "day" | "week" | "month";
   onPrev: () => void;
   onNext: () => void;
   /** Görünen dönem bugünü içermiyorsa verilir; "Bugün" hapı görünür. */
@@ -15,10 +16,10 @@ type PlanPeriodNavProps = {
   surface: "glass" | "tint";
 };
 
-// Önceki / sonraki hafta ya da ay ve bugüne dönüş. Prototipte tek hafta/ay olduğu için gezinme yok; gerçek veride
-// eski Plan'daki tarih seçicinin yerini alır (36 px daire, dokunma alanı 44 px).
+// Önceki / sonraki gün, hafta ya da ay ve bugüne dönüş. Prototipte tek hafta/ay olduğu için gezinme yok; gerçek veride
+// eski Plan'daki tarih seçicinin yerini alır (36 px daire, dokunma alanı 44 px). Gün Akışı da gün için kullanır.
 export function PlanPeriodNav({ mode, onPrev, onNext, onToday, surface }: PlanPeriodNavProps) {
-  const unit = mode === "week" ? "hafta" : "ay";
+  const unit = mode === "day" ? "gün" : mode === "week" ? "hafta" : "ay";
   const material = surface === "glass" ? "glass-control" : "glass-tint";
 
   return (

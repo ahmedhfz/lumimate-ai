@@ -7,6 +7,7 @@ import {
   birthYearBounds,
   clampBirthParts,
   daysInMonth,
+  initialBirthSelection,
   isBirthdayOn,
 } from "../../lib/onboarding/birth-date.ts";
 import {
@@ -93,6 +94,17 @@ test("doğum günü yıl aralığı upsert_nutrition_profile sınırına sığar
     assert.ok(`${max}-12-31` <= upper, `${today}: en geç doğum ${max}-12-31`);
     assert.ok(`${min}-01-01` > lower, `${today}: en erken doğum ${min}-01-01`);
   }
+});
+
+test("doğum günü çarkı kayıtlı tarih yoksa 'seçilmedi' açılır; varsayılan yaş seçim sayılmaz", () => {
+  // Kayıt yok: çark varsayılan tarihte ama seçilmemiş ("Devam" kapalı kalır).
+  assert.deepEqual(initialBirthSelection(null, "2026-10-21"), { parts: { d: 1, m: 1, y: 2000 }, chosen: false });
+  assert.equal(initialBirthSelection(undefined, "2026-10-21").chosen, false);
+  assert.equal(initialBirthSelection("bozuk", "2026-10-21").chosen, false);
+  // Kayıtlı tarih (profil düzenleme, beslenme profili): o tarih seçilmiş açılır.
+  assert.deepEqual(initialBirthSelection("1994-07-15", "2026-10-21"), { parts: { d: 15, m: 7, y: 1994 }, chosen: true });
+  // Aralık dışı kayıt çark sınırına çekilir, seçim korunur.
+  assert.deepEqual(initialBirthSelection("2020-03-04", "2026-10-21"), { parts: { d: 4, m: 3, y: 2012 }, chosen: true });
 });
 
 test("29 Şubat doğumlular artık olmayan yılda 28 Şubat'ta kutlanır", () => {

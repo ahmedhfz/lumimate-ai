@@ -99,7 +99,9 @@ export function SettingsScreen() {
   };
 
   return (
-    <main aria-labelledby="settings-title" className="flex min-w-0 flex-col">
+    // <1024: son satırlar (Çıkış yap) sayfa sonundayken toast'ın altında kalmasın. Toast alt nav'ın üstünde (98 px +
+    // güvenli alan) ve ≈56–66 px yüksek; kabuğun alt payı 132 px. Ek 56 px ile en alttaki satır toast'ın üstüne çıkar.
+    <main aria-labelledby="settings-title" className="flex min-w-0 flex-col max-lg:pb-[56px]">
       <header className="lm-rise flex flex-wrap items-end justify-between gap-x-[20px] gap-y-[12px]">
         <h1 id="settings-title" className="lm-h1 min-w-0">
           Ayarlar

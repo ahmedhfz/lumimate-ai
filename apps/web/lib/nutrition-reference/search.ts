@@ -32,6 +32,15 @@ type IndexedFood = {
   en: Set<string>;
   enHead: string[];
   enCount: number;
+  /** Aramada pişmiş kardeşlerinin arkasına düşen çiğ hâl (çiğ yenmeyen ya da pişince kalorisi çok değişen gıda). */
+  rawDemoted: boolean;
+  /** Türkçe adında sade pişirme biçimi var ("haşlanmış", "ızgara"): aramada yaygın form olarak hafif öne alınır. */
+  commonCooked: boolean;
+  /**
+   * Geri düşen çiğ kardeşin takma adları ("kıyma", "yumurta"): ad o gıda ailesini anlatır, tam tutan sorguda pişmiş
+   * kardeşler öne geçer ("kıyma" → "Dana kıyma, pişmiş"; "Kıymalı yumurta" değil).
+   */
+  familyPhrases: string[];
 };
 
 export type ReferenceIndex = { foods: IndexedFood[]; byId: Map<string, ReferenceFood> };
@@ -114,8 +123,26 @@ export function toReferenceFood(row: ReferenceRow): ReferenceFood {
   return { id, en, tr, aliases, kcal, protein, carbs, fat, portions: portions.map(([label, grams]) => ({ label, grams })) };
 }
 
+// Aramada çiğ hâli pişmiş kardeşlerinin arkasına düşen gıdalar. "pirinç" aranınca 100 g çiğ pirinç (365 kcal) ilk sırada
+// gelip eklenince pişmiş pilavın üç katı kalori yazıyordu. Kural iki türlüdür:
+// - çiğ yenmeyenler: USDA İngilizce adının baş sözcüğü et, tavuk, balık, deniz ürünü, yumurta ya da patates;
+// - suyla pişenler: çiğ hâli en az 250 kcal ve aynı Türkçe baş adlı bir kardeşi en çok %60'ı kadar (pirinç, bulgur,
+//   kuru baklagil, darı). Kuruyemişler (kavrulmuşu çiğiyle aynı kalori) ve sebze/meyve (çiğ yenir) bu kurala girmez.
+// Sorguda "çiğ" geçerse sıra değişmez.
+const COOK_FIRST_HEADS = new Set(["beef", "pork", "veal", "lamb", "chicken", "turkey", "fish", "crustacean", "mollusk", "egg", "bacon", "potato"]);
+const DRY_MIN_KCAL = 250;
+const DRY_COOKED_RATIO = 0.6;
+const RAW_TOKEN = "cig";
+// Sade pişirme biçimleri (katlanmış): "haşlanmış", "pişmiş", "ızgara", "fırında", "sahanda", "buharda", "haşlama", "tavada".
+const COMMON_COOKED = new Set(["haslanmis", "pismis", "izgara", "firinda", "sahanda", "buharda", "haslama", "tavada"]);
+
+/** Türkçe adın baştan sonraki virgül bölümlerinden biri tam "çiğ" mi ("Çiğ köfte" yemektir, sayılmaz). */
+function isRawName(tr: string) {
+  return tr.split(",").slice(1).some((part) => foldText(part) === RAW_TOKEN);
+}
+
 export function buildReferenceIndex(rows: readonly ReferenceRow[]): ReferenceIndex {
-  const foods = rows.map((row) => {
+  const foods: IndexedFood[] = rows.map((row) => {
     const food = toReferenceFood(row);
     const trName = food.tr ? tokens(food.tr) : [];
     const trPhrases = food.tr ? [food.tr, ...food.aliases].map(foldText) : [];
@@ -130,20 +157,48 @@ export function buildReferenceIndex(rows: readonly ReferenceRow[]): ReferenceInd
       en: new Set(en),
       enHead: enTokens(food.en.split(",")[0] ?? ""),
       enCount: en.length,
+      rawDemoted: false,
+      commonCooked: food.tr ? food.tr.split(",").slice(1).some((part) => foldText(part).split(" ").some((word) => COMMON_COOKED.has(word))) : false,
+      familyPhrases: [],
     };
   });
+
+  // Aynı Türkçe baş adlı (ilk virgül bölümü) kardeşler: çiğ hâlin pişmiş karşılığı aranır.
+  const byHead = new Map<string, IndexedFood[]>();
+  for (const entry of foods) {
+    if (!entry.trHead) continue;
+    const group = byHead.get(entry.trHead);
+    if (group) group.push(entry);
+    else byHead.set(entry.trHead, [entry]);
+  }
+  for (const entry of foods) {
+    if (!entry.food.tr || !isRawName(entry.food.tr)) continue;
+    const cookedSiblings = (byHead.get(entry.trHead) ?? []).filter((other) => other !== entry && other.food.tr && !isRawName(other.food.tr));
+    const cookFirst = COOK_FIRST_HEADS.has(entry.enHead[0] ?? "") && cookedSiblings.length > 0;
+    const dry =
+      entry.food.kcal >= DRY_MIN_KCAL && cookedSiblings.some((other) => other.food.kcal <= entry.food.kcal * DRY_COOKED_RATIO);
+    entry.rawDemoted = cookFirst || dry;
+    if (!entry.rawDemoted) continue;
+    const family = entry.food.aliases.map(foldText).filter((phrase) => phrase && !phrase.split(" ").includes(RAW_TOKEN));
+    for (const sibling of cookedSiblings) {
+      for (const phrase of family) if (!sibling.familyPhrases.includes(phrase)) sibling.familyPhrases.push(phrase);
+    }
+  }
 
   return { foods, byId: new Map(foods.map((entry) => [entry.food.id, entry.food])) };
 }
 
 /**
  * Türkçe arama: her sorgu belirteci Türkçe adın ya da bir takma adın bir sözcüğünün başıyla eşleşmeli ("yum" → "yumurta").
- * Önce adın kendisi, kısa ve sorgunun ilk sözcüğüyle başlayan adlar gelir. Türkçe adı olmayan gıdalar aramada görünmez.
+ * Önce adın kendisi, kısa ve sorgunun ilk sözcüğüyle başlayan adlar gelir; sade pişmiş biçimler hafif öne alınır. Çiğ
+ * yenmeyen ya da pişince kalorisi çok değişen gıdanın çiğ hâli (`rawDemoted`) sorguda "çiğ" yoksa takma ad tam tutsa da
+ * pişmiş kardeşlerinin arkasına düşer. Türkçe adı olmayan gıdalar aramada görünmez.
  */
 export function searchReference(index: ReferenceIndex, query: string, limit = 8): ReferenceFood[] {
   const queryTokens = tokens(query);
   if (queryTokens.length === 0) return [];
   const folded = queryTokens.join(" ");
+  const wantsRaw = queryTokens.includes(RAW_TOKEN);
   const scored: { food: ReferenceFood; score: number }[] = [];
 
   for (const entry of index.foods) {
@@ -151,8 +206,13 @@ export function searchReference(index: ReferenceIndex, query: string, limit = 8)
     const words = [...entry.trAll];
     if (!queryTokens.every((token) => words.some((word) => word.startsWith(token)))) continue;
 
+    const demoted = entry.rawDemoted && !wantsRaw;
+    const exact = entry.trPhrases.includes(folded);
     let score = 0;
-    if (entry.trPhrases.includes(folded)) score += 6;
+    if (exact && !demoted) score += 6;
+    else if (!exact && !wantsRaw && entry.familyPhrases.includes(folded)) score += 5.5;
+    if (demoted) score -= 0.5;
+    if (entry.commonCooked) score += 0.3;
     // "Pirinç, beyaz, çiğ" gibi temel gıda (ilk virgül bölümü sorgunun kendisi) "Pirinç cipsi" gibi bileşik addan önce.
     if (entry.trHead === folded) score += 4;
     if (entry.trName[0] === queryTokens[0]) score += 1;

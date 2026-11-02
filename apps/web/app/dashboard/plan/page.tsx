@@ -27,7 +27,8 @@ import { useShellAddAction } from "@/components/layout/shell-actions";
 import { TaskDetailSheet } from "@/components/tasks/TaskDetailSheet";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
-import { ErrorNotice, SegmentedControl, useRetry, useToast } from "@/components/ui/glass";
+import { useToggleTaskWithToast, useUndoDeleteWithToast } from "@/components/dashboard/today/today-hooks";
+import { ErrorNotice, SegmentedControl, useRetry } from "@/components/ui/glass";
 import { getMonthGridRange } from "@/lib/features/date/range";
 import { selectTaskById, sortTasksByTime } from "@/lib/features/tasks/selectors";
 import { getTodayDateKey, type AppTask, type TaskFormValues } from "@/lib/task-data";
@@ -66,7 +67,9 @@ export default function PlanPage() {
   const [viewMode, setViewMode] = useState<PlanViewMode>("week");
   const [detailTaskId, setDetailTaskId] = useState<string | null>(null);
   const [createState, setCreateState] = useState<{ open: boolean; date: string }>({ open: false, date: todayKey });
-  const { showToast } = useToast();
+  const toggleWithToast = useToggleTaskWithToast(toggleTask);
+  // Geri al sunucuda başarısız olursa görev geri gelmez; "Görev geri yüklenemedi · Tekrar dene" (Bugün ile aynı).
+  const undoDelete = useUndoDeleteWithToast(undoDeleteTask);
   const mainRef = useRef<HTMLElement>(null);
   const calendarRef = useRef<HTMLDivElement>(null);
   const agendaRef = useRef<HTMLElement>(null);
@@ -188,6 +191,12 @@ export default function PlanPage() {
   const shiftPeriod = (direction: 1 | -1) =>
     setSelectedDate((current) => (viewMode === "week" ? addDays(current, 7 * direction) : shiftMonth(current, direction)));
 
+  // Hafta panosundaki görev kartı: günü seçer ve görevi açar.
+  const openBoardTask = (task: AppTask) => {
+    setSelectedDate(task.dueDate);
+    setDetailTaskId(task.id);
+  };
+
   const goToToday = () => {
     focusTodayPending.current = true;
     setSelectedDate(todayKey);
@@ -205,12 +214,6 @@ export default function PlanPage() {
       .find((element) => element.getClientRects().length > 0)
       ?.focus();
   }, [selectedDate, todayKey]);
-
-  // Geri al sunucuda başarısız olursa görev geri gelmez; kullanıcıya söylenir (toast sessizce kapanmasın).
-  const undoDelete = async () => {
-    const result = await undoDeleteTask();
-    if (!result.ok) showToast({ text: "Görev geri alınamadı.", kind: "info" });
-  };
 
   const periodNav = (surface: "glass" | "tint") => (
     <PlanPeriodNav
@@ -270,6 +273,7 @@ export default function PlanPage() {
                 todayKey={todayKey}
                 label={`${weekLabel} haftası`}
                 onSelect={selectDay}
+                onSwipe={shiftPeriod}
                 className="lm-rise"
                 style={{ animationDelay: "60ms" }}
               />
@@ -280,6 +284,7 @@ export default function PlanPage() {
                 title={weekLabel}
                 nav={periodNav("tint")}
                 onSelect={selectDay}
+                onOpenTask={openBoardTask}
                 className="lm-rise"
                 style={{ animationDelay: "60ms" }}
               />
@@ -305,6 +310,7 @@ export default function PlanPage() {
             tasks={selectedDay.tasks}
             unavailable={loadFailed}
             onOpenTask={(task) => setDetailTaskId(task.id)}
+            onToggleTask={(task) => void toggleWithToast(task)}
             onAddTask={() => openCreate(selectedDate)}
             style={{ animationDelay: "120ms" }}
           />

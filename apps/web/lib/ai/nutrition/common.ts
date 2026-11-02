@@ -146,7 +146,7 @@ export function describeNutritionFailure(reply: Exclude<StructuredReply<unknown>
       return {
         errorType: "empty_provider_reply",
         errorMessage: "Provider returned empty reply.",
-        userMessage: "AI cevabi alinamadi.",
+        userMessage: "Lumi'den cevap alınamadı. Biraz sonra tekrar dene.",
         httpStatus: 502,
       };
     case "invalid_output":

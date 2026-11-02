@@ -81,12 +81,12 @@ function isMatchingPreview(value: unknown, expected: OnboardingPreview | null) {
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   if (!isRecord(body) || !hasExactKeys(body, ["draft"])) {
-    return errorResponse("Onboarding payload gecersiz.", 400);
+    return errorResponse("Onboarding payload geçersiz.", 400);
   }
 
   const validation = validateDraft(body.draft);
   if (validation.ok === false) {
-    return errorResponse("Onboarding draft gecersiz veya suresi dolmus.", validation.status);
+    return errorResponse("Onboarding taslağı geçersiz ya da süresi dolmuş.", validation.status);
   }
   const { draft } = validation;
 
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
   const { user, error: userError } = await getSessionUser(supabase);
 
   if (userError || !user) {
-    return errorResponse("Oturum bulunamadi.", 401);
+    return errorResponse("Oturum bulunamadı.", 401);
   }
 
   const { data, error } = await supabase.rpc("complete_onboarding", {
