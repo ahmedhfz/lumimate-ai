@@ -61,6 +61,26 @@ export async function fetchNutritionWeek(supabase: SupabaseAppClient, endDate: T
   return { status: "ready", data: data ?? [] };
 }
 
+/**
+ * Haftalık kilo eğilimi için `[from, to]` aralığındaki kilo kayıtları (gün başına bir kayıt, eskiden yeniye). Tablo
+ * authenticated'a yalnız okumaya açıktır; RLS (`weight_logs_select_own`) yalnız kullanıcının satırlarını döner.
+ */
+export async function fetchWeightLogs(
+  supabase: SupabaseAppClient,
+  from: TaskDateKey,
+  to: TaskDateKey,
+): Promise<DataResult<{ logged_on: string; weight_kg: number }[]>> {
+  const { data, error } = await supabase
+    .from("weight_logs")
+    .select("logged_on, weight_kg")
+    .gte("logged_on", from)
+    .lte("logged_on", to)
+    .order("logged_on", { ascending: true });
+
+  if (error) return { status: "error", error: getNutritionErrorMessage(error, "Kilo kayıtları alınamadı.") };
+  return { status: "ready", data: data ?? [] };
+}
+
 /** İlk kurulumda ve kilo değiştiğinde önce günün kilosu, sonra profil yazılır (iki ayrı çağrı, atomik değil). */
 export async function saveNutritionProfile(
   supabase: SupabaseAppClient,
