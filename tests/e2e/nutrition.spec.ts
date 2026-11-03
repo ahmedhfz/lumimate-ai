@@ -167,3 +167,78 @@ test("öğün ekle: Lumi'nin öğünü çipte ve düğmede aynı, mükerrer kale
   expect(saved.p_items).toEqual([expect.objectContaining({ meal: "lunch", grams: 150 })]);
   expect(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith("lumimate:meal-draft:")))).toEqual([]);
 });
+
+const istanbulToday = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const addDays = (dateKey: string, amount: number) => {
+  const date = new Date(`${dateKey}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + amount);
+  return date.toISOString().slice(0, 10);
+};
+
+test("haftalık görünüm: Gün | Hafta URL'de kalır, hafta gezinmesi ve çubuktan gün", async ({ page }) => {
+  test.skip(!hasE2ECredentials, "E2E_USER_EMAIL ve E2E_USER_PASSWORD olmadan authenticated E2E testleri skip edilir.");
+  await shieldSupabaseWrites(page);
+  // Haftalık okumalar sahte (hesabın verisinden bağımsız): her gün 2 kalem, 1500 kcal; kilo kaydı yok. Sayfa route'ları
+  // bağlamdaki yazma kalkanından önce gelir.
+  await page.route(/\/rest\/v1\/rpc\/get_nutrition_week/, (route) => {
+    const end = (route.request().postDataJSON() as { p_end_date: string }).p_end_date;
+    const rows = Array.from({ length: 7 }, (_, index) => ({
+      day: addDays(end, index - 6),
+      entry_count: 2,
+      kcal: 1500,
+      protein_g: 0,
+      carbs_g: 0,
+      fat_g: 0,
+      water_ml: 0,
+      weight_kg: null,
+    }));
+    return route.fulfill({ json: rows });
+  });
+  await page.route(/\/rest\/v1\/weight_logs\?/, (route) => route.fulfill({ json: [] }));
+
+  const today = istanbulToday();
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+  const lastWeek = addDays(today, (weekday === 0 ? -6 : 1 - weekday) - 7);
+
+  await loginWithE2EUser(page);
+  await page.goto("/dashboard/nutrition");
+  const segment = page.getByRole("group", { name: "Görünüm" });
+  const hasProfile = await segment.waitFor({ state: "visible", timeout: 20_000 }).then(
+    () => true,
+    () => false,
+  );
+  test.skip(!hasProfile, "E2E hesabında beslenme profili yok.");
+
+  // Gün → Hafta: içinde bulunulan hafta, ileri gidilmez.
+  await segment.getByRole("button", { name: "Hafta" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/nutrition\?view=week$/);
+  await expect(segment.getByRole("button", { name: "Hafta" })).toHaveAttribute("aria-pressed", "true");
+  const weekNav = page.getByRole("group", { name: "Hafta seçimi" });
+  await expect(weekNav.getByText(/^Bu hafta, /)).toBeAttached();
+  await expect(weekNav.getByRole("button", { name: "Sonraki hafta" })).toHaveAttribute("aria-disabled", "true");
+
+  // Klavyeyle önceki hafta: hafta URL'de, yenilemede korunur.
+  await weekNav.getByRole("button", { name: "Önceki hafta" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`\\?view=week&week=${lastWeek}$`));
+  const kcal = page.getByRole("region", { name: "Kalori" });
+  await expect(kcal.getByText("7/7 gün kayıt")).toBeVisible({ timeout: 20_000 });
+  await page.reload();
+  await expect(page.getByRole("group", { name: "Hafta seçimi" }).getByText(/geçen hafta$/)).toBeAttached({ timeout: 20_000 });
+  await expect(kcal.getByText("7/7 gün kayıt")).toBeVisible({ timeout: 20_000 });
+
+  // Çubuktan gün: geçen haftanın Pazartesi'si gün görünümünde açılır, odak "Gün"e geçer.
+  await kcal.getByRole("button", { name: /^Pazartesi .*Günü aç$/ }).click();
+  await expect(page).toHaveURL(/\/dashboard\/nutrition$/);
+  await expect(segment.getByRole("button", { name: "Gün" })).toHaveAttribute("aria-pressed", "true");
+  await expect(segment.getByRole("button", { name: "Gün" })).toBeFocused();
+  await expect(page.getByRole("group", { name: "Gün seçimi" })).toContainText("Pazartesi");
+
+  // Gün → Hafta: seçili günün haftası açılır; klavyeyle geri Gün.
+  await segment.getByRole("button", { name: "Hafta" }).click();
+  await expect(page).toHaveURL(new RegExp(`week=${lastWeek}$`));
+  await segment.getByRole("button", { name: "Gün" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/dashboard\/nutrition$/);
+});

@@ -18,6 +18,30 @@
   gap: 16px 20px;
 }
 
+/* Başlık ve altında Gün | Hafta: dar ekranda tam genişlik (gezinme alt satırda), ≥768'de solda (gezinme sağda, segment
+   hizasında). */
+.headerMain {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+
+.viewSegment {
+  width: 100%;
+}
+
+@media (min-width: 768px) {
+  .headerMain {
+    width: auto;
+  }
+
+  .viewSegment {
+    width: 220px;
+  }
+}
+
 .grid {
   display: flex;
   flex-direction: column;
@@ -356,6 +380,172 @@
     width: 30px;
     height: 168px;
   }
+}
+
+/* ---------- Hafta görünümü ---------- */
+/* <768 kartlar alt alta; ≥768 kalori (geniş) ve kilo yan yana, eşit yükseklikte (grafikler kartın altına oturur). */
+.weekGrid {
+  display: flex;
+  flex-direction: column;
+  gap: calc(16px * var(--dS));
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .weekGrid {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: calc(20px * var(--dS));
+    align-items: stretch;
+  }
+}
+
+/* Kalori çubukları: kolon = değer (16) + 6 + çubuk + 6 + gün adı (16). Hedef çizgisi çubuk tabanından (22 px) çubuk
+   yüksekliğinin hedef oranı kadar yukarıdadır. Kolonlar aralıksız ve kart dolgusuna 10 px taşar: dokunma alanı ≥360 px
+   ekranda 44 px'tir (320'de ≈38 × 148 px; yedi gün tek satırda daha genişleyemez). */
+.wkChart {
+  --wk-pill: 104px;
+  position: relative;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .wkChart {
+    --wk-pill: 148px;
+  }
+}
+
+.wkBars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+  margin: 0 -10px;
+  padding: 0;
+  list-style: none;
+}
+
+.wkBar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+button.wkBar {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wkPill {
+  position: relative;
+  width: 26px;
+  height: var(--wk-pill);
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+@media (min-width: 768px) {
+  .wkPill {
+    width: 30px;
+  }
+}
+
+/* Gelecek gün: dolgusuz, kesik kenarlı (kayıtsız geçmiş gün dolu iç yüzeydir). */
+.wkPillFuture {
+  border: 1px dashed color-mix(in srgb, var(--ink) 30%, transparent);
+  background: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.wkBar:hover .wkPill {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--pri) 40%, transparent);
+  }
+}
+
+.wkTarget {
+  position: absolute;
+  left: -10px;
+  right: -10px;
+  bottom: calc(22px + var(--wk-pill) * var(--wk-target, 0));
+  border-top: 2px dashed color-mix(in srgb, var(--ink) 45%, transparent);
+  pointer-events: none;
+  transition: bottom 600ms var(--ease-premium);
+}
+
+.wkTargetKey {
+  flex: none;
+  width: 18px;
+  border-top: 2px dashed color-mix(in srgb, var(--ink) 45%, transparent);
+}
+
+/* Kilo eğilimi (12 hafta): seçili hafta bandı, taban çizgisi ve her haftanın yuvası; noktalar HTML'dir (yuvarlak kalır),
+   çizgi ölçeklenen SVG'dir (kalınlık sabit). */
+.wtChart {
+  position: relative;
+  height: 112px;
+}
+
+@media (min-width: 768px) {
+  .wtChart {
+    height: 148px;
+  }
+}
+
+.wtBand {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pri) 13%, transparent);
+  transition: left 420ms var(--ease-premium);
+}
+
+.wtBase {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.wtSlot {
+  position: absolute;
+  bottom: -2px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.wtDot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 999px;
+  background: var(--pri);
+}
+
+/* Seçili hafta: büyük, zemin renginde halkalı nokta (renk dışında boyutla da ayrılır). */
+.wtDotSelected {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 4px solid var(--bg2);
+  box-shadow:
+    0 0 0 2px var(--pri),
+    0 6px 14px -6px rgba(65, 40, 130, 0.7);
 }
 
 /* ---------- Kilo paneli kaydırıcısı ---------- */
