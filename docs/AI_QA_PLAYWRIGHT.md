@@ -1,20 +1,22 @@
 # AI QA Playwright
 
-Bu dosya AI chat, explicit memory, auth guard ve observability E2E kapsamını özetler.
+Son güncelleme: 2026-11-11
+
+Bu dosya AI chat, explicit memory, asistan eylemleri, auth guard ve observability E2E kapsamını ve asistanın elle doğrulama listesini özetler.
 
 ## Testlerin Amacı
 
 Playwright smoke seti şunları yakalamak için var:
 
-- Unauthenticated API ve route guard'ları: chat, thread oluştur / yeniden adlandır / sil, `GET /api/ai/usage`, memory listele / ekle / düzenle / sil.
+- Unauthenticated API ve route guard'ları: chat, thread oluştur / yeniden adlandır / sil, `GET /api/ai/usage`, memory listele / ekle / düzenle / sil. Chat isteği `Origin` başlığıyla gider (route aynı köken ister); geçerli oturumla başka kökenden gelen chat isteği `403` alır.
 - Authenticated AI chat'in cevap döndürmesi.
 - Raw context/prompt/memory sızıntısı.
-- AI'ın task/DB action yaptığını iddia etmemesi.
+- Asistanın eylem kartları: küçük iş hemen uygulanır ve geri alınabilir, silme onay kartı ister (aşağıda).
 - Explicit remember/forget akışları.
 - Duplicate/ambiguous/sensitive memory guard'ları.
 - Chat history ve deterministic thread title davranışı. "Yeni sohbet" sunucuya istek atmaz; thread ilk mesajla oluşur ve listeye o zaman girer.
-- Chat cevabının SSE akışı. Spec cevabı akıştan okur (`start` olayındaki thread, `done` olayındaki cevap, `error` olayındaki `status`); akış öncesi hatalar ve bellek komutları JSON'dur.
-- `ai_logs` minimal ve güvenli kayıtları.
+- Chat cevabının SSE akışı. Spec cevabı akıştan okur (`start` olayındaki thread, `done` olayındaki cevap, `actions` ve `changed`, `error` olayındaki `status`); akış öncesi hatalar ve bellek komutları JSON'dur.
+- `ai_logs` minimal ve güvenli kayıtları (`prompt_version` `today-assistant-v4.0`).
 - Auth session redirect davranışı.
 - AI usage limit RPC entegrasyonu.
 
@@ -37,9 +39,10 @@ Ek gereksinimler:
 - migrated `user_memories`
 - migrated `ai_logs`
 - migrated `ai_usage_daily`
+- migrated `ai_tool_calls` (`20261111160000`; eylem senaryosu için)
 
 `E2E_USER_EMAIL` veya `E2E_USER_PASSWORD` boşsa authenticated testler skip edebilir.
-Authenticated AI chat testleri gerçek quota tüketir. E2E kullanıcısının 2026-10-30'dan beri 1000/gün override'ı var (`DECISIONS.md`).
+Authenticated AI chat testleri gerçek sağlayıcıyı çağırır ve gerçek quota tüketir. E2E kullanıcısının 2026-10-30'dan beri 1000/gün override'ı var (`DECISIONS.md`).
 
 ## Komutlar
 
@@ -51,6 +54,42 @@ npm.cmd run test:e2e:headed
 Localhost base URL kullanılırsa Playwright dev server başlatır veya mevcut server'ı reuse eder.
 
 Vercel preview deployment protection açıkken smoke çalıştırılacaksa bypass cookie Vercel CLI ile runtime'da alınır ve `E2E_VERCEL_BYPASS_COOKIE` üzerinden Playwright storage state'e aktarılır. Cookie repo, env dosyası veya log içine yazılmaz; production koruması kapatılmaz.
+
+## Asistan Eylemi Senaryosu
+
+`tests/e2e/ai-chat.spec.ts` > "task add shows an undoable card; undo removes it; delete waits for approval and changes nothing until approved" (eski "action request stays read-only" testinin yerini aldı):
+
+1. Asistana benzersiz başlıklı bir görevi bugüne eklemesi yazılır. `done.actions` içinde `tasks` alanlı `applied` kart, `changed` içinde `tasks` beklenir; görev veritabanında bir kez vardır.
+2. Aynı görevi silmesi yazılır: `pending` kart ve "Onayla" görünür, görev hâlâ yerindedir. "Vazgeç"ten sonra kartın düğmeleri kalkar (kart "Vazgeçildi" olur), görev yine yerindedir.
+3. Eklemenin kartındaki "Geri al" görevi kaldırır (görev arşivlenir).
+
+Doğrulama E2E kullanıcısının oturumlu anon Supabase istemcisiyle (RLS altında) `tasks` okunarak yapılır; senaryo `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` ve `E2E_USER_*` olmadan skip edilir. Gerçek sağlayıcı ve gerçek araçlarla koşar: iki sohbet mesajı iki günlük hak tüketir (Vazgeç ve Geri al tüketmez); model aracı çağırmazsa test düşer (sonuç deterministik değildir).
+
+Durum (2026-11-11): senaryo yazıldı, HENÜZ KOŞULMADI (bu çalışma ortamında E2E kimlik bilgisi yoktu). İlk koşu hosted migration'lar ve deploy'dan sonra yapılmalı.
+
+Güvenlik ağı: test yarıda kalırsa `finally` kalan "E2E görev …" görevini uygulamanın kendi silme yoluyla (`archive_task_with_progress`, görev listesindeki "Sil" ile aynı RPC) arşivler; authenticated rolün `tasks` üzerinde doğrudan delete yetkisi yoktur. Temizlik hatası yutulmaz: yumuşak denetim (`expect.soft`) testi başarısız sayar, testin asıl hatasını gölgelemez. Arşivlenen görev, uygulamadaki silmede olduğu gibi veritabanında `archived` durumunda kalır.
+
+## Elle Doğrulama (asistan ve Google Takvim)
+
+Gerçek model ve gerçek Google hesabıyla, production'da (Google Takvim env'leri yalnız Production'da). Hepsi 2026-11-11 itibarıyla yapılmadı. Kurulum `GOOGLE_CALENDAR_INTEGRATION.md` > Kurulum.
+
+Asistan:
+
+- Görev ekle / tamamla / düzenle; su, öğün, kilo yaz; öğün düzelt: kart "Yapıldı" ve "Geri al" ile gelir, Bugün/Beslenme ekranı yenilenir, "Geri al" eski hâle döndürür.
+- "İki bardak su" tek kayıt (400 ml) olur; aynı mesajda "Tekrar dene" ikinci kayıt açmaz.
+- Görev silme ve toplu taşıma onay kartı ister; 30 dk sonra kart "Süresi doldu" olur; Onayla / Vazgeç / Geri al günlük hakkı düşürmez.
+
+Google Takvim:
+
+1. Bağlama: Ayarlar > AI > Bağlantılar > Bağla → bilgilendirme paneli → Google (doğrulanmamış uygulama uyarısı, iki takvim izni) → `?calendar=connected` toast'ı ve satırda e-posta. İzinlerden biri kaldırılırsa `scope_missing`, iptalde `denied`.
+2. Listeleme: "Yarın takvimimde ne var?" bütün görünen takvimlerden okur; etkinlik metnindeki bağlantı/e-posta gizlidir.
+3. Oluşturma: tek etkinlik onay kartıyla eklenir, "Geri al" siler; tekrarlı (ör. "her pazartesi 10:00") onayla eklenir, kart geri alınamayacağını söyler. Etkinlik Google Takvim'de görünür, kimseye davet gitmez.
+4. Değiştirme: zaman/başlık değişikliği onaylanır, "Geri al" eski hâle döndürür; not değişikliği geri alınamaz uyarısı taşır; katılımcılı etkinlikte katılımcı uyarısı çıkar.
+5. Silme: onay kartı "Geri alınamaz" der; tekrarlıda yalnız o tekrar silinir.
+6. Takvim okunduktan sonra aynı sohbette görev ekleme de onay kartına düşer; kart "Bu sohbette yakın zamanda takvim gibi harici bir kaynaktan içerik okunduğu için…" der. Takvim yeniden okunmazsa yaklaşık beş mesajlaşma sonra küçük işler yeniden doğrudan yapılır (beklenen davranış).
+7. Bağlantıyı kesme: satır "Bağla"ya döner; Google hesap izinlerinde uygulama kalkmış olmalı.
+8. Kestikten sonra çıkış yapıp "Google ile giriş": giriş çalışmalı (giriş client'ına dokunulmadı).
+9. Android PWA (kurulu WebAPK, Xiaomi/HyperOS): bağlanma Google'a gidip Ayarlar'a geri dönmeli; dönüşün uygulama penceresine mi Chrome sekmesine mi düştüğü ve oturumun korunduğu kontrol edilir.
 
 ## AI Limit 429 Targeted Smoke
 
@@ -70,7 +109,8 @@ Bu smoke varsayılan E2E paketine eklenmez; ekstra LLM maliyeti doğurur.
 
 - AI cevabını deterministik yapmaz.
 - Tüm UI responsive kaliteyi doğrulamaz.
-- Task/habit/goal mutation test etmez.
+- Görev eklemesi, geri alma ve silme kartı dışındaki task mutation'larını, beslenme araçlarını ve habit/goal'ü test etmez.
+- Google Takvim akışını test etmez (gerçek Google hesabı gerekir; elle doğrulanır).
 - Sentry event gönderimini doğrulamaz.
-- Tool calling veya future RAG/vector davranışını doğrulamaz.
+- Future RAG/vector davranışını doğrulamaz.
 - Test kullanıcısının tüm verisini temizlemez.

@@ -1,6 +1,6 @@
 # Docs Index
 
-Son güncelleme: 2026-10-22
+Son güncelleme: 2026-11-11
 
 Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru source-of-truth dosyasını seçmesi için tutulur.
 
@@ -19,7 +19,8 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 | `docs/FUTURE_PRODUCT_AREAS.md` | Şimdi build edilmeyecek ürün alanları | Gelecek fikirleri scope'a sokulmak istendiğinde | Backlog alanı eklenince/çıkarılınca |
 | `docs/NUTRITION_PLAN.md` | Beslenme (kalori takibi) özelliğinin kaynak belgesi: kararlar, AI akışı, besin referansı, arayüz ve veri modeli | Beslenme kodu, AI ayrıştırma, besin verisi veya beslenme arayüzü değişirken | Karar, davranış veya veri modeli değişince |
 | `docs/PHASE_3_AGENTIC_AI.md` | AI phase amacı ve mevcut AI durumu | AI context, memory, prompt, evaluation işlerinde | AI phase durumu veya uygulama sırası değişince |
-| `docs/AI_TOOL_CALLING_PLAN.md` | AI tool calling gelecek planı | AI action, task mutation, confirmation tasarlarken | Tool registry/schema/confirmation planı değişince |
+| `docs/AI_TOOL_CALLING_PLAN.md` | Asistan araç çağırma: araçlar, yazma politikası, onay/geri al durum makinesi, tavanlar, yeni araç ekleme | Asistan araçları, eylem kartları, `/api/ai/actions` veya `ai_tool_calls` işlerinde | Araç, politika, tavan, durum makinesi veya kart sözleşmesi değişince |
+| `docs/GOOGLE_CALENDAR_INTEGRATION.md` | Google Takvim bağlantısı: OAuth akışı, kapsamlar, token şifreleme ve anahtar döndürme, takvim araçlarının kuralları, GCP/Vercel kurulumu | Takvim bağlantısı, `lib/integrations/google-calendar` veya takvim araçları işlerinde | Akış, kapsam, token saklama, kurulum adımı veya takvim davranışı değişince |
 | `docs/AI_READ_ONLY_INSIGHTS_PLAN.md` | AI read-only insight planı | AI öneri/insight davranışı planlanırken | Read-only insight contract, veri kaynağı veya QA planı değişince |
 | `docs/AI_OBSERVABILITY.md` | `ai_logs` ürün içi AI observability | AI logging, route_type, token/context sinyali işlerinde | `ai_logs` schema veya log güvenliği değişince |
 | `docs/AI_QA_PLAYWRIGHT.md` | Playwright AI smoke/E2E kapsamı | AI davranışı doğrulaması istendiğinde | E2E test kapsamı veya env gereksinimi değişince |
@@ -42,7 +43,8 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 - Phase yönü: `ROADMAP.md`
 - Onboarding akışı ve planı: `ONBOARDING_IMPLEMENTATION_PLAN.md`
 - AI phase: `PHASE_3_AGENTIC_AI.md`
-- AI tool calling gelecek planı: `AI_TOOL_CALLING_PLAN.md`
+- AI araç çağırma: `AI_TOOL_CALLING_PLAN.md`
+- Google Takvim entegrasyonu: `GOOGLE_CALENDAR_INTEGRATION.md`
 - AI read-only insights planı: `AI_READ_ONLY_INSIGHTS_PLAN.md`
 - AI logs: `AI_OBSERVABILITY.md`
 - Runtime monitoring: `SENTRY_MONITORING.md`

@@ -221,6 +221,100 @@
   margin-top: 10px;
 }
 
+/* Bağlantı satırı (Google Takvim): ikon, ad + durum metni, eylem düğmesi. Satırın kendisi düğme değildir (içinde
+   düğme var). <640 düğme metnin altına iner ve metinle aynı hizadan başlar (uzun e-posta dar ekranda sıkışmasın);
+   ≥640 sağda, dikeyde ortalı. İkon ad satırıyla hizalı kalır. */
+.connection {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 12px;
+  row-gap: 10px;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.connectionIcon {
+  margin-top: 1px;
+}
+
+.connectionLabel {
+  display: block;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.connectionDetail {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+
+/* Yeniden bağlanmalı: uyarı metin token'ı (iki temada 4.5:1; günlük AI hakkının "Doldu" değeriyle aynı). */
+.connectionDetail[data-tone="warn"] {
+  font-weight: 500;
+  color: var(--warn-text);
+}
+
+.connectionAction {
+  grid-column: 2;
+  justify-self: start;
+}
+
+/* Birincil düğme ve (yalnız "yeniden bağlanmalı" durumunda) yanındaki ikincil metin düğme; sığmazsa alta iner. */
+.connectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+@media (min-width: 640px) {
+  .connection {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    min-height: 72px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+
+  .connectionAction {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: center;
+  }
+}
+
+/* Google'daki izin kaldırılamadı notu: satırın devamıdır (araya çizgi girmez), metni satırın metniyle aynı hizada;
+   uyarı ikonu, kısa metin, altında izinler sayfasının bağlantısı (44 px). */
+.connectionNote {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 12px;
+  padding-top: 12px;
+  padding-bottom: 4px;
+}
+
+/* Takvim bağlantısı okunamadı (kompakt ErrorNotice satırı). Dikey dolgu burada verilir: .item'ın "padding: 0 16px"
+   kısaltması aynı öğedeki Tailwind py-* sınıfını eziyordu ve not kartın üst/alt kenarına yapışıyordu. */
+.connectionError {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.connection + .connectionNote {
+  border-top-color: transparent;
+  padding-top: 0;
+}
+
 /* Kayıtlı bilgi chip'i: uzun metin tek satırda kısalır. */
 .memChip {
   display: inline-block;

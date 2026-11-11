@@ -1,5 +1,7 @@
 # AI Read-Only Insights Plan
 
+> Tarihsel plan (2026-06); asistan artık araçlarla veri değiştirir. Güncel durum için `AI_TOOL_CALLING_PLAN.md` ve `PHASE_3_AGENTIC_AI.md`.
+
 Son guncelleme: 2026-06-26
 
 Bu dokuman AI read-only insights fazi icin plan cikarir. Bu branch docs-only'dir; AI route, prompt, database, migration veya UI kodu degistirmez.

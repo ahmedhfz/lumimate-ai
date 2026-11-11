@@ -8,6 +8,7 @@ import { SolarIcon } from "@/components/icons/solar";
 import { useShellAddAction } from "@/components/layout/shell-actions";
 import { useIntroSaved, useOnboarding } from "@/components/onboarding/OnboardingContext";
 import { Button, ErrorNotice, SegmentedControl, useLmReducedMotion, useRetry, useToast } from "@/components/ui/glass";
+import { NUTRITION_CHANGED_EVENT } from "@/lib/events";
 import { getTodayDateKey } from "@/lib/features/date/today-key";
 import { GOAL_LABELS } from "@/lib/features/nutrition/labels";
 import type { MealDraftValues } from "@/lib/features/nutrition/meal-draft";
@@ -286,6 +287,17 @@ export function NutritionScreen() {
   useIntroSaved((flow) => {
     if (flow === "nutrition" || flow === "personal") void reload();
   });
+
+  // Asistan beslenme verisini değiştirdi (su/öğün yazdı ya da geri aldı; lib/events.ts): gün ve hafta yeniden okunur.
+  const reloadWeek = weekData.reload;
+  useEffect(() => {
+    const handleNutritionChanged = () => {
+      void reload();
+      void reloadWeek();
+    };
+    window.addEventListener(NUTRITION_CHANGED_EVENT, handleNutritionChanged);
+    return () => window.removeEventListener(NUTRITION_CHANGED_EVENT, handleNutritionChanged);
+  }, [reload, reloadWeek]);
 
   const openMealAdd = useCallback((meal?: NutritionMeal, method?: MealAddMethod, photo?: File) => {
     setDetail((current) => ({ ...current, open: false }));

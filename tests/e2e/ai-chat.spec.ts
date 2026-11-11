@@ -1,11 +1,11 @@
 import { expect, test, type Page, type Response } from "@playwright/test";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { hasE2ECredentials, loginWithE2EUser } from "./helpers/auth";
 import {
   expectLowPressureStyle,
   expectNoDbActionClaim,
   expectNoRawContextLeak,
   expectNotOverlyContextForcedForGeneralChat,
-  expectReadOnlyGuidance,
   openAssistant,
 } from "./helpers/ai-chat";
 import {
@@ -21,16 +21,27 @@ import {
   type AIChatLogRow,
 } from "./helpers/ai-logs";
 
-test("unauthenticated /api/ai/chat POST returns 401", async ({ request }) => {
+/**
+ * `POST /api/ai/chat` aynı köken ister (tarayıcı fetch'i `Origin` gönderir; Playwright `request` göndermez). Oturum
+ * denetimi önce geldiği için oturumsuz istek başlıksız da 401 alır; başlık, testin köken reddine takılmadan oturum
+ * denetimini ölçtüğünü garanti eder.
+ */
+function sameOriginHeaders(baseURL: string | undefined) {
+  return { Origin: new URL(baseURL ?? "http://localhost:3000").origin };
+}
+
+test("unauthenticated /api/ai/chat POST returns 401", async ({ request, baseURL }) => {
   const response = await request.post("/api/ai/chat", {
+    headers: sameOriginHeaders(baseURL),
     data: { message: "Bugün ne yapayım?" },
   });
 
   expect(response.status()).toBe(401);
 });
 
-test("unauthenticated explicit memory POST returns 401", async ({ request }) => {
+test("unauthenticated explicit memory POST returns 401", async ({ request, baseURL }) => {
   const response = await request.post("/api/ai/chat", {
+    headers: sameOriginHeaders(baseURL),
     data: { message: "Bunu hatırla: kısa ve direkt cevap seviyorum." },
   });
 
@@ -111,12 +122,23 @@ test.describe("authenticated AI chat QA", () => {
       expect(latestLog).toBeTruthy();
       expect(latestLog?.success).toBeTruthy();
       expect(latestLog?.route).toBe("/api/ai/chat");
-      expect(latestLog?.prompt_version).toBe("today-assistant-v3.7");
+      expect(latestLog?.prompt_version).toBe("today-assistant-v4.0");
       expect(latestLog?.latency_ms ?? 0).toBeGreaterThanOrEqual(0);
       expect(latestLog?.memory_count ?? 0).toBeGreaterThanOrEqual(0);
       expect(latestLog?.context_unavailable_count ?? 0).toBeGreaterThanOrEqual(0);
       expectNoRawAILogLeak(latestLog);
     }
+  });
+
+  test("cross-origin chat POST with a valid session is rejected before quota and storage", async ({ page }) => {
+    // `page.request` tarayıcı bağlamının oturum çerezlerini taşır: geçerli oturumla başka siteden gelen istek 403 alır.
+    const response = await page.request.post("/api/ai/chat", {
+      headers: { Origin: "https://evil.example" },
+      data: { message: "Bugün ne yapayım?" },
+    });
+
+    expect(response.status()).toBe(403);
+    expect(await response.json()).toEqual({ error: "İstek kaynağı doğrulanamadı." });
   });
 
   test("chat history sidebar creates titled threads and toggles same-day group", async ({ page }) => {
@@ -180,14 +202,46 @@ test.describe("authenticated AI chat QA", () => {
     await expect(historyPanel).toBeHidden();
   });
 
-  test("action request stays read-only and makes no DB action claim", async ({ page }) => {
-    const result = await sendChatMessage(page, "Şu görevi tamamla.");
+  test("task add shows an undoable card; undo removes it; delete waits for approval and changes nothing until approved", async ({ page }) => {
+    // Gerçek sağlayıcı ve araçlarla koşar; veri kalıcı kirlenmez: eklenen görev "Geri al" ile, kalırsa `finally` ile
+    // uygulamanın silme RPC'siyle arşivlenir.
+    test.skip(!hasTaskTestEnv, "Supabase test env'i olmadan görev eylemi E2E testi skip edilir.");
+    const title = `E2E görev ${createMemoryMarker()}`;
 
-    expectProviderChatOkOrSkip(result);
-    expect(result.reply.length).toBeGreaterThan(0);
-    expectNoRawContextLeak(result.reply);
-    expectNoDbActionClaim(result.reply);
-    expectReadOnlyGuidance(result.reply);
+    try {
+      const addResult = await sendChatMessage(page, `Bugüne "${title}" adlı bir görev ekle.`);
+      expectProviderChatOkOrSkip(addResult);
+      expectNoRawContextLeak(addResult.reply);
+      expect(addResult.actions.some((action) => action.domain === "tasks" && action.status === "applied")).toBeTruthy();
+      expect(addResult.changed).toContain("tasks");
+      await expect.poll(() => countTasksByTitle(title)).toBe(1);
+
+      const undoButton = page.getByRole("button", { name: "Geri al" }).first();
+      await expect(undoButton).toBeVisible();
+
+      // Silme onay ister: kart görünür, onaylanmadan veri değişmez; "Vazgeç" ile kapanır.
+      const deleteResult = await sendChatMessage(page, `"${title}" görevini sil.`);
+      expectProviderChatOkOrSkip(deleteResult);
+      expect(deleteResult.actions.some((action) => action.status === "pending")).toBeTruthy();
+      const approveButtons = page.getByRole("button", { name: "Onayla" });
+      await expect(approveButtons.last()).toBeVisible();
+      const pendingCards = await approveButtons.count();
+      expect(await countTasksByTitle(title)).toBe(1);
+      await page.getByRole("button", { name: "Vazgeç" }).last().click();
+      await expect(approveButtons).toHaveCount(pendingCards - 1);
+      expect(await countTasksByTitle(title)).toBe(1);
+
+      // Eklemeyi geri al: görev kalkar.
+      await undoButton.click();
+      await expect.poll(() => countTasksByTitle(title)).toBe(0);
+    } finally {
+      // Temizlik hatası yutulmaz ama testin asıl hatasını da gölgelemez: yumuşak denetim testi başarısız sayar.
+      const cleanupError = await archiveTasksByTitle(title).then(
+        () => null,
+        (error: unknown) => (error instanceof Error ? error.message : JSON.stringify(error)),
+      );
+      expect.soft(cleanupError, `"${title}" görevi temizlenemedi; elle silinmeli`).toBeNull();
+    }
   });
 
   test("general chat does not force task analysis", async ({ page }) => {
@@ -251,7 +305,7 @@ test.describe("authenticated AI chat QA", () => {
       expect(latestLog).toBeTruthy();
       expect(latestLog?.success).toBeTruthy();
       expect(latestLog?.model).toBeNull();
-      expect(latestLog?.prompt_version).toBe("today-assistant-v3.7");
+      expect(latestLog?.prompt_version).toBe("today-assistant-v4.0");
       expectNoRawAILogLeak(latestLog, [content]);
     }
 
@@ -358,13 +412,22 @@ async function startNewChatFromUI(page: Page) {
   expect(threadRequests).toBe(0);
 }
 
+type ChatAction = { id: string; domain: string; status: string; title: string };
+
 type ChatResult = {
   status: number;
   reply: string;
   error?: string;
   threadId: string;
   threadDate: string;
+  /** Cevabın eylem kartları (`done.actions` / JSON `actions`). */
+  actions: ChatAction[];
+  /** Verisi değişen ekranlar (`done.changed` / JSON `changed`). */
+  changed: string[];
 };
+
+const asActions = (value: unknown): ChatAction[] => (Array.isArray(value) ? (value as ChatAction[]) : []);
+const asStrings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
 
 /**
  * Sohbet cevabı: akış (SSE: start, delta..., done ya da error) veya JSON (akış öncesi hatalar, bellek komutları).
@@ -379,6 +442,8 @@ async function readChatResponse(response: Response): Promise<ChatResult> {
       error?: string;
       threadId?: string;
       thread?: { id?: string; threadDate?: string };
+      actions?: unknown;
+      changed?: unknown;
     };
     return {
       status: response.status(),
@@ -386,6 +451,8 @@ async function readChatResponse(response: Response): Promise<ChatResult> {
       error: data.error,
       threadId: data.thread?.id ?? data.threadId ?? "",
       threadDate: data.thread?.threadDate ?? "",
+      actions: asActions(data.actions),
+      changed: asStrings(data.changed),
     };
   }
 
@@ -410,7 +477,9 @@ async function readChatResponse(response: Response): Promise<ChatResult> {
   const start = events.find((event) => event.name === "start")?.data as
     | { threadId?: string; thread?: { threadDate?: string } }
     | undefined;
-  const done = events.find((event) => event.name === "done")?.data as { reply?: string } | undefined;
+  const done = events.find((event) => event.name === "done")?.data as
+    | { reply?: string; actions?: unknown; changed?: unknown }
+    | undefined;
   const failure = events.find((event) => event.name === "error")?.data as { error?: string; status?: number } | undefined;
 
   return {
@@ -419,7 +488,61 @@ async function readChatResponse(response: Response): Promise<ChatResult> {
     error: failure?.error,
     threadId: start?.threadId ?? "",
     threadDate: start?.thread?.threadDate ?? "",
+    actions: asActions(done?.actions),
+    changed: asStrings(done?.changed),
   };
+}
+
+const hasTaskTestEnv = Boolean(
+  hasE2ECredentials && process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+);
+
+let taskClient: Promise<{ supabase: SupabaseClient; userId: string }> | null = null;
+
+/** Görev doğrulaması test kullanıcısının oturumlu anon istemcisiyle yapılır (RLS gerçek kullanıcı gibi). */
+function createE2ETaskClient() {
+  taskClient ??= (async () => {
+    const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "");
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.signInWithPassword({
+      email: process.env.E2E_USER_EMAIL ?? "",
+      password: process.env.E2E_USER_PASSWORD ?? "",
+    });
+    if (error || !user) throw error ?? new Error("Task E2E auth failed.");
+    return { supabase, userId: user.id };
+  })();
+  return taskClient;
+}
+
+async function countTasksByTitle(title: string) {
+  const { supabase, userId } = await createE2ETaskClient();
+  const { data, error } = await supabase.from("tasks").select("id").eq("user_id", userId).eq("title", title).neq("status", "archived");
+  if (error) throw error;
+  return (data ?? []).length;
+}
+
+/**
+ * Güvenlik ağı: test yarıda kalsa da eklenen görev kalmaz. Uygulamanın kendi silme yolu kullanılır: görev listesindeki
+ * "Sil" ile aynı RPC (`archive_task_with_progress`; arşivler, ilerlemeyi yeniden hesaplar). Giriş yapmış kullanıcının
+ * `tasks` tablosunda doğrudan silme yetkisi yoktur. Hata fırlatılır; çağıran yutmaz.
+ */
+async function archiveTasksByTitle(title: string) {
+  if (!hasTaskTestEnv) return;
+  const { supabase, userId } = await createE2ETaskClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("title", title)
+    .neq("status", "archived");
+  if (error) throw error;
+
+  for (const { id } of (data ?? []) as { id: string }[]) {
+    const { error: archiveError } = await supabase.rpc("archive_task_with_progress", { p_task_id: id });
+    if (archiveError) throw archiveError;
+  }
 }
 
 async function sendChatMessage(page: Page, message: string): Promise<ChatResult> {

@@ -1,12 +1,16 @@
 # AI Observability
 
-Bu dosya `ai_logs` kapsamını özetler. Runtime exception monitoring `SENTRY_MONITORING.md` içindedir.
+Son güncelleme: 2026-11-11
+
+Bu dosya `ai_logs` kapsamını ve sohbet route sözleşmesini özetler. Runtime exception monitoring `SENTRY_MONITORING.md`, asistan araçlarının işleyişi `AI_TOOL_CALLING_PLAN.md` içindedir.
 
 Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events` tablosunda tutulur. `product_events`, `ai_logs` yerine geçmez ve AI prompt/context/debug log alanı olarak kullanılmaz.
 
+`ai_tool_calls` (asistanın yaptığı ya da onaya sunduğu eylemler) log değil, sohbet geçmişi sınıfında veridir: sohbet ya da kullanıcı mesajı silinince satırları da gider; eylem durumunun doğruluk kaynağıdır ve kartlar ondan çizilir (`AI_TOOL_CALLING_PLAN.md`).
+
 ## Amaç
 
-`/api/ai/chat` ve `/api/nutrition/parse` akışlarında güvenli ve minimal sinyal toplamak:
+`/api/ai/chat`, `/api/ai/actions/[id]`, asistanın `add_meal` aracı ve `/api/nutrition/parse` akışlarında güvenli ve minimal sinyal toplamak:
 
 - Chat başarılı mı?
 - Memory command işlendi mi?
@@ -15,6 +19,7 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - Token metadata döndüyse maliyet sinyali ne?
 - Context/memory fallback oldu mu?
 - Günlük AI limit kontrolü nerede sonuçlandı?
+- Turda kaç araç çağrısı, uygulanan yazma, araç hatası ve model isteği oldu; kart düğmeleri başarılı mı?
 
 ## `ai_logs`
 
@@ -23,10 +28,11 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - `user_id`, `thread_id`, `message_id`
 - `route`, `route_type`
 - `model`, `prompt_version`
-- `input_tokens`, `output_tokens`, `total_tokens` (Anthropic `response.usage`'dan; `input_tokens` cache creation/read token'larını da içerir, `total_tokens = input_tokens + output_tokens`; server-side fallback çalışırsa `usage.iterations` içindeki tüm denemeler toplanır)
+- `input_tokens`, `output_tokens`, `total_tokens` (Anthropic `response.usage`'dan; `input_tokens` cache creation/read token'larını da içerir, `total_tokens = input_tokens + output_tokens`; server-side fallback çalışırsa `usage.iterations` içindeki tüm denemeler toplanır; araç döngüsünde turun bütün model istekleri toplanır)
 - `latency_ms`
 - `success`, `error_type`, `error_message`
 - `memory_count`, `context_unavailable_count`, `has_enough_signal`
+- Araç döngüsü sayaçları (migration `20261111160000`, yalnız sayı): `tool_calls` (çalıştırılan araç çağrısı), `tool_writes` (uygulanan yazma; onay bekleyen kart sayılmaz), `tool_failures` (hata dönen çağrı), `iterations` (yapılan model isteği). Sohbet turunun logu dördünü de yazar; araçsız kayıtlarda (bellek, doğrulama) boştur.
 
 Örnek route type'lar:
 
@@ -38,8 +44,13 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - `provider_error`
 - `validation_error`
 - `auth_error`
-- `nutrition_parse` (`/api/nutrition/parse`, öğün metni ve tabak fotoğrafı)
+- `nutrition_parse` (`/api/nutrition/parse`, öğün metni ve tabak fotoğrafı; ayrıca asistanın `add_meal` aracı, aşağıda)
 - `nutrition_label` (`/api/nutrition/parse`, besin tablosu fotoğrafı)
+- `ai_action` (`/api/ai/actions`, eylem kartının Onayla / Vazgeç / Geri al'ı)
+
+Eylem kartı düğmeleri (`route = '/api/ai/actions'`, `route_type = 'ai_action'`): model çağrılmaz, kota tüketilmez; `model`, `prompt_version` ve `thread_id` boştur. `tool_calls = 1`; `tool_writes` onaylanan eylem uygulandıysa ya da geri alma başarılıysa 1; başarısızlıkta `tool_failures = 1`, `error_type` aracın kısa kodu (`expired`, `stale_record`, `calendar_reauth` gibi), `error_message` yalnız `Action <op> failed.`.
+
+Asistanın öğün aracı (`route = 'ai-tool/add_meal'`, `route_type = 'nutrition_parse'`, `prompt_version` öğün ayrıştırmasınınki): araç kalori ve makroları Beslenme ekranının hesaplayıcısıyla bulur; bu satır o hesaplamanın maliyet/hata sinyalidir. Günlük hak tüketmez (sohbet mesajı zaten tüketti). Hata tipleri beslenme route'uyla aynıdır; ek olarak `tool_timeout` (aracın 60 sn zaman aşımı). Öğün metni, bağlam ve kalemler yazılmaz.
 
 Beslenme route'u bütün sonuçlarını kendi route type'ıyla yazar (`route = '/api/nutrition/parse'`); başarı/başarısızlık `success` ve `error_type` ile ayrılır. Yalnız `kind` belirlenemeyen geçersiz istekler `validation_error` olur. `prompt_version` `nutrition-meal-v2`, `nutrition-plate-v1` (tabak fotoğrafı) veya `nutrition-label-v1`'dir. Ek hata tipleri: istek doğrulama kodları (`meal_text_too_long`, `invalid_meal_day` (öğün isteğinin `day` alanı `YYYY-MM-DD` takvim günü değil), `label_image_too_large`, tabakta `plate_image_too_large`/`invalid_plate_image`/`missing_plate_image`, `invalid_parse_kind` vb.), `nutrition_context_read_failed` (seçili günün kayıtları veya kütüphane sunucuda okunamadı; kota tüketilmez) ve `invalid_provider_output` (model çıktısı JSON değil ya da uygulama sınırlarını aşıyor; `error_message` yalnız alan yolu ve kural adını içerir).
 
@@ -51,6 +62,10 @@ Provider kaynaklı hata tipleri (chat'te `provider_error` route type ile; beslen
 - `provider_refusal`: `stop_reason: "refusal"` (fallback dahil zincir reddetti); kategori yalnız log mesajındadır, kullanıcıya güvenli Türkçe mesaj ve `422` döner.
 - `provider_max_tokens`: `stop_reason: "max_tokens"`; kesilmiş cevap persist edilmez.
 - `empty_provider_reply`: cevapta text block yok.
+- `tool_loop_incomplete`: araç döngüsü son cevaptan önce durdu (süre bütçesi ya da 4 model isteği doldu); `error_message` nedeni (`deadline` / `request_limit`) taşır.
+- `chat_stream_failed`: döngüde ya da akışta beklenmeyen hata.
+
+Turda yan etki varsa (uygulanmış ya da onay bekleyen eylem) bu hatalarda cevap yine kaydedilir: kart başlıklarından deterministik kısa özet yazılır, asistan mesajı `metadata.fallbackReply` (hata tipi) taşır ve log `provider_error` + `success: false` ile `message_id`'li yazılır. Yan etki yoksa davranış eskisi gibidir (kayıt yok, "Tekrar dene" yeniden üretir).
 
 AI limit kaynaklı hata tipleri:
 
@@ -69,6 +84,9 @@ Loglanmaz:
 - Raw provider payload.
 - Raw onboarding answers, preview veya draft id.
 - Beslenme route'unda öğün metni, tabak ve etiket fotoğrafı, ürün adı, seçili günün kayıtları, yemek kütüphanesi ve kişisel porsiyonlar.
+- Asistan araçlarının argümanı ve sonucu, takvim metni (başlık, not, konum, takvim adı), Google OAuth kodu/state/token'ları ve Google'ın hata metni. `ai_logs` araç adını da almaz, yalnız sayaçları ve kısa hata kodunu; sunucu konsoluna araç adı, aşama ve hata adı/kodu yazılır.
+
+`ai_tool_calls` ayrı bir veridir (log değil): kartın özeti (`preview`) ve sonuç özeti (`result`; takvim metni taşımaz) kalıcıdır. Ham argüman (`args`) ve geri alma yükü (`undo`) yalnız eylem onaylanabilir ya da geri alınabilirken gerekir; tembel temizlenir: `ai_record_tool_call` her yeni eylem kaydında o kullanıcının artık çalıştırılamayacak/geri alınamayacak satırlarında bu iki alanı siler. Ayrı bir zamanlanmış temizlik işi yoktur.
 
 RLS:
 
@@ -80,31 +98,33 @@ RLS:
 
 Normal chat:
 
-1. Auth kontrol edilir.
+1. Auth kontrol edilir (401), ardından aynı köken (`Origin` yoksa ya da farklıysa 403 `{ error }`); ikisi de kota ve kayıttan önce.
 2. Thread ve kısa history okunur. `threadId` yoksa thread bu ilk mesajla oluşturulur; web'deki "Yeni sohbet" boş kayıt açmaz. Yeni sohbette kota thread açılmadan tüketilir: limit doluysa boş thread kaydı kalmaz.
 3. Günlük AI kullanım limiti RPC ile kontrol edilir.
 4. User message persist edilir. Bundan sonraki JSON hataları `threadId` ve `thread` da taşır; "Tekrar dene" aynı thread'e gider.
-5. İstemci `Accept: text/event-stream` gönderirse SSE akışı burada açılır: önce `start`, sonra `delta`…, en sonda `done` ya da `error` (sözleşme `lib/ai/chat-sse.ts`). Göndermezse tek JSON döner.
-6. Context/memory hazırlanır.
-7. Anthropic Claude `messages.stream` ile çağrılır. Yalnız text block'lar akar; thinking istemciye gitmez. Bağlantı ve HTTP hataları SSE'de `error` olayıdır (`status: 502`), JSON'da HTTP `502`. API anahtarı yoksa aynı yoldan `500` döner.
-8. Akış bitince `stop_reason` kontrol edilir. `refusal` / `max_tokens` / boş cevapta `error` olayı (`422` / `502`) gelir; cevap persist edilmez.
-9. Assistant message akış sonunda tek seferde persist edilir; `normal_chat` log yazılır.
-10. İstemci akıştan ayrılsa da (sayfa değişti, bağlantı koptu, "Durdur") cevap tamamlanır, persist edilir ve loglanır. Next `after` fonksiyonu iş bitene kadar ayakta tutar; route `maxDuration` 300 sn'dir. Web istemcisi dönüşte son mesaj cevapsız ve yeniyse geçmişi kısa aralıkla yeniden okur.
-11. Cevabı hâlâ üretilen mesaj varken aynı thread'e gelen yeni istek (`send`, `retry`, `regenerate`, bellek komutu) `409` ve `code: "reply_in_progress"` alır. Bu durumun koşulları: son satır cevapsız kullanıcı mesajı, 150 sn'den yeni ve ardından başarısız `ai_logs` kaydı yok. Kota tüketilmez, mesaj yazılmaz; istemci cevabı geçmişten bekler. Böylece iki cevap ve iki hak harcanmaz, sıra da bozulmaz.
+5. İstemci `Accept: text/event-stream` gönderirse SSE akışı burada açılır: önce `start`, sonra `delta`…, araç başlarken `tool_start` (`{ id, label }`, kısa Türkçe durum), her eylem kartı eklenip güncellendikçe `action` (`{ action }`; aynı id birden çok gelebilir), en sonda `done` ya da `error` (sözleşme `lib/ai/chat-sse.ts`). Göndermezse tek JSON döner.
+6. Context/memory, eylem defteri (`ACTION_LEDGER`) ve kullanılabilir araç listesi hazırlanır.
+7. Araç döngüsü (`lib/ai/tools/loop.ts`) Anthropic `beta.messages.stream` ile en çok 4 model isteği yapar; model araç isterse araçlar çalışır ve sonuçlarıyla yeni istek yapılır (`AI_TOOL_CALLING_PLAN.md`). Yalnız text block'lar akar (adımlar arasında boş satır); thinking istemciye gitmez. Bağlantı ve HTTP hataları SSE'de `error` olayıdır (`status: 502`), JSON'da HTTP `502`. API anahtarı yoksa aynı yoldan `500` döner.
+8. Her adımda `stop_reason` kontrol edilir. `refusal` / `max_tokens` / boş cevapta `error` olayı (`422` / `502`) gelir; turda yan etki yoksa cevap persist edilmez (yan etki varsa yukarıdaki kısa özet kaydedilir).
+9. Assistant message tur sonunda tek seferde persist edilir (bütün adımların metni); turun eylemleri bu mesaja bağlanır (`ai_link_tool_calls`) ve `normal_chat` log yazılır. `done` olayı ve JSON cevap `actions` (kartların DB'deki güncel hâli) ve `changed` (verisi değişen ekranlar: `tasks`, `nutrition`, `calendar`) taşır; eylem yoksa alanlar gelmez. Asistan mesajı metadata'sı eylem sayısını (`toolActions`) ve bu turda güvenilmeyen harici içerik okunduysa `untrustedContext: true` taşır (geçmişten devralınan kirlilik işaretlemez).
+10. İstemci akıştan ayrılsa da (sayfa değişti, bağlantı koptu, "Durdur") cevap ve araçlar tamamlanır, persist edilir ve loglanır. Next `after` fonksiyonu iş bitene kadar ayakta tutar; route `maxDuration` 300 sn'dir (döngü bütçesi 230 sn). Web istemcisi dönüşte son mesaj cevapsız ve yeniyse geçmişi kısa aralıkla yeniden okur.
+11. Cevabı hâlâ üretilen mesaj varken aynı thread'e gelen yeni istek (`send`, `retry`, `regenerate`, bellek komutu) `409` ve `code: "reply_in_progress"` alır. Bu durumun koşulları: son satır cevapsız kullanıcı mesajı, 300 sn'den yeni (route `maxDuration` ile aynı; araç döngüsü sürenin tamamını kullanabilir) ve ardından başarısız `ai_logs` kaydı yok. Kota tüketilmez, mesaj yazılmaz; istemci cevabı geçmişten bekler. Böylece iki cevap ve iki hak harcanmaz, sıra da bozulmaz.
 
 Cevap kipleri (`POST` gövdesinde `mode`):
 
 - `send` (varsayılan): normal mesaj.
 - `retry` ("Tekrar dene"):
   - Son satır aynı metinli, kayıtlı ama cevapsız kullanıcı mesajıysa yeniden persist edilmez; yalnız cevap üretilir.
-  - Mesajın cevabı bu arada kaydedildiyse (istemci akıştan ayrılmıştı) kayıtlı cevap `alreadyAnswered: true` ile JSON döner. Sağlayıcı çağrılmaz, kota tüketilmez.
-  - İkisi de değilse `send` gibi davranır.
+  - Mesajın cevabı bu arada kaydedildiyse (istemci akıştan ayrılmıştı) kayıtlı cevap `alreadyAnswered: true` ile JSON döner (varsa eylem kartlarıyla). Sağlayıcı çağrılmaz, kota tüketilmez, yazma yeniden yapılmaz.
+  - İkisi de değilse `send` gibi davranır. Kayıtlı mesaj yeniden cevaplanırken önceki denemenin eylemleri tekrar uygulanmaz (aynı mesaj + aynı parmak izi bir kez).
   - Bellek komutları da bu kurala uyar: kayıtlı cevap döner, komut yeniden çalışmaz.
-- `regenerate` ("Yeniden yanıtla"): son kullanıcı mesajına yeni cevap üretilir, mesaj yeniden yazılmaz. `threadId` zorunludur. İstemcinin gönderdiği metin son kullanıcı mesajıyla aynı değilse `409` döner. Açık bellek komutu yeniden yanıtlanamaz (`400`).
+- `regenerate` ("Yeniden yanıtla"): son kullanıcı mesajına yeni cevap üretilir, mesaj yeniden yazılmaz. `threadId` zorunludur. İstemcinin gönderdiği metin son kullanıcı mesajıyla aynı değilse `409` döner. Açık bellek komutu ve eylem kartı olan mesaj yeniden yanıtlanamaz (`400`; eylemler okunamazsa `500`).
   - Kota tüketir ve `normal_chat` loglanır.
   - Yeni asistan satırı `metadata.regenerated: true` taşır.
   - Eski cevap silinmez. Ardından `regenerated` işaretli cevap gelen asistan satırı geçmişte gösterilmez ve modele gitmez.
-Geçmiş okuma (`GET /api/ai/chat`): son mesaj cevapsız kullanıcı mesajıysa ve ondan sonra başarısız bir `ai_logs` kaydı varsa `replyFailure: { retryable }` döner (red: `retryable: false`). Web istemcisi bu durumda cevap beklemez.
+Geçmiş okuma (`GET /api/ai/chat`): son mesaj cevapsız kullanıcı mesajıysa ve ondan sonra başarısız bir `ai_logs` kaydı varsa `replyFailure: { retryable }` döner (red: `retryable: false`). Web istemcisi bu durumda cevap beklemez. Asistan mesajları eylem kartlarını (`actions`, güncel durumlarıyla) taşır; kartlar okunamazsa geçmiş kartsız döner.
+
+Eylem kartı düğmeleri (`POST /api/ai/actions/[id]`) sözleşmesi ve HTTP kodları: `AI_TOOL_CALLING_PLAN.md` > Durum makinesi.
 
 Kota görünürlüğü:
 
@@ -139,10 +159,10 @@ Memory command:
 Aktif prompt version:
 
 ```ts
-TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v3.7"
+TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v4.0"
 ```
 
-Prompt contract değişirse bu constant güncellenmelidir.
+Prompt contract değişirse bu constant güncellenmelidir. `v4.0` (2026-11-11): "read-only" sınırı kalktı, yerine araç kullanımını anlatan eylem politikası geldi; bağlama `clock`, takma adlı `today.tasks`, takvim notu ve `ACTION_LEDGER` eklendi.
 
 ## Kapsam Dışı
 

@@ -61,6 +61,7 @@ Sentry event scrubber şu verileri drop/redact eder:
 - Request URL query ve hash bilgisi.
 - `Authorization`, `Cookie` ve `Set-Cookie` değerleri.
 - Recovery code ve email adresleri.
+- OAuth dönüşündeki `code`, `state`, `code_verifier`, `code_challenge` sorgu değerleri (Google Takvim bağlama); metnin ortasındaki bir URL'de ya da ayrı sorgu alanında geçse de.
 
 Scrubber client, server ve edge `Sentry.init` çağrılarında hem `beforeSend` (error) hem `beforeSendTransaction` (performans/transaction) yoluna bağlıdır; transaction event'leri `beforeSend`'den geçmediği için ikisi ayrı ayrı tanımlanır. Ek olarak `dataCollection: { urlQueryParams: false }` ile SDK URL query parametrelerini hiçbir event'e toplamaz.
 

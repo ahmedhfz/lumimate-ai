@@ -1,6 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { TASK_TIME_ZONE } from "@lumimate/shared";
 import { getDateKey, getTodayDateKey, parseDateKey } from "@/lib/features/date/today-key";
 import { buildPreferenceContext, mapPreferenceRow } from "@/lib/onboarding/preferences";
+import { isGoogleCalendarEnabled } from "@/lib/integrations/google-calendar/config";
+import { readGoogleCalendarStatus, type GoogleCalendarDb } from "@/lib/integrations/google-calendar/store";
+import type { ActionStatus } from "@/lib/ai/tools/action-view";
+import { parseToolCallRow, toActionView } from "@/lib/ai/tools/actions-store";
+import type { CalendarAvailability } from "@/lib/ai/tools/calendar";
+import { aliasFor, type RefTable } from "@/lib/ai/tools/refs";
 
 export type RiskLevel = "low" | "medium" | "high";
 export type CompletionTrend =
@@ -17,10 +24,40 @@ export type BuildUserAIContextParams = {
   supabase: SupabaseClient;
   userId: string;
   date?: string;
+  /**
+   * Turun takma ad tablosu (`turn.refs`). Verilirse `today.tasks` görevleri takma kimlikle (`t1`) listeler; araçlar aynı
+   * görevi aynı turda aynı adla görür. Gerçek kimlik modele gitmez.
+   */
+  refs?: RefTable;
+  /** Turun başladığı an (`clock`); verilmezse şimdi. */
+  now?: Date;
+  /** Takvim durum satırı; verilmezse özellik bayrağından (`isGoogleCalendarEnabled`) okunur. */
+  calendarEnabled?: boolean;
+  /**
+   * Turun takvim durumu (sohbet route'u araçların tur okumasını verir: `calendarAvailability(ctx)`). Verilirse durum
+   * burada ayrıca okunmaz ve `calendarEnabled` yok sayılır; turda bağlantı durumu bir kez okunur.
+   */
+  calendarStatus?: () => Promise<CalendarAvailability>;
+};
+
+/** `today.tasks` satırı: takma kimlik, başlık, durum (todo | in_progress | done), saat ("10:00" ya da "10:00-11:00"). */
+export type TodayTaskContext = {
+  ref: string;
+  title: string;
+  status: string;
+  time: string | null;
+  priority: string | null;
 };
 
 export type UserAIContext = {
   date: string;
+  /** İstanbul saatine göre şimdi: göreli tarihler ("yarın", "cuma") buradan çözülür. */
+  clock: {
+    today: string;
+    weekday: string;
+    time: string;
+    timeZone: string;
+  };
   today: {
     totalTasks: number;
     completedTasks: number;
@@ -28,6 +65,8 @@ export type UserAIContext = {
     completionRate: number;
     criticalPendingTasks: string[];
     nextRecommendedFocus: string | null;
+    /** Yalnız `refs` verildiğinde. */
+    tasks?: TodayTaskContext[];
   };
   weeklyTrend: {
     daysAnalyzed: number;
@@ -61,6 +100,11 @@ export type UserAIContext = {
     taskStreak: number | null;
   };
   preferences: ReturnType<typeof buildPreferenceContext>;
+  /** Takvim özelliği açık ama bağlı değilse ya da yeniden bağlanması gerekiyorsa kısa not; aksi halde alan yok. */
+  calendar?: {
+    status: "not_connected" | "needs_reauth";
+    note: string;
+  };
   behavioralSignals: {
     riskLevel: RiskLevel;
     completionTrend: CompletionTrend;
@@ -84,12 +128,16 @@ type ContextFetchParams = {
   userId: string;
   date: string;
   unavailableSections: string[];
+  refs?: RefTable;
 };
 
 type TaskContextRow = {
+  id: string | null;
   title: string | null;
   status: string | null;
   priority: string | null;
+  start_time: string | null;
+  end_time: string | null;
 };
 
 type WeeklyTaskContextRow = {
@@ -144,6 +192,8 @@ type DailyTaskStats = {
 };
 
 const TASK_TITLE_LIMIT = 120;
+/** `today.tasks` üst sınırı: yoğun günde bile bağlam küçük kalsın. */
+const TODAY_TASK_LIST_LIMIT = 25;
 const HABIT_TITLE_LIMIT = 80;
 const GOAL_TITLE_LIMIT = 120;
 const WEEKLY_TREND_DAYS = 7;
@@ -158,32 +208,40 @@ const PRIORITY_WEIGHT: Record<string, number> = {
 
 export async function buildUserAIContext(params: BuildUserAIContextParams): Promise<UserAIContext> {
   const date = normalizeDateKey(params.date);
+  const clock = buildClock(params.now ?? new Date());
   const unavailableSections: string[] = [];
   const baseParams = {
     supabase: params.supabase,
     userId: params.userId,
     date,
     unavailableSections,
+    refs: params.refs,
   };
 
   try {
     // Bölümler paralel okunur; her alt builder hata durumunda kendi fallback'ini üretir.
-    const [today, weeklyTrend, habits, goals, gamification, preferences] = await Promise.all([
+    const [today, weeklyTrend, habits, goals, gamification, preferences, calendar] = await Promise.all([
       getTodayTaskContext(baseParams),
       getWeeklyTaskTrend(baseParams),
       getHabitContext(baseParams),
       getGoalContext(baseParams),
       getGamificationContext(baseParams),
       getPreferenceContext(baseParams),
+      getCalendarContext(
+        baseParams,
+        params.calendarStatus ?? (() => readCalendarStatus(params.supabase, params.calendarEnabled ?? isGoogleCalendarEnabled())),
+      ),
     ]);
     const contextBase = {
       date,
+      clock,
       today,
       weeklyTrend,
       habits,
       goals,
       gamification,
       preferences,
+      ...(calendar ? { calendar } : {}),
       behavioralSignals: buildBehavioralSignals(today, weeklyTrend),
       unavailableSections,
     };
@@ -204,6 +262,7 @@ export async function buildUserAIContext(params: BuildUserAIContextParams): Prom
     const weeklyTrend = createEmptyWeeklyTrendContext();
     const contextBase = {
       date,
+      clock,
       today,
       weeklyTrend,
       habits: createEmptyHabitContext(),
@@ -225,14 +284,14 @@ async function getTodayTaskContext(params: ContextFetchParams): Promise<UserAICo
   // Today context yalnızca bugünkü task sinyalini taşır; geçmiş analiz weekly builder'a bırakılır.
   const { data, error } = await params.supabase
     .from("tasks")
-    .select("title,status,priority")
+    .select("id,title,status,priority,start_time,end_time")
     .eq("user_id", params.userId)
     .eq("due_date", params.date)
     .neq("status", "archived");
 
   if (error) {
     addUnavailableSection(params.unavailableSections, "tasks_context_unavailable");
-    return createEmptyTodayContext();
+    return createEmptyTodayContext(params.refs ? [] : undefined);
   }
 
   const tasks = ((data ?? []) as TaskContextRow[]).filter((task) => isActiveTaskStatus(task.status));
@@ -255,7 +314,168 @@ async function getTodayTaskContext(params: ContextFetchParams): Promise<UserAICo
     completionRate,
     criticalPendingTasks,
     nextRecommendedFocus: criticalPendingTasks[0] ?? null,
+    ...(params.refs ? { tasks: buildTodayTaskList(tasks, params.refs) } : {}),
   };
+}
+
+/**
+ * Bugünkü görevler takma kimlikle. Sıra deterministiktir (saat, öncelik, başlık): takma adlar her turda aynı sırayla
+ * dağıtılır. Kimliği olmayan satır atlanır (takma ad gerçek bir kayda bağlanmalı).
+ */
+function buildTodayTaskList(tasks: TaskContextRow[], refs: RefTable): TodayTaskContext[] {
+  return tasks
+    .filter((task) => typeof task.id === "string" && task.id.length > 0)
+    .slice()
+    .sort(compareTasksForContext)
+    .slice(0, TODAY_TASK_LIST_LIMIT)
+    .map((task) => ({
+      ref: aliasFor(refs, "task", task.id as string),
+      title: safeText(task.title, TASK_TITLE_LIMIT),
+      status: safeText(task.status, 30),
+      time: formatTaskTime(task.start_time, task.end_time),
+      priority: task.priority ? safeText(task.priority, 20) : null,
+    }));
+}
+
+function compareTasksForContext(left: TaskContextRow, right: TaskContextRow) {
+  const leftTime = left.start_time ?? "99:99";
+  const rightTime = right.start_time ?? "99:99";
+  if (leftTime !== rightTime) return leftTime < rightTime ? -1 : 1;
+  const priority = getPriorityWeight(right.priority) - getPriorityWeight(left.priority);
+  if (priority !== 0) return priority;
+  return safeText(left.title, TASK_TITLE_LIMIT).localeCompare(safeText(right.title, TASK_TITLE_LIMIT), "tr");
+}
+
+/** "10:00:00" → "10:00"; bitiş varsa "10:00-11:30". */
+function formatTaskTime(start: string | null, end: string | null) {
+  const startText = shortTime(start);
+  if (!startText) return null;
+  const endText = shortTime(end);
+  return endText ? `${startText}-${endText}` : startText;
+}
+
+function shortTime(value: string | null) {
+  const match = typeof value === "string" ? /^(\d{2}):(\d{2})/.exec(value) : null;
+  return match ? `${match[1]}:${match[2]}` : null;
+}
+
+const WEEKDAY_FORMAT = new Intl.DateTimeFormat("tr-TR", { weekday: "long", timeZone: TASK_TIME_ZONE });
+const TIME_FORMAT = new Intl.DateTimeFormat("tr-TR", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: TASK_TIME_ZONE,
+});
+
+function buildClock(now: Date): UserAIContext["clock"] {
+  return {
+    today: getDateKey(now),
+    weekday: WEEKDAY_FORMAT.format(now),
+    time: TIME_FORMAT.format(now),
+    timeZone: TASK_TIME_ZONE,
+  };
+}
+
+/** Takvim durumu (route tur okumasını vermediyse): özellik kapalıysa veritabanına gidilmez. Hata fırlatmaz. */
+async function readCalendarStatus(supabase: SupabaseClient, enabled: boolean): Promise<CalendarAvailability> {
+  if (!enabled) return "disabled";
+  try {
+    return (await readGoogleCalendarStatus(supabase as GoogleCalendarDb)).status;
+  } catch {
+    return "unreadable";
+  }
+}
+
+/**
+ * Takvim için tek satırlık durum: yalnız özellik açıkken ve bağlantı yokken ya da yenilenmesi gerekirken. Bağlıysa
+ * araçlar zaten görünür; not eklenmez. Okunamazsa bölüm eksik işaretlenir.
+ */
+async function getCalendarContext(
+  params: ContextFetchParams,
+  readStatus: () => Promise<CalendarAvailability>,
+): Promise<UserAIContext["calendar"] | null> {
+  let status: CalendarAvailability;
+  try {
+    status = await readStatus();
+  } catch {
+    status = "unreadable";
+  }
+
+  if (status === "not_connected") {
+    return {
+      status,
+      note: "Google Takvim bağlı değil; takvime bakmak ya da yazmak için kullanıcı Ayarlar > AI bölümünden bağlamalı.",
+    };
+  }
+  if (status === "needs_reauth") {
+    return {
+      status,
+      note: "Google Takvim bağlantısının yenilenmesi gerekiyor (Ayarlar > AI); o zamana kadar takvim işlemleri yapılamaz.",
+    };
+  }
+  if (status === "unreadable") addUnavailableSection(params.unavailableSections, "calendar_status_unavailable");
+  return null;
+}
+
+/** ACTION_LEDGER satırı: aracın adı, kartın kısa başlığı ve eylemin GÜNCEL durumu. Gerçek kimlik ve ham args yok. */
+export type ActionLedgerEntry = {
+  tool: string;
+  title: string;
+  status: string;
+};
+
+const ACTION_LEDGER_LIMIT = 10;
+
+const LEDGER_STATUS: Record<ActionStatus, string> = {
+  pending: "onay bekliyor",
+  running: "uygulanıyor",
+  applied: "uygulandı",
+  failed: "yapılamadı",
+  rejected: "reddedildi (yapılmadı)",
+  expired: "onay süresi doldu (yapılmadı)",
+  undoing: "geri alınıyor",
+  undone: "geri alındı",
+  undo_failed: "geri alınamadı (uygulanmış durumda)",
+};
+
+/**
+ * Bu sohbetin son 10 eylemi, eskiden yeniye, güncel durumlarıyla (onay, ret, geri alma sonradan uç noktadan gelir; model
+ * önceki turda ne olduğunu buradan bilir). Okunamazsa null (bölüm atlanır). Ham DB hatası loglanmaz, yalnız kodu.
+ */
+export async function buildActionLedger(params: {
+  supabase: SupabaseClient;
+  userId: string;
+  threadId: string;
+  now?: Date;
+}): Promise<ActionLedgerEntry[] | null> {
+  try {
+    const { data, error } = await params.supabase
+      .from("ai_tool_calls")
+      .select("*")
+      .eq("user_id", params.userId)
+      .eq("thread_id", params.threadId)
+      .order("created_at", { ascending: false })
+      .limit(ACTION_LEDGER_LIMIT);
+
+    if (error) {
+      console.error("[ai-context] action_ledger_read_failed", (error as { code?: string }).code ?? "");
+      return null;
+    }
+
+    const now = params.now ?? new Date();
+    return (Array.isArray(data) ? data : [])
+      .flatMap((item) => {
+        const row = parseToolCallRow(item);
+        if (!row) return [];
+        const view = toActionView(row, now);
+        const applied = view.status === "applied" && view.risk === "approval" ? "onaylandı ve uygulandı" : null;
+        return [{ tool: view.tool, title: view.title, status: applied ?? LEDGER_STATUS[view.status] }];
+      })
+      .reverse();
+  } catch {
+    console.error("[ai-context] action_ledger_read_failed", "unexpected");
+    return null;
+  }
 }
 
 async function getWeeklyTaskTrend(params: ContextFetchParams): Promise<UserAIContext["weeklyTrend"]> {
@@ -696,7 +916,7 @@ function buildFocusSuggestion(nextFocus: string | null, fallback: string) {
   return nextFocus ? `Önce "${nextFocus}" görevine odaklan.` : fallback;
 }
 
-function createEmptyTodayContext(): UserAIContext["today"] {
+function createEmptyTodayContext(tasks?: TodayTaskContext[]): UserAIContext["today"] {
   return {
     totalTasks: 0,
     completedTasks: 0,
@@ -704,6 +924,7 @@ function createEmptyTodayContext(): UserAIContext["today"] {
     completionRate: 0,
     criticalPendingTasks: [],
     nextRecommendedFocus: null,
+    ...(tasks ? { tasks } : {}),
   };
 }
 

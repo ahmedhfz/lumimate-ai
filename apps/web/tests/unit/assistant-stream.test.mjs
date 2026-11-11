@@ -39,6 +39,75 @@ test("SSE: CRLF satır sonu ve sonda boş satırı olmayan son olay da okunur; b
   assert.deepEqual(events, [{ event: "error", data: { error: "Lumi'den cevap alınamadı.", status: 502 } }]);
 });
 
+test("SSE: araç ve kart olayları okunur; istemci kartları id ile tekilleştirir, done.actions son durumu yazar", async () => {
+  const { appliedDomains, mergeDomains, parseActionView, parseActionViews, parseChangedDomains, parseToolLabel, upsertActions, withMessageActions } =
+    await import("../../components/assistant/action-model.ts");
+  const thread = { id: "t1", title: null, threadDate: "2026-11-11", createdAt: "", updatedAt: "" };
+  const card = (overrides) => ({
+    id: "a1",
+    tool: "create_task",
+    domain: "tasks",
+    risk: "direct",
+    status: "running",
+    title: "Görev ekle: Raporu bitir",
+    lines: [],
+    warnings: [],
+    undoable: false,
+    ...overrides,
+  });
+  const stream =
+    encodeSseEvent("start", { threadId: "t1", thread, usage: null }) +
+    encodeSseEvent("tool_start", { id: "tu1", label: "Görevlere bakıyor…" }) +
+    encodeSseEvent("action", { action: card({}) }) +
+    encodeSseEvent("action", { action: card({ status: "applied", undoable: true, undoExpiresAt: "2026-11-12T10:00:00.000Z" }) }) +
+    encodeSseEvent("action", { action: card({ id: "w1", domain: "nutrition", status: "applied", title: "Su ekle: 250 ml" }) }) +
+    encodeSseEvent("delta", { text: "Ekledim." }) +
+    encodeSseEvent("done", {
+      reply: "Ekledim.",
+      threadId: "t1",
+      thread,
+      messageId: "m1",
+      usage: null,
+      actions: [card({ id: "w1", domain: "nutrition", status: "applied", title: "Su ekle: 250 ml", undoable: true })],
+      changed: ["nutrition", "tasks"],
+    });
+
+  const events = [];
+  const parser = createSseParser((event) => events.push(event));
+  for (let index = 0; index < stream.length; index += 5) parser.push(stream.slice(index, index + 5));
+  parser.flush();
+  assert.deepEqual(
+    events.map((event) => event.event),
+    ["start", "tool_start", "action", "action", "action", "delta", "done"],
+  );
+  assert.equal(parseToolLabel(events[1].data.label), "Görevlere bakıyor…");
+
+  // İstemcinin akış işleyişi (use-assistant-chat.ts): kart gelince cevap açılır, aynı id güncellenir, done birleşir.
+  let messages = [{ id: "u1", role: "user", content: "Rapor görevini ve suyu ekle" }];
+  let turnActions = [];
+  for (const event of events) {
+    if (event.event === "action") {
+      const view = parseActionView(event.data.action);
+      turnActions = upsertActions(turnActions, [view]);
+      messages = withMessageActions(messages, "assistant-1", [view], { create: true });
+    } else if (event.event === "done") {
+      const doneActions = parseActionViews(event.data.actions) ?? [];
+      messages = withMessageActions(messages, "assistant-1", doneActions);
+      turnActions = upsertActions(turnActions, doneActions);
+      assert.deepEqual(mergeDomains(parseChangedDomains(event.data.changed), appliedDomains(turnActions)), ["tasks", "nutrition"]);
+    }
+  }
+  const reply = messages.at(-1);
+  assert.equal(reply.id, "assistant-1");
+  assert.deepEqual(
+    reply.actions.map((view) => [view.id, view.status, view.undoable]),
+    [
+      ["a1", "applied", true],
+      ["w1", "applied", true],
+    ],
+  );
+});
+
 test("kota özeti: kalan hak eksiye düşmez, sıfırlanma İstanbul gece yarısıdır", () => {
   const now = new Date("2026-11-02T20:59:00.000Z"); // İstanbul 23:59
   assert.equal(nextAIUsageResetAt(now), "2026-11-02T21:00:00.000Z");

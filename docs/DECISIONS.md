@@ -68,6 +68,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Dashboard protection server-side yapılır.
 - Geçerli session varsa root/login tekrar login istemeden `/dashboard/today` akışına gider (login'de güvenli `next` varsa oraya).
 - 2026-11-11: Oturumsuz dashboard isteği girişe istenen adresle gider (`/login?next=`); e-posta/şifre ve Google girişinden sonra oraya dönülür (kısayol ve paylaşım hedefi kaybolmasın). Yalnız aynı origin'deki güvenli yollar kabul edilir (`ARCHITECTURE.md` > Auth). Kayıt ve e-posta doğrulama hedefi taşımaz.
+- 2026-11-11: Google Takvim bağlantısı girişteki Google OAuth client'ını ve Supabase `provider_token`'ını kullanmaz; ayrı GCP projesinde ayrı client'tır (AI > Google Takvim kararı). Takvim işi Supabase Auth'un Google provider ayarlarına dokunmaz.
 - Ayrı `Beni hatırla` checkbox'ı kullanılmaz; session persistence Supabase Auth/cookie akışına bırakılır.
 - Raw provider error mesajları kullanıcıya direkt gösterilmez; güvenli Türkçe mesajlara map edilir.
 - SMTP/OAuth ayarları repo kodundan yorumlanmaz; Supabase Dashboard ve canlı smoke ile doğrulanır.
@@ -117,16 +118,20 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Yeni adlı RPC'ler `create_task_with_id` ve `add_water_log_with_id` satırın birincil anahtarını istemcinin ürettiği UUID olarak alır. Aynı kullanıcı aynı kimlikle yeniden çağırırsa hiçbir şey değişmez ve mevcut kayıt döner (cevabı kaybolan istek ikinci kayıt üretmez; arşivlenmiş görev de geri gelmez). Kimlik başka kullanıcının satırındaysa `23505` ile reddedilir, o satır okunmaz ve değişmez.
   - Ayrı bir `client_request_id` kolonu yerine birincil anahtar seçildi: istemci kaydın gerçek kimliğini baştan bilir, kuyruktaki bağlı yazmalar (eklenen görevi tamamlamak) ve ekrandaki liste anahtarı eşleme tutmadan aynı kimliği kullanır; sayfa kapanıp açılınca kaybolacak geçici kimlik eşlemesi yoktur. Bedeli: var olan bir kimliğin başka kullanıcıya ait olduğu çakışma hatasından anlaşılabilir; UUID tahmin edilemediği için kabul edildi.
   - Mevcut `create_task_with_label` ve `add_water_log` imzaları ve gövdeleri değişmedi (mobil ve AI araçları kullanıyor); overload da eklenmedi. Tekrarlı görev oluşturma kuyruğa alınmadı (ilk örneği ve sonrakileri sunucu üretir), çevrimdışıyken internet ister.
+- 2026-11-11 asistan eylemleri ve takvim bağlantısı (`20261111160000_create_ai_tool_calls`, `20261111160100_add_google_calendar_connections`):
+  - `ai_tool_calls` log değil sohbet verisidir: sohbet ya da kullanıcı mesajı silinince satır da gider. Kullanıcı `ai_messages`'a Data API'den yazabildiği için eylem durumunun doğruluk kaynağı bu tablodur; authenticated yalnız select eder, yazmalar `app_private` RPC'leri ve durum makinesiyle yapılır. Ham `args`/`undo` tembel temizlenir (ayrı zamanlanmış iş yok).
+  - Takvim bağlantısı `app_private.google_calendar_connections`'tadır: Data API rollerine kapalı, yalnız oturum sahibinin kendi satırına dokunan security definer RPC'ler (`20261019120000` deseni).
+  - Yeni araç migration istemez (`tool_name` enum değil).
 
 ## AI
 
 - Provider Anthropic Claude API'dir; 2026-10'da Gemini'den taşındı çünkü planlanan kalori takibi de Claude structured output kullanacak ve tek sağlayıcı tercih edildi. Resmi `@anthropic-ai/sdk` ile server-side API route üzerinden çağrılır.
-- `ANTHROPIC_API_KEY` yalnız server-side kalır. Chat modeli `ANTHROPIC_MODEL` env'inden okunur, varsayılan `claude-sonnet-5-5`. 2026-10-19 kararı: kısa sohbet için Opus gereksiz, Sonnet maliyeti yarıya indirir. Öğün, tabak fotoğrafı ve etiket ayrıştırma ayrı route'ta (`/api/nutrition/parse`) doğruluk için `ANTHROPIC_NUTRITION_MODEL` env'ini, boşsa `claude-opus-5-5` modelini kullanır. Model değişikliği kod değişikliği gerektirmez.
-- Claude Opus 5.5'te thinking kapatılamaz ve sampling parametreleri kabul edilmez; kısa chat `output_config.effort: "low"` ve 16000 `max_tokens` ile çalışır, cevap uzunluğunu system prompt sınırlar. SDK isteği serverless süre sınırına sığması için 60 sn timeout ve 1 retry ile sınırlanır.
-- `ANTHROPIC_MODEL`, `output_config.effort` destekleyen güncel nesil bir model olmalıdır (varsayılan Sonnet 5.5; Opus 5.5 ve Haiku 5.5 de uyumludur). Effort desteklemeyen eski modeller (ör. Haiku 4.5) her istekte 400 döner.
-- Safety classifier reddi için server-side fallback (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`) açıktır; fallback desteklemeyen bir modelde istek yalnız seçili modelde çalışır. Nihai `refusal` ve `max_tokens` cevapları kullanıcıya güvenli Türkçe hata olarak döner ve `provider_error` loglanır.
+- `ANTHROPIC_API_KEY` yalnız server-side kalır. Chat modeli `ANTHROPIC_MODEL` env'inden okunur. 2026-10-19 kararı: kısa sohbet için Opus gereksiz, varsayılan `claude-sonnet-5-5`. 2026-11-11: varsayılan `claude-haiku-5-5` oldu (env ile değiştirilebilir). Öğün, tabak fotoğrafı ve etiket ayrıştırma ayrı route'ta (`/api/nutrition/parse`) doğruluk için `ANTHROPIC_NUTRITION_MODEL` env'ini, boşsa `claude-opus-5-5` modelini kullanır. Model değişikliği kod değişikliği gerektirmez.
+- Sohbet isteği thinking `adaptive` (açıkça yazılır), `output_config.effort: "low"` ve 16000 `max_tokens` ile çalışır; sampling parametreleri gönderilmez, cevap uzunluğunu system prompt sınırlar. Thinking ve effort tur içinde sabittir (araç döngüsünde önbellek ve düşünme blokları korunsun). SDK isteği serverless süre sınırına sığması için 60 sn timeout ve 1 retry ile sınırlanır.
+- `ANTHROPIC_MODEL`, `output_config.effort` destekleyen güncel nesil bir model olmalıdır (varsayılan Haiku 5.5; Sonnet 5.5 ve Opus 5.5 de uyumludur). Effort desteklemeyen eski modeller (ör. Haiku 4.5) her istekte 400 döner.
+- Safety classifier reddi için server-side fallback (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`) destekleyen modellerde açıktır. Haiku ailesine bu alanlar hiç gönderilmez: Haiku 5.5'te fallback yoktur (`"default"` etkisiz, liste biçimi 400). Nihai `refusal` ve `max_tokens` cevapları kullanıcıya güvenli Türkçe hata olarak döner ve `provider_error` loglanır.
 - AI chat auth gerektirir.
-- AI task/plan mutate etmez ve mutate ettiğini iddia etmez.
+- AI task/plan mutate etmez ve mutate ettiğini iddia etmez (2026-11-11'de yerini aşağıdaki araç çağırma kararları aldı; yapmadığı işi yaptım demez kuralı sürer).
 - Explicit Memory v1 yalnızca açık hatırla/unut komutlarıyla çalışır.
 - Onboarding cevapları memory değil preference olarak ele alınır; `user_memories` onboarding için kullanılmaz.
 - AI context `user_preferences` alanını compact label context olarak okuyabilir; raw onboarding answers, preview veya draft id AI prompt'una gitmez.
@@ -143,7 +148,20 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - `refund_ai_daily_usage` authenticated kullanıcıya açık değildir; kullanıcı tarafından direkt RPC ile quota düşürülemez.
 - AI chat history tabloları user-owned RLS ile korunur. `ai_messages.role` DB tarafında `user` ve `assistant` ile sınırlıdır. Mevcut SSR route authenticated Supabase client ile yazdığı için DB direct insert ile route insert'i aynı rolde görünür; bu nedenle `assistant` metadata sahteleme riski cost doğurmaz ama history/observability kirliliği olarak accepted limitation kabul edilir.
 - Explicit memory aktif kayıt limiti kullanıcı başına 50'dir; soft-delete edilmiş kayıtlar limite dahil değildir.
-- Tool calling production-ready değildir; kullanıcı onayı, backend validation, RLS ve ownership kontrolü olmadan data mutation yapılmaz.
+- Tool calling production-ready değildir; kullanıcı onayı, backend validation, RLS ve ownership kontrolü olmadan data mutation yapılmaz (2026-11-11'de yerini aşağıdaki kararlar aldı; backend validation, RLS ve ownership kuralı sürer).
+- 2026-11-11 asistan araç çağırma (kullanıcı kararları; işleyiş `AI_TOOL_CALLING_PLAN.md`):
+  - Asistan araçlarla görev, beslenme ve Google Takvim verisini okur ve değiştirir. Küçük işler (görev ekle/tamamla/düzenle; su, öğün, kilo kaydı; öğün düzeltme) doğrudan uygulanır ve geri alınabilir. Silme, toplu taşıma ve takvime her yazma onay kartı ister. Onay kartı 30 dakika geçerli, geri al 24 saat açıktır.
+  - Onaydan sonra çalışan şey kartta gösterilenin aynısıdır (saklanan args); model araya girmez. Onay, ret ve geri al günlük AI hakkı harcamaz ve sohbet modelini çağırmaz.
+  - Öğün değerlerini sohbet modeli tahmin etmez: asistan aracı mevcut öğün hesaplayıcısını çağırır, ek günlük hak düşülmez.
+  - Model gerçek kimlik görmez; kayıtlar tur içi takma adlarla anılır.
+  - Takvim metni güvenilmeyen harici içeriktir: temizlenmiş ve işaretli olarak modele gider; okunduğu turda ve okunduğu cevap sohbet geçmişi penceresinde (son 10 mesaj) kaldıkça bütün yazmalar onaya düşer. İşaret zincirlenmez (kalıcı zincir istenmedi): cevap pencereden çıkınca küçük işler yeniden doğrudan yapılır.
+  - Kendi araçlarımız yazıldı; hazır entegrasyon katmanı ya da yeni bağımlılık eklenmedi.
+  - Hedef ve alışkanlık araçları yok (yazma RPC'leri yok). Tekrar kuralı kuran araç, WhatsApp taslağı ve Notion/Todoist sonraki adımdır. Yürütücü zamanlanmış kaynaktan çağrılmaya hazırdır (o kaynakta her yazma onaya düşer) ama bağlanmadı.
+- 2026-11-11 Google Takvim (ayrıntı `GOOGLE_CALENDAR_INTEGRATION.md`):
+  - Kullanıcının Google'da görünen bütün takvimleri okunur; yazma her zaman onaylıdır. Davetli eklenmez, yazmalar `sendUpdates=none` ile gider. Kullanıcının düzenleyebildiği katılımcılı etkinlik onayla değiştirilebilir ve silinebilir. Basit tekrar oluşturulabilir. Silme, tekrarlı oluşturma ve not değişikliği geri alınamaz. Eşitleme/webhook yoktur: takvim istenince okunur.
+  - Bağlantı ayrı bir GCP projesindeki ayrı OAuth client'ıyla kurulur; giriş client'ına ve Supabase `provider_token` yoluna dokunulmaz. Neden: Google'ın iptal uç noktası projedeki bütün izinleri düşürür; aynı projede takvimi kesmek girişi de bozabilirdi.
+  - Kişisel kullanım (100 kullanıcıdan az) olduğu için Google doğrulaması yapılmaz; yayın durumu "In production" olmalıdır ("Testing"de refresh token 7 günde düşer).
+  - Refresh token uygulamada AES-256-GCM ile şifrelenir (kullanıcıya bağlı AAD) ve `app_private` tablosunda tutulur; service-role ve Supabase Vault kullanılmaz; access token saklanmaz.
 
 ## Teknik
 

@@ -1,8 +1,8 @@
 import { NextResponse, after } from "next/server";
 import type Anthropic from "@anthropic-ai/sdk";
 import * as Sentry from "@sentry/nextjs";
-import type { Json } from "@lumimate/shared";
-import { createAIChatLog } from "@/lib/ai/ai-logger";
+import { TASK_TIME_ZONE, type Json } from "@lumimate/shared";
+import { createAIChatLog, type AIToolLogCounters } from "@/lib/ai/ai-logger";
 import {
   CHAT_SSE_CONTENT_TYPE,
   SSE_KEEPALIVE,
@@ -17,24 +17,41 @@ import {
   consumeAIUsage,
   toAIUsageSummary,
 } from "@/lib/ai/rate-limit";
-import { buildUserAIContext } from "@/lib/ai/context-builder";
+import { buildActionLedger, buildUserAIContext } from "@/lib/ai/context-builder";
 import { buildUserMemoryContext } from "@/lib/ai/memory-builder";
 import { handleExplicitMemoryCommand, isExplicitMemoryCommand } from "@/lib/ai/memory-service";
 import {
   type AiMessageRow,
+  DEFAULT_CHAT_MODEL,
   LUMI_REPLY_FAILED_MESSAGE,
   MAX_USER_MESSAGE_LENGTH,
   TODAY_ASSISTANT_PROMPT_VERSION,
+  buildActionLedgerMessage,
   buildTodayAssistantRequest,
   buildUserAIContextMessage,
   buildUserMemoryContextMessage,
   createClaudeClient,
   describeProviderError,
   describeReplyFailure,
-  resolveAssistantReply,
   toClaudeMessages,
-  toTokenUsage,
 } from "@/lib/ai/today-assistant";
+import type { ActionView, ToolDomain } from "@/lib/ai/tools/action-view";
+import { linkToolCalls, listToolCallsForThread, toActionView, type ToolCallRow } from "@/lib/ai/tools/actions-store";
+import { calendarAvailability } from "@/lib/ai/tools/calendar";
+import {
+  buildActionSummaryReply,
+  changedDomains,
+  hasSideEffects,
+  readActionsForUserMessage,
+  runAssistantLoop,
+  type AssistantLoopResult,
+  type LoopClient,
+  type LoopEnd,
+} from "@/lib/ai/tools/loop";
+import { createTurnState } from "@/lib/ai/tools/policy";
+import { toAnthropicTools, toolRegistry } from "@/lib/ai/tools/registry";
+import type { ToolContext } from "@/lib/ai/tools/types";
+import { rejectCrossOriginRequest } from "@/lib/security/same-origin";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/supabase/session-user";
 import {
@@ -50,9 +67,9 @@ import {
   type ChatThreadSummary,
 } from "@/lib/ai/chat-threads";
 
-const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL?.trim() || "claude-sonnet-5-5";
-// Akış + düşünme + istemci ayrıldıktan sonra `after()` ile tamamlanan kayıt: sağlayıcı isteği 60 sn zaman aşımı ve bir
-// yeniden denemeyle ~2 dk sürebilir. Vercel Fluid'de (Hobby dahil) üst sınır ve projenin varsayılanı 300 sn.
+const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL?.trim() || DEFAULT_CHAT_MODEL;
+// Akış + düşünme + araç döngüsü (en fazla 4 model isteği, döngü bütçesi 230 sn) + istemci ayrıldıktan sonra `after()` ile
+// tamamlanan kayıt. Vercel Fluid'de (Hobby dahil) üst sınır ve projenin varsayılanı 300 sn.
 export const maxDuration = 300;
 const MAX_CONTEXT_MESSAGES = 10;
 const CHAT_HISTORY_PAGE_SIZE = 1000;
@@ -65,9 +82,9 @@ const HISTORY_READ_FAILED_MESSAGE = "Sohbet geçmişi okunamadı.";
 const REPLY_IN_PROGRESS_MESSAGE = "Lumi hâlâ önceki mesajı yanıtlıyor. Cevap birazdan burada görünecek.";
 /**
  * Cevapsız son kullanıcı mesajı bu kadar yeniyse (ve ardından başarısız log yoksa) cevabı hâlâ üretiliyor olabilir: istemci
- * akıştan ayrılsa da sunucu cevabı tamamlar. Sağlayıcı isteği 60 sn zaman aşımı ve bir yeniden denemeyle sürebilir.
+ * akıştan ayrılsa da sunucu cevabı tamamlar. Araç döngüsü route süresinin tamamını kullanabilir: `maxDuration` ile aynı.
  */
-const REPLY_IN_FLIGHT_WINDOW_MS = 150_000;
+const REPLY_IN_FLIGHT_WINDOW_MS = 300_000;
 
 /**
  * send: yeni mesaj. retry: "Tekrar dene"; mesaj kaydedilip cevapsız kaldıysa (sağlayıcı hatası, kopan bağlantı) yeniden
@@ -107,6 +124,13 @@ type ReplyJob = {
   responseThread: ChatThreadSummary;
   /** Cevaplanan kullanıcı mesajı (kaydedilmiş haliyle). */
   message: string;
+  /**
+   * Kayıtlı kullanıcı mesajının id'si: turun eylemleri buna bağlanır (idempotency çapası). Yoksa yazma araçları
+   * `missing_action_anchor` ile reddedilir, okumalar çalışır.
+   */
+  userMessageId: string | null;
+  /** "Tekrar dene": kayıtlı mesaj yeniden cevaplanıyor (önceki denemenin eylemleri olabilir). */
+  reusedUserMessage: boolean;
   /** Mesajdan önceki geçmiş, eskiden yeniye. */
   historyRows: AiMessageRow[];
   startedAt: number;
@@ -116,7 +140,9 @@ type ReplyJob = {
   request: Request;
 };
 
-type ReplyOutcome = { ok: true; reply: string; messageId: string | null } | { ok: false; error: string; status: number };
+type ReplyOutcome =
+  | { ok: true; reply: string; messageId: string | null; actions: ActionView[]; changed: ToolDomain[] }
+  | { ok: false; error: string; status: number };
 
 function cleanUserMessage(value: unknown) {
   return typeof value === "string" ? value.trim().slice(0, MAX_USER_MESSAGE_LENGTH) : "";
@@ -226,7 +252,7 @@ function getMemoryActionFallback(message: ChatHistoryMessageRow, previousMessage
   };
 }
 
-function mapChatHistoryMessages(messages: ChatHistoryMessageRow[]) {
+function mapChatHistoryMessages(messages: ChatHistoryMessageRow[], actionsByMessage: Map<string, ActionView[]> = new Map()) {
   return messages.flatMap((message, index) => {
     // "Yeniden yanıtla" eski cevabın ardına yenisini yazar (metadata.regenerated): eski cevap gösterilmez.
     const next = messages[index + 1];
@@ -236,6 +262,7 @@ function mapChatHistoryMessages(messages: ChatHistoryMessageRow[]) {
 
     const memoryAction = getMemoryActionFromMetadata(message.metadata) ?? getMemoryActionFallback(message, messages[index - 1] ?? null);
     const memoryReply = message.role === "assistant" && (isMemoryCommandReply(message.metadata) || memoryAction !== null);
+    const actions = message.role === "assistant" ? actionsByMessage.get(message.id) : undefined;
 
     return [
       {
@@ -245,9 +272,68 @@ function mapChatHistoryMessages(messages: ChatHistoryMessageRow[]) {
         createdAt: message.created_at,
         memoryAction,
         ...(memoryReply ? { memoryReply: true } : {}),
+        // Eylem kartları (güncel durum, süresi dolmuşluk sunucuda hesaplanır). Varsa "Yeniden yanıtla" sunulmaz.
+        ...(actions && actions.length > 0 ? { actions } : {}),
       },
     ];
   });
+}
+
+/**
+ * Eylem kartları asistan mesajına bağlanır: `assistant_message_id` doluysa ona; bağ yazılamamışsa (link hatası) kartın
+ * kullanıcı mesajının hemen ardından gelen asistan mesajına. Kullanıcı mesajı cevapsız kaldıysa (ardından yeni mesaj
+ * geldi) kart hiçbir cevaba eklenmez.
+ */
+function groupActionsByAssistantMessage(messages: ChatHistoryMessageRow[], rows: ToolCallRow[], now: Date) {
+  const answerOf = new Map<string, string>();
+  messages.forEach((message, index) => {
+    const next = messages[index + 1];
+    if (message.role === "user" && next?.role === "assistant") answerOf.set(message.id, next.id);
+  });
+
+  const grouped = new Map<string, ActionView[]>();
+  for (const row of rows) {
+    const target = row.assistant_message_id ?? answerOf.get(row.user_message_id);
+    if (!target) continue;
+    grouped.set(target, [...(grouped.get(target) ?? []), toActionView(row, now)]);
+  }
+  return grouped;
+}
+
+/**
+ * Geçmiş penceresindeki (son `MAX_CONTEXT_MESSAGES` mesaj) bir cevap güvenilmeyen harici içerik (takvim metni) okuyarak
+ * üretildiyse o metin modele geçmiş olarak gider: bu turun bütün yazmaları da onaya düşer
+ * (`createTurnState({ tainted: true })`). Devralınan kirlilik bu turun cevabını işaretlemez (zincir yok): işaretli cevap
+ * pencereden çıkınca etki biter.
+ */
+function hasUntrustedHistory(rows: AiMessageRow[]) {
+  return rows.some(
+    (row) =>
+      row.role === "assistant" &&
+      typeof row.metadata === "object" &&
+      row.metadata !== null &&
+      (row.metadata as { untrustedContext?: unknown }).untrustedContext === true,
+  );
+}
+
+/** JSON ve `done` olayında eylem alanları: boşsa hiç gönderilmez. */
+function actionFields(actions: ActionView[], changed: ToolDomain[]) {
+  return {
+    ...(actions.length > 0 ? { actions } : {}),
+    ...(changed.length > 0 ? { changed } : {}),
+  };
+}
+
+/** Kullanıcı mesajının bağlı eylemi var mı ("Yeniden yanıtla" reddi). Okunamazsa hata: emin olunamıyorsa izin verilmez. */
+async function userMessageHasActions(supabase: AiSupabaseClient, userId: string, userMessageId: string) {
+  const { data, error } = await supabase
+    .from("ai_tool_calls")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("user_message_id", userMessageId)
+    .limit(1);
+
+  return { hasActions: Array.isArray(data) && data.length > 0, error };
 }
 
 async function readThreadChatHistoryMessages(supabase: AiSupabaseClient, userId: string, threadId: string) {
@@ -502,84 +588,230 @@ function keepAliveUntil(work: Promise<unknown>) {
   }
 }
 
-async function recordProviderFailure(job: ReplyJob, providerError: unknown, contextSignals: ContextSignals) {
-  const failure = describeProviderError(providerError);
+/** Model cevabının tamamlanamama nedeni: log/Sentry ayrıntısı ve kullanıcıya gidecek güvenli metin. */
+type TurnFailure = {
+  errorType: string;
+  errorMessage: string;
+  userMessage: string;
+  httpStatus: number;
+  /** Bağlantı/HTTP hatası (log modeli istenen model; token yok) mı, sağlayıcının verdiği cevap mı. */
+  source: "provider" | "reply" | "loop";
+  providerStatus?: number;
+  logDetails?: unknown;
+};
 
-  logAiChatError(`anthropic.${failure.errorType}`, failure.logDetails);
-  captureAIChatException({
-    errorType: failure.errorType,
-    status: failure.status,
-    ...contextSignals,
-  });
-  await createAIChatLog({
-    supabase: job.supabase,
-    userId: job.userId,
-    threadId: job.threadId,
-    routeType: "provider_error",
-    model: CLAUDE_MODEL,
-    promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
-    latencyMs: getLatencyMs(job.startedAt),
-    success: false,
-    errorType: failure.errorType,
-    errorMessage: failure.errorMessage,
-    ...contextSignals,
-  });
+function describeLoopFailure(end: LoopEnd): TurnFailure | null {
+  switch (end.kind) {
+    case "completed":
+      return end.text ? null : { ...describeReplyFailure({ status: "empty" }), source: "reply" };
+    case "refusal":
+      return { ...describeReplyFailure({ status: "refusal", category: end.category }), source: "reply" };
+    case "max_tokens":
+      return { ...describeReplyFailure({ status: "max_tokens" }), source: "reply" };
+    case "provider_error": {
+      const failure = describeProviderError(end.error);
+      return {
+        errorType: failure.errorType,
+        errorMessage: failure.errorMessage,
+        userMessage: LUMI_REPLY_FAILED_MESSAGE,
+        httpStatus: 502,
+        source: "provider",
+        providerStatus: failure.status,
+        logDetails: failure.logDetails,
+      };
+    }
+    case "incomplete":
+      return {
+        errorType: "tool_loop_incomplete",
+        errorMessage: `Tool loop stopped before a final reply (${end.reason}).`,
+        userMessage: LUMI_REPLY_FAILED_MESSAGE,
+        httpStatus: 502,
+        source: "loop",
+      };
+    case "internal_error":
+      return {
+        errorType: "chat_stream_failed",
+        errorMessage: "Chat stream failed unexpectedly.",
+        userMessage: LUMI_REPLY_FAILED_MESSAGE,
+        httpStatus: 500,
+        source: "loop",
+        logDetails: end.error,
+      };
+  }
 }
 
-/** Tamamlanan sağlayıcı cevabını doğrular, kaydeder ve loglar (akışlı ve akışsız istek aynı yoldan geçer). */
-async function completeReply(
-  job: ReplyJob,
-  claudeResponse: Anthropic.Beta.BetaMessage,
-  { signals: contextSignals, memoryContextUnavailable }: ReplyContext,
-): Promise<ReplyOutcome> {
-  const { supabase, userId, threadId } = job;
-  const servedModel = claudeResponse.model || CLAUDE_MODEL;
-  const tokenUsage = toTokenUsage(claudeResponse.usage);
-  const assistantReply = resolveAssistantReply(claudeResponse);
+function loopCounters(loop: AssistantLoopResult): AIToolLogCounters {
+  return { ...loop.telemetry };
+}
 
-  if (assistantReply.status !== "ok") {
-    const failure = describeReplyFailure(assistantReply);
+/** Adımlar boyunca toplanan token kullanımı; hiç cevap gelmediyse log'a token yazılmaz (bugünkü sağlayıcı hatası gibi). */
+function loopTokenUsage(loop: AssistantLoopResult) {
+  return loop.lastMessage ? loop.usage : {};
+}
 
+/** Konsol (ham sağlayıcı yükü olmadan) ve Sentry: prompt, bağlam ve araç verisi hiçbir zaman eklenmez. */
+function reportTurnFailure(failure: TurnFailure, loop: AssistantLoopResult, contextSignals: ContextSignals) {
+  if (failure.source === "provider") {
+    logAiChatError(`anthropic.${failure.errorType}`, failure.logDetails);
+  } else if (failure.source === "reply") {
     logAiChatError(`anthropic.${failure.errorType}`, {
-      stopReason: claudeResponse.stop_reason,
-      model: servedModel,
-      messageId: claudeResponse.id,
+      stopReason: loop.lastMessage?.stopReason ?? null,
+      model: loop.servedModel ?? CLAUDE_MODEL,
+      messageId: loop.lastMessage?.id ?? null,
     });
-    captureAIChatException({
-      errorType: failure.errorType,
-      ...contextSignals,
-    });
-    await createAIChatLog({
-      supabase,
-      userId,
-      threadId,
-      routeType: "provider_error",
-      model: servedModel,
-      promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
-      ...tokenUsage,
-      latencyMs: getLatencyMs(job.startedAt),
-      success: false,
-      errorType: failure.errorType,
-      errorMessage: failure.errorMessage,
-      ...contextSignals,
-    });
-
-    return { ok: false, error: failure.userMessage, status: failure.httpStatus };
+  } else {
+    logAiChatError(failure.errorType === "chat_stream_failed" ? "stream.unexpected" : failure.errorType, failure.logDetails ?? "");
   }
 
-  const reply = assistantReply.text;
+  if (failure.errorType !== "chat_stream_failed") {
+    captureAIChatException({ errorType: failure.errorType, status: failure.providerStatus, ...contextSignals });
+  }
+}
+
+/** Sağlayıcı ve araç döngüsü için hazırlanan tur: bağlam, tur durumu (takma adlar) ve araç dizisi. */
+type PreparedTurn = {
+  client: LoopClient;
+  ctx: ToolContext;
+  tools: Anthropic.Beta.BetaTool[];
+  messages: Anthropic.Beta.BetaMessageParam[];
+  replyContext: ReplyContext;
+};
+
+/**
+ * Bağlam ve tur durumu hazırlanır. Tur durumu bağlamdan önce kurulur: bugünkü görevler takma adla (`t1`) verilir ve
+ * araçlar aynı görevi aynı turda aynı adla görür. Araç dizisi bağlamla paralel hazırlanır ve tur boyunca sabittir.
+ */
+async function prepareTurn(job: ReplyJob, apiKey: string): Promise<PreparedTurn> {
+  const now = new Date();
+  const turn = createTurnState({ tainted: hasUntrustedHistory(job.historyRows) });
+  const ctx: ToolContext = { db: job.supabase, userId: job.userId, now, timeZone: TASK_TIME_ZONE, origin: "chat", turn };
+
+  // App state, memory ve eylem defteri ayrı builder'lardan gelir; biri düşerse diğerleri chat akışını bozmaz. Takvim
+  // notu, takvim araçlarının tur okumasını kullanır: bağlantı durumu turda bir kez okunur.
+  const [aiContext, memoryContext, actionLedger, tools] = await Promise.all([
+    buildUserAIContext({
+      supabase: job.supabase,
+      userId: job.userId,
+      date: job.responseThread.threadDate,
+      refs: turn.refs,
+      now,
+      calendarStatus: () => calendarAvailability(ctx),
+    }),
+    buildUserMemoryContext({
+      supabase: job.supabase,
+      userId: job.userId,
+      latestMessage: job.message,
+    }),
+    buildActionLedger({ supabase: job.supabase, userId: job.userId, threadId: job.threadId, now }),
+    toAnthropicTools(ctx, toolRegistry),
+  ]);
+  const userContext = [
+    buildUserAIContextMessage(aiContext),
+    buildUserMemoryContextMessage(memoryContext),
+    ...(actionLedger && actionLedger.length > 0 ? [buildActionLedgerMessage(actionLedger)] : []),
+  ].join("\n\n");
+
+  return {
+    client: createClaudeClient(apiKey),
+    ctx,
+    tools,
+    messages: toClaudeMessages(job.historyRows, job.message, userContext),
+    replyContext: {
+      signals: {
+        memoryCount: memoryContext.memories.length,
+        contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
+        hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
+      },
+      memoryContextUnavailable: memoryContext.unavailable,
+    },
+  };
+}
+
+type TurnSink = {
+  onText?: (text: string) => void;
+  onToolStart?: (event: { id: string; label: string }) => void;
+  onAction?: (action: ActionView) => void;
+};
+
+/** Araç döngüsü çalışır, sonuç kaydedilir ve loglanır (akışlı ve akışsız istek aynı yoldan geçer). */
+async function runTurn(job: ReplyJob, prepared: PreparedTurn, sink: TurnSink = {}): Promise<ReplyOutcome> {
+  const loop = await runAssistantLoop({
+    client: prepared.client,
+    buildRequest: (input) =>
+      buildTodayAssistantRequest(CLAUDE_MODEL, input.messages, { tools: input.tools, toolChoice: input.toolChoice }),
+    messages: prepared.messages,
+    ctx: prepared.ctx,
+    anchors: { threadId: job.threadId, userMessageId: job.userMessageId },
+    registry: toolRegistry,
+    tools: prepared.tools,
+    onText: sink.onText,
+    onToolStart: sink.onToolStart,
+    onAction: sink.onAction,
+  });
+
+  return finalizeTurn(job, prepared, loop);
+}
+
+/**
+ * Döngü sonucunu kaydeder. Model cevabı geldiyse o (bütün adımların metni); gelmediyse ve turda yan etki yoksa bugünkü
+ * hata yolu (kayıt yok, "Tekrar dene" yeniden üretir). Yan etki varsa (uygulanmış ya da bekleyen eylem) tur HER ZAMAN
+ * kayıtlı bir asistan mesajıyla biter: deterministik kısa özet yazılır ve eylemler ona bağlanır; "Tekrar dene" hak
+ * harcamadan kayıtlı cevabı döner, yazma iki kez yapılmaz.
+ */
+async function finalizeTurn(job: ReplyJob, prepared: PreparedTurn, loop: AssistantLoopResult): Promise<ReplyOutcome> {
+  const { supabase, userId, threadId } = job;
+  const { signals: contextSignals, memoryContextUnavailable } = prepared.replyContext;
+  const servedModel = loop.servedModel || CLAUDE_MODEL;
+  const tokenUsage = loopTokenUsage(loop);
+  const counters = loopCounters(loop);
+  const failure = describeLoopFailure(loop.end);
+  const sideEffects = hasSideEffects(loop.actions);
+
+  if (failure) {
+    reportTurnFailure(failure, loop, contextSignals);
+
+    if (!sideEffects) {
+      // Başarısız log, cevapsız kalan mesajın "hâlâ yanıtlıyor" sayılmasını önler (isReplyInFlight).
+      await createAIChatLog({
+        supabase,
+        userId,
+        threadId,
+        routeType: "provider_error",
+        model: failure.source === "provider" ? CLAUDE_MODEL : servedModel,
+        promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+        ...tokenUsage,
+        latencyMs: getLatencyMs(job.startedAt),
+        success: false,
+        errorType: failure.errorType,
+        errorMessage: failure.errorMessage,
+        ...contextSignals,
+        ...counters,
+      });
+
+      return { ok: false, error: failure.userMessage, status: failure.httpStatus };
+    }
+  }
+
+  const reply =
+    failure || loop.end.kind !== "completed"
+      ? buildActionSummaryReply(loop.actions, { interrupted: loop.end.kind !== "completed" })
+      : loop.end.text;
   const { data: assistantMessage, error: assistantMessageError } = await insertAssistantMessage({
     supabase,
     threadId,
     userId,
     content: reply,
     model: servedModel,
-    tokenCount: tokenUsage.totalTokens,
+    tokenCount: loop.lastMessage ? loop.usage.totalTokens : null,
     metadata: {
       source: "today",
       memoryContextUnavailable,
       memoryCount: contextSignals.memoryCount,
       ...(job.regenerated ? { regenerated: true } : {}),
+      ...(loop.actions.length > 0 ? { toolActions: loop.actions.length } : {}),
+      // Yalnız bu turda harici içerik okunduysa (devralınan kirlilik işaretlemez; bkz. hasUntrustedHistory).
+      ...(prepared.ctx.turn.externalRead ? { untrustedContext: true } : {}),
+      ...(failure ? { fallbackReply: failure.errorType } : {}),
     },
   });
 
@@ -602,28 +834,40 @@ async function completeReply(
       errorType: "assistant_message_insert_failed",
       errorMessage: "Assistant message insert failed.",
       ...contextSignals,
+      ...counters,
     });
 
     return { ok: false, error: LUMI_REPLY_SAVE_FAILED_MESSAGE, status: 500 };
   }
 
   const messageId = (assistantMessage?.id as string | undefined) ?? null;
+  let actions = loop.actions;
+
+  // Eylemler cevaba bağlanır (önceki denemenin bağlanmamış eylemleri dahil) ve kartlar DB'deki güncel haliyle döner:
+  // kullanıcı tur sürerken kartı onayladıysa o hali.
+  if (messageId && job.userMessageId && (loop.actions.length > 0 || job.reusedUserMessage)) {
+    const linked = await linkToolCalls(supabase, job.userMessageId, messageId);
+    if (!linked.ok) logAiChatError("ai_tool_calls.link", linked.error.code);
+    actions = (await readActionsForUserMessage(supabase, userId, job.userMessageId, new Date())) ?? loop.actions;
+  }
 
   await createAIChatLog({
     supabase,
     userId,
     threadId,
     messageId,
-    routeType: "normal_chat",
+    routeType: failure ? "provider_error" : "normal_chat",
     model: servedModel,
     promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
     ...tokenUsage,
     latencyMs: getLatencyMs(job.startedAt),
-    success: true,
+    success: !failure,
+    ...(failure ? { errorType: failure.errorType, errorMessage: failure.errorMessage } : {}),
     ...contextSignals,
+    ...counters,
   });
 
-  return { ok: true, reply, messageId };
+  return { ok: true, reply, messageId, actions, changed: changedDomains(actions) };
 }
 
 /**
@@ -650,48 +894,6 @@ async function logMissingProviderConfig(job: ReplyJob) {
   });
 }
 
-/** Bağlam hazırlanır ve Claude akışı başlatılır. `onText` yalnız text block parçalarını alır (thinking gitmez). */
-async function startProviderStream(job: ReplyJob, apiKey: string, onText?: (text: string) => void) {
-  // App state ve memory ayrı builder'lardan gelir; biri düşerse diğeri chat akışını bozmaz.
-  const [aiContext, memoryContext] = await Promise.all([
-    buildUserAIContext({
-      supabase: job.supabase,
-      userId: job.userId,
-      date: job.responseThread.threadDate,
-    }),
-    buildUserMemoryContext({
-      supabase: job.supabase,
-      userId: job.userId,
-      latestMessage: job.message,
-    }),
-  ]);
-  const userContext = [buildUserAIContextMessage(aiContext), buildUserMemoryContextMessage(memoryContext)].join("\n\n");
-  const claudeMessages = toClaudeMessages(job.historyRows, job.message, userContext);
-  const replyContext: ReplyContext = {
-    signals: {
-      memoryCount: memoryContext.memories.length,
-      contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
-      hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
-    },
-    memoryContextUnavailable: memoryContext.unavailable,
-  };
-
-  const providerStream = createClaudeClient(apiKey).beta.messages.stream(
-    buildTodayAssistantRequest(CLAUDE_MODEL, claudeMessages),
-  );
-  const finalMessage = providerStream.finalMessage() as Promise<Anthropic.Beta.BetaMessage>;
-  // Hata çağıranda (bağlanırken ya da akış sonunda) ele alınır; erken reddedilen söz sahipsiz kalmasın.
-  finalMessage.catch(() => undefined);
-
-  if (onText) {
-    providerStream.on("text", (text) => {
-      if (text) onText(text);
-    });
-  }
-
-  return { providerStream, finalMessage, replyContext };
-}
-
 const SSE_HEADERS = {
   "Content-Type": `${CHAT_SSE_CONTENT_TYPE}; charset=utf-8`,
   "Cache-Control": "no-cache, no-transform",
@@ -701,8 +903,9 @@ const SSE_HEADERS = {
 
 /**
  * Akış, kullanıcı mesajı kaydedilip kota tüketilir tüketilmez açılır (`start`): istemci isteğin kabul edildiğini ve sohbeti
- * hemen öğrenir. Bağlam, sağlayıcı bağlantısı ve cevap akışın içinde gelir; bu aşamadaki hatalar `error` olayıdır
- * (`status`: 500 yapılandırma, 502 sağlayıcı, 422 red). İstemci ayrılınca yazma durur, sağlayıcı akışı ve kayıt sürer.
+ * hemen öğrenir. Bağlam, sağlayıcı bağlantısı ve cevap akışın içinde gelir: `delta`, araç başlarken `tool_start`, her
+ * eylem kartı için `action`, sonda `done` (kartlar ve değişen ekranlarla) ya da `error` (`status`: 500 yapılandırma,
+ * 502 sağlayıcı, 422 red). İstemci ayrılınca yazma durur; araç döngüsü ve kayıt arka planda sürer.
  */
 function streamReply(job: ReplyJob, apiKey: string | null) {
   const encoder = new TextEncoder();
@@ -745,21 +948,12 @@ function streamReply(job: ReplyJob, apiKey: string | null) {
         return;
       }
 
-      const { providerStream, finalMessage, replyContext } = await startProviderStream(job, apiKey, (text) =>
-        send("delta", { text }),
-      );
-      let claudeResponse: Anthropic.Beta.BetaMessage;
-
-      try {
-        await providerStream.withResponse();
-        claudeResponse = await finalMessage;
-      } catch (providerError) {
-        await recordProviderFailure(job, providerError, replyContext.signals);
-        send("error", { error: LUMI_REPLY_FAILED_MESSAGE, status: 502 });
-        return;
-      }
-
-      const outcome = await completeReply(job, claudeResponse, replyContext);
+      const prepared = await prepareTurn(job, apiKey);
+      const outcome = await runTurn(job, prepared, {
+        onText: (text) => send("delta", { text }),
+        onToolStart: (event) => send("tool_start", event),
+        onAction: (action) => send("action", { action }),
+      });
 
       if (outcome.ok) {
         send("done", {
@@ -768,6 +962,7 @@ function streamReply(job: ReplyJob, apiKey: string | null) {
           thread: job.responseThread,
           messageId: outcome.messageId,
           usage: job.usage,
+          ...actionFields(outcome.actions, outcome.changed),
         });
       } else {
         send("error", { error: outcome.error, status: outcome.status });
@@ -820,18 +1015,8 @@ async function answerWithClaude(job: ReplyJob): Promise<Response> {
     return threadErrorResponse(job, LUMI_UNAVAILABLE_MESSAGE, 500);
   }
 
-  const { providerStream, finalMessage, replyContext } = await startProviderStream(job, apiKey);
-  let claudeResponse: Anthropic.Beta.BetaMessage;
-
-  try {
-    await providerStream.withResponse();
-    claudeResponse = await finalMessage;
-  } catch (providerError) {
-    await recordProviderFailure(job, providerError, replyContext.signals);
-    return threadErrorResponse(job, LUMI_REPLY_FAILED_MESSAGE, 502);
-  }
-
-  const outcome = await completeReply(job, claudeResponse, replyContext);
+  const prepared = await prepareTurn(job, apiKey);
+  const outcome = await runTurn(job, prepared);
 
   if (!outcome.ok) {
     return threadErrorResponse(job, outcome.error, outcome.status);
@@ -843,6 +1028,7 @@ async function answerWithClaude(job: ReplyJob): Promise<Response> {
     thread: job.responseThread,
     messageId: outcome.messageId,
     usage: job.usage,
+    ...actionFields(outcome.actions, outcome.changed),
   });
 }
 
@@ -934,16 +1120,23 @@ export async function GET(request: Request) {
 
   const historyRows = messages ?? [];
   const lastRow = historyRows.at(-1);
-  const replyFailure =
+  const [replyFailure, toolCalls] = await Promise.all([
     lastRow?.role === "user"
-      ? await readLastReplyFailure(supabase, user.id, activeThreadResult.thread.id, lastRow.created_at)
-      : null;
+      ? readLastReplyFailure(supabase, user.id, activeThreadResult.thread.id, lastRow.created_at)
+      : Promise.resolve(null),
+    historyRows.length > 0 ? listToolCallsForThread(supabase, user.id, activeThreadResult.thread.id) : null,
+  ]);
+
+  // Kartlar okunamazsa geçmiş kartsız döner (sohbet yine okunur); "Yeniden yanıtla"yı sunucu ayrıca reddeder.
+  if (toolCalls && !toolCalls.ok) logAiChatError("ai_tool_calls.history_read", toolCalls.error.code);
+  const actionsByMessage =
+    toolCalls?.ok && toolCalls.value.length > 0 ? groupActionsByAssistantMessage(historyRows, toolCalls.value, new Date()) : undefined;
 
   return NextResponse.json({
     threadId: activeThreadResult.thread.id,
     selectedDate: activeThreadResult.thread.threadDate,
     threads,
-    messages: mapChatHistoryMessages(historyRows),
+    messages: mapChatHistoryMessages(historyRows, actionsByMessage),
     ...(replyFailure ? { replyFailure } : {}),
   });
 }
@@ -1037,6 +1230,20 @@ async function regenerateReply({
     return errorResponse("Bu mesaj yeniden yanıtlanamaz.", 400);
   }
 
+  // Eylem içeren cevap yeniden yanıtlanamaz: yeni cevap aynı mesaja başka bir yazma yapabilir, eski kartlar asılı kalır.
+  if (lastUserMessage.id) {
+    const { hasActions, error: actionsError } = await userMessageHasActions(supabase, userId, lastUserMessage.id);
+
+    if (actionsError) {
+      await logHistoryReadFailure(supabase, userId, thread.id, startedAt, actionsError);
+      return historyError();
+    }
+
+    if (hasActions) {
+      return errorResponse("Bu mesaj yeniden yanıtlanamaz.", 400);
+    }
+  }
+
   const { data: earlierMessages, error: earlierError } = await supabase
     .from("ai_messages")
     .select("id,role,content,created_at,metadata")
@@ -1063,6 +1270,8 @@ async function regenerateReply({
     threadId: thread.id,
     responseThread: thread,
     message: lastUserMessage.content,
+    userMessageId: lastUserMessage.id ?? null,
+    reusedUserMessage: false,
     historyRows: ((earlierMessages ?? []) as AiMessageRow[]).reverse(),
     startedAt,
     usage: consumed.usage,
@@ -1074,13 +1283,20 @@ async function regenerateReply({
 
 export async function POST(request: Request) {
   const startedAt = Date.now();
-  const body = await request.json().catch(() => null);
   const { supabase, user } = await getAuthenticatedUser();
 
   if (!user) {
     return errorResponse("Oturum bulunamadı.", 401);
   }
 
+  // Çerezli oturumla veri yazabilen uç nokta (asistan araçları): CSRF'e karşı istek uygulamanın kendi kökeninden gelmeli.
+  // Oturumdan sonra (/api/ai/actions ile aynı sıra), gövde, kota, mesaj kaydı ve sağlayıcıdan önce: 403 `{ error }`.
+  const crossOrigin = rejectCrossOriginRequest(request);
+  if (crossOrigin) {
+    return crossOrigin;
+  }
+
+  const body = await request.json().catch(() => null);
   const mode = readChatMode(body?.mode);
   const message = cleanUserMessage(body?.message);
   const requestedThreadId = cleanThreadId(body?.threadId);
@@ -1166,6 +1382,11 @@ export async function POST(request: Request) {
   if (retrying && latestRow?.role === "assistant" && rowBeforeLatest?.role === "user" && rowBeforeLatest.content === message) {
     const memoryAction = getMemoryActionFromMetadata(latestRow.metadata);
     const memoryReply = isMemoryCommand || isMemoryCommandReply(latestRow.metadata) || memoryAction !== null;
+    // Cevabın eylem kartları da döner (istemci tur bitmeden ayrılmıştı); yazma yeniden yapılmaz.
+    const actions =
+      !memoryReply && rowBeforeLatest.id
+        ? ((await readActionsForUserMessage(supabase, user.id, rowBeforeLatest.id, new Date())) ?? [])
+        : [];
 
     return NextResponse.json({
       reply: latestRow.content,
@@ -1175,6 +1396,7 @@ export async function POST(request: Request) {
       alreadyAnswered: true,
       ...(memoryReply ? { memoryReply: true } : {}),
       ...(memoryAction ? { memoryAction } : {}),
+      ...actionFields(actions, changedDomains(actions)),
     });
   }
 
@@ -1198,15 +1420,24 @@ export async function POST(request: Request) {
     usage = consumed.usage;
   }
 
+  // Kayıtlı kullanıcı mesajının id'si turun eylemlerinin çapasıdır ("Tekrar dene" aynı mesaja aynı yazmayı yapmaz).
+  let userMessageId: string | null = reuseSavedMessage ? (latestRow?.id ?? null) : null;
+
   if (!reuseSavedMessage) {
-    const { error: userMessageError } = await supabase.from("ai_messages").insert({
-      thread_id: threadId,
-      user_id: user.id,
-      role: "user",
-      content: message,
-      model: CLAUDE_MODEL,
-      metadata: { source: "today" },
-    });
+    const { data: userMessageRow, error: userMessageError } = await supabase
+      .from("ai_messages")
+      .insert({
+        thread_id: threadId,
+        user_id: user.id,
+        role: "user",
+        content: message,
+        model: CLAUDE_MODEL,
+        metadata: { source: "today" },
+      })
+      .select("id")
+      .single();
+
+    userMessageId = (userMessageRow?.id as string | undefined) ?? null;
 
     if (userMessageError) {
       logAiChatError("ai_messages.user_insert", userMessageError);
@@ -1306,6 +1537,8 @@ export async function POST(request: Request) {
     threadId,
     responseThread,
     message,
+    userMessageId,
+    reusedUserMessage: reuseSavedMessage,
     historyRows: [...historyRows].reverse(),
     startedAt,
     usage,

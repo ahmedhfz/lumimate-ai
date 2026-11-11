@@ -4,15 +4,18 @@ import { SolarIcon } from "@/components/icons/solar";
 import { useEntryReady } from "@/components/progress/use-entry-ready";
 import { Button, ErrorNotice, LiquidTube, useRetry } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
+import { CalendarConnectionSection } from "./CalendarConnectionSection";
 import { preferenceDefs, preferenceOptionLabel, type PreferenceKey } from "./settings-data";
 import { RowChevron, SettingsSection } from "./settings-ui";
 import { aiUsageValue, useAiUsage } from "./use-ai-usage";
+import type { CalendarConnectionApi } from "./use-calendar-connection";
 import type { useMemories, usePreferences } from "./use-settings-data";
 import styles from "./settings.module.css";
 
-// Ayarlar → AI: AI ve Bellek (günlük AI hakkı yatay cam tüpte, kayıtlı bilgiler), AI tercihleri (6 satır →
-// seçenek paneli). Her genişlikte tek kolon; satırlar kartın kenarına uzanır, ince çizgiyle ayrılır. Prototipteki "Lumi'yi
-// kişiselleştir" giriş kartı yalnız başlık ve açıklama taşıdığı için kaldırıldı (sekme ve sayfa başlığı aynı şeyi söyler).
+// Ayarlar → AI: AI ve Bellek (günlük AI hakkı yatay cam tüpte, kayıtlı bilgiler), Bağlantılar (Google Takvim;
+// CalendarConnectionSection), AI tercihleri (6 satır → seçenek paneli). Her genişlikte tek kolon; satırlar kartın
+// kenarına uzanır, ince çizgiyle ayrılır. Prototipteki "Lumi'yi kişiselleştir" giriş kartı yalnız başlık ve açıklama
+// taşıdığı için kaldırıldı (sekme ve sayfa başlığı aynı şeyi söyler).
 // "Belleği kullan" anahtarı backend'de olmadığı için yok (SPEC §8); bunun yerine Lumi'nin ne zaman kaydettiği tek
 // cümleyle grubun altında yazılır (panelde tekrar edilmez).
 
@@ -21,6 +24,8 @@ const visibleChipCount = 6;
 type AiSettingsProps = {
   memories: ReturnType<typeof useMemories>;
   preferences: ReturnType<typeof usePreferences>;
+  /** Google Takvim bağlantısı ("Bağlantılar" bölümü; özellik kapalıysa bölüm gizli). */
+  calendar: CalendarConnectionApi;
   /** focusAdd: boş durumdaki "Bilgi ekle" (panel ekleme alanına odaklı açılır). */
   onOpenMemory: (focusAdd?: boolean) => void;
   onOpenPreference: (key: PreferenceKey) => void;
@@ -165,18 +170,20 @@ function UsageRow() {
   );
 }
 
-export function AiSettings({ memories, preferences, onOpenMemory, onOpenPreference }: AiSettingsProps) {
+export function AiSettings({ memories, preferences, calendar, onOpenMemory, onOpenPreference }: AiSettingsProps) {
   return (
     <div className="mt-d-22 flex min-w-0 flex-col gap-d-20">
       <SettingsSection
         id="settings-ai-memory"
         title="AI ve Bellek"
         delay={60}
-        footer="Lumi yalnız sen “Bunu hatırla” dediğinde yeni bilgi kaydeder."
+        footer="Lumi belleğine yalnız sen “Bunu hatırla” dediğinde yeni bilgi ekler."
       >
         <UsageRow />
         <MemoryOverview memories={memories} onOpenMemory={onOpenMemory} />
       </SettingsSection>
+
+      <CalendarConnectionSection calendar={calendar} delay={80} />
 
       <SettingsSection id="settings-ai-preferences" title="AI tercihleri" delay={100}>
         <PreferenceRows preferences={preferences} onOpenPreference={onOpenPreference} />

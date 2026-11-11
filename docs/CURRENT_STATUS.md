@@ -1,6 +1,6 @@
 # Current Status
 
-Son güncelleme: 2026-10-30
+Son güncelleme: 2026-11-11
 
 Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.md`, kararlar `DECISIONS.md`, env/deployment doğrulamaları `ENVIRONMENT_STATUS.md`, phase yönü `ROADMAP.md` içindedir.
 
@@ -11,7 +11,16 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - Business logic, auth, AI cost guard, observability ve mevcut MVP flow'larını sağlam tutma.
 - Onboarding implementation repo tarafında tamamlandı; hosted Supabase onboarding migration apply ve MCP smoke bu branch'te geçti.
 - Kullanıcı isteğiyle yapılan liquid glass web redesign'ı `redesign/liquid-glass` dalında uygulandı; commit/PR yok. Durum aşağıdaki "Liquid Glass Redesign (2026-10-22)" bölümündedir.
-- Payment, tool calling, AI DB mutation, Clerk migration veya eski migration rewrite yok.
+- Payment, Clerk migration veya eski migration rewrite yok. Asistanın araç çağırması (AI'ın veri yazması dahil) `feat/agentik-asistan` dalında hazır, yayında değil (aşağıda).
+
+## Asistan Eylemleri ve Google Takvim (2026-11-11)
+
+- Kapsam: asistan araçlarla görev, beslenme ve Google Takvim verisini okur ve değiştirir; işler cevabın altında "Geri al" / "Onayla" kartlarıyla görünür. Google Takvim Ayarlar > AI > Bağlantılar'dan ayrı bir OAuth akışıyla bağlanır. İşleyiş `AI_TOOL_CALLING_PLAN.md`, takvim `GOOGLE_CALENDAR_INTEGRATION.md`, kararlar `DECISIONS.md` > AI.
+- Durum: kod `feat/agentik-asistan` dalında hazır ve `main` ile birleştirildi; PR açılmadı.
+- Hosted'a uygulanmadı: `20261111160000_create_ai_tool_calls` ve `20261111160100_add_google_calendar_connections` hosted'da yok; web deploy'undan önce uygulanmalı (`ENVIRONMENT_STATUS.md`).
+- Google tarafı kurulmadı: ayrı GCP projesi ve OAuth client'ı yok, Vercel'de takvim env'leri tanımlı değil; production'da özellik kapalı olacak.
+- Denenmedi: gerçek modelle (varsayılan `claude-haiku-5-5`) ve gerçek Google hesabıyla hiç çalıştırılmadı. Araçlı Playwright senaryosu yazıldı ama koşulmadı; elle doğrulama listesi `AI_QA_PLAYWRIGHT.md`.
+- Kapanan açıklar: takvim okunduktan sonraki onay kuralı artık sohbet boyunca zincirlenmiyor (son 10 mesajlık pencere), E2E senaryosunun temizliği uygulamanın silme RPC'sine geçti, `POST /api/ai/chat` aynı köken istiyor (ayrıntı `AI_TOOL_CALLING_PLAN.md`, `ARCHITECTURE.md` > Auth). Çerezli oturumla durum değiştiren diğer bazı route'larda köken denetimi henüz yok (liste `ARCHITECTURE.md` > Auth).
 
 ## Liquid Glass Redesign (2026-10-22)
 
@@ -45,7 +54,7 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - Protected dashboard: Bugün, Gün Akışı (Bugün'ün alt görünümü), Plan, Asistan, Beslenme, İlerleme, Ayarlar. Eski Streak, Reports ve Suggestions route'ları İlerleme'ye yönlenir.
 - Task CRUD, completion, undo ve progress etkileri RPC/data layer ile yönetiliyor.
 - XP/rank/streak source-of-truth DB progress mutation katmanıdır; Reports/Streak bounded aggregate RPC sonucunu kullanır.
-- Server-side Anthropic Claude AI chat (Gemini'den taşındı; varsayılan model `claude-sonnet-5-5`).
+- Server-side Anthropic Claude AI chat (Gemini'den taşındı; main'de varsayılan model `claude-sonnet-5-5`, `feat/agentik-asistan` ile `claude-haiku-5-5`).
 - AI thread/message persistence.
 - Explicit Memory v1 ve Settings içinden memory yönetimi.
 - Onboarding kayıttan sonra dashboard'da tam ekran tanışma (cinsiyet, doğum günü) ve sayfa tanıtımlarıyla çalışır (2026-10-22). Kişisel bilgiler ve tanıtım durumu auth `user_metadata`'dadır. Eski placeholder landing + 6 step draft akışı kaldırıldı; cihazda kalmış eski taslaklar geriye uyum için gönderilir.
@@ -53,7 +62,7 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - `product_events` onboarding/first-task CTA sinyalleri için `ai_logs` dışı minimal event yüzeyi olarak eklendi.
 - `ai_logs` observability MVP.
 - Sentry runtime exception monitoring.
-- Web PWA manifest'i ve ikonları: Android Chrome ve iOS Safari'den ana ekrana kurulabilir; telefonda kurulum henüz doğrulanmadı. Service worker yalnız hatırlatma bildirimleri içindir (2026-11-11; önbellek yok).
+- Web PWA manifest'i ve ikonları: Android Chrome ve iOS Safari'den ana ekrana kurulabilir; telefonda kurulum henüz doğrulanmadı. Service worker hatırlatma bildirimlerini, çevrimdışı açılış için dashboard kabuğu ve statik dosya önbelleğini ve paylaş menüsünü taşır (#70; `/api/**`, RSC ve Supabase istekleri önbelleğe girmez; ayrıntı `ARCHITECTURE.md` > Service Worker).
 - Playwright E2E smoke altyapısı.
 - Responsive sözleşmesi (320–1920px; web dashboard, auth ve onboarding katmanı; mobile Auth/Today ekranları) ve opt-in Playwright responsive matrisi (`RESPONSIVE_E2E=1`, 12 route × 11 viewport). Gerçek iOS/Android cihazda (PWA standalone dahil) doğrulama henüz yapılmadı.
 - Public beta AI günlük kullanım limiti:

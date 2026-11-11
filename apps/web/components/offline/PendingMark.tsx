@@ -39,10 +39,13 @@ export function PendingNote({ children, className }: { children: ReactNode; clas
   );
 }
 
-/** İnternet gerektiren, devre dışı eylemin yanındaki not ("İnternet gerekli"). */
-export function OnlineRequiredNote({ className, text = ONLINE_REQUIRED }: { className?: string; text?: string }) {
+/**
+ * İnternet gerektiren, devre dışı eylemin yanındaki not ("İnternet gerekli"). `id`: düğme bu notla açıklanacaksa
+ * (aria-describedby).
+ */
+export function OnlineRequiredNote({ className, text = ONLINE_REQUIRED, id }: { className?: string; text?: string; id?: string }) {
   return (
-    <p className={cn("m-0 flex items-center gap-[6px] text-lm-footnote font-medium text-lm-ink2", className)}>
+    <p id={id} className={cn("m-0 flex items-center gap-[6px] text-lm-footnote font-medium text-lm-ink2", className)}>
       <SolarIcon name="info-circle" size={15} className="flex-none" />
       {text}
     </p>

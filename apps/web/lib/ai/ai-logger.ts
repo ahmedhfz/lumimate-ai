@@ -10,7 +10,20 @@ export type AIChatRouteType =
   | "validation_error"
   | "auth_error"
   | "nutrition_parse"
-  | "nutrition_label";
+  | "nutrition_label"
+  | "ai_action";
+
+/**
+ * Araç döngüsü sayaçları (migration 20261111160000). Yalnız sayı; araç adı, argüman ya da sonuç loglanmaz.
+ * - toolCalls: çalıştırılan araç çağrısı, toolWrites: uygulanan yazma, toolFailures: hata dönen çağrı,
+ *   iterations: yapılan model isteği.
+ */
+export type AIToolLogCounters = {
+  toolCalls?: number | null;
+  toolWrites?: number | null;
+  toolFailures?: number | null;
+  iterations?: number | null;
+};
 
 type CreateAIChatLogParams = {
   supabase: SupabaseClient;
@@ -31,9 +44,28 @@ type CreateAIChatLogParams = {
   memoryCount?: number | null;
   contextUnavailableCount?: number | null;
   hasEnoughSignal?: boolean | null;
-};
+} & AIToolLogCounters;
 
 const AI_CHAT_ROUTE = "/api/ai/chat";
+
+/**
+ * Sayaç kolonları yalnız değer verildiğinde gönderilir: araçsız kayıtlar (bellek, doğrulama) migration'dan bağımsız
+ * yazılmaya devam eder.
+ */
+function toolCounterColumns(params: AIToolLogCounters) {
+  const columns: Record<string, number> = {};
+  const entries: [string, number | null | undefined][] = [
+    ["tool_calls", params.toolCalls],
+    ["tool_writes", params.toolWrites],
+    ["tool_failures", params.toolFailures],
+    ["iterations", params.iterations],
+  ];
+  for (const [column, value] of entries) {
+    const normalized = normalizeOptionalInteger(value);
+    if (normalized !== null) columns[column] = normalized;
+  }
+  return columns;
+}
 const MAX_TEXT_LENGTH = 120;
 const MAX_ERROR_MESSAGE_LENGTH = 300;
 
@@ -58,6 +90,7 @@ export async function createAIChatLog(params: CreateAIChatLogParams) {
       memory_count: normalizeInteger(params.memoryCount, 0),
       context_unavailable_count: normalizeInteger(params.contextUnavailableCount, 0),
       has_enough_signal: typeof params.hasEnoughSignal === "boolean" ? params.hasEnoughSignal : null,
+      ...toolCounterColumns(params),
     });
 
     if (error) {

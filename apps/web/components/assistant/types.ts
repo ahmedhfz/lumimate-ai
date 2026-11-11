@@ -1,5 +1,7 @@
 // Asistan (Lumi sohbeti) istemci tipleri. Sunucu sözleşmesi: GET/POST /api/ai/chat (POST akışı lib/ai/chat-sse.ts),
-// POST/PATCH/DELETE /api/ai/chat/threads, GET /api/ai/usage.
+// POST/PATCH/DELETE /api/ai/chat/threads, GET /api/ai/usage, POST /api/ai/actions/{id} (eylem kartı kararları).
+
+import type { ActionView } from "@/lib/ai/tools/action-view";
 
 export type { ChatUsageSummary } from "@/lib/ai/chat-sse";
 
@@ -42,6 +44,11 @@ export type ChatMessage = {
   memoryAction?: ChatMemoryAction;
   /** Açık bellek komutunun cevabı (yeniden yanıtlanamaz). */
   memoryReply?: boolean;
+  /**
+   * Bu cevabın eylem kartları (görev ekledi, su yazdı, onay bekliyor…): akışta geldikçe id ile tekilleşir, geçmişte
+   * cevapla birlikte gelir. Kartlı cevap yeniden yanıtlanamaz (yapılan iş ikinci kez yapılmasın).
+   */
+  actions?: ActionView[];
   failure?: ChatFailure;
 };
 
@@ -69,6 +76,13 @@ export type GreetingKind = "greet" | "fresh";
  * yeniden okunur ("Lumi hâlâ yanıtlıyor").
  */
 export type ChatPendingPhase = "waiting" | "streaming" | "remote";
+
+export type ChatPending = {
+  phase: ChatPendingPhase;
+  startedAt: number;
+  /** Lumi bir araç çalıştırıyor: yazıyor göstergesinin metni ("Görevlere bakıyor…"); metin akınca ya da bitince kalkar. */
+  toolLabel?: string;
+};
 
 export type MemoryItem = {
   id: string;

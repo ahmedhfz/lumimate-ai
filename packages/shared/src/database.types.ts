@@ -23,6 +23,7 @@ export type Database = {
           has_enough_signal: boolean | null
           id: string
           input_tokens: number | null
+          iterations: number | null
           latency_ms: number | null
           memory_count: number
           message_id: string | null
@@ -33,6 +34,9 @@ export type Database = {
           route_type: string
           success: boolean
           thread_id: string | null
+          tool_calls: number | null
+          tool_failures: number | null
+          tool_writes: number | null
           total_tokens: number | null
           user_id: string
         }
@@ -44,6 +48,7 @@ export type Database = {
           has_enough_signal?: boolean | null
           id?: string
           input_tokens?: number | null
+          iterations?: number | null
           latency_ms?: number | null
           memory_count?: number
           message_id?: string | null
@@ -54,6 +59,9 @@ export type Database = {
           route_type: string
           success?: boolean
           thread_id?: string | null
+          tool_calls?: number | null
+          tool_failures?: number | null
+          tool_writes?: number | null
           total_tokens?: number | null
           user_id: string
         }
@@ -65,6 +73,7 @@ export type Database = {
           has_enough_signal?: boolean | null
           id?: string
           input_tokens?: number | null
+          iterations?: number | null
           latency_ms?: number | null
           memory_count?: number
           message_id?: string | null
@@ -75,6 +84,9 @@ export type Database = {
           route_type?: string
           success?: boolean
           thread_id?: string | null
+          tool_calls?: number | null
+          tool_failures?: number | null
+          tool_writes?: number | null
           total_tokens?: number | null
           user_id?: string
         }
@@ -187,6 +199,113 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_tool_calls: {
+        Row: {
+          applied_at: string | null
+          args: Json | null
+          assistant_message_id: string | null
+          created_at: string
+          decided_at: string | null
+          error_code: string | null
+          expires_at: string | null
+          fingerprint: string
+          id: string
+          preview: Json
+          provider_tool_use_id: string | null
+          result: Json | null
+          risk: string
+          status: string
+          thread_id: string
+          tool_name: string
+          tool_version: number
+          undo: Json | null
+          undo_expires_at: string | null
+          undo_started_at: string | null
+          undone_at: string | null
+          user_id: string
+          user_message_id: string
+        }
+        Insert: {
+          applied_at?: string | null
+          args?: Json | null
+          assistant_message_id?: string | null
+          created_at?: string
+          decided_at?: string | null
+          error_code?: string | null
+          expires_at?: string | null
+          fingerprint: string
+          id?: string
+          preview?: Json
+          provider_tool_use_id?: string | null
+          result?: Json | null
+          risk: string
+          status: string
+          thread_id: string
+          tool_name: string
+          tool_version?: number
+          undo?: Json | null
+          undo_expires_at?: string | null
+          undo_started_at?: string | null
+          undone_at?: string | null
+          user_id: string
+          user_message_id: string
+        }
+        Update: {
+          applied_at?: string | null
+          args?: Json | null
+          assistant_message_id?: string | null
+          created_at?: string
+          decided_at?: string | null
+          error_code?: string | null
+          expires_at?: string | null
+          fingerprint?: string
+          id?: string
+          preview?: Json
+          provider_tool_use_id?: string | null
+          result?: Json | null
+          risk?: string
+          status?: string
+          thread_id?: string
+          tool_name?: string
+          tool_version?: number
+          undo?: Json | null
+          undo_expires_at?: string | null
+          undo_started_at?: string | null
+          undone_at?: string | null
+          user_id?: string
+          user_message_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_tool_calls_assistant_message_id_fkey"
+            columns: ["assistant_message_id"]
+            isOneToOne: false
+            referencedRelation: "ai_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_tool_calls_thread_id_user_id_fkey"
+            columns: ["thread_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "ai_threads"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "ai_tool_calls_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_tool_calls_user_message_id_fkey"
+            columns: ["user_message_id"]
+            isOneToOne: false
+            referencedRelation: "ai_messages"
             referencedColumns: ["id"]
           },
         ]
@@ -1595,6 +1714,131 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      ai_claim_tool_call: {
+        Args: { p_from: string; p_id: string; p_to: string }
+        Returns: {
+          applied_at: string | null
+          args: Json | null
+          assistant_message_id: string | null
+          created_at: string
+          decided_at: string | null
+          error_code: string | null
+          expires_at: string | null
+          fingerprint: string
+          id: string
+          preview: Json
+          provider_tool_use_id: string | null
+          result: Json | null
+          risk: string
+          status: string
+          thread_id: string
+          tool_name: string
+          tool_version: number
+          undo: Json | null
+          undo_expires_at: string | null
+          undo_started_at: string | null
+          undone_at: string | null
+          user_id: string
+          user_message_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "ai_tool_calls"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      ai_finish_tool_call: {
+        Args: {
+          p_error_code: string | null
+          p_id: string
+          p_result: Json | null
+          p_status: string
+          p_undo: Json | null
+          p_undo_expires_at: string | null
+        }
+        Returns: {
+          applied_at: string | null
+          args: Json | null
+          assistant_message_id: string | null
+          created_at: string
+          decided_at: string | null
+          error_code: string | null
+          expires_at: string | null
+          fingerprint: string
+          id: string
+          preview: Json
+          provider_tool_use_id: string | null
+          result: Json | null
+          risk: string
+          status: string
+          thread_id: string
+          tool_name: string
+          tool_version: number
+          undo: Json | null
+          undo_expires_at: string | null
+          undo_started_at: string | null
+          undone_at: string | null
+          user_id: string
+          user_message_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "ai_tool_calls"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      ai_link_tool_calls: {
+        Args: { p_assistant_message_id: string; p_user_message_id: string }
+        Returns: number
+      }
+      ai_record_tool_call: {
+        Args: {
+          p_args: Json | null
+          p_expires_at: string | null
+          p_fingerprint: string
+          p_preview: Json | null
+          p_provider_tool_use_id: string | null
+          p_risk: string
+          p_status: string
+          p_thread_id: string
+          p_tool_name: string
+          p_tool_version: number
+          p_user_message_id: string
+        }
+        Returns: {
+          applied_at: string | null
+          args: Json | null
+          assistant_message_id: string | null
+          created_at: string
+          decided_at: string | null
+          error_code: string | null
+          expires_at: string | null
+          fingerprint: string
+          id: string
+          preview: Json
+          provider_tool_use_id: string | null
+          result: Json | null
+          risk: string
+          status: string
+          thread_id: string
+          tool_name: string
+          tool_version: number
+          undo: Json | null
+          undo_expires_at: string | null
+          undo_started_at: string | null
+          undone_at: string | null
+          user_id: string
+          user_message_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "ai_tool_calls"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       archive_task_with_progress: {
         Args: { p_task_id: string }
         Returns: string
@@ -1697,6 +1941,7 @@ export type Database = {
         Returns: string
       }
       delete_food: { Args: { p_food_id: string }; Returns: undefined }
+      delete_google_calendar_connection: { Args: never; Returns: boolean }
       delete_meal_entry: { Args: { p_entry_id: string }; Returns: undefined }
       delete_push_subscription: {
         Args: { p_endpoint: string }
@@ -1714,6 +1959,8 @@ export type Database = {
         Returns: number
       }
       get_ai_usage: { Args: never; Returns: Json }
+      get_google_calendar_credentials: { Args: never; Returns: Json }
+      get_google_calendar_status: { Args: never; Returns: Json }
       get_notification_preferences: {
         Args: never
         Returns: {
@@ -1783,11 +2030,23 @@ export type Database = {
           xp_reward: number
         }[]
       }
+      mark_google_calendar_needs_reauth: {
+        Args: { p_expected_ciphertext?: string | null; p_reason: string }
+        Returns: undefined
+      }
       recalculate_user_progress: {
         Args: { target_user_id: string }
         Returns: undefined
       }
       refund_ai_daily_usage: { Args: never; Returns: undefined }
+      replace_google_calendar_token: {
+        Args: {
+          p_ciphertext: string
+          p_expected_ciphertext: string
+          p_key_id: string
+        }
+        Returns: boolean
+      }
       report_push_deliveries: {
         Args: { p_results: Json; p_secret: string }
         Returns: number
@@ -1796,6 +2055,16 @@ export type Database = {
       restore_task_with_progress: {
         Args: { p_task_id: string }
         Returns: string
+      }
+      save_google_calendar_connection: {
+        Args: {
+          p_ciphertext: string
+          p_google_email: string
+          p_google_sub: string
+          p_key_id: string
+          p_scopes: string[]
+        }
+        Returns: undefined
       }
       set_task_completion: {
         Args: { p_completed: boolean; p_task_id: string }

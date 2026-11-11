@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { SolarIcon } from "@/components/icons/solar";
 import { firstNameOf, useDayGreeting } from "@/components/layout/LumiIsland";
+import { OnlineRequiredNote } from "@/components/offline/PendingMark";
 import { useOnboarding } from "@/components/onboarding/OnboardingContext";
 import { relativeDayLabel, shortDateLabel } from "@/components/tasks/task-visuals";
 import {
@@ -29,6 +30,7 @@ import styles from "./assistant.module.css";
 import {
   buildGreeting,
   buildQuickPrompts,
+  composerSendBlock,
   filterThreadsByQuery,
   groupThreadsByDate,
   threadLabel,
@@ -38,6 +40,7 @@ import {
   type GreetingTasks,
 } from "./chat-format";
 import type { ChatThread, ChatUsageSummary } from "./types";
+import { useAssistantActions } from "./use-assistant-actions";
 import { useAssistantChat } from "./use-assistant-chat";
 import { useAssistantContext } from "./use-assistant-context";
 import { useIsDesktop } from "./use-is-desktop";
@@ -112,7 +115,26 @@ export function AssistantScreen() {
     renameThread,
     deleteThread,
     setDraft,
+    updateAction,
   } = chat;
+  // Eylem kartlarının kararları (onayla / vazgeç / geri al); sonuç sohbetteki karta yazılır.
+  const {
+    ops: actionOps,
+    notes: actionNotes,
+    run: runAction,
+    offline: actionsOffline,
+  } = useAssistantActions({
+    onAction: updateAction,
+    announce: setAnnouncement,
+  });
+  const actionState = useMemo(
+    () => ({ ops: actionOps, notes: actionNotes, run: runAction, offline: actionsOffline }),
+    [actionNotes, actionOps, actionsOffline, runAction],
+  );
+  // Çevrimdışıyken (ya da oturum yenilenmeliyken; useCanWriteOnline) kart düğmeleri, gönderme, "Tekrar dene" ve "Yeniden
+  // yanıtla" kapalıdır; uygulamanın diğer yazma düğmeleri gibi yanında "İnternet gerekli" yazar. Yazma alanı açık kalır.
+  const canWrite = !actionsOffline;
+  const offlineNoteId = useId();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyQuery, setHistoryQuery] = useState("");
   const [expandedDates, setExpandedDates] = useState<Record<string, boolean>>({});
@@ -208,6 +230,16 @@ export function AssistantScreen() {
 
   const followStream = useCallback(() => scrollToBottom("follow"), [scrollToBottom]);
   const revealEnd = useCallback(() => scrollToBottom("smooth"), [scrollToBottom]);
+
+  // Akışta eylem kartı eklenince ya da araç durumu görününce sohbet (kullanıcı sondaysa) aşağı izlenir.
+  const actionCount = useMemo(
+    () => chat.messages.reduce((count, message) => count + (message.actions?.length ?? 0), 0),
+    [chat.messages],
+  );
+  const toolLabel = chat.pending?.toolLabel ?? null;
+  useEffect(() => {
+    if (actionCount || toolLabel) followStream();
+  }, [actionCount, followStream, toolLabel]);
 
   // Sohbet satırı geçmiş okunurken kapanır (disabled) ve odak body'ye düşer. Okuma bitince odak tetikleyen kontrole
   // döner; kullanıcı bu arada başka bir yere geçtiyse dokunulmaz. Panel kapanışında odağı Sheet yönetir.
@@ -309,7 +341,14 @@ export function AssistantScreen() {
 
   const handleRetryMessage = useCallback((messageId: string) => void retryMessage(messageId), [retryMessage]);
   const handleRegenerate = useCallback(() => void regenerateReply(), [regenerateReply]);
-  const sendBlocked = chat.limitReached && !chat.canSendText(chat.draft);
+  const sendBlock = composerSendBlock({
+    canWrite,
+    limitReached: chat.limitReached,
+    draftAllowed: chat.canSendText(chat.draft),
+  });
+  const sendBlocked = sendBlock.blocked;
+  const blockedReasonId =
+    [sendBlock.offline ? offlineNoteId : null, sendBlock.limit ? usageId : null].filter(Boolean).join(" ") || undefined;
 
   // Mobil yazma alanı çok satıra büyüyünce (en çok 5 satır) sayfanın alt payı da büyür: son mesaj alanın altında kalmaz.
   const composerObserverRef = useRef<ResizeObserver | null>(null);
@@ -332,7 +371,7 @@ export function AssistantScreen() {
       onStop={stopReply}
       busy={chat.historyLoading}
       sendBlocked={sendBlocked}
-      blockedReasonId={usageId}
+      blockedReasonId={blockedReasonId}
       surface={isDesktop ? "tint" : "glass"}
       inputRef={inputRef}
     />
@@ -538,9 +577,10 @@ export function AssistantScreen() {
                 onRetryMessage={handleRetryMessage}
                 onRegenerate={regenerate}
                 remaining={chat.usage?.remaining ?? null}
-                actionsDisabled={busy || replying}
+                actionsDisabled={busy || replying || !canWrite}
                 onTick={followStream}
                 onRevealEnd={revealEnd}
+                actionState={actionState}
               />
             </div>
           </div>
@@ -550,11 +590,15 @@ export function AssistantScreen() {
             {isDesktop ? null : (
               <UsageNote usage={chat.usage} id={usageId} className={showWelcome ? "self-center" : "self-end"} />
             )}
+            {!isDesktop && !canWrite ? (
+              <OnlineRequiredNote id={offlineNoteId} className={cn("mt-[8px]", showWelcome ? "self-center" : "self-end")} />
+            ) : null}
           </div>
 
           {/* Web: günlük hak ve yazma alanı kartın alt şeridinde (P3). */}
           <div className="relative hidden flex-none flex-col gap-[12px] border-t border-[var(--track)] px-[18px] pb-[18px] pt-[14px] lg:flex">
             {isDesktop ? <UsageNote usage={chat.usage} id={usageId} className="self-end" /> : null}
+            {isDesktop && !canWrite ? <OnlineRequiredNote id={offlineNoteId} className="self-end" /> : null}
             {isDesktop ? composer : null}
           </div>
         </section>

@@ -1,20 +1,13 @@
 import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
-import { addDaysToDateKey, getIstanbulDateKey, type NutritionDaySummary } from "@lumimate/shared";
+import { getIstanbulDateKey } from "@lumimate/shared";
 import { createAIChatLog } from "@/lib/ai/ai-logger";
 import { createClaudeClient, describeProviderError } from "@/lib/ai/anthropic-client";
 import { AI_DAILY_LIMIT_REACHED_MESSAGE, consumeAIUsage } from "@/lib/ai/rate-limit";
 import { describeNutritionFailure, getNutritionModel, type NutritionParseOutcome } from "@/lib/ai/nutrition/common";
-import {
-  MAX_LIBRARY_FOODS,
-  MAX_PORTION_ROWS,
-  PORTION_HISTORY_DAYS,
-  toLibraryFoods,
-  toPortionHistory,
-  toTodaySummary,
-} from "@/lib/ai/nutrition/context";
 import { groundMealParseResult } from "@/lib/ai/nutrition/grounding";
 import { NUTRITION_LABEL_PROMPT_VERSION, parseNutritionLabel, type LabelParseResult } from "@/lib/ai/nutrition/label-parser";
+import { readMealParseContext, readPortionHistory } from "@/lib/ai/nutrition/meal-estimate";
 import { NUTRITION_MEAL_PROMPT_VERSION, parseMealText, type MealParseResult } from "@/lib/ai/nutrition/meal-parser";
 import { NUTRITION_PLATE_PROMPT_VERSION, parsePlatePhoto } from "@/lib/ai/nutrition/plate-parser";
 import { MAX_NUTRITION_REQUEST_BYTES, resolveMealParseDay, validateNutritionParseBody } from "@/lib/ai/nutrition/request-body";
@@ -91,52 +84,11 @@ async function getAuthenticatedUser() {
   return { supabase, user };
 }
 
-type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
-
-// Bağlam oturum sahibinin verisinden okunur (RLS + user_id filtresi); istemci gövdesindeki bağlama güvenilmez.
-// Gün kayıtları, kalemlerin ekleneceği seçili günden okunur ("bir tane daha" o günün kayıtlarına göre çözülür).
-async function readMealParseContext(supabase: ServerSupabaseClient, userId: string, day: string) {
-  const [dayResult, foodsResult] = await Promise.all([
-    supabase.rpc("get_nutrition_day", { p_day: day }),
-    supabase
-      .from("foods")
-      .select("id, name, aliases, serving_description, serving_grams, kcal, protein_g, carbs_g, fat_g")
-      .eq("user_id", userId)
-      .order("updated_at", { ascending: false })
-      .limit(MAX_LIBRARY_FOODS),
-  ]);
-
-  if (dayResult.error || foodsResult.error) {
-    return { ok: false as const, error: dayResult.error ?? foodsResult.error };
-  }
-
-  const entries = (dayResult.data as NutritionDaySummary | null)?.entries;
-
-  return {
-    ok: true as const,
-    dayEntries: toTodaySummary(Array.isArray(entries) ? entries : []),
-    library: toLibraryFoods(foodsResult.data ?? []),
-  };
-}
-
-// Kullanıcının son kayıtlarından tipik porsiyonlar (öğün ve tabak ayrıştırmasında gram tahminini kişiselleştirir).
-// Yalnız iyileştirmedir: okunamazsa loglanır ve boş listeyle devam edilir.
-async function readPortionHistory(supabase: ServerSupabaseClient, userId: string) {
-  const { data, error } = await supabase
-    .from("meal_entries")
-    .select("name, grams, quantity, unit")
-    .eq("user_id", userId)
-    .gte("eaten_on", addDaysToDateKey(getIstanbulDateKey(), -PORTION_HISTORY_DAYS))
-    .not("grams", "is", null)
-    .order("eaten_on", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(MAX_PORTION_ROWS);
-
-  if (error) {
-    logNutritionError("portion_history.read", error);
-    return [];
-  }
-  return toPortionHistory(data ?? []);
+// Öğün bağlamı ve kişisel porsiyonlar asistanın `add_meal` aracıyla ortak okuyuculardan gelir (lib/ai/nutrition/
+// meal-estimate.ts): aynı yemek iki yerde aynı bağlamla hesaplanır. Porsiyon geçmişi okunamazsa loglanır ve boş listeyle
+// devam edilir.
+function logPortionHistoryError(error: unknown) {
+  logNutritionError("portion_history.read", error);
 }
 
 function toResponseBody(kind: ParseKind, outcome: NutritionParseOutcome<MealParseResult | LabelParseResult> & { status: "ok" }) {
@@ -211,7 +163,7 @@ export async function POST(request: Request) {
   // Bağlam okunamazsa kota tüketilmeden dönülür.
   const [mealContext, portions] = await Promise.all([
     mealDay ? readMealParseContext(supabase, user.id, mealDay) : null,
-    kind === "label" ? [] : readPortionHistory(supabase, user.id),
+    kind === "label" ? [] : readPortionHistory(supabase, user.id, { onError: logPortionHistoryError }),
   ]);
 
   if (mealContext && !mealContext.ok) {

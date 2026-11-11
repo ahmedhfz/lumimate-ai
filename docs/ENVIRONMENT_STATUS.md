@@ -18,7 +18,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | Supabase project | Görünen ad `LumiMate AI`; ref `rvxruspxuqgcdtsqfigh` ve hosted bağlantılar korunur |
 | AI usage migration | `20260614165445_harden_ai_usage_and_memory_limits` hosted migration history içinde |
 | Onboarding migration | `20260616120000_add_onboarding_preferences` hosted migration history içinde; MCP post-apply smoke 2026-06-25 geçti |
-| Vercel env | Production ve preview için Supabase/Sentry key adları mevcut; AI sağlayıcısı 2026-10-19'da Gemini'den Anthropic'e taşındı; `ANTHROPIC_API_KEY` 2026-10-19'da production'a eklendi (preview'da yok), `ANTHROPIC_MODEL` tanımsız (chat varsayılanı `claude-sonnet-5-5`) |
+| Vercel env | Production ve preview için Supabase/Sentry key adları mevcut; AI sağlayıcısı 2026-10-19'da Gemini'den Anthropic'e taşındı; `ANTHROPIC_API_KEY` 2026-10-19'da production'a eklendi (preview'da yok), `ANTHROPIC_MODEL` tanımsız (chat varsayılanı main'de `claude-sonnet-5-5`; `feat/agentik-asistan` yayına girince `claude-haiku-5-5`). Google Takvim env'leri 2026-11-11 itibarıyla tanımlı değil (aşağıda "Google Takvim") |
 | Supabase migration alignment | 2026-11-02: `20261102120000_ai_usage_read_and_thread_management` `supabase db push` ile uygulandı; hosted history repodaki 30 migration ile eşit. 2026-10-31: audit migration'ları (`20261030120000`…`20261030120400`) `supabase db push` ile uygulandı; `supabase migration list` ile hosted history repodaki 29 migration ile birebir eşit, sonuncusu `20261030120400_limit_ai_message_content`. 2026-10-30: `list_migrations` ile hosted history'de 24 migration var, sonuncusu `20261020130000_allow_nutrition_ai_log_routes`; o tarihte repodaki 24 migration ile birebir eşleşti. 2026-07-14: 20 local migration eşleşti; linked schema lint error vermedi |
 | PR 1 local route smoke | 2026-07-14: login `200`, unauthenticated dashboard `307 -> /login`, AI route `401`; security header'ları ve report-only CSP üç response'ta da mevcut |
 | PR 1 preview smoke | 2026-07-14: korumalı Vercel preview'da Playwright 24 geçti, provider kotasına bağlı 2 kontrollü skip oldu; login/dashboard, task create-update-complete-delete, reports ve authenticated AI doğrulandı; test görevi temizlendi |
@@ -80,13 +80,20 @@ VAPID_SUBJECT
 PUSH_DISPATCH_SECRET
 NEXT_PUBLIC_PUSH_DISABLED
 NEXT_PUBLIC_OFFLINE_DISABLED
+GOOGLE_CALENDAR_CLIENT_ID          (yalnız Production)
+GOOGLE_CALENDAR_CLIENT_SECRET      (yalnız Production)
+GOOGLE_CALENDAR_REDIRECT_URI       (yalnız Production)
+INTEGRATION_TOKEN_KEY              (yalnız Production)
+INTEGRATION_TOKEN_KEY_PREVIOUS     (opsiyonel, yalnız anahtar döndürürken)
 ```
+
+Google Takvim notu (2026-11-11): beş anahtarın hiçbiri Vercel'de henüz TANIMLI DEĞİL; özellik kapalıdır. Yalnız Production scope'una eklenecek; preview ve development deploy'larında tanımlanmaz, orada özellik kapalı kalır (Ayarlar'da bölüm görünmez, asistana takvim aracı sunulmaz). Dördü birlikte tanımlanmalıdır; biri eksik ya da geçersizse özellik kapalı kalır ve `env:check:*` hata verir. Hepsi yalnız sunucudadır (`NEXT_PUBLIC_`/`EXPO_PUBLIC_` adlarıyla yasak). Dönüş adresi `https://app.lumimateai.com/api/integrations/google-calendar/callback`. Değerler, GCP kurulumu ve anahtar döndürme sırası: `GOOGLE_CALENDAR_INTEGRATION.md`.
 
 Service worker notu: `NEXT_PUBLIC_OFFLINE_DISABLED=1` (opsiyonel, normalde tanımsız) yalnız çevrimdışı önbelleği ve paylaş menüsünün worker'da yakalanmasını kapatır: sonraki açılışta worker önbellekleri siler ve istekleri ağa bırakır, bildirimler sürer. `NEXT_PUBLIC_PUSH_DISABLED=1` tam kapatmadır (worker kaydı ve bütün `lumimate-*` önbellekleri silinir; bildirim, çevrimdışı açılış ve fotoğraf paylaşımı birlikte kalkar). İkisi de yayın gerektirir ve istemciye uygulamanın bir sonraki açılışında ulaşır. Yayın kimliği (`LUMIMATE_BUILD_ID`) Vercel'de commit SHA'sından kendiliğinden üretilir; tanımlanması gerekmez.
 
 Bildirim notu: dört push anahtarı (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `PUSH_DISPATCH_SECRET`) opsiyoneldir; hiçbiri yoksa bildirimler kullanılamaz görünür, biri tanımlıysa `env:check:*` hepsini ister. `VAPID_PRIVATE_KEY` ve `PUSH_DISPATCH_SECRET` yalnız sunucudadır (`NEXT_PUBLIC_`/`EXPO_PUBLIC_` adlarıyla yasak). `VAPID_SUBJECT` `mailto:` ya da `https://` ile başlar ve repoya yazılmaz. `PUSH_DISPATCH_SECRET` Vault'taki `lumimate_push_dispatch_secret` ile aynı olmalı (en az 32 karakter). `NEXT_PUBLIC_PUSH_DISABLED=1` kapatma yoludur: yayından sonra istemciler service worker kaydını ve önbelleklerini siler (çevrimdışı açılış ve fotoğraf paylaşımı da kalkar; aşağıdaki service worker notu). Public anahtar derlemede gömülür; değişince yeniden yayın gerekir (istemciler açılışta yeni anahtarla yeniden abone olur). Yayın kurulumu: aşağıda "Bildirimler (hosted kurulum)".
 
-Claude geçişi notu: `ANTHROPIC_API_KEY` Vercel production'da tanımlı (2026-10-19). Preview'da tanımlı değil; preview deploy'larında chat `missing_provider_config` ile `500` döner. Release smoke için GitHub Actions secret'ı `ANTHROPIC_API_KEY` eklenene kadar `env:check:release` fail eder. `ANTHROPIC_MODEL` opsiyoneldir (Vercel env / GitHub `vars`); boşsa chat için `claude-sonnet-5-5` kullanılır. `ANTHROPIC_NUTRITION_MODEL` da opsiyoneldir; boşsa öğün, tabak ve etiket ayrıştırma `claude-opus-5-5` kullanır. Eski Gemini key'leri artık okunmaz.
+Claude geçişi notu: `ANTHROPIC_API_KEY` Vercel production'da tanımlı (2026-10-19). Preview'da tanımlı değil; preview deploy'larında chat `missing_provider_config` ile `500` döner. Release smoke için GitHub Actions secret'ı `ANTHROPIC_API_KEY` eklenene kadar `env:check:release` fail eder. `ANTHROPIC_MODEL` opsiyoneldir (Vercel env / GitHub `vars`); boşsa chat için kodun varsayılanı kullanılır (main'de `claude-sonnet-5-5`; `feat/agentik-asistan` ile `claude-haiku-5-5`). `ANTHROPIC_NUTRITION_MODEL` da opsiyoneldir; boşsa öğün, tabak ve etiket ayrıştırma `claude-opus-5-5` kullanır. Eski Gemini key'leri artık okunmaz.
 
 Beslenme dış bağımlılığı: barkod araması sunucudan Open Food Facts API v2'ye gider (anahtarsız; tanımlayıcı User-Agent; ürün okumada IP başına dakikada ~15 istek sınırı, aşılırsa kullanıcıya 503 döner). Beslenme migration'ları (`20261020120000_add_nutrition`, `20261020130000_allow_nutrition_ai_log_routes`) hosted'da uygulandı (2026-10-30'da `list_migrations` ile doğrulandı).
 
@@ -131,6 +138,16 @@ Hosted migration history içinde bilinen son migration'lar (2026-11-02 `supabase
 
 Bekleyen: `20261111140000_add_push_notifications` (hatırlatma bildirimleri; kod yayından önce uygulanır, aşağıya bakın).
 
+Asistan eylemleri ve Google Takvim (2026-11-11): iki migration hosted'a HENÜZ UYGULANMADI:
+
+```txt
+20261111160000_create_ai_tool_calls                (ai_tool_calls, eylem RPC'leri; ai_logs'a araç sayaçları ve "ai_action" route_type)
+20261111160100_add_google_calendar_connections     (app_private.google_calendar_connections ve bağlantı RPC'leri)
+```
+
+- Sıra: main'in migration'larından (`20261111120000`, `20261111140000`, `20261111150000`) sonra, dosya adı sırasıyla. `20261111150000_add_idempotent_offline_writes`'in hosted durumu bu belgede kayıtlı değil; uygulamadan önce `supabase migration list` ile kontrol edilir.
+- Web deploy'undan ÖNCE uygulanmalı. Yeni kod `ai_logs`'a yeni kolonlarla ve `ai_action` route_type'ıyla yazar, `ai_tool_calls`'ı okur ve RPC'lerini çağırır; migration'sız yayında log yazımı ve eylemler başarısız olur ("Yeniden yanıtla" eylem denetimi okunamadığı için 500 döner). Takvim migration'ı yalnız takvim env'leri tanımlanınca kullanılır ama aynı yayında uygulanır.
+
 ### Bildirimler (hosted kurulum)
 
 Migration `pg_cron` (pg_catalog), `pg_net` (extensions) ve `supabase_vault` uzantılarını `if not exists` ile açar ve üç cron işi kurar: `lumimate-push-tick` (her dakika), `lumimate-recurring-tasks` (21:05 UTC = 00:05 İstanbul, `generate_recurring_tasks_for_all_users(7)`), `lumimate-push-cleanup` (00:20 UTC). Vault'a sır yazmaz; sırlar yokken tick hiçbir istek atmaz. Gönderimi açmak için iki Vault sırrı gerekir (değerler yazılmaz):
@@ -157,9 +174,10 @@ Repo env dosyasında tutulmayan ama public beta için kontrol edilmesi gerekenle
 
 - Supabase leaked password protection: kod/migration yüzeyi değildir; Free planda açılamadığı için accepted external platform limitation (aşağıdaki not).
 - Supabase Auth SMTP / Resend ayarları.
-- Google OAuth Client ID/Secret.
+- Google OAuth Client ID/Secret (giriş).
 - Production Site URL.
 - Auth redirect URLs.
+- Google Takvim için ayrı GCP projesi, onay ekranı ("In production") ve "Web application" OAuth client'ı (2026-11-11 itibarıyla kurulmadı; `GOOGLE_CALENDAR_INTEGRATION.md` > Kurulum). Girişin Google OAuth ayarlarından bağımsızdır.
 
 Leaked password protection notu:
 
@@ -180,4 +198,4 @@ Important:
 
 ## .env.local.example
 
-Lokal örnek dosyada app'in kullandığı key adları ve E2E key'leri tutulur. Supabase SMTP, Google OAuth, Site URL ve redirect URL ayarları dashboard/Vercel tarafındadır; app runtime env'i gibi yazılmamalıdır.
+Lokal örnek dosyada app'in kullandığı key adları ve E2E key'leri tutulur. Supabase SMTP, Google OAuth (giriş), Site URL ve redirect URL ayarları dashboard/Vercel tarafındadır; app runtime env'i gibi yazılmamalıdır. Google Takvim'in dört (+1) anahtarı ise app runtime env'idir ve örnek dosyada yer alır (yerel dönüş adresi `http://localhost:3000/api/integrations/google-calendar/callback`).

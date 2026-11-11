@@ -538,6 +538,39 @@ test("önbellek: kullanıcıya bağlıdır; kullanıcı yokken kapalı; başka h
   assert.equal(backend.entries.size, 0);
 });
 
+test("önbellek: önekle geçersiz kılma yalnız oturumdaki kullanıcının o önekli girdilerini siler", async (t) => {
+  const { createMemoryCacheBackend, setCacheBackend, setCacheUser, readCache, writeCache, invalidateCache } = readCacheModule;
+  const backend = createMemoryCacheBackend();
+  setCacheBackend(backend);
+  t.after(() => {
+    setCacheBackend(null);
+    setCacheUser(null);
+  });
+
+  setCacheUser("user-a");
+  await writeCache("nutrition:day:2026-11-11", { water_ml: 500 });
+  await writeCache("nutrition:week:2026-11-11", [1]);
+  await writeCache("tasks:2026-11-01:2026-11-30", [1]);
+  setCacheUser("user-b");
+  await writeCache("nutrition:day:2026-11-11", { water_ml: 0 });
+
+  setCacheUser("user-a");
+  await invalidateCache("nutrition:");
+  assert.equal(await readCache("nutrition:day:2026-11-11"), null);
+  assert.equal(await readCache("nutrition:week:2026-11-11"), null);
+  assert.deepEqual((await readCache("tasks:2026-11-01:2026-11-30"))?.data, [1], "başka önek kalır");
+  assert.equal(
+    [...backend.entries.values()].filter((entry) => entry.userId === "user-b").length,
+    1,
+    "başka hesabın girdisine dokunulmaz",
+  );
+
+  setCacheUser(null);
+  await invalidateCache("tasks:");
+  setCacheUser("user-a");
+  assert.notEqual(await readCache("tasks:2026-11-01:2026-11-30"), null, "kullanıcı bilinmiyorsa bir şey silinmez");
+});
+
 test("son güncelleme metni: bugünse saat, değilse gün ve saat", () => {
   const now = Date.parse("2026-11-11T12:00:00+03:00");
   assert.equal(lastUpdatedLabel(Date.parse("2026-11-11T09:05:00+03:00"), now), "Son güncelleme 09:05");

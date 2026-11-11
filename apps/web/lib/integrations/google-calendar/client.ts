@@ -1,0 +1,921 @@
+import {
+  classifyGoogleError,
+  GoogleCalendarError,
+  invalidInput,
+  isGoogleCalendarError,
+  readGoogleErrorReasons,
+} from "./errors.ts";
+import { buildRecurrence } from "./recurrence.ts";
+import { normalizeWriteText, toPlainText } from "./sanitize.ts";
+import {
+  CALENDAR_TIME_ZONE,
+  computeFreeSlots,
+  eventIntervalMs,
+  fromGoogleEventTimes,
+  resolveDateRange,
+  resolveFreeSlotOptions,
+  resolveTiming,
+  type ResolvedDateRange,
+} from "./time.ts";
+import type {
+  CalendarAccess,
+  CalendarEvent,
+  CalendarEventChanges,
+  CalendarResponseStatus,
+  CalendarSummary,
+  DeleteEventResult,
+  FailedCalendar,
+  FreeSlotsOptions,
+  FreeSlotsResult,
+  GoogleCalendarAuth,
+  GoogleCalendarRequestOptions,
+  InsertEventResult,
+  ListEventsInput,
+  ListEventsResult,
+  NewCalendarEvent,
+  PatchEventResult,
+} from "./types.ts";
+
+/**
+ * Google Calendar REST v3 istemcisi (düz fetch; kimlikten bağımsız). Her fonksiyon `GoogleCalendarAuth` alır:
+ * 401'de işlem başına bir kez `refreshAccessToken()` çağrılır, istek tekrarlanır; yine 401 → `reauth`.
+ * Her istekte 8 sn zaman aşımı. Bütün yazmalar `sendUpdates=none` ile gider ve davetli eklenmez.
+ * Ham Google yanıtı dışarı verilmez; dönen tipler `types.ts`'teki dar, normalize biçimdir.
+ */
+
+export const GOOGLE_CALENDAR_API_BASE = "https://www.googleapis.com/calendar/v3";
+export const REQUEST_TIMEOUT_MS = 8000;
+export const MAX_CALENDAR_LIST = 250;
+export const MAX_CALENDARS_PER_QUERY = 10;
+export const MAX_EVENTS_RESULT = 50;
+export const LUMIMATE_PROPERTY_KEY = "lumimate";
+export const WRITE_TEXT_LIMITS = { title: 200, location: 300, notes: 2000, description: 8000, query: 200 } as const;
+
+const NORMALIZED_TEXT_LIMITS = { title: 500, location: 500, notes: 2000, calendarName: 100 } as const;
+const LIST_PAGE_SIZE = 100;
+const LIST_MAX_PAGES = 2;
+const FREE_SLOT_PAGE_SIZE = 250;
+const FREE_SLOT_MAX_PAGES = 2;
+const CALENDAR_LIST_MAX_PAGES = 5;
+const MAX_RETRY_AFTER_MS = 2000;
+const DEFAULT_RATE_RETRY_MS = 1000;
+const SERVER_RETRY_DELAY_MS = 300;
+const EVENT_ID_PATTERN = /^[0-9a-v]{5,1024}$/;
+
+type QueryValue = string | number | boolean | undefined;
+
+type RequestSpec = {
+  method: "GET" | "POST" | "PATCH" | "DELETE";
+  path: string;
+  query?: Record<string, QueryValue>;
+  body?: unknown;
+  ifMatch?: string;
+  /** 5xx ve ağ hatasında bir kez tekrar: yalnız idempotent isteklerde. */
+  retryOnServerError: boolean;
+};
+
+type GoogleEventRaw = {
+  id?: unknown;
+  etag?: unknown;
+  status?: unknown;
+  summary?: unknown;
+  description?: unknown;
+  location?: unknown;
+  start?: unknown;
+  end?: unknown;
+  recurrence?: unknown;
+  recurringEventId?: unknown;
+  transparency?: unknown;
+  eventType?: unknown;
+  attendees?: unknown;
+  organizer?: unknown;
+  guestsCanModify?: unknown;
+  locked?: unknown;
+  htmlLink?: unknown;
+  extendedProperties?: unknown;
+};
+
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function encodeSegment(value: string): string {
+  return encodeURIComponent(value);
+}
+
+function buildUrl(path: string, query: Record<string, QueryValue> = {}): string {
+  const url = new URL(`${GOOGLE_CALENDAR_API_BASE}${path}`);
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined) url.searchParams.set(key, String(value));
+  }
+  return url.toString();
+}
+
+function parseRetryAfter(header: string | null): number {
+  if (!header) return DEFAULT_RATE_RETRY_MS;
+  const seconds = Number(header);
+  let ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - Date.now();
+  if (!Number.isFinite(ms)) ms = DEFAULT_RATE_RETRY_MS;
+  return Math.min(Math.max(ms, 0), MAX_RETRY_AFTER_MS);
+}
+
+/** Gövdeyi JSON olarak okur; boş gövde → null, okunamayan → undefined. */
+async function readBody(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+async function callAuth(read: () => Promise<string>): Promise<string> {
+  let token: unknown;
+  try {
+    token = await read();
+  } catch (error) {
+    if (isGoogleCalendarError(error)) throw error;
+    throw new GoogleCalendarError("unavailable", "Google Takvim erişim bilgisi alınamadı.", { cause: error });
+  }
+  if (typeof token !== "string" || token.length === 0) throw new GoogleCalendarError("reauth");
+  return token;
+}
+
+/**
+ * İşlem başına ortak kimlik: paralel istekler (çok takvimli okuma) aynı belirteci paylaşır ve 401 aldıklarında
+ * tek bir yenileme yapılır; yenilenmiş belirteç sonraki 401'lerde yeniden kullanılır.
+ */
+function shareAuth(auth: GoogleCalendarAuth): GoogleCalendarAuth {
+  if (!auth || typeof auth.getAccessToken !== "function" || typeof auth.refreshAccessToken !== "function") {
+    throw new GoogleCalendarError("reauth", "Google Takvim bağlantısı yok.");
+  }
+  let current: Promise<string> | null = null;
+  let refreshing: Promise<string> | null = null;
+  return {
+    getAccessToken() {
+      current ??= callAuth(() => auth.getAccessToken());
+      return current;
+    },
+    refreshAccessToken() {
+      if (!refreshing) {
+        refreshing = callAuth(() => auth.refreshAccessToken());
+        current = refreshing;
+      }
+      return refreshing;
+    },
+  };
+}
+
+function isTimeoutError(error: unknown, timeoutSignal: AbortSignal): boolean {
+  if (timeoutSignal.aborted) return true;
+  return error instanceof Error && error.name === "TimeoutError";
+}
+
+async function googleRequest(
+  auth: GoogleCalendarAuth,
+  spec: RequestSpec,
+  options: GoogleCalendarRequestOptions,
+): Promise<{ status: number; body: unknown }> {
+  const doFetch = options.fetch ?? globalThis.fetch;
+  const sleep = options.sleep ?? defaultSleep;
+  const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  const url = buildUrl(spec.path, spec.query);
+  let token = await auth.getAccessToken();
+  let refreshed = false;
+  let rateRetried = false;
+  let serverRetried = false;
+
+  for (;;) {
+    if (options.signal?.aborted) throw options.signal.reason;
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}`, Accept: "application/json" };
+    if (spec.body !== undefined) headers["Content-Type"] = "application/json";
+    if (spec.ifMatch) headers["If-Match"] = spec.ifMatch;
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    const signal = options.signal ? AbortSignal.any([timeoutSignal, options.signal]) : timeoutSignal;
+
+    let response: Response;
+    let body: unknown;
+    try {
+      response = await doFetch(url, {
+        method: spec.method,
+        headers,
+        body: spec.body === undefined ? undefined : JSON.stringify(spec.body),
+        signal,
+      });
+      body = await readBody(response);
+    } catch (error) {
+      if (options.signal?.aborted) throw options.signal.reason;
+      if (isTimeoutError(error, timeoutSignal)) {
+        throw new GoogleCalendarError("unavailable", "Google Takvim zamanında yanıt vermedi.", { cause: error });
+      }
+      if (spec.retryOnServerError && !serverRetried) {
+        serverRetried = true;
+        await sleep(SERVER_RETRY_DELAY_MS);
+        continue;
+      }
+      throw new GoogleCalendarError("unavailable", undefined, { cause: error });
+    }
+
+    const status = response.status;
+    if (status >= 200 && status < 300) {
+      if (body === undefined) throw new GoogleCalendarError("unavailable", "Google Takvim yanıtı okunamadı.", { status });
+      return { status, body };
+    }
+
+    const decision = classifyGoogleError(status, body);
+    const reason = readGoogleErrorReasons(body)[0];
+    if (decision.kind === "auth") {
+      if (!refreshed) {
+        refreshed = true;
+        token = await auth.refreshAccessToken();
+        continue;
+      }
+      throw new GoogleCalendarError("reauth", undefined, { status, reason });
+    }
+    if (decision.kind === "rate_limit") {
+      if (!rateRetried) {
+        rateRetried = true;
+        await sleep(parseRetryAfter(response.headers.get("retry-after")));
+        continue;
+      }
+      throw new GoogleCalendarError("rate_limited", undefined, { status, reason });
+    }
+    if (decision.kind === "server") {
+      if (spec.retryOnServerError && !serverRetried) {
+        serverRetried = true;
+        await sleep(SERVER_RETRY_DELAY_MS);
+        continue;
+      }
+      throw new GoogleCalendarError("unavailable", undefined, { status, reason });
+    }
+    throw new GoogleCalendarError(decision.code, undefined, { status, reason: decision.reason });
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Doğrulama yardımcıları
+
+function assertId(value: unknown, label: string): string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 1024 || /[\u0000-\u001F\u007F\s]/.test(value)) {
+    throw invalidInput(`${label} geçersiz.`);
+  }
+  return value;
+}
+
+function assertEtag(value: unknown): string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 256 || /[\u0000-\u001F\u007F]/.test(value)) {
+    throw invalidInput("Etkinlik sürümü (etag) gerekli.");
+  }
+  return value;
+}
+
+/** UUID → Google etkinlik kimliği (tiresiz küçük harf hex; base32hex alfabesinin alt kümesi). */
+export function clientEventIdFromUuid(uuid: string): string {
+  const id = String(uuid).replace(/-/g, "").toLowerCase();
+  if (!EVENT_ID_PATTERN.test(id)) throw invalidInput("İstemci etkinlik kimliği geçersiz.");
+  return id;
+}
+
+export function isValidClientEventId(value: unknown): value is string {
+  return typeof value === "string" && EVENT_ID_PATTERN.test(value);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Normalizasyon
+
+function mapAccess(role: unknown): CalendarAccess {
+  switch (role) {
+    case "owner":
+      return "owner";
+    case "writer":
+    case "writerWithoutPrivateAccess":
+      return "writer";
+    case "freeBusyReader":
+      return "freeBusyReader";
+    default:
+      return "reader";
+  }
+}
+
+function canWrite(access: CalendarAccess): boolean {
+  return access === "owner" || access === "writer";
+}
+
+function normalizeCalendar(raw: unknown): CalendarSummary | null {
+  if (!isRecord(raw) || typeof raw.id !== "string" || raw.id.length === 0) return null;
+  if (raw.deleted === true) return null;
+  const name =
+    toPlainText(raw.summaryOverride, { maxLength: NORMALIZED_TEXT_LIMITS.calendarName }) ||
+    toPlainText(raw.summary, { maxLength: NORMALIZED_TEXT_LIMITS.calendarName }) ||
+    "Takvim";
+  const calendar: CalendarSummary = {
+    id: raw.id,
+    name,
+    primary: raw.primary === true,
+    access: mapAccess(raw.accessRole),
+    selected: raw.selected === true,
+  };
+  if (typeof raw.timeZone === "string" && raw.timeZone) calendar.timeZone = raw.timeZone;
+  return calendar;
+}
+
+const RESPONSE_STATUSES = new Set<CalendarResponseStatus>(["needsAction", "declined", "tentative", "accepted"]);
+
+/**
+ * Ham Google etkinliği → dar etkinlik. İptal edilmiş ya da zamanı okunamayan etkinlik → null.
+ * `access` null ise takvim yetkisi bilinmiyordur; `canEdit` yalnız etkinlik düzeyinden hesaplanır (Google yine
+ * yetkiyi kendisi denetler, 403 → forbidden).
+ */
+function normalizeEvent(raw: unknown, calendarId: string, access: CalendarAccess | null): CalendarEvent | null {
+  if (!isRecord(raw)) return null;
+  const event = raw as GoogleEventRaw;
+  if (typeof event.id !== "string" || event.id.length === 0) return null;
+  if (event.status === "cancelled") return null;
+  const times = fromGoogleEventTimes(event.start, event.end);
+  if (!times) return null;
+
+  const attendees = Array.isArray(event.attendees) ? event.attendees.filter(isRecord) : [];
+  const selfAttendee = attendees.find((attendee) => attendee.self === true);
+  const response = selfAttendee?.responseStatus;
+  const myResponse = RESPONSE_STATUSES.has(response as CalendarResponseStatus) ? (response as CalendarResponseStatus) : undefined;
+  const otherAttendeeCount = attendees.filter((attendee) => attendee.self !== true && attendee.resource !== true).length;
+  const organizer = isRecord(event.organizer) ? event.organizer : null;
+  const isOrganizer = organizer ? organizer.self === true : attendees.length === 0;
+  const calendarWritable = access === null ? true : canWrite(access);
+  const canEdit = calendarWritable && event.locked !== true && (isOrganizer || event.guestsCanModify === true);
+  const busy = event.transparency !== "transparent" && event.eventType !== "workingLocation" && myResponse !== "declined";
+  const privateProps = isRecord(event.extendedProperties) && isRecord(event.extendedProperties.private)
+    ? event.extendedProperties.private
+    : null;
+
+  const normalized: CalendarEvent = {
+    id: event.id,
+    calendarId,
+    title: toPlainText(event.summary, { maxLength: NORMALIZED_TEXT_LIMITS.title }),
+    start: times.start,
+    end: times.end,
+    allDay: times.allDay,
+    recurring: typeof event.recurringEventId === "string" || Array.isArray(event.recurrence),
+    busy,
+    otherAttendeeCount,
+    isOrganizer,
+    canEdit,
+    createdByLumiMate: privateProps?.[LUMIMATE_PROPERTY_KEY] === "1",
+    etag: typeof event.etag === "string" ? event.etag : "",
+  };
+  const location = toPlainText(event.location, { maxLength: NORMALIZED_TEXT_LIMITS.location });
+  if (location) normalized.location = location;
+  const notes = toPlainText(event.description, { html: true, multiline: true, maxLength: NORMALIZED_TEXT_LIMITS.notes });
+  if (notes) normalized.notes = notes;
+  if (typeof event.recurringEventId === "string") normalized.recurringEventId = event.recurringEventId;
+  if (myResponse) normalized.myResponse = myResponse;
+  if (typeof event.htmlLink === "string" && event.htmlLink.startsWith("https://")) normalized.htmlLink = event.htmlLink;
+  return normalized;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Takvimler
+
+/** Kullanıcının takvim listesi (gizli ve silinmişler hariç), birincil takvim başta; en fazla 250. */
+export async function listCalendars(
+  auth: GoogleCalendarAuth,
+  options: GoogleCalendarRequestOptions = {},
+): Promise<CalendarSummary[]> {
+  return fetchCalendars(shareAuth(auth), options);
+}
+
+async function fetchCalendars(auth: GoogleCalendarAuth, options: GoogleCalendarRequestOptions): Promise<CalendarSummary[]> {
+  const calendars: CalendarSummary[] = [];
+  const seen = new Set<string>();
+  let pageToken: string | undefined;
+  let pages = 0;
+  do {
+    const { body } = await googleRequest(
+      auth,
+      {
+        method: "GET",
+        path: "/users/me/calendarList",
+        query: { maxResults: MAX_CALENDAR_LIST, pageToken },
+        retryOnServerError: true,
+      },
+      options,
+    );
+    pages += 1;
+    const page = isRecord(body) ? body : {};
+    for (const item of Array.isArray(page.items) ? page.items : []) {
+      const calendar = normalizeCalendar(item);
+      if (!calendar || seen.has(calendar.id)) continue;
+      seen.add(calendar.id);
+      calendars.push(calendar);
+      if (calendars.length >= MAX_CALENDAR_LIST) break;
+    }
+    pageToken = typeof page.nextPageToken === "string" && page.nextPageToken ? page.nextPageToken : undefined;
+  } while (pageToken && calendars.length < MAX_CALENDAR_LIST && pages < CALENDAR_LIST_MAX_PAGES);
+
+  return calendars.sort((a, b) => Number(b.primary) - Number(a.primary));
+}
+
+async function fetchCalendarEntry(
+  auth: GoogleCalendarAuth,
+  calendarId: string,
+  options: GoogleCalendarRequestOptions,
+): Promise<CalendarSummary | null> {
+  const { body } = await googleRequest(
+    auth,
+    { method: "GET", path: `/users/me/calendarList/${encodeSegment(calendarId)}`, retryOnServerError: true },
+    options,
+  );
+  return normalizeCalendar(body);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Etkinlik okuma
+
+type CollectConfig = { pageSize: number; maxPages: number; perCalendarLimit: number; resultLimit: number };
+
+type TimedEvent = { event: CalendarEvent; startMs: number; endMs: number };
+
+function normalizeQuery(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const query = normalizeWriteText(value, { label: "Arama metni", maxLength: WRITE_TEXT_LIMITS.query });
+  return query ? query : undefined;
+}
+
+function normalizeCalendarIds(value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value)) throw invalidInput("Takvim listesi dizi olmalı.");
+  const ids = Array.from(new Set(value.map((id) => assertId(id, "Takvim kimliği"))));
+  if (ids.length === 0) throw invalidInput("En az bir takvim seçilmeli.");
+  if (ids.length > MAX_CALENDARS_PER_QUERY) throw invalidInput(`En fazla ${MAX_CALENDARS_PER_QUERY} takvim birlikte sorgulanabilir.`);
+  return ids;
+}
+
+async function fetchCalendarEvents(
+  auth: GoogleCalendarAuth,
+  calendar: CalendarSummary,
+  range: ResolvedDateRange,
+  query: string | undefined,
+  config: CollectConfig,
+  options: GoogleCalendarRequestOptions,
+): Promise<{ events: TimedEvent[]; hasMore: boolean }> {
+  const events: TimedEvent[] = [];
+  let pageToken: string | undefined;
+  let pages = 0;
+  do {
+    const { body } = await googleRequest(
+      auth,
+      {
+        method: "GET",
+        path: `/calendars/${encodeSegment(calendar.id)}/events`,
+        query: {
+          singleEvents: true,
+          orderBy: "startTime",
+          timeZone: CALENDAR_TIME_ZONE,
+          timeMin: range.timeMin,
+          timeMax: range.timeMax,
+          maxResults: config.pageSize,
+          q: query,
+          pageToken,
+        },
+        retryOnServerError: true,
+      },
+      options,
+    );
+    pages += 1;
+    const page = isRecord(body) ? body : {};
+    const access = typeof page.accessRole === "string" ? mapAccess(page.accessRole) : calendar.access;
+    for (const item of Array.isArray(page.items) ? page.items : []) {
+      const event = normalizeEvent(item, calendar.id, access);
+      if (!event) continue;
+      const interval = eventIntervalMs(event);
+      events.push({ event, startMs: interval.startMs, endMs: interval.endMs });
+    }
+    pageToken = typeof page.nextPageToken === "string" && page.nextPageToken ? page.nextPageToken : undefined;
+  } while (pageToken && pages < config.maxPages && events.length < config.perCalendarLimit);
+
+  return { events, hasMore: Boolean(pageToken) };
+}
+
+function preferCopy(current: TimedEvent, candidate: TimedEvent): TimedEvent {
+  const score = (item: TimedEvent) => (item.event.canEdit ? 2 : 0) + (item.event.isOrganizer ? 1 : 0);
+  return score(candidate) > score(current) ? candidate : current;
+}
+
+async function collectEvents(
+  auth: GoogleCalendarAuth,
+  input: ListEventsInput,
+  config: CollectConfig,
+  options: GoogleCalendarRequestOptions,
+): Promise<ListEventsResult> {
+  if (!input || typeof input !== "object") throw invalidInput("Etkinlik sorgusu eksik.");
+  const range = resolveDateRange(input.from, input.to);
+  const query = normalizeQuery(input.query);
+  const requestedIds = normalizeCalendarIds(input.calendarIds);
+
+  const allCalendars = await fetchCalendars(auth, options);
+  const failedCalendars: FailedCalendar[] = [];
+  let targets: CalendarSummary[];
+  if (requestedIds) {
+    targets = [];
+    for (const id of requestedIds) {
+      const calendar = id === "primary" ? allCalendars.find((item) => item.primary) : allCalendars.find((item) => item.id === id);
+      if (calendar && calendar.selected) {
+        if (!targets.includes(calendar)) targets.push(calendar);
+      } else {
+        failedCalendars.push({ calendarId: id, code: "not_found" });
+      }
+    }
+  } else {
+    targets = allCalendars.filter((calendar) => calendar.selected);
+  }
+  const skippedCalendarCount = Math.max(0, targets.length - MAX_CALENDARS_PER_QUERY);
+  targets = targets.slice(0, MAX_CALENDARS_PER_QUERY);
+
+  const settled = await Promise.allSettled(
+    targets.map((calendar) => fetchCalendarEvents(auth, calendar, range, query, config, options)),
+  );
+
+  const byId = new Map<string, TimedEvent>();
+  let hasMore = false;
+  let firstError: unknown;
+  let failures = 0;
+  settled.forEach((result, index) => {
+    const calendar = targets[index];
+    if (result.status === "rejected") {
+      failures += 1;
+      firstError ??= result.reason;
+      failedCalendars.push({
+        calendarId: calendar.id,
+        name: calendar.name,
+        code: isGoogleCalendarError(result.reason) ? result.reason.code : "unavailable",
+      });
+      return;
+    }
+    hasMore ||= result.value.hasMore;
+    for (const item of result.value.events) {
+      const existing = byId.get(item.event.id);
+      byId.set(item.event.id, existing ? preferCopy(existing, item) : item);
+    }
+  });
+
+  // Kimlik sorunu bütün takvimleri etkiler: kısmi sonuç yerine yeniden bağlanma istenir.
+  const reauth = settled.find(
+    (result) => result.status === "rejected" && isGoogleCalendarError(result.reason) && result.reason.code === "reauth",
+  );
+  if (reauth && reauth.status === "rejected") throw reauth.reason;
+  if (targets.length > 0 && failures === targets.length) {
+    throw isGoogleCalendarError(firstError) ? firstError : new GoogleCalendarError("unavailable", undefined, { cause: firstError });
+  }
+
+  const timed = Array.from(byId.values()).sort(
+    (a, b) => a.startMs - b.startMs || a.endMs - b.endMs || a.event.title.localeCompare(b.event.title, "tr"),
+  );
+  const limited = timed.slice(0, config.resultLimit);
+  return {
+    events: limited.map((item) => item.event),
+    truncated: hasMore || timed.length > limited.length,
+    totalFound: timed.length,
+    failedCalendars,
+    calendars: targets,
+    skippedCalendarCount,
+  };
+}
+
+/**
+ * Görünür (selected) takvimlerdeki etkinlikler; tekrarlayanlar tek tek örnek olarak (singleEvents=true).
+ * En fazla 10 takvim paralel, takvim başına en fazla 2 sayfa, sonuç başlangıca göre sıralı ve en fazla 50.
+ * Bir takvimin hatası diğerlerini durdurmaz (`failedCalendars`); hepsi başarısızsa ya da kimlik sorunu varsa hata.
+ */
+export async function listEvents(
+  auth: GoogleCalendarAuth,
+  input: ListEventsInput,
+  options: GoogleCalendarRequestOptions = {},
+): Promise<ListEventsResult> {
+  return collectEvents(
+    shareAuth(auth),
+    input,
+    { pageSize: LIST_PAGE_SIZE, maxPages: LIST_MAX_PAGES, perCalendarLimit: MAX_EVENTS_RESULT, resultLimit: MAX_EVENTS_RESULT },
+    options,
+  );
+}
+
+/**
+ * Boş zaman arama: aralıktaki bütün etkinlikleri (50 tavanı olmadan; takvim başına en fazla 2×250) okuyup
+ * `computeFreeSlots` uygular. `complete: false` ise bazı takvimler okunamadı ya da etkinlik çoktu; boş görünen
+ * aralıklar dolu olabilir.
+ */
+export async function findFreeSlots(
+  auth: GoogleCalendarAuth,
+  input: FreeSlotsOptions & { calendarIds?: string[] },
+  options: GoogleCalendarRequestOptions = {},
+): Promise<FreeSlotsResult> {
+  resolveFreeSlotOptions(input);
+  const collected = await collectEvents(
+    shareAuth(auth),
+    { from: input.from, to: input.to, calendarIds: input.calendarIds },
+    {
+      pageSize: FREE_SLOT_PAGE_SIZE,
+      maxPages: FREE_SLOT_MAX_PAGES,
+      perCalendarLimit: FREE_SLOT_PAGE_SIZE * FREE_SLOT_MAX_PAGES,
+      resultLimit: Number.POSITIVE_INFINITY,
+    },
+    options,
+  );
+  const computation = computeFreeSlots(collected.events, input);
+  return {
+    ...computation,
+    complete: !collected.truncated && collected.failedCalendars.length === 0,
+    failedCalendars: collected.failedCalendars,
+  };
+}
+
+type LoadedEvent = {
+  raw: GoogleEventRaw;
+  /** İptal edilmiş (silinmiş) etkinlikte null. */
+  event: CalendarEvent | null;
+  access: CalendarAccess | null;
+};
+
+async function loadEvent(
+  auth: GoogleCalendarAuth,
+  calendarId: string,
+  eventId: string,
+  options: GoogleCalendarRequestOptions,
+): Promise<LoadedEvent> {
+  const [eventResult, calendarResult] = await Promise.allSettled([
+    googleRequest(
+      auth,
+      {
+        method: "GET",
+        path: `/calendars/${encodeSegment(calendarId)}/events/${encodeSegment(eventId)}`,
+        query: { timeZone: CALENDAR_TIME_ZONE },
+        retryOnServerError: true,
+      },
+      options,
+    ),
+    fetchCalendarEntry(auth, calendarId, options),
+  ]);
+  if (eventResult.status === "rejected") throw eventResult.reason;
+
+  let access: CalendarAccess | null = null;
+  if (calendarResult.status === "fulfilled") {
+    const calendar = calendarResult.value;
+    // Yalnız Google'da görünür takvimler okunur/değiştirilir.
+    if (calendar && !calendar.selected) throw new GoogleCalendarError("not_found");
+    access = calendar?.access ?? null;
+  } else if (isGoogleCalendarError(calendarResult.reason) && calendarResult.reason.code === "reauth") {
+    throw calendarResult.reason;
+  }
+
+  const raw = eventResult.value.body;
+  if (!isRecord(raw)) throw new GoogleCalendarError("unavailable", "Google Takvim yanıtı okunamadı.");
+  const typed = raw as GoogleEventRaw;
+  if (typed.status === "cancelled") return { raw: typed, event: null, access };
+  const event = normalizeEvent(typed, calendarId, access);
+  if (!event) throw new GoogleCalendarError("unavailable", "Etkinlik okunamadı.");
+  return { raw: typed, event, access };
+}
+
+/** Tek etkinlik (kullanıcının yetkisi ve diğer katılımcı sayısıyla); silinmişse `not_found`. */
+export async function getEvent(
+  auth: GoogleCalendarAuth,
+  input: { calendarId: string; eventId: string },
+  options: GoogleCalendarRequestOptions = {},
+): Promise<CalendarEvent> {
+  const calendarId = assertId(input?.calendarId, "Takvim kimliği");
+  const eventId = assertId(input?.eventId, "Etkinlik kimliği");
+  const loaded = await loadEvent(shareAuth(auth), calendarId, eventId, options);
+  if (!loaded.event) throw new GoogleCalendarError("not_found");
+  return loaded.event;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Yazma
+
+function buildInsertBody(event: NewCalendarEvent, clientEventId: string | undefined): Record<string, unknown> {
+  if (!isRecord(event)) throw invalidInput("Etkinlik bilgisi eksik.");
+  const title = normalizeWriteText(event.title, { label: "Başlık", maxLength: WRITE_TEXT_LIMITS.title, required: true });
+  const location = normalizeWriteText(event.location, { label: "Konum", maxLength: WRITE_TEXT_LIMITS.location });
+  const notes = normalizeWriteText(event.notes, { label: "Not", maxLength: WRITE_TEXT_LIMITS.notes, multiline: true });
+  const timing = resolveTiming(event.timing);
+
+  const body: Record<string, unknown> = {
+    summary: title,
+    start: timing.google.start,
+    end: timing.google.end,
+    extendedProperties: { private: { [LUMIMATE_PROPERTY_KEY]: "1" } },
+  };
+  if (clientEventId !== undefined) body.id = clientEventId;
+  if (location) body.location = location;
+  if (notes) body.description = notes;
+  if (event.recurrence !== undefined && event.recurrence !== null) {
+    body.recurrence = buildRecurrence(event.recurrence, { date: timing.startDate, time: timing.startTime });
+  }
+  return body;
+}
+
+/**
+ * Yeni etkinlik (davetli yok, `sendUpdates=none`, `extendedProperties.private.lumimate = "1"`).
+ * `clientEventId` verilirse etkinlik kimliği olur (base32hex: `0-9a-v`, 5-1024; `clientEventIdFromUuid`): 409
+ * "zaten var" başarı sayılır ve mevcut etkinlik döner (çift onay çift etkinlik açmaz). Kimlik verilmezse 5xx/ağ
+ * hatasında yeniden denenmez (çift kayıt riski); verilirse bir kez denenir.
+ */
+export async function insertEvent(
+  auth: GoogleCalendarAuth,
+  input: { calendarId?: string; event: NewCalendarEvent; clientEventId?: string },
+  options: GoogleCalendarRequestOptions = {},
+): Promise<InsertEventResult> {
+  if (!isRecord(input)) throw invalidInput("Etkinlik bilgisi eksik.");
+  const calendarId = assertId(input.calendarId ?? "primary", "Takvim kimliği");
+  const clientEventId = input.clientEventId;
+  if (clientEventId !== undefined && !isValidClientEventId(clientEventId)) {
+    throw invalidInput("İstemci etkinlik kimliği yalnız 0-9 ve a-v karakterlerinden oluşmalı (5-1024).");
+  }
+  const body = buildInsertBody(input.event, clientEventId);
+  const shared = shareAuth(auth);
+
+  try {
+    const { body: created } = await googleRequest(
+      shared,
+      {
+        method: "POST",
+        path: `/calendars/${encodeSegment(calendarId)}/events`,
+        query: { sendUpdates: "none" },
+        body,
+        retryOnServerError: clientEventId !== undefined,
+      },
+      options,
+    );
+    const event = normalizeEvent(created, calendarId, "writer");
+    if (!event) throw new GoogleCalendarError("unavailable", "Oluşturulan etkinlik okunamadı.");
+    return { event, alreadyExisted: false };
+  } catch (error) {
+    const duplicate = clientEventId !== undefined && isGoogleCalendarError(error) && error.status === 409;
+    if (!duplicate) throw error;
+  }
+  if (clientEventId === undefined) throw new GoogleCalendarError("conflict", undefined, { status: 409 });
+
+  // 409: aynı kimlikle etkinlik zaten var (önceki onay ya da 5xx sonrası tekrar). Bizim etkinliğimiz mi bak.
+  let existing: LoadedEvent;
+  try {
+    existing = await loadEvent(shared, calendarId, clientEventId, options);
+  } catch (error) {
+    if (isGoogleCalendarError(error) && error.code === "not_found") {
+      throw new GoogleCalendarError("conflict", "Bu etkinlik kimliği kullanılamıyor.", { status: 409 });
+    }
+    throw error;
+  }
+  if (!existing.event) {
+    throw new GoogleCalendarError("conflict", "Bu istekle oluşturulan etkinlik daha önce silinmiş.", { status: 409 });
+  }
+  if (!existing.event.createdByLumiMate) {
+    throw new GoogleCalendarError("conflict", "Etkinlik kimliği başka bir etkinlikle çakıştı.", { status: 409 });
+  }
+  return { event: existing.event, alreadyExisted: true };
+}
+
+const CHANGE_KEYS = new Set(["title", "timing", "location", "notes", "appendNotes"]);
+
+function buildPatchBody(changes: CalendarEventChanges): { body: Record<string, unknown>; appendNotes?: string } {
+  if (!isRecord(changes)) throw invalidInput("Değişiklik bilgisi eksik.");
+  const keys = Object.keys(changes).filter((key) => (changes as Record<string, unknown>)[key] !== undefined);
+  for (const key of keys) if (!CHANGE_KEYS.has(key)) throw invalidInput(`Bilinmeyen değişiklik alanı: ${key.slice(0, 40)}.`);
+  if (keys.length === 0) throw invalidInput("En az bir değişiklik gerekli.");
+  if (changes.notes !== undefined && changes.appendNotes !== undefined) {
+    throw invalidInput("Not ya tamamen değiştirilir ya da sonuna eklenir; ikisi birlikte olmaz.");
+  }
+
+  const body: Record<string, unknown> = {};
+  if (changes.title !== undefined) {
+    body.summary = normalizeWriteText(changes.title, { label: "Başlık", maxLength: WRITE_TEXT_LIMITS.title, required: true });
+  }
+  if (changes.location !== undefined) {
+    body.location = normalizeWriteText(changes.location, { label: "Konum", maxLength: WRITE_TEXT_LIMITS.location }) ?? "";
+  }
+  if (changes.notes !== undefined) {
+    body.description =
+      normalizeWriteText(changes.notes, { label: "Not", maxLength: WRITE_TEXT_LIMITS.notes, multiline: true }) ?? "";
+  }
+  if (changes.timing !== undefined) {
+    const timing = resolveTiming(changes.timing);
+    // PATCH iç nesneleri birleştirir: tüm gün ↔ saatli geçişte karşı alanlar null ile silinir.
+    body.start = timing.allDay
+      ? { date: timing.google.start.date, dateTime: null, timeZone: null }
+      : { dateTime: timing.google.start.dateTime, timeZone: timing.google.start.timeZone, date: null };
+    body.end = timing.allDay
+      ? { date: timing.google.end.date, dateTime: null, timeZone: null }
+      : { dateTime: timing.google.end.dateTime, timeZone: timing.google.end.timeZone, date: null };
+  }
+  let appendNotes: string | undefined;
+  if (changes.appendNotes !== undefined) {
+    appendNotes = normalizeWriteText(changes.appendNotes, {
+      label: "Eklenecek not",
+      maxLength: WRITE_TEXT_LIMITS.notes,
+      multiline: true,
+      required: true,
+    });
+  }
+  return { body, appendNotes };
+}
+
+function assertWritable(loaded: LoadedEvent, etag: string, action: "değiştirilemez" | "silinemez"): CalendarEvent {
+  const event = loaded.event;
+  if (!event) throw new GoogleCalendarError("not_found");
+  if (loaded.raw.etag !== etag) throw new GoogleCalendarError("conflict");
+  if (Array.isArray(loaded.raw.recurrence)) {
+    throw invalidInput(`Tekrarlayan serinin tamamı bu sürümde ${action}; serinin tek bir örneğini seç.`);
+  }
+  if (!event.canEdit) throw new GoogleCalendarError("forbidden");
+  return event;
+}
+
+/**
+ * Etkinliği (tekrarlayansa yalnız o örneği) değiştirir. Önce etkinlik okunur: sürüm (etag) farklıysa `conflict`,
+ * yetki yoksa `forbidden`, seri ana kaydıysa `invalid`. Sonra `If-Match` + `sendUpdates=none` ile PATCH; 412 →
+ * `conflict`. Başka katılımcısı olan etkinlik değiştirilebilir (onların takviminde de değişir, e-posta gitmez);
+ * sonuç `otherAttendeeCount` ve `isOrganizer` taşır. 5xx'te yeniden denenmez.
+ */
+export async function patchEvent(
+  auth: GoogleCalendarAuth,
+  input: { calendarId: string; eventId: string; changes: CalendarEventChanges; etag: string },
+  options: GoogleCalendarRequestOptions = {},
+): Promise<PatchEventResult> {
+  const calendarId = assertId(input?.calendarId, "Takvim kimliği");
+  const eventId = assertId(input?.eventId, "Etkinlik kimliği");
+  const etag = assertEtag(input?.etag);
+  const { body, appendNotes } = buildPatchBody(input.changes);
+  const shared = shareAuth(auth);
+
+  const loaded = await loadEvent(shared, calendarId, eventId, options);
+  const previous = assertWritable(loaded, etag, "değiştirilemez");
+  if (appendNotes !== undefined) {
+    const existing = typeof loaded.raw.description === "string" ? loaded.raw.description.trimEnd() : "";
+    const description = existing ? `${existing}\n\n${appendNotes}` : appendNotes;
+    if (description.length > WRITE_TEXT_LIMITS.description) throw invalidInput("Etkinlik açıklaması çok uzun olur.");
+    body.description = description;
+  }
+
+  const { body: updated } = await googleRequest(
+    shared,
+    {
+      method: "PATCH",
+      path: `/calendars/${encodeSegment(calendarId)}/events/${encodeSegment(eventId)}`,
+      query: { sendUpdates: "none" },
+      body,
+      ifMatch: etag,
+      retryOnServerError: false,
+    },
+    options,
+  );
+  const event = normalizeEvent(updated, calendarId, loaded.access);
+  if (!event) throw new GoogleCalendarError("unavailable", "Güncellenen etkinlik okunamadı.");
+  return { event, previous };
+}
+
+/**
+ * Etkinliği (tekrarlayansa yalnız o örneği) siler. `patchEvent` ile aynı ön denetimler; `If-Match` +
+ * `sendUpdates=none`; 412 → `conflict`; 404/410 ya da zaten iptal edilmiş → başarı (`alreadyDeleted: true`).
+ */
+export async function deleteEvent(
+  auth: GoogleCalendarAuth,
+  input: { calendarId: string; eventId: string; etag: string },
+  options: GoogleCalendarRequestOptions = {},
+): Promise<DeleteEventResult> {
+  const calendarId = assertId(input?.calendarId, "Takvim kimliği");
+  const eventId = assertId(input?.eventId, "Etkinlik kimliği");
+  const etag = assertEtag(input?.etag);
+  const shared = shareAuth(auth);
+
+  let loaded: LoadedEvent;
+  try {
+    loaded = await loadEvent(shared, calendarId, eventId, options);
+  } catch (error) {
+    if (isGoogleCalendarError(error) && error.code === "not_found" && (error.status === 404 || error.status === 410)) {
+      return { alreadyDeleted: true, event: null };
+    }
+    throw error;
+  }
+  if (!loaded.event) return { alreadyDeleted: true, event: null };
+  const event = assertWritable(loaded, etag, "silinemez");
+
+  try {
+    await googleRequest(
+      shared,
+      {
+        method: "DELETE",
+        path: `/calendars/${encodeSegment(calendarId)}/events/${encodeSegment(eventId)}`,
+        query: { sendUpdates: "none" },
+        ifMatch: etag,
+        retryOnServerError: true,
+      },
+      options,
+    );
+  } catch (error) {
+    if (isGoogleCalendarError(error) && error.code === "not_found") return { alreadyDeleted: true, event };
+    throw error;
+  }
+  return { alreadyDeleted: false, event };
+}
