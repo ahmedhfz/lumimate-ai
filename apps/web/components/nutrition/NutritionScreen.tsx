@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import type { MealEntryInput, MutationResult, NutritionMeal, TaskDateKey } from "@lumimate/shared";
 import { useHorizontalSwipe } from "@/components/dashboard/use-horizontal-swipe";
 import { SolarIcon } from "@/components/icons/solar";
@@ -34,6 +35,7 @@ import {
   weightTrendForDay,
 } from "@/lib/features/nutrition/view-model";
 import { nutritionWeekNav, nutritionWeekStart, shiftNutritionWeek, type NutritionView } from "@/lib/features/nutrition/weekly";
+import { clearQuickAddFromUrl, readQuickAdd } from "@/lib/quick-entry";
 import { cn } from "@/lib/utils";
 import { GoalsSheet } from "./GoalsSheet";
 import { KcalSummaryCard } from "./KcalSummaryCard";
@@ -192,8 +194,9 @@ type SavedMeal = { names: string[]; meals: NutritionMeal[]; dayKey: TaskDateKey;
 // Gün değişince komşu günler önceden okunduysa yeni gün hemen gelir; okunmadıysa önceki günün kartları yeni gün
 // okunurken soluk ve etkisiz (inert) kalır: o arada ekleme, düzenleme ve su dokunuşu eski güne yazılamaz ("+" seçili
 // güne yazar). Profil yoksa hedef kurulumu Beslenme tanıtımına (onboarding katmanı) bırakılır; tanıtım kaydedince veri
-// yenilenir.
+// yenilenir. Ana ekran kısayolu `?add=meal[&method=camera]` öğün ekleme panelini (kamerayla) açar (lib/quick-entry.ts).
 export function NutritionScreen() {
+  const searchParams = useSearchParams();
   const {
     todayKey,
     dayKey,
@@ -313,6 +316,25 @@ export function NutritionScreen() {
     changeDay(todayKey);
     openMealAdd();
   };
+
+  // Ana ekran kısayolu (?add=meal, kamera için &method=camera): ilk okuma bitince bir kez işlenir ve parametreler adresten
+  // silinir (yenileme ve geri tuşu paneli yeniden açmaz). Hedefler kuruluysa öğün ekleme paneli (kamerayla) açılır;
+  // kurulmamışsa ya da okunamadıysa normal ekran kalır (hedef kurulumu Beslenme tanıtımının kendi kuralıyla açılır).
+  const quickAdd = readQuickAdd(searchParams);
+  const quickMeal = quickAdd?.kind === "meal" ? quickAdd : null;
+  const quickKey = quickMeal ? searchParams.toString() : null;
+  const quickMethod = quickMeal?.method ?? undefined;
+  const handledQuickAdd = useRef<string | null>(null);
+  useEffect(() => {
+    if (quickKey === null) {
+      handledQuickAdd.current = null;
+      return;
+    }
+    if (loading || handledQuickAdd.current === quickKey) return;
+    handledQuickAdd.current = quickKey;
+    if (knownProfile) openMealAdd(undefined, quickMethod);
+    clearQuickAddFromUrl();
+  }, [quickKey, quickMethod, loading, knownProfile, openMealAdd]);
 
   // Profil son okumadan: gün değişip yeni gün okunurken de "+" yerinde kalır (öğün ekleme paneli bağlı kalır).
   useShellAddAction(

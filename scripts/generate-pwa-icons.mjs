@@ -1,8 +1,10 @@
-// PWA ikonlarını ve uygulama içi raster logoları apps/web/public/assets/logo-icon.svg kaynağından üretir.
-// Çalıştırma: node scripts/generate-pwa-icons.mjs
+// PWA ikonlarını ve uygulama içi raster logoları apps/web/public/assets/logo-icon.svg kaynağından, ana ekran kısayolu
+// ikonlarını uygulamanın Solar ikon verisinden (apps/web/components/icons/solar-data.ts) üretir.
+// Çalıştırma: node scripts/generate-pwa-icons.mjs (Node'un TypeScript tip silmesiyle .ts veri dosyası doğrudan okunur)
 // sharp, Next'in optional dependency'si olarak node_modules'ta bulunur; ayrı bağımlılık eklenmez.
 import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { solarIconData } from "../apps/web/components/icons/solar-data.ts";
 
 let sharp;
 
@@ -96,6 +98,54 @@ for (const logo of RASTER_LOGOS) {
     .toFile(`${componentIconDir}${logo.file}`);
 
   console.log(`${logo.file} ${logo.size}x${logo.size}`);
+}
+
+// Ana ekran kısayolu ikonları (manifest shortcuts): Solar Bold Duotone glif (uygulamadaki aktif ikon stili), lila marka
+// zemininde birincil mor gradyanla (globals.css --pri-mid → --pri-text). Android kısayolda SVG kabul etmez: 96 ve 192 px
+// PNG. İki varyant: maskable tam kare zemin, glif güvenli dairenin içinde (başlatıcı kendi şekliyle kırpar); any saydam
+// köşeli lila daire (maskable desteklemeyen yüzeyler için).
+const SHORTCUT_ICONS = [
+  { name: "task", glyph: "pen-new-square" },
+  { name: "meal", glyph: "chef-hat-minimalistic" },
+  { name: "meal-photo", glyph: "camera" },
+];
+const SHORTCUT_SIZES = [96, 192];
+const GLYPH_GRADIENT = ["#8670ff", "#4318c4"];
+// Glifin 24 birimlik kutusunun ikon kenarına oranı. Maskable: en geniş glifin (pen-new-square, 1–23) köşesi merkezden
+// ≈ %38, güvenli daire %40.
+const SHORTCUT_GLYPH_SCALE = { any: 0.6, maskable: 0.58 };
+// SVG 4 kat çözünürlükte çizilip lanczos3 ile küçültülür (ince çizgiler keskin kalsın).
+const SHORTCUT_SUPERSAMPLE = 4;
+
+function shortcutSvg(glyph, size, variant) {
+  const body = solarIconData[glyph]?.duotone;
+  if (!body) throw new Error(`Solar verisinde ${glyph} (duotone) yok: components/icons/generate-solar-icons.mjs listesine ekleyin.`);
+  const box = size * SHORTCUT_GLYPH_SCALE[variant];
+  const offset = (size - box) / 2;
+  const background =
+    variant === "maskable"
+      ? `<rect width="${size}" height="${size}" fill="${BRAND_BACKGROUND}"/>`
+      : `<circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}" fill="${BRAND_BACKGROUND}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="22"><stop offset="0" stop-color="${GLYPH_GRADIENT[0]}"/><stop offset="1" stop-color="${GLYPH_GRADIENT[1]}"/></linearGradient></defs>
+${background}
+<svg x="${offset}" y="${offset}" width="${box}" height="${box}" viewBox="0 0 24 24">${body.replaceAll("currentColor", "url(#g)")}</svg>
+</svg>`;
+}
+
+for (const shortcut of SHORTCUT_ICONS) {
+  for (const size of SHORTCUT_SIZES) {
+    for (const variant of ["any", "maskable"]) {
+      const file = `shortcut-${shortcut.name}${variant === "maskable" ? "-maskable" : ""}-${size}.png`;
+      const image = sharp(Buffer.from(shortcutSvg(shortcut.glyph, size, variant)), { density: 72 * SHORTCUT_SUPERSAMPLE })
+        .resize(size, size, { kernel: "lanczos3" });
+      await (variant === "maskable" ? image.removeAlpha() : image)
+        .png({ compressionLevel: 9, adaptiveFiltering: true })
+        .toFile(`${outputDir}${file}`);
+
+      console.log(`${file} ${size}x${size}`);
+    }
+  }
 }
 
 // Kırpılmış logonun merkezinden en uzak görünür piksele uzaklık (maskable daire sığdırması için).

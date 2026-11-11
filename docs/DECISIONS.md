@@ -66,7 +66,8 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Supabase Auth kullanılır.
 - Email/password ve Google OAuth desteklenir.
 - Dashboard protection server-side yapılır.
-- Geçerli session varsa root/login tekrar login istemeden `/dashboard/today` akışına gider.
+- Geçerli session varsa root/login tekrar login istemeden `/dashboard/today` akışına gider (login'de güvenli `next` varsa oraya).
+- 2026-11-11: Oturumsuz dashboard isteği girişe istenen adresle gider (`/login?next=`); e-posta/şifre ve Google girişinden sonra oraya dönülür (kısayol ve paylaşım hedefi kaybolmasın). Yalnız aynı origin'deki güvenli yollar kabul edilir (`ARCHITECTURE.md` > Auth). Kayıt ve e-posta doğrulama hedefi taşımaz.
 - Ayrı `Beni hatırla` checkbox'ı kullanılmaz; session persistence Supabase Auth/cookie akışına bırakılır.
 - Raw provider error mesajları kullanıcıya direkt gösterilmez; güvenli Türkçe mesajlara map edilir.
 - SMTP/OAuth ayarları repo kodundan yorumlanmaz; Supabase Dashboard ve canlı smoke ile doğrulanır.
@@ -157,6 +158,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Uzun vadede native mobile istenebilir; bu yüzden business logic UI'dan ayrı tutulur.
 - Web uygulaması PWA olarak kurulabilir: Android'de Chrome (WebAPK), iOS'ta Safari "Ana Ekrana Ekle". Kurulabilirlik yalnız manifest, ikonlar ve iOS meta'larıyla sağlanır.
 - Service worker ve offline önbellek bilinçli olarak eklenmez. AI ve Supabase akışları ağ gerektirdiği için offline değeri düşüktür; service worker ise auth'lu içeriğin önbelleğe alınması ve deploy sonrası bayat asset riski getirir. Offline ihtiyaç doğarsa ayrı kararla eklenir.
+- 2026-11-11: Hızlı giriş manifestle yapılır: üç ana ekran kısayolu (Görev ekle, Öğün ekle, Öğün fotoğrafı) ve GET paylaşım hedefi (`/share`: paylaşılan metin/bağlantı görev başlığı olur). Kısayol ve paylaşım panelleri adresle açar, panel açılınca parametreler adresten silinir. Fotoğraf/dosya paylaşımı POST share target ve service worker istediği için bu adımda yoktur.
 - 2026-10-22: `theme-color` sistem temasını değil uygulamanın görünüm ayarını izler; ilk boyama betiği geçerli temaya göre ekler ve günceller. Media sorgulu çift yalnız JS'siz yedektir.
 - 2026-10-22: iOS `statusBarStyle` `default` kalır. `black-translucent` modunda durum çubuğu ikonları her zaman beyaz çizilir ve açık temada okunmaz.
 - 2026-10-22: Viewport `viewport-fit=cover` kullanır; güvenli alan payları katmanlarda `env(safe-area-inset-*)` ile alınır.
