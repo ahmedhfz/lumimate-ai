@@ -3,7 +3,8 @@
 // tabloya `select` zinciri sunar:
 // - kayıt sohbet + kullanıcı mesajı ister; aynı mesaj + parmak izi için etkin (failed/rejected/expired dışı) satır varsa
 //   23505 döner; aynı anahtarın süresi geçmiş `pending` satırı önce `expired` yapılır,
-// - sahiplenme süresi geçmiş kartı / kapanmış geri alma penceresini almaz (boş küme), DB saati `setDbNow` ile oynatılır,
+// - sahiplenme süresi geçmiş kartı / kapanmış geri alma penceresini almaz (boş küme), DB saati `setDbNow` ile oynatılır;
+//   kararda `decided_at`, geri alma başında (`→ undoing`) `undo_started_at` yazılır,
 // - bitirme sütunları migration'daki gibi yazar (undo_failed'da undo korunur, undone/failed'da silinir).
 // Değerler JSON'dan geçirilerek saklanır (veritabanı gibi: undefined alanlar düşer, nesneler kopyalanır).
 
@@ -68,6 +69,7 @@ export function createToolCallsDb({ userId = "user-1", now = new Date("2026-11-1
           created_at: stamp(),
           decided_at: null,
           applied_at: null,
+          undo_started_at: null,
           undone_at: null,
         };
         rows.set(id, row);
@@ -88,6 +90,7 @@ export function createToolCallsDb({ userId = "user-1", now = new Date("2026-11-1
 
         row.status = args.p_to;
         if (args.p_from === "pending") row.decided_at = stamp();
+        if (args.p_to === "undoing") row.undo_started_at = stamp();
         return { data: [clone(row)], error: null };
       }
       case "ai_finish_tool_call": {

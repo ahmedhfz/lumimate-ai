@@ -5,7 +5,8 @@
 //                          zorunludur. Aynı mesaj + parmak izi için etkin satır varsa 23505. Her çağrıda çağıranın
 //                          bitmiş satırlarındaki `args`/`undo` silinir, süresi geçmiş kart `expired` olarak yazılır.
 //   ai_claim_tool_call   : atomik sahiplenme; boş küme = durum değişti (çift tıklama) YA DA süre doldu (kart ya da geri
-//                          alma penceresi; DB saati) (pending→running|rejected, applied|undo_failed→undoing)
+//                          alma penceresi; DB saati) (pending→running|rejected, applied|undo_failed→undoing; kararda
+//                          `decided_at`, geri alma başında `undo_started_at` yazılır)
 //   ai_finish_tool_call  : running→applied|failed, undoing→undone|undo_failed (undo_failed'da undo korunur)
 //   ai_link_tool_calls   : kullanıcı mesajının eylemlerini asistan cevabına bağlar
 // Kullanıcı kendi satırlarını `select` edebilir (RLS); okumalar ayrıca `user_id` ile süzülür.
@@ -54,6 +55,8 @@ export type ToolCallRow = {
   created_at: string;
   decided_at: string | null;
   applied_at: string | null;
+  /** Son geri alma denemesinin başladığı an (`applied | undo_failed → undoing`; DB saati). */
+  undo_started_at: string | null;
   undone_at: string | null;
 };
 
@@ -125,6 +128,7 @@ export function parseToolCallRow(value: unknown): ToolCallRow | null {
     created_at: row.created_at,
     decided_at: nullableString(row.decided_at),
     applied_at: nullableString(row.applied_at),
+    undo_started_at: nullableString(row.undo_started_at),
     undone_at: nullableString(row.undone_at),
   };
 }
@@ -339,11 +343,13 @@ function isFuture(iso: string | null, now: Date) {
 }
 
 /**
- * Satırın bu duruma girdiği an (ya da alt sınırı): `running` için karar (onay) ya da kayıt anı. `undoing`'in başlangıcı
- * şemada kaydedilmez; en geç bilinen an (uygulanma) alt sınır olarak verilir (bkz. `effectiveActionStatus`).
+ * Satırın bu duruma girdiği an: `running` için karar (onay) ya da kayıt anı, `undoing` için geri almanın başladığı an
+ * (`undo_started_at`, sahiplenmede DB yazar). Sütun boş gelirse (beklenmez; DB kısıtı `undoing`'de zorunlu tutar) en geç
+ * bilinen an alt sınır olarak kullanılır (bkz. `effectiveActionStatus`).
  */
 function stateSince(row: ToolCallRow): string {
-  return row.status === "undoing" ? (row.applied_at ?? row.decided_at ?? row.created_at) : (row.decided_at ?? row.created_at);
+  if (row.status === "undoing") return row.undo_started_at ?? row.applied_at ?? row.decided_at ?? row.created_at;
+  return row.decided_at ?? row.created_at;
 }
 
 /** Satırın etkin durumu (süresi geçmiş kart `expired`, yarıda kalmış `running` → `failed`, `undoing` → `undo_failed`). */

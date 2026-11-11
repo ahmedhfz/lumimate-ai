@@ -7,7 +7,7 @@
 --
 --   kayıt:    pending (onay bekliyor, expires_at zorunlu) | running (doğrudan çalışıyor)
 --   sahiplen: pending -> running | rejected   (yalnız expires_at > now(); decided_at yazılır)
---             applied | undo_failed -> undoing (yalnız undo dolu ve undo_expires_at > now())
+--             applied | undo_failed -> undoing (yalnız undo dolu ve undo_expires_at > now(); undo_started_at yazılır)
 --   bitir:    running -> applied | failed ;  undoing -> undone | undo_failed
 --
 -- Süre dolması tembeldir: pending ve expires_at <= now() olan satır okuyan tarafça "expired" sayılır; ayrı bir iş yoktur.
@@ -56,11 +56,15 @@ create table if not exists public.ai_tool_calls (
   created_at timestamptz not null default now(),
   decided_at timestamptz,
   applied_at timestamptz,
+  -- Son geri alma denemesinin başladığı an (applied | undo_failed -> undoing). Uygulama, uzun süre undoing kalan
+  -- satırı (sunucu işlevi yarıda öldü) bu andan sayar; undo_failed'dan yeniden denemede yenilenir.
+  undo_started_at timestamptz,
   undone_at timestamptz,
   -- ai_messages ile aynı desen: sohbet çağıranın değilse satır yazılamaz; sohbet silinince satır gider.
   foreign key (thread_id, user_id) references public.ai_threads(id, user_id) on delete cascade,
   constraint ai_tool_calls_pending_expiry_check check (status <> 'pending' or expires_at is not null),
-  constraint ai_tool_calls_pending_risk_check check (status <> 'pending' or risk = 'approval')
+  constraint ai_tool_calls_pending_risk_check check (status <> 'pending' or risk = 'approval'),
+  constraint ai_tool_calls_undoing_started_check check (status <> 'undoing' or undo_started_at is not null)
 );
 
 -- Sohbet geçmişi okuması RLS ile (thread_id, user_id) eşitliğine dönüşür; bileşik FK'yı da karşılar.
@@ -216,7 +220,8 @@ end;
 $$;
 
 -- Sahiplenme tek atomik UPDATE'tir: eşzamanlı iki çağrıdan yalnız biri satırı alır, diğeri boş küme görür.
--- Satır yoksa, başkasınınsa, durumu p_from değilse ya da süresi geçmişse de boş küme döner.
+-- Satır yoksa, başkasınınsa, durumu p_from değilse ya da süresi geçmişse de boş küme döner. Onay/ret kararında
+-- decided_at, geri almanın başlangıcında undo_started_at yazılır.
 create or replace function app_private.ai_claim_tool_call(
   p_id uuid,
   p_from text,
@@ -246,7 +251,8 @@ begin
   update public.ai_tool_calls
   set
     status = p_to,
-    decided_at = case when p_from = 'pending' then now() else decided_at end
+    decided_at = case when p_from = 'pending' then now() else decided_at end,
+    undo_started_at = case when p_to = 'undoing' then now() else undo_started_at end
   where id = p_id
     and user_id = current_user_id
     and status = p_from

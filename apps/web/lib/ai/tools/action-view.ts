@@ -108,9 +108,9 @@ function isPast(iso: string | null | undefined, now: Date) {
  * `interrupted` sayılır: yeniden çalıştırılmaz, kullanıcıya sonucu kontrol etmesi söylenir. Yarıda kalan geri alma
  * yeniden denenemez (DB `undoing`'den sahiplenmeye izin vermez); `getActionControls` "Geri al"ı sunmaz.
  *
- * `runningSince`: satırın bu duruma girdiği an ya da onun alt sınırı. `undoing`'in başlangıcı kaydedilmediği için
- * çağıran alt sınır verir (uygulanma anı): bu yüzden eski bir eylemin SÜREN geri alması başka bir okuyucuya kısa süre
- * `interrupted` görünebilir (ör. ikinci sekme). Kesin çözüm geri alma başlangıcının kaydedilmesidir (migration).
+ * `runningSince`: satırın bu duruma girdiği an: `running` için karar ya da kayıt anı, `undoing` için geri almanın
+ * başladığı an (`ai_tool_calls.undo_started_at`). Böylece eski bir eylemin SÜREN geri alması başka bir okuyucuya (ör.
+ * ikinci sekme) `interrupted` görünmez.
  */
 export function effectiveActionStatus(
   input: { status: ActionStatus; expiresAt?: string | null; runningSince?: string | null },

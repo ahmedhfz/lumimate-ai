@@ -224,6 +224,7 @@ export type Database = {
           tool_version: number
           undo: Json | null
           undo_expires_at: string | null
+          undo_started_at: string | null
           undone_at: string | null
           user_id: string
           user_message_id: string
@@ -248,6 +249,7 @@ export type Database = {
           tool_version?: number
           undo?: Json | null
           undo_expires_at?: string | null
+          undo_started_at?: string | null
           undone_at?: string | null
           user_id: string
           user_message_id: string
@@ -272,6 +274,7 @@ export type Database = {
           tool_version?: number
           undo?: Json | null
           undo_expires_at?: string | null
+          undo_started_at?: string | null
           undone_at?: string | null
           user_id?: string
           user_message_id?: string
@@ -1733,6 +1736,7 @@ export type Database = {
           tool_version: number
           undo: Json | null
           undo_expires_at: string | null
+          undo_started_at: string | null
           undone_at: string | null
           user_id: string
           user_message_id: string
@@ -1773,6 +1777,7 @@ export type Database = {
           tool_version: number
           undo: Json | null
           undo_expires_at: string | null
+          undo_started_at: string | null
           undone_at: string | null
           user_id: string
           user_message_id: string
@@ -1822,6 +1827,7 @@ export type Database = {
           tool_version: number
           undo: Json | null
           undo_expires_at: string | null
+          undo_started_at: string | null
           undone_at: string | null
           user_id: string
           user_message_id: string

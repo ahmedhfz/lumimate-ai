@@ -2,7 +2,7 @@ create extension if not exists pgtap with schema extensions;
 
 set search_path = public, extensions, pg_catalog;
 
-select plan(85);
+select plan(86);
 
 -- 80000000-...-0001 sahibi (A), ...-0002 başka kullanıcı (B), ...-0003 yalnız cascade kontrolü için (C).
 -- Sohbetler: a01, a02 (A), b01 (B), c01 (C). Mesajlar: 1101 A/user, 1102 A/assistant, 1103 A/user (a01);
@@ -336,10 +336,10 @@ select throws_ok(
 -- Durum makinesi: onay, çift sahiplenme, geçersiz geçişler.
 select is(
   (
-    select status || ':' || (decided_at is not null)::text
+    select status || ':' || (decided_at is not null)::text || ':' || (undo_started_at is null)::text
     from public.ai_claim_tool_call((select id from tool_ids where label = 'pending1'), 'pending', 'running')
   ),
-  'running:true',
+  'running:true:true',
   'approving a pending tool call claims it as running'
 );
 select is(
@@ -425,9 +425,12 @@ select is(
 
 -- Geri alma: applied -> undoing -> undo_failed -> undoing -> undone.
 select is(
-  (select status from public.ai_claim_tool_call((select id from tool_ids where label = 'pending1'), 'applied', 'undoing')),
-  'undoing',
-  'an applied tool call with undo data can be claimed for undo'
+  (
+    select status || ':' || (undo_started_at = now())::text
+    from public.ai_claim_tool_call((select id from tool_ids where label = 'pending1'), 'applied', 'undoing')
+  ),
+  'undoing:true',
+  'an applied tool call with undo data can be claimed for undo and records when the undo started'
 );
 select is(
   (
@@ -438,9 +441,12 @@ select is(
   'a failed undo keeps the undo data for a retry'
 );
 select is(
-  (select status from public.ai_claim_tool_call((select id from tool_ids where label = 'pending1'), 'undo_failed', 'undoing')),
-  'undoing',
-  'a failed undo can be retried while the undo window is open'
+  (
+    select status || ':' || (undo_started_at = now())::text
+    from public.ai_claim_tool_call((select id from tool_ids where label = 'pending1'), 'undo_failed', 'undoing')
+  ),
+  'undoing:true',
+  'a failed undo can be retried while the undo window is open and restarts the undo clock'
 );
 select is(
   (
@@ -727,6 +733,11 @@ select lives_ok(
 );
 
 reset role;
+
+select throws_ok(
+  $$update public.ai_tool_calls set status = 'undoing', undo_started_at = null where id = (select id from tool_ids where label = 'running5')$$,
+  '23514', null, 'an undoing tool call needs undo_started_at'
+);
 
 select is(
   (select (args is not null)::text || ':' || status from public.ai_tool_calls where id = (select id from tool_ids where label = 'b_failed')),

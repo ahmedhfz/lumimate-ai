@@ -1011,10 +1011,12 @@ test("takılı geri alma: 5 dk'dan uzun 'undoing' undo_failed + interrupted gör
   const env = setup();
   const applied = await env.run("add_task", { title: "Takılı" });
   const row = env.rows.get(applied.action.id);
-  // Geri alma başladı ve sunucu işlevi yarıda öldü (bitirme yazılamadı): satır `undoing` kaldı.
+  // Geri alma başladı (sahiplenme `undo_started_at` yazar) ve sunucu işlevi yarıda öldü (bitirme yazılamadı): satır
+  // `undoing` kaldı.
   row.status = "undoing";
+  row.undo_started_at = NOW.toISOString();
 
-  // Uygulanma anından 5 dk geçmeden: hâlâ sürüyor sayılır.
+  // Geri almanın başlangıcından 5 dk geçmeden: hâlâ sürüyor sayılır.
   const fresh = toActionView(row, at(2));
   assert.equal(fresh.status, "undoing");
   assert.equal(getActionControls(fresh, at(2)).busy, true);
@@ -1037,6 +1039,30 @@ test("takılı geri alma: 5 dk'dan uzun 'undoing' undo_failed + interrupted gör
   const retry = await env.run("add_task", { title: "Takılı" }, ANCHORS, { ...env.ctx, now: at(6), turn: createTurnState() });
   assert.equal(body(retry).status, "already_applied");
   assert.equal(env.world.executed.length, 1);
+});
+
+test("geri alma süresi uygulanmadan değil geri almanın başladığı andan sayılır (undo_started_at)", async () => {
+  const env = setup();
+  const applied = await env.run("add_task", { title: "Eski eylem" });
+  const row = env.rows.get(applied.action.id);
+  assert.equal(row.undo_started_at, null, "uygulanan satırda geri alma başlangıcı yok");
+
+  // Sahiplenme (applied → undoing) DB saatiyle başlangıcı yazar.
+  env.setDbNow(at(3 * 60));
+  const claimed = await env.db.rpc("ai_claim_tool_call", { p_id: row.id, p_from: "applied", p_to: "undoing" });
+  assert.equal(claimed.data[0].status, "undoing");
+  assert.ok(Math.abs(Date.parse(row.undo_started_at) - at(3 * 60).getTime()) < 1000, "DB'nin o anki saati");
+
+  // Uygulanmasından 3 saat sonra başlayan geri alma 2. dakikasında hâlâ sürüyor görünür (ikinci sekme "yarıda kaldı"
+  // görmez); başlangıcından 5 dk sonra yarıda kalmış sayılır.
+  const running = toActionView(row, at(3 * 60 + 2));
+  assert.equal(running.status, "undoing");
+  assert.equal(running.errorCode, undefined);
+  assert.equal(getActionControls(running, at(3 * 60 + 2)).busy, true);
+
+  const stuck = toActionView(row, at(3 * 60 + 6));
+  assert.equal(stuck.status, "undo_failed");
+  assert.equal(stuck.errorCode, "interrupted");
 });
 
 test("listToolCallsForThread: uzun sohbette en yeni 200 kart okunur, kronolojik sırayla döner", async () => {
