@@ -143,7 +143,8 @@ function DecisionButtons({
 function Title({ id, children }: { id: string; children: ReactNode }) {
   return (
     <p id={id} className="m-0 flex min-h-[28px] items-center text-lm-body font-medium text-[var(--ink)] [overflow-wrap:anywhere]">
-      <span className="min-w-0">{children}</span>
+      {/* "Geri al" ile aynı satırı paylaşır: çok uzun başlık dar telefonda sütuna dönüşmesin diye 3 satırda kesilir. */}
+      <span className="line-clamp-3 min-w-0">{children}</span>
     </p>
   );
 }
