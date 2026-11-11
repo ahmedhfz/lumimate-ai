@@ -35,7 +35,8 @@ import {
   weightTrendForDay,
 } from "@/lib/features/nutrition/view-model";
 import { nutritionWeekNav, nutritionWeekStart, shiftNutritionWeek, type NutritionView } from "@/lib/features/nutrition/weekly";
-import { clearQuickAddFromUrl, readQuickAdd } from "@/lib/quick-entry";
+import { clearQuickAddFromUrl, readQuickAdd, type ShareProblem, type SharedPhoto } from "@/lib/quick-entry";
+import { discardSharedPhoto, takeSharedPhoto } from "@/lib/sw/client";
 import { cn } from "@/lib/utils";
 import { GoalsSheet } from "./GoalsSheet";
 import { KcalSummaryCard } from "./KcalSummaryCard";
@@ -57,6 +58,17 @@ import styles from "./nutrition.module.css";
 type MealEntry = NonNullable<ReturnType<typeof useNutritionDay>["day"]>["entries"][number];
 
 const titleId = "nutrition-title";
+
+// Paylaş menüsünden gelen fotoğraf kullanılamadığında söylenen (fotoğrafın aslı galeride durur).
+const SHARE_NOTICES: Record<ShareProblem | "missing" | "no-goals" | "unreadable", string> = {
+  "too-large": "Fotoğraf çok büyük. Daha küçük bir fotoğraf paylaş.",
+  unsupported: "Paylaşılan dosya fotoğraf değil. Öğün için bir fotoğraf paylaş.",
+  failed: "Paylaşılan fotoğraf alınamadı. Yeniden paylaş.",
+  retry: "Fotoğraf alınamadı. Uygulama açılmışken yeniden paylaş.",
+  missing: "Paylaşılan fotoğraf bulunamadı. Yeniden paylaş.",
+  "no-goals": "Öğün fotoğrafı için önce beslenme hedeflerini kur, sonra fotoğrafı yeniden paylaş.",
+  unreadable: "Beslenme açılamadı. Bağlantı gelince fotoğrafı yeniden paylaş.",
+};
 
 // Başlık: sayfa adı ve sağında Gün | Hafta seçimi, altında hedef satırı, sonra gün ya da hafta gezinmesi (≥768'de
 // hepsi tek satır); bütün durumlarda (yükleniyor, hata, veri, iki görünüm) aynı yerde render edilir: gün, hafta ya da
@@ -275,9 +287,9 @@ export function NutritionScreen() {
     if (flow === "nutrition" || flow === "personal") void reload();
   });
 
-  const openMealAdd = useCallback((meal?: NutritionMeal, method?: MealAddMethod) => {
+  const openMealAdd = useCallback((meal?: NutritionMeal, method?: MealAddMethod, photo?: File) => {
     setDetail((current) => ({ ...current, open: false }));
-    setAddRequest({ open: true, meal: meal ?? defaultMealForTime(), explicit: Boolean(meal), method });
+    setAddRequest({ open: true, meal: meal ?? defaultMealForTime(), explicit: Boolean(meal), method, ...(photo ? { photo } : {}) });
   }, []);
 
   // Paneller modal olduğu için gün değişirken açık olmaz; yine de kapalı duruma çekilir. Öğün ekleme taslağı korunur.
@@ -317,13 +329,38 @@ export function NutritionScreen() {
     openMealAdd();
   };
 
-  // Ana ekran kısayolu (?add=meal, kamera için &method=camera): ilk okuma bitince bir kez işlenir ve parametreler adresten
-  // silinir (yenileme ve geri tuşu paneli yeniden açmaz). Hedefler kuruluysa öğün ekleme paneli (kamerayla) açılır;
-  // kurulmamışsa ya da okunamadıysa normal ekran kalır (hedef kurulumu Beslenme tanıtımının kendi kuralıyla açılır).
+  // Paylaş menüsünden gelen fotoğraf (worker cihazdaki paylaşım önbelleğine yazdı): alınıp kamera fotoğrafı gibi analize
+  // verilir. Hedefler kurulmamışsa ya da Beslenme okunamadıysa fotoğraf silinir ve ne olduğu söylenir.
+  const receiveSharedPhoto = useCallback(
+    async (shared: SharedPhoto, profileKnown: boolean, readFailed: boolean) => {
+      if ("problem" in shared) {
+        showToast({ text: SHARE_NOTICES[shared.problem], kind: "info" });
+        return;
+      }
+      if (!profileKnown) {
+        void discardSharedPhoto(shared.id);
+        showToast({ text: SHARE_NOTICES[readFailed ? "unreadable" : "no-goals"], kind: "info" });
+        return;
+      }
+      const photo = await takeSharedPhoto(shared.id);
+      if (!photo) {
+        showToast({ text: SHARE_NOTICES.missing, kind: "info" });
+        return;
+      }
+      openMealAdd(undefined, "camera", photo);
+    },
+    [openMealAdd, showToast],
+  );
+
+  // Ana ekran kısayolu (?add=meal, kamera için &method=camera) ve paylaşılan fotoğraf (&method=shared): ilk okuma bitince
+  // bir kez işlenir ve parametreler adresten silinir (yenileme ve geri tuşu paneli yeniden açmaz). Hedefler kuruluysa öğün
+  // ekleme paneli (kamerayla) açılır; kurulmamışsa ya da okunamadıysa normal ekran kalır (hedef kurulumu Beslenme
+  // tanıtımının kendi kuralıyla açılır).
   const quickAdd = readQuickAdd(searchParams);
   const quickMeal = quickAdd?.kind === "meal" ? quickAdd : null;
   const quickKey = quickMeal ? searchParams.toString() : null;
-  const quickMethod = quickMeal?.method ?? undefined;
+  const quickMethod = quickMeal?.method === "camera" ? "camera" : undefined;
+  const quickShared = quickMeal?.method === "shared" ? quickMeal.shared : null;
   const handledQuickAdd = useRef<string | null>(null);
   useEffect(() => {
     if (quickKey === null) {
@@ -332,9 +369,10 @@ export function NutritionScreen() {
     }
     if (loading || handledQuickAdd.current === quickKey) return;
     handledQuickAdd.current = quickKey;
-    if (knownProfile) openMealAdd(undefined, quickMethod);
     clearQuickAddFromUrl();
-  }, [quickKey, quickMethod, loading, knownProfile, openMealAdd]);
+    if (quickShared) void receiveSharedPhoto(quickShared, Boolean(knownProfile), Boolean(error));
+    else if (knownProfile) openMealAdd(undefined, quickMethod);
+  }, [quickKey, quickMethod, quickShared, loading, knownProfile, error, openMealAdd, receiveSharedPhoto]);
 
   // Profil son okumadan: gün değişip yeni gün okunurken de "+" yerinde kalır (öğün ekleme paneli bağlı kalır).
   useShellAddAction(

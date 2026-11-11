@@ -11,7 +11,7 @@ const { SHARED_TEXT_MAX, sharedTaskTitle } = await import("../../lib/share-targe
 const { clearQuickAddFromUrl, quickEntryUrls, readQuickAdd, taskEntryHref, withoutQuickAdd } = await import(
   "../../lib/quick-entry.ts"
 );
-const { GET: share } = await import("../../app/share/route.ts");
+const { GET: share, POST: sharePost } = await import("../../app/share/route.ts");
 const { default: manifest } = await import("../../app/manifest.ts");
 const { NextRequest } = await import("next/server");
 
@@ -189,6 +189,37 @@ test("/share paylaşılanı başlığa çevirip görev paneline yönlendirir (30
   assert.equal(new URL(empty.headers.get("location")).search, "?add=task");
 });
 
+// Worker yokken (ilk açılış, kapatma yolu) POST sunucuya düşer: metin kurtarılır, fotoğraf işlenmez ("yeniden paylaş").
+test("/share POST yedeği: metin görev paneline, fotoğraf Beslenme'de yeniden paylaş notuna gider", async () => {
+  const post = (form) => sharePost(new NextRequest("https://app.example/share", { method: "POST", body: form }));
+
+  const text = new FormData();
+  text.set("title", "Makale");
+  text.set("text", "https://example.com/a");
+  const textResponse = await post(text);
+  assert.equal(textResponse.status, 303);
+  const textLocation = new URL(textResponse.headers.get("location"));
+  assert.equal(textLocation.pathname, "/dashboard/today");
+  assert.deepEqual(readQuickAdd(textLocation.searchParams), { kind: "task", title: "Makale https://example.com/a" });
+
+  const photo = new FormData();
+  photo.set("text", "öğle");
+  photo.set("media", new File([new Uint8Array([1, 2, 3])], "tabak.jpg", { type: "image/jpeg" }));
+  const photoLocation = new URL((await post(photo)).headers.get("location"));
+  assert.equal(photoLocation.pathname, "/dashboard/nutrition");
+  assert.deepEqual(readQuickAdd(photoLocation.searchParams), { kind: "meal", method: "shared", shared: { problem: "retry" } });
+
+  const pdf = new FormData();
+  pdf.set("media", new File([new Uint8Array([1])], "a.pdf", { type: "application/pdf" }));
+  assert.deepEqual(readQuickAdd(new URL((await post(pdf)).headers.get("location")).searchParams).shared, { problem: "unsupported" });
+
+  const broken = await sharePost(
+    new NextRequest("https://app.example/share", { method: "POST", headers: { "content-type": "multipart/form-data; boundary=x" }, body: "bozuk" }),
+  );
+  assert.equal(broken.status, 303);
+  assert.deepEqual(readQuickAdd(new URL(broken.headers.get("location")).searchParams).shared, { problem: "retry" });
+});
+
 // --- Manifest --------------------------------------------------------------------------------------------------------
 
 function pngInfo(path) {
@@ -229,10 +260,28 @@ test("manifest: üç kısayol kapsam içinde, ikonları 96/192 PNG (maskable opa
   }
 });
 
-test("manifest: paylaşım hedefi GET ile /share'e title/text/url gönderir", () => {
+test("manifest: paylaşım hedefi POST multipart ile /share'e title/text/url ve görseli gönderir", () => {
   assert.deepEqual(manifest().share_target, {
     action: "/share",
-    method: "GET",
-    params: { title: "title", text: "text", url: "url" },
+    method: "POST",
+    enctype: "multipart/form-data",
+    params: { title: "title", text: "text", url: "url", files: [{ name: "media", accept: ["image/*"] }] },
   });
+});
+
+test("readQuickAdd paylaşılan fotoğrafı kimliğiyle ya da nedeniyle okur; withoutQuickAdd parametrelerini siler", () => {
+  assert.deepEqual(readQuickAdd(new URLSearchParams("add=meal&method=shared&share=0f8b6c1e-1111-4222-8333-444455556666")), {
+    kind: "meal",
+    method: "shared",
+    shared: { id: "0f8b6c1e-1111-4222-8333-444455556666" },
+  });
+  assert.deepEqual(readQuickAdd(new URLSearchParams("add=meal&method=shared&share_error=too-large")), {
+    kind: "meal",
+    method: "shared",
+    shared: { problem: "too-large" },
+  });
+  // Bozuk kimlik ya da bilinmeyen neden: "alınamadı" denir, adres içeriği sayfaya taşınmaz.
+  assert.deepEqual(readQuickAdd(new URLSearchParams("add=meal&method=shared&share=../x")).shared, { problem: "failed" });
+  assert.deepEqual(readQuickAdd(new URLSearchParams("add=meal&method=shared&share_error=<b>")).shared, { problem: "failed" });
+  assert.equal(withoutQuickAdd(new URLSearchParams("add=meal&method=shared&share=abcdefgh-1&share_error=retry&view=week")), "?view=week");
 });

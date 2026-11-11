@@ -1,6 +1,6 @@
 # Environment Status
 
-Son güncelleme: 2026-10-30
+Son güncelleme: 2026-11-11
 
 Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerleri hiçbir zaman yazılmaz.
 
@@ -25,6 +25,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | PR 2 local DB | 2026-07-14: forward migration fresh izole PostgreSQL'de uygulandı; 34 assertion ile bağımsız session lock, rollback, same-ID restore, 1.205 kayıt pagination, analytics ve label conflict doğrulandı. 2026-10-19: review düzeltmeleri sonrası Supabase CLI 2.109.1 ile `db reset`, `db lint` hatasız ve 38 assertion geçti (canlı streak decay ve case-variant label merge dahil) |
 | Dependency audit | 2026-10-30: 5 low, 3 moderate, 4 high, 0 critical; tamamı mobil/Expo araç zincirinde. High'ların tamamı patch'siz build/CLI-only `image-size` ve `zod@3` istisnaları; `audit:ci` geçiyor (`DEPENDENCY_AUDIT_PLAN.md`) |
 | PWA local smoke | 2026-10-19: `VERCEL_ENV=production` build + `next start` ile girişsiz `/manifest.webmanifest` yönlendirmesiz `200 application/manifest+json`, 4 ikon `200 image/png`; `/login` head'inde manifest, apple-touch-icon ve theme-color var; enforce CSP altında tarayıcıda ihlal yok. Telefonda kurulum henüz doğrulanmadı |
+| Çevrimdışı açılış ve fotoğraf paylaşımı (local) | 2026-11-11: production build + `next start`, Playwright Chromium kalıcı profil, 390 px (açık ve koyu): bir kez çevrimiçi açıldıktan sonra sunucu kapalı ve tarayıcı çevrimdışıyken kabuk, IndexedDB verisi ve çevrimdışı şeridi açıldı; sekmeler arası gezinme, kısayol adresleri ve sıraya alınan tamamlama çalıştı; önbellek yokken uygulamanın çevrimdışı sayfası çıktı; iki yayın arasında eski önbellekle açılış bozulmadı, yeni yayına geçildi; çıkışta kabuklar silindi; POST paylaşım benzetiminde fotoğraf analize (istek kesilerek) ulaştı, metin görev paneline gitti; kapatma bayrağı worker'ı ve önbellekleri sildi. Gerçek telefonda (WebAPK paylaş menüsü, uçak modunda soğuk açılış) henüz doğrulanmadı |
 
 Monorepo sonrası deploy notu:
 
@@ -49,11 +50,13 @@ Bu smoke mailbox link takibi, gerçek şifre reset tamamlama ve gerçek Google h
 
 ## PWA Kurulumu
 
-Kurulum HTTPS ister (`app.lumimateai.com`); manifest ve ikonlar girişsiz erişilebilir. Kökten (`lumimateai.com`) eklenmiş eski kısayol yönlendirmeyle açılır ama çerez ve `localStorage` adrese bağlı olduğu için bir kez yeniden giriş ister ve görünüm ayarları varsayılana döner; kısayolu `app.` adresinden yeniden eklemek önerilir. Service worker yalnız bildirimler içindir (önbellek yok); kurulu uygulama çevrimdışı açılmaz.
+Kurulum HTTPS ister (`app.lumimateai.com`); manifest ve ikonlar girişsiz erişilebilir. Kökten (`lumimateai.com`) eklenmiş eski kısayol yönlendirmeyle açılır ama çerez ve `localStorage` adrese bağlı olduğu için bir kez yeniden giriş ister ve görünüm ayarları varsayılana döner; kısayolu `app.` adresinden yeniden eklemek önerilir.
+
+Kurulu uygulamanın çevrimdışı davranışı: service worker her dashboard açılışında kaydedilir (bildirim izni gerekmez). Uygulama en az bir kez çevrimiçi açıldıktan (ve arka plandaki ısıtma birkaç saniyede bittikten) sonra internetsiz açılır: kabuk, son veriler ve çevrimdışı şeridi görünür, sekmeler ve kısayollar açılır, görev ekleme/tamamlama ve su sıraya alınır. Önbellekte olmayan adres ya da giriş ekranı uygulamanın "Çevrimdışısın" sayfasını gösterir. Çıkışta kabuklar cihazdan silinir. Yeni yayından sonra ilk çevrimiçi açılışta yeni sürüm önbelleğe alınır.
 
 - Android: Chrome'da site açılır, menüden "Uygulamayı yükle" / "Ana ekrana ekle" seçilir. Chrome WebAPK oluşturur; launcher ikonu maskable varyanttır.
 - Xiaomi HyperOS/MIUI: Chrome'un uygulama bilgisi > Diğer izinler > "Ana ekran kısayolları" izni açık olmalıdır. İzin kapalıysa kurulum hata vermeden başarısız olur ve ikon ana ekranda görünmez.
-- Android hızlı giriş: ikona basılı tutunca "Görev ekle", "Öğün ekle", "Öğün fotoğrafı" kısayolları; başka uygulamadaki Paylaş menüsünde LumiMate (metin/bağlantı → görev). Daha önce kurulmuş uygulamada bunlar Chrome WebAPK'yı güncelleyince gelir; hemen görmek için kaldırıp yeniden kurulur. Gerçek telefonda henüz doğrulanmadı.
+- Android hızlı giriş: ikona basılı tutunca "Görev ekle", "Öğün ekle", "Öğün fotoğrafı" kısayolları; başka uygulamadaki Paylaş menüsünde LumiMate (metin/bağlantı → görev, fotoğraf → Beslenme'de öğün analizi). Daha önce kurulmuş uygulamada bunlar Chrome WebAPK'yı güncelleyince gelir (manifest değişikliğini Chrome günde en çok bir kez, uygulama kapalıyken ve tercihen şarjda/Wi-Fi'da alır; birkaç gün sürebilir); hemen görmek için kaldırıp yeniden kurulur. Fotoğraf paylaşımının LumiMate'te görünmesi için kurulu uygulamanın POST paylaşım hedefli manifesti almış olması gerekir; o zamana kadar paylaş menüsü yalnız metin/bağlantı gönderir. Gerçek telefonda henüz doğrulanmadı.
 - iOS: Safari'de Paylaş > "Ana Ekrana Ekle". Ana ekran adı `LumiMate`, ikon 180x180 apple-touch-icon'dur; uygulama manifest `display: standalone` ile tarayıcı arayüzü olmadan açılır.
 - iOS ana ekran uygulamasının çerez/depolama alanı Safari'den ayrıdır. iOS 17+ eklerken Safari çerezlerini kopyalar; sonrasında oturumlar ayrı yürür, Safari'de sonradan yapılan giriş/çıkış uygulamaya yansımaz.
 
@@ -76,9 +79,12 @@ VAPID_PRIVATE_KEY
 VAPID_SUBJECT
 PUSH_DISPATCH_SECRET
 NEXT_PUBLIC_PUSH_DISABLED
+NEXT_PUBLIC_OFFLINE_DISABLED
 ```
 
-Bildirim notu: dört push anahtarı (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `PUSH_DISPATCH_SECRET`) opsiyoneldir; hiçbiri yoksa bildirimler kullanılamaz görünür, biri tanımlıysa `env:check:*` hepsini ister. `VAPID_PRIVATE_KEY` ve `PUSH_DISPATCH_SECRET` yalnız sunucudadır (`NEXT_PUBLIC_`/`EXPO_PUBLIC_` adlarıyla yasak). `VAPID_SUBJECT` `mailto:` ya da `https://` ile başlar ve repoya yazılmaz. `PUSH_DISPATCH_SECRET` Vault'taki `lumimate_push_dispatch_secret` ile aynı olmalı (en az 32 karakter). `NEXT_PUBLIC_PUSH_DISABLED=1` kapatma yoludur: yayından sonra istemciler service worker kaydını siler. Public anahtar derlemede gömülür; değişince yeniden yayın gerekir (istemciler açılışta yeni anahtarla yeniden abone olur). Yayın kurulumu: aşağıda "Bildirimler (hosted kurulum)".
+Service worker notu: `NEXT_PUBLIC_OFFLINE_DISABLED=1` (opsiyonel, normalde tanımsız) yalnız çevrimdışı önbelleği ve paylaş menüsünün worker'da yakalanmasını kapatır: sonraki açılışta worker önbellekleri siler ve istekleri ağa bırakır, bildirimler sürer. `NEXT_PUBLIC_PUSH_DISABLED=1` tam kapatmadır (worker kaydı ve bütün `lumimate-*` önbellekleri silinir; bildirim, çevrimdışı açılış ve fotoğraf paylaşımı birlikte kalkar). İkisi de yayın gerektirir ve istemciye uygulamanın bir sonraki açılışında ulaşır. Yayın kimliği (`LUMIMATE_BUILD_ID`) Vercel'de commit SHA'sından kendiliğinden üretilir; tanımlanması gerekmez.
+
+Bildirim notu: dört push anahtarı (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `PUSH_DISPATCH_SECRET`) opsiyoneldir; hiçbiri yoksa bildirimler kullanılamaz görünür, biri tanımlıysa `env:check:*` hepsini ister. `VAPID_PRIVATE_KEY` ve `PUSH_DISPATCH_SECRET` yalnız sunucudadır (`NEXT_PUBLIC_`/`EXPO_PUBLIC_` adlarıyla yasak). `VAPID_SUBJECT` `mailto:` ya da `https://` ile başlar ve repoya yazılmaz. `PUSH_DISPATCH_SECRET` Vault'taki `lumimate_push_dispatch_secret` ile aynı olmalı (en az 32 karakter). `NEXT_PUBLIC_PUSH_DISABLED=1` kapatma yoludur: yayından sonra istemciler service worker kaydını ve önbelleklerini siler (çevrimdışı açılış ve fotoğraf paylaşımı da kalkar; aşağıdaki service worker notu). Public anahtar derlemede gömülür; değişince yeniden yayın gerekir (istemciler açılışta yeni anahtarla yeniden abone olur). Yayın kurulumu: aşağıda "Bildirimler (hosted kurulum)".
 
 Claude geçişi notu: `ANTHROPIC_API_KEY` Vercel production'da tanımlı (2026-10-19). Preview'da tanımlı değil; preview deploy'larında chat `missing_provider_config` ile `500` döner. Release smoke için GitHub Actions secret'ı `ANTHROPIC_API_KEY` eklenene kadar `env:check:release` fail eder. `ANTHROPIC_MODEL` opsiyoneldir (Vercel env / GitHub `vars`); boşsa chat için `claude-sonnet-5-5` kullanılır. `ANTHROPIC_NUTRITION_MODEL` da opsiyoneldir; boşsa öğün, tabak ve etiket ayrıştırma `claude-opus-5-5` kullanır. Eski Gemini key'leri artık okunmaz.
 

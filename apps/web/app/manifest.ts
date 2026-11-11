@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { quickEntryUrls } from "@/lib/quick-entry";
+import { SHARE_FILE_FIELD } from "@/lib/sw/share";
 
 type ShortcutIcons = NonNullable<NonNullable<MetadataRoute.Manifest["shortcuts"]>[number]["icons"]>;
 
@@ -18,8 +19,9 @@ function shortcutIcons(name: string): ShortcutIcons {
 }
 
 // PWA manifest'i: /manifest.webmanifest olarak sunulur, <link rel="manifest"> Next tarafından eklenir.
-// Kurulabilirlik manifest + ikonlarla sağlanır. Service worker yalnız bildirimler içindir (lib/push/service-worker.ts);
-// fetch/önbellek yok, uygulama çevrimdışı açılmaz.
+// Kurulabilirlik manifest + ikonlarla sağlanır. Service worker (lib/sw/service-worker.ts) bildirimleri, çevrimdışı
+// açılışı ve paylaş menüsünü işler. Kurulu WebAPK manifest değişikliğini gecikmeli alır (Chrome günde en çok bir kez
+// denetler): alanları sık değiştirmeyin.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     // Kurulu uygulamanın kimliği; start_url ileride değişirse kurulum ayrı uygulamaya dönüşmesin.
@@ -52,12 +54,19 @@ export default function manifest(): MetadataRoute.Manifest {
         icons: shortcutIcons("meal-photo"),
       },
     ],
-    // Paylaş menüsü: başka uygulamadan paylaşılan metin/bağlantı görev ekleme panelini başlığı dolu açar (app/share).
-    // Yalnız GET (metin ve bağlantı); dosya/fotoğraf paylaşımı POST ve fetch işleyen service worker ister (bizimki işlemez).
+    // Paylaş menüsü (tek hedef): metin/bağlantı görev ekleme panelini başlığı dolu açar, fotoğraf Beslenme'de öğün
+    // analizine gider. POST'u service worker yakalar (lib/sw/worker-core.ts; fotoğraf sunucuya gitmez); worker yokken
+    // app/share/route.ts metni kurtarır, fotoğraf için yeniden paylaşmayı söyler. Eski (GET) manifestli kurulumlar da çalışır.
     share_target: {
       action: quickEntryUrls.share,
-      method: "GET",
-      params: { title: "title", text: "text", url: "url" },
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: {
+        title: "title",
+        text: "text",
+        url: "url",
+        files: [{ name: SHARE_FILE_FIELD, accept: ["image/*"] }],
+      },
     },
   };
 }

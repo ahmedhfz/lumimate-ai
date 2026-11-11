@@ -72,7 +72,8 @@ import styles from "./nutrition.module.css";
  *  kayıtlı listeye odaklanır). Yoksa panel düz açılır ("+" ve öğün satırlarındaki ekle). */
 export type MealAddMethod = "camera" | "voice" | "type" | "saved";
 
-export type MealAddRequest = { open: boolean; meal: NutritionMeal; explicit: boolean; method?: MealAddMethod };
+/** `photo`: paylaş menüsünden gelen fotoğraf; kamera onunla açılır ve fotoğraf hemen analize gider. */
+export type MealAddRequest = { open: boolean; meal: NutritionMeal; explicit: boolean; method?: MealAddMethod; photo?: File };
 
 /** Panelin dışına bildirilen taslak özeti (ana ekrandaki "Taslak: 3 kalem · 674 kcal" hapı); boşsa null. */
 export type MealDraftSummary = { count: number; kcal: number };
@@ -1149,6 +1150,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
 
       <MealCamera
         mode={camera}
+        sharedPhoto={request.open ? (request.photo ?? null) : null}
         slot={slot}
         slotExplicit={slotExplicit}
         draftItems={items}

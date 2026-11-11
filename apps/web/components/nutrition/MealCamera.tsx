@@ -21,6 +21,7 @@ import {
 import { requestLabelParse, requestPlateParse } from "@/lib/features/nutrition/services/parse";
 import { requestBarcodeLookup } from "@/lib/features/nutrition/services/search";
 import { formatInteger, formatMacroGrams } from "@/lib/features/nutrition/view-model";
+import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
 import { AnalyzingCard, AnalyzingFrame } from "./CameraAnalyzing";
 import { createBarcodeReader, useCameraStream, type BarcodeReader } from "./camera-helpers";
@@ -37,6 +38,11 @@ export type CameraAddition = { items: ComposeItem[]; notes: string | null; actio
 
 type MealCameraProps = {
   mode: CameraMode | null;
+  /**
+   * Paylaş menüsünden gelen fotoğraf: kamera açılmadan (izin sorulmadan) donmuş kare olarak gösterilir ve analize gider.
+   * Çevrimdışıyken bağlantı gelene kadar bekler. Her dosya bir kez kullanılır.
+   */
+  sharedPhoto?: File | null;
   /** Paneldeki öğün seçimi: kaydet düğmesi ve öğün çipleri panelle aynı hesaptan (gerçekten yazılacak öğün). */
   slot: NutritionMeal;
   slotExplicit: boolean;
@@ -53,6 +59,7 @@ type MealCameraProps = {
 
 type Phase =
   | { status: "live" }
+  | { status: "waiting" }
   | { status: "busy"; steps: string[]; detail: string | null }
   | { status: "result"; items: ComposeItem[]; notes: string | null; label: LabelParseResult | null; barcode: string | null }
   | { status: "missing"; barcode: string; incomplete: boolean; name: string | null }
@@ -88,14 +95,34 @@ const SAME_CODE_COOLDOWN_MS = 3000;
 // Öğün kamerası (canvas "B"): tam ekran, arka kamera. Fotoğraf → Lumi tabaktaki kalemleri ayırır ve gram tahmin eder;
 // Barkod → kütüphane, sonra Open Food Facts; Etiket → Lumi besin tablosunu okur. Sonuç aynı düzenlenebilir satırlarla
 // gelir; doğrudan kaydedilir ya da taslağa eklenir. Kamera açılmazsa galeriden fotoğraf seçilir.
-export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange, onTypeBarcode, onModeChange, onClose, onAdd }: MealCameraProps) {
+export function MealCamera({
+  mode,
+  sharedPhoto = null,
+  slot,
+  slotExplicit,
+  draftItems,
+  onSlotChange,
+  onTypeBarcode,
+  onModeChange,
+  onClose,
+  onAdd,
+}: MealCameraProps) {
   const open = mode !== null;
   const [phase, setPhase] = useState<Phase>({ status: "live" });
   const [gramsText, setGramsText] = useState<Record<string, string>>({});
   const [labelName, setLabelName] = useState("");
   // Çekilen ya da seçilen fotoğraf: analiz ve sonuç boyunca canlı görüntünün yerine donmuş kare olarak kalır.
   const [shot, setShot] = useState<string | null>(null);
-  const { videoRef, status, capture } = useCameraStream(open);
+  // Paylaşılan fotoğraf: tutulduğu sürece kamera açılmaz; "Tekrar çek" ya da kapanış bırakır. `started` analizin bir
+  // kez başladığını söyler (bağlantı gidip gelince yeniden gönderilmez).
+  const [seenShared, setSeenShared] = useState<File | null>(null);
+  const [held, setHeld] = useState<{ file: File; started: boolean } | null>(null);
+  if (sharedPhoto !== seenShared) {
+    setSeenShared(sharedPhoto);
+    if (sharedPhoto) setHeld({ file: sharedPhoto, started: false });
+  }
+  const canAnalyze = useCanWriteOnline();
+  const { videoRef, status, capture } = useCameraStream(open && held === null);
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const keyRef = useRef(0);
@@ -111,7 +138,7 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
 
   const nextKey = () => `c${(keyRef.current += 1)}`;
 
-  const reset = useCallback(() => {
+  const resetView = useCallback(() => {
     abortRef.current?.abort();
     setShot(null);
     // Barkod bulununca durdurulan görüntü yeniden akar.
@@ -121,12 +148,18 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
     setGramsText({});
   }, [videoRef]);
 
+  // "Tekrar çek", iptal: paylaşılan fotoğraf da bırakılır, canlı kamera açılır.
+  const reset = useCallback(() => {
+    setHeld(null);
+    resetView();
+  }, [resetView]);
+
   useEffect(() => {
     if (!shot) return;
     return () => URL.revokeObjectURL(shot);
   }, [shot]);
 
-  // Açılış ve mod değişimi canlı görüntüye döner; kapanışta istekler iptal edilir.
+  // Açılış ve mod değişimi canlı görüntüye döner; kapanışta istekler iptal edilir ve paylaşılan fotoğraf bırakılır.
   useEffect(() => {
     if (!open || mode !== "label") {
       labelBarcodeRef.current = null;
@@ -134,11 +167,12 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
     }
     if (!open) {
       abortRef.current?.abort();
+      setHeld(null);
       return;
     }
-    reset();
+    resetView();
     closeRef.current?.focus({ preventScroll: true });
-  }, [open, mode, reset]);
+  }, [open, mode, resetView]);
 
   // Kamera panel yığınına katılır: Esc arkadaki "Öğün ekle"yi değil yalnız kamerayı (ya da üstteki paneli) kapatır.
   useOverlayLayer(open, onClose, rootRef);
@@ -208,48 +242,68 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
     };
   }, [mode, status, phase.status, videoRef, lookupBarcode]);
 
-  const analyze = async (file: File) => {
-    if (mode !== "photo" && mode !== "label") return;
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setShot(URL.createObjectURL(file));
-    setPhase({ status: "busy", steps: BUSY_STEPS[mode], detail: "Birkaç saniye sürer" });
+  const analyze = useCallback(
+    async (file: File) => {
+      if (mode !== "photo" && mode !== "label") return;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setShot(URL.createObjectURL(file));
+      setPhase({ status: "busy", steps: BUSY_STEPS[mode], detail: "Birkaç saniye sürer" });
+      const nextItemKey = () => `c${(keyRef.current += 1)}`;
 
-    try {
-      const image = await prepareLabelImage(file);
-      if (controller.signal.aborted) return;
-      if (mode === "photo") {
-        const result = await requestPlateParse({ media_type: image.media_type, data: image.data }, controller.signal);
+      try {
+        const image = await prepareLabelImage(file);
         if (controller.signal.aborted) return;
-        if (!result.ok) {
-          setPhase({ status: "error", error: result.error });
-        } else if (result.data.items.length === 0) {
-          setPhase({ status: "error", error: result.data.notes || "Fotoğrafta yiyecek göremedim. Tabağı daha yakından çek." });
-        } else {
-          // Fotoğraftan gram her zaman tahmindir.
-          const items = result.data.items.map((item) => ({ ...fromParsedItem(item, nextKey()), gramsEstimated: true }));
-          setPhase({ status: "result", items, notes: result.data.notes, label: null, barcode: null });
+        if (mode === "photo") {
+          const result = await requestPlateParse({ media_type: image.media_type, data: image.data }, controller.signal);
+          if (controller.signal.aborted) return;
+          if (!result.ok) {
+            setPhase({ status: "error", error: result.error });
+          } else if (result.data.items.length === 0) {
+            setPhase({ status: "error", error: result.data.notes || "Fotoğrafta yiyecek göremedim. Tabağı daha yakından çek." });
+          } else {
+            // Fotoğraftan gram her zaman tahmindir.
+            const items = result.data.items.map((item) => ({ ...fromParsedItem(item, nextItemKey()), gramsEstimated: true }));
+            setPhase({ status: "result", items, notes: result.data.notes, label: null, barcode: null });
+          }
+          return;
         }
-        return;
+        const result = await requestLabelParse({ media_type: image.media_type, data: image.data }, controller.signal);
+        if (controller.signal.aborted) return;
+        const name = result.ok ? (result.data.product_name ?? labelNameRef.current ?? "") : "";
+        const item = result.ok ? fromLabel(result.data, nextItemKey(), name, labelBarcodeRef.current) : null;
+        if (!result.ok || !item) {
+          setPhase({ status: "error", error: result.ok ? "Etikette kalori değeri okunamadı. Daha net bir fotoğrafla dene." : result.error });
+          return;
+        }
+        labelBarcodeRef.current = null;
+        labelNameRef.current = null;
+        setLabelName(name);
+        setPhase({ status: "result", items: [item], notes: result.data.notes, label: result.data, barcode: null });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setPhase({ status: "error", error: error instanceof Error && error.message ? error.message : "Fotoğraf hazırlanamadı." });
       }
-      const result = await requestLabelParse({ media_type: image.media_type, data: image.data }, controller.signal);
-      if (controller.signal.aborted) return;
-      const name = result.ok ? (result.data.product_name ?? labelNameRef.current ?? "") : "";
-      const item = result.ok ? fromLabel(result.data, nextKey(), name, labelBarcodeRef.current) : null;
-      if (!result.ok || !item) {
-        setPhase({ status: "error", error: result.ok ? "Etikette kalori değeri okunamadı. Daha net bir fotoğrafla dene." : result.error });
-        return;
+    },
+    [mode],
+  );
+
+  // Paylaşılan fotoğraf: çevrimiçiyse hemen analize gider; değilse donmuş kare ve "İnternet gerekli" kartı kalır, bağlantı
+  // gelince kendiliğinden gönderilir (fotoğraf kaybolmaz; kullanıcı vazgeçebilir).
+  const waiting = phase.status === "waiting";
+  useEffect(() => {
+    if (!open || !held || held.started) return;
+    if (!canAnalyze) {
+      if (!waiting) {
+        setShot(URL.createObjectURL(held.file));
+        setPhase({ status: "waiting" });
       }
-      labelBarcodeRef.current = null;
-      labelNameRef.current = null;
-      setLabelName(name);
-      setPhase({ status: "result", items: [item], notes: result.data.notes, label: result.data, barcode: null });
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      setPhase({ status: "error", error: error instanceof Error && error.message ? error.message : "Fotoğraf hazırlanamadı." });
+      return;
     }
-  };
+    setHeld({ file: held.file, started: true });
+    void analyze(held.file);
+  }, [open, held, canAnalyze, waiting, analyze]);
 
   const readLabelFor = (barcode: string | null, name: string | null = null) => {
     labelBarcodeRef.current = barcode;
@@ -362,7 +416,8 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
       {phase.status === "busy" ? (
         <>
           <AnalyzingFrame className={FRAME_SIZE[mode]} />
-          <AnalyzingCard steps={phase.steps} detail={phase.detail} onCancel={reset} />
+          {/* Paylaşılan fotoğrafta "Vazgeç" kamerayı açmaz, paneli gösterir. */}
+          <AnalyzingCard steps={phase.steps} detail={phase.detail} onCancel={held ? onClose : reset} />
         </>
       ) : null}
 
@@ -426,11 +481,11 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
       ) : null}
 
       {/* Sonuç kartı açıkken görüntü karartılır: cam kart beyaz bir etikette ya da tabakta da okunur kalır. */}
-      {phase.status === "result" || phase.status === "missing" || phase.status === "error" ? (
+      {phase.status === "result" || phase.status === "missing" || phase.status === "error" || phase.status === "waiting" ? (
         <div aria-hidden="true" className="absolute inset-0 bg-black/40" />
       ) : null}
 
-      {phase.status === "result" || phase.status === "missing" || phase.status === "error" ? (
+      {phase.status === "result" || phase.status === "missing" || phase.status === "error" || phase.status === "waiting" ? (
         <section
           aria-label="Kamera sonucu"
           className="glass-card lm-glass-live lm-rise absolute inset-x-2 bottom-[calc(8px+env(safe-area-inset-bottom,0px))] mx-auto max-h-[78vh] max-w-[560px] overflow-y-auto overscroll-contain rounded-[28px] px-[18px] pb-5 pt-3 text-lm-ink"
@@ -561,11 +616,22 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
             </div>
           ) : null}
 
+          {phase.status === "waiting" ? (
+            <div className="pt-2" role="status">
+              <h2 className="lm-sheet-title">İnternet gerekli</h2>
+              <p className="lm-sub mt-1">Bağlantı gelince Lumi fotoğrafa bakar.</p>
+              <Button variant="tint" size="lg" fullWidth className="mt-4" onClick={onClose}>
+                Vazgeç
+              </Button>
+            </div>
+          ) : null}
+
           {phase.status === "error" ? (
             <div className="pt-2">
               <h2 className="lm-sheet-title">Olmadı</h2>
               <StepError>{phase.error}</StepError>
-              <Button fullWidth className="mt-4" onClick={reset}>
+              {/* Paylaşılan fotoğraf aynı fotoğrafla yeniden denenir (çevrimdışıysa bağlantıyı bekler). */}
+              <Button fullWidth className="mt-4" onClick={held ? () => setHeld({ file: held.file, started: false }) : reset}>
                 Tekrar dene
               </Button>
             </div>

@@ -4,14 +4,28 @@
 //
 //   ?add=task[&title=…]          görev ekleme paneli (bugün tarihli), başlık doluysa o başlıkla
 //   ?add=meal[&method=camera]    Beslenme'de öğün ekleme paneli; method=camera ile kamera açık
+//   ?add=meal&method=shared&share=<kimlik>          paylaş menüsünden gelen fotoğraf (worker cihaza yazdı) analize gider
+//   ?add=meal&method=shared&share_error=<neden>     fotoğraf alınamadı; Beslenme nedenini söyler (lib/sw/share.ts)
 
 /** Adresten okunup silinen parametreler (diğerleri, ör. Beslenme `view`, korunur). */
-const QUICK_ADD_PARAMS = ["add", "title", "method"] as const;
+const QUICK_ADD_PARAMS = ["add", "title", "method", "share", "share_error"] as const;
 
 /** Adresle gelen görev başlığının en çok uzunluğu (paylaşılan uzun bağlantı da sığar). */
 const QUICK_TITLE_MAX = 2000;
 
-export type QuickAdd = { kind: "task"; title: string } | { kind: "meal"; method: "camera" | null };
+/** Paylaşılan fotoğrafın neden alınamadığı: çok büyük, görsel değil, kaydedilemedi, worker yoktu (sunucuya düştü). */
+export const SHARE_PROBLEMS = ["too-large", "unsupported", "failed", "retry"] as const;
+export type ShareProblem = (typeof SHARE_PROBLEMS)[number];
+
+/** Paylaşılan fotoğrafın cihazdaki kaydının kimliği. */
+export const SHARE_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/u;
+
+export type SharedPhoto = { id: string } | { problem: ShareProblem };
+
+export type QuickAdd =
+  | { kind: "task"; title: string }
+  | { kind: "meal"; method: "camera" | null }
+  | { kind: "meal"; method: "shared"; shared: SharedPhoto };
 
 type SearchParamsLike = { get(name: string): string | null; toString(): string };
 
@@ -31,8 +45,17 @@ function cleanTitle(value: string | null) {
 export function readQuickAdd(params: SearchParamsLike): QuickAdd | null {
   const add = params.get("add");
   if (add === "task") return { kind: "task", title: cleanTitle(params.get("title")) };
-  if (add === "meal") return { kind: "meal", method: params.get("method") === "camera" ? "camera" : null };
-  return null;
+  if (add !== "meal") return null;
+  const method = params.get("method");
+  if (method === "shared") return { kind: "meal", method: "shared", shared: readSharedPhoto(params) };
+  return { kind: "meal", method: method === "camera" ? "camera" : null };
+}
+
+function readSharedPhoto(params: SearchParamsLike): SharedPhoto {
+  const id = params.get("share");
+  if (id && SHARE_ID_PATTERN.test(id)) return { id };
+  const problem = params.get("share_error");
+  return { problem: (SHARE_PROBLEMS as readonly string[]).includes(problem ?? "") ? (problem as ShareProblem) : "failed" };
 }
 
 /** Hızlı giriş parametreleri çıkarılmış sorgu ("?view=week" ya da ""). */
