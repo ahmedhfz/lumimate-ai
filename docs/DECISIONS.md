@@ -16,6 +16,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - 2026-10-22: Onboarding kayıttan sonra başlar: tanışma dashboard'da tam ekran katmanda açılır, sayfa tanıtımları her sayfaya ilk girişte gelir. Misafir onboarding'i ve signup öncesi deterministic preview kaldırıldı; `/onboarding` yalnız yönlendirir (oturumlu → `/dashboard/today`, oturumsuz → `/signup`). Onboarding'de LLM çağrısı yoktur.
 - İlk görev otomatik oluşturulmaz; Bugün tanıtımındaki ana zorlanma cevabından öneri üretilir ve Bugün ekranında kullanıcı onaylı CTA ile mevcut task create akışı kullanılır.
 - Habit, goal, daily planning, finance, health, subscription, partner rewards ve native mobile gelecek alanlarıdır; otomatik scope'a alınmaz. İstisna: beslenme takibi.
+- 2026-11-11: Tekrarlayan görevler kapsama alındı ("her sabah yürüyüş", "her pazartesi rapor"). İlk sürümde tekrar türleri: her gün, hafta içi, haftanın seçilen günleri, her ay aynı gün; bitiş tarihi isteğe bağlıdır. Kaçan tekrar birikmez: yapılmayan gün kaçmış sayılır, sıradaki gününde yenisi gelir; geçmiş günler için sonradan örnek üretilmez. Kullanılmayan `habits`/`habit_logs` tabloları bunun için kullanılmadı (analitiği beslemezler).
 - 2026-10-19: AI destekli beslenme (kalori) takibi sahip ve partneri için kapsama alındı (`NUTRITION_PLAN.md`). Bu sağlık verisidir: satırlar yalnız sahibine RLS ile okunur, yazmalar kontrollü RPC'lerle yapılır, başka kullanıcıyla paylaşılmaz. 2026-10-30: Proje kişisel kullanımda olduğu için erişim iki hesapla kısıtlanmaz ve KVKK açık rıza/aydınlatma metni şimdilik eklenmez (iki başka hesapta beslenme profili var); ürün dışa açılırsa yeniden ele alınır. Diğer health entegrasyonları (giyilebilir cihaz, sağlık uygulaması senkronu vb.) kapsam dışıdır.
 
 ## UX/UI
@@ -100,6 +101,17 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - `user_preferences`, `onboarding_responses` ve `product_events` user-owned RLS ile korunur; anon erişim açılmaz.
 - Eski misafir onboarding taslağı (`lumimate:onboarding-draft:v1`, localStorage + TTL) artık yazılmaz. Dashboard'da geçerli bir taslak bulunursa geriye uyum için bir kez gönderilir.
 - `product_events`, `ai_logs` yerine geçmez ve raw answers/prompt/message/PII saklamaz.
+- 2026-11-11 tekrarlayan görev modeli (`20261111120000_add_recurring_tasks`):
+  - Kural `task_recurrences`'ta, örnekler gerçek `tasks` satırı olarak önceden üretilir. Seri, XP, analitik, Plan/Gün Akışı, AI bağlamı ve mobil değişmeden çalışır; geri alması kolaydır. Örneği istemcide sanal üretmek (her okumada hesaplamak) analitik ve mobil için ayrı yol gerektirdiğinden seçilmedi.
+  - Kural yerel saat + saat dilimi (`timezone`, şimdilik hep `Europe/Istanbul`) olarak saklanır; UTC'ye çevirme örnek üretilirken yapılır.
+  - `(recurrence_id, occurrence_date)` tekildir: üretim idempotenttir; arşivlenen (silinen) ya da başka güne ertelenen örnek o gün için yeniden üretilmez.
+  - Üretim yalnız bugünden ileriye ve en fazla bugün + 92 güne kadardır. `ensure_recurring_tasks` aralığı en fazla 63 gündür (liste RPC'siyle aynı). Sunucu üreticisi `app_private.generate_recurring_tasks_for_all_users(p_days_ahead)` bildirimler için ileride pg_cron'la bağlanacak; API rolleri çalıştıramaz.
+  - Ayda olmayan gün (29–31) o ayın son gününe düşer (31 → 30 Nisan, 28/29 Şubat).
+  - "Dokunulmamış" örnek ayrı bir bayrakla tutulmaz; açık (todo), ertelenmemiş ve başlık, açıklama, öncelik, saatler ve etiketi kuralın şablonundan üretilen değerle aynı olan örnektir. Böylece mevcut görev RPC'leri (mobilin de kullandığı imzalar) hiç değişmedi; elle düzenleyip eski hâline döndürülen örnek yeniden dokunulmamış sayılır.
+  - Tek örneği düzenlemek, ertelemek, tamamlamak ya da silmek yalnız o satırı etkiler. Kuralı düzenlemek bugünden itibaren dokunulmamış örnekleri yeni şablona çeker; yeni kurala uymayan dokunulmamış örnekleri yarından itibaren kaldırır (bugünün görevi silinmez). Tekrarı durdurmak yarından itibaren dokunulmamış örnekleri kaldırır; geçmiş, bugün, tamamlanan ve elle değiştirilen örnekler kalır. Durmuş kural düzenlenmez.
+  - Yeni tekrarlı görevin başlangıcı bugünden önceyse bugüne çekilir; hiç örnek üretmeyen kural (bitiş ilk günden önce) reddedilir.
+  - `list_tasks_in_date_range` tekrar özetini döner. Parametreleri aynı kaldı (overload yok); dönüş kolonları sona eklendiği için fonksiyon drop + create ile yeniden oluşturuldu, eski istemciler ek alanları yok sayar.
+  - Kaçan tekrar birikmesin diye Bugün'deki toplu "Yarına taşı" ve "Bugünü sadeleştir" önerisi tekrarlayan görevi taşımaz; tek örnek detaydan yine ertelenebilir.
 
 ## AI
 

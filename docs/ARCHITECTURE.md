@@ -120,6 +120,11 @@ Tasarım sistemi ve UI kuralları `DESIGN_SYSTEM.md` içindedir.
   - Yeni görev sunucu cevabına kadar geçici kimlikle (`tmp-…`) listededir ve oturum boyunca bu kimlikle kalır: açık panel ve liste anahtarı değişmez, sunucudan okunan liste `TaskIdRegistry.toClient` ile geri eşlenir. Bu arada yapılan tamamlama/silme kuyrukta oluşturmanın ardından sunucu kimliğiyle gider; oluşturma başarısızsa bu bağlı istekler sunucuya gönderilmez.
   - Hata metinleri `lib/features/tasks/feedback.ts`: tarayıcı çevrimdışıysa "Bağlantı yok · …", değilse ne olmadığı ve "Tekrar dene".
 - Hızlı ekleme: görev adındaki Türkçe tarih/saat ifadesi ("yarın 9'da", "cuma 14:30", "bugün akşam") tarayıcıda, AI'sız ayrıştırılır (`lib/features/tasks/quick-parse.ts`); form ifadeyi vurgular, tarih/saati uygular ve kayıtta addan çıkarır, çipten geri alınabilir (`components/tasks/quick-add.ts`).
+- Tekrarlayan görevler (karar kaydı `DECISIONS.md` > Database / Supabase):
+  - Kural `task_recurrences` tablosundadır (tür, günler, ayın günü, başlangıç/bitiş, yerel saatli görev şablonu, `timezone`, `stopped_at`). Örnekler gerçek `tasks` satırı olarak önceden üretilir (`source = 'recurring'`, `recurrence_id`, `occurrence_date`; `(recurrence_id, occurrence_date)` tekil). Seri, XP, haftalık analitik, Plan/Gün Akışı, AI bağlamı ve mobil örnekleri normal görev gibi okur; tamamlama, silme, düzenleme ve erteleme mevcut görev RPC'leriyle yalnız o satırı değiştirir.
+  - Üretim her zaman bugünden (kuralın saat dilimi) ileriye ve en fazla bugün + 92 güne kadardır; geçmişe örnek üretilmez. Kural yazmaları (oluştur, güncelle) bu pencereyi kendisi doldurur. Web, okuduğu her aralık için oturumda gün başına bir kez `ensure_recurring_tasks`'ı okumayla paralel çağırır; yeni örnek eklendiyse liste bir kez daha okunur (`use-dashboard-data.ts`). Uygulama açılmadan üretim için `app_private.generate_recurring_tasks_for_all_users` vardır; zamanlaması (pg_cron) henüz kurulmadı.
+  - Kural eşleşmesi SQL'de `app_private.recurrence_matches_day`, istemcide `@lumimate/shared` (`recurrenceMatchesDate`, `firstRecurrenceDate`) ile aynıdır. Özet metinleri ve form yardımcıları `lib/features/tasks/recurrence.ts`'tedir.
+  - Web: yeni görevde `TaskFormValues.recurrence` verilirse `createTask` `create_recurring_task`'ı çağırır; ilk örnek iyimser olarak hemen listeye girer (kural kimliği sonraki okumayla gelir). Kural güncelleme ve durdurma sunucu onaylıdır (hangi örneklerin değişeceğini sunucu bilir), sıra kuyruğundan gider ve kuyruk boşalınca liste yeniden okunur. Kural formu şablonu `task_recurrences`'tan RLS altında okur.
 - XP/rank/streak etkileri client UI içine yayılmaz.
 - Reports/Streak `get_task_dashboard_analytics` üzerinden exact 14 günlük haftalık ve 10 günlük recent aggregate okur; güncel seri istek günü (`p_today`) üzerinden canlı hesaplanır, `streaks.current_count` mutation olmayan günlerde bayat kalabileceği için okunmaz. Rekor seri de `p_today`'e kadar ardışık tamamlanmış günlerden canlı hesaplanır; ileri tarihli tamamlanmış günler sayılmaz ve `streaks.best_count` okunmaz. Incomplete/error durumda sahte sıfır metrik render edilmez.
 - Aynı kullanıcı progress mutation'ları `app_private.lock_user_progress` transaction advisory lock'u ile serialize edilir. Delete undo `app_private.task_delete_snapshots` üzerinden aynı task ID ve ilişkileri korur.
@@ -131,6 +136,7 @@ Tasarım sistemi ve UI kuralları `DESIGN_SYSTEM.md` içindedir.
 
 - `profiles`, `user_settings`
 - `tasks`, `task_labels`, `task_label_links`
+- `task_recurrences`: tekrarlayan görev kuralı ve şablonu; `tasks.recurrence_id` + `occurrence_date` örnek bağıdır. authenticated yalnız kendi kurallarını select eder, yazma yalnız RPC'lerle.
 - `ranks`, `xp_events`, `streaks`
 - `ai_threads`, `ai_messages`
 - `user_memories`
@@ -148,7 +154,8 @@ Tasarım sistemi ve UI kuralları `DESIGN_SYSTEM.md` içindedir.
 - `delete_task_with_progress`
 - `archive_task_with_progress`
 - `restore_task_with_progress`
-- `list_tasks_in_date_range`
+- `list_tasks_in_date_range` (tekrar özeti kolonlarını da döner: `recurrence_id`, `occurrence_date`, `recurrence_kind`, `recurrence_weekdays`, `recurrence_month_day`, `recurrence_ends_on`, `recurrence_active`)
+- Tekrar: `create_recurring_task`, `update_task_recurrence`, `stop_task_recurrence`, `ensure_recurring_tasks` (`app_private` security definer gövde + public security invoker wrapper). `app_private.generate_recurring_tasks_for_all_users` yalnız veritabanı sahibi rolündedir (anon/authenticated/service_role çalıştıramaz).
 - `get_task_dashboard_analytics`
 - `consume_ai_daily_usage`
 - Beslenme yazma: `upsert_nutrition_profile`, `add_meal_entries`, `update_meal_entry`, `delete_meal_entry`, `upsert_food`, `delete_food`, `add_water_log`, `delete_water_log`, `upsert_weight_log`, `delete_weight_log` (`app_private` security definer gövde + public security invoker wrapper).

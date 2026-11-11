@@ -1,4 +1,4 @@
-import { normalizeTaskCategory, type TaskDateKey } from "@lumimate/shared";
+import { normalizeRecurrenceRule, normalizeTaskCategory, type TaskDateKey } from "@lumimate/shared";
 import { getTaskScope } from "@/lib/features/tasks/mappers";
 import { sortTasksByTime } from "@/lib/features/tasks/selectors";
 import type { AppTask, TaskFormValues, TaskPriority } from "@/lib/features/tasks/types";
@@ -63,9 +63,40 @@ function formFields(values: TaskFormValues): FormFields {
   };
 }
 
-/** Yeni görevin sunucu cevabından önceki hâli. */
+/**
+ * Yeni görevin sunucu cevabından önceki hâli. Tekrarlı oluşturmada bu, ilk örnektir (`dueDate` ilk örneğin günü);
+ * kural kimliği sunucu cevabından sonraki okumayla gelir, o zamana kadar null'dır.
+ */
 export function buildOptimisticTask(values: TaskFormValues, id: string, createdAt: string): AppTask {
-  return { id, ...formFields(values), status: "todo", createdAt, completedAt: undefined };
+  const task: AppTask = { id, ...formFields(values), status: "todo", createdAt, completedAt: undefined };
+  if (!values.recurrence) return task;
+  return {
+    ...task,
+    recurrence: {
+      ...normalizeRecurrenceRule(values.recurrence),
+      id: null,
+      active: true,
+      occurrenceDate: task.dueDate,
+    },
+  };
+}
+
+/**
+ * Tekrar durduruldu (sunucu onayından sonra uygulanır): kuralın örnekleri durmuş olarak işaretlenir; yarından itibaren
+ * açık ve ertelenmemiş örnekler listeden kalkar. Sunucu yalnız dokunulmamış örnekleri kaldırır; elle düzenlenmiş bir
+ * gelecek örnek varsa sonraki okuma onu geri getirir.
+ */
+export function endRecurrence(recurrenceId: string, todayKey: string): ListTransform {
+  return (tasks) => {
+    if (!tasks.some((task) => task.recurrence?.id === recurrenceId)) return tasks;
+    return tasks.flatMap((task) => {
+      const recurrence = task.recurrence;
+      if (!recurrence || recurrence.id !== recurrenceId) return [task];
+      const removable =
+        task.status === "todo" && task.dueDate > todayKey && recurrence.occurrenceDate === task.dueDate;
+      return removable ? [] : [{ ...task, recurrence: { ...recurrence, active: false } }];
+    });
+  };
 }
 
 /** Düzenlenen görevin yeni hâli; durum, oluşturulma ve tamamlanma bilgisi korunur. */

@@ -51,6 +51,7 @@ const ICONS = {
   "checklist-minimalistic": ["linear"],
   history: ["linear"],
   "routing-2": ["linear"],
+  repeat: ["linear"],
   record: ["bold"],
   star: ["linear", "bold"],
   target: ["linear"],

@@ -11,13 +11,23 @@ import {
   type PointerEvent as ReactPointerEvent,
   type Ref,
 } from "react";
-import { addDaysToDateKey, isTaskDateKey, type TaskDateKey } from "@lumimate/shared";
+import {
+  addDaysToDateKey,
+  dayOfMonth,
+  isRecurrenceRuleValid,
+  isTaskDateKey,
+  normalizeRecurrenceRule,
+  type TaskDateKey,
+  type TaskRecurrenceRule,
+} from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
 import { Button, Chip } from "@/components/ui/glass";
 import { categoryDefaultColor, categoryOptions, priorityOptions, taskColorOptions } from "@/lib/features/tasks/constants";
 import type { QuickToken } from "@/lib/features/tasks/quick-parse";
+import { plannedRecurrence, recurrenceSummary } from "@/lib/features/tasks/recurrence";
 import type { TaskFormValues } from "@/lib/features/tasks/types";
 import { cn } from "@/lib/utils";
+import { RecurrenceFields } from "./RecurrenceFields";
 import {
   appliedTokens,
   createFormState,
@@ -60,13 +70,21 @@ const timePresets = [
 type DateMode = "today" | "tomorrow" | "pick";
 
 export type TaskFormBodyProps = {
-  mode: "create" | "edit";
+  /**
+   * create: yeni görev (tekrar seçilebilir). edit: var olan görev (tekrarlı örnekte yalnız bu görev).
+   * recurrence: tekrarın kuralı (tarih yerine tekrar ve bitiş; "Tekrarlamaz" yok).
+   */
+  mode: "create" | "edit" | "recurrence";
   initialValues: TaskFormValues;
   todayKey: string;
   /** Hata durumunda fırlatmalı; mesajı form gösterir. */
   onSubmit: (values: TaskFormValues) => void | Promise<void>;
   onCancel: () => void;
   titleInputRef?: Ref<HTMLInputElement>;
+  /** Formun üstündeki kısa not (ör. tekrarlı görevde "yalnız bu görev"). */
+  notice?: string;
+  /** Kural düzenlemede: varsayılanların günü (açılan örnek) ve bitişin en erken günü. */
+  recurrenceContext?: { anchorDate: TaskDateKey; minEndDate: TaskDateKey };
 };
 
 function submitErrorMessage(error: unknown) {
@@ -92,8 +110,81 @@ function dateChipLabel(dateKey: string, todayKey: string) {
   return relativeDayLabel(dateKey, todayKey) ?? shortDateLabel(dateKey, todayKey);
 }
 
-export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel, titleInputRef }: TaskFormBodyProps) {
+type RecurrenceFormState = {
+  /** Gönderilecek kural (tekrar yoksa ya da bu modda tekrar yoksa null). */
+  submitRule: TaskRecurrenceRule | null;
+  /** Yeni tekrarlı görevin ilk örnek günü. */
+  firstDate: TaskDateKey | null;
+  error: string | null;
+  hint: string | null;
+  anchorDate: TaskDateKey;
+  monthDay: number | null;
+  minEndDate: TaskDateKey;
+};
+
+/**
+ * Formdaki tekrar seçiminin türetilmiş hâli. Yeni görevde aylık gün başlangıç gününden gelir, ilk örnek bugünden önce
+ * olamaz ve seçilen günden farklıysa söylenir; kaydedilemeyecek kuralda (gün seçilmedi, bitiş başlangıçtan önce, hiç
+ * örnek yok) hata döner ve kaydetme kapanır.
+ */
+function recurrenceFormState(
+  values: TaskFormValues,
+  options: {
+    quick: boolean;
+    ruleMode: boolean;
+    todayKey: string;
+    recurrenceContext?: { anchorDate: TaskDateKey; minEndDate: TaskDateKey };
+  },
+): RecurrenceFormState {
+  const today: TaskDateKey = isTaskDateKey(options.todayKey) ? options.todayKey : ("2000-01-01" as TaskDateKey);
+  const rule = values.recurrence ?? null;
+
+  if (options.ruleMode) {
+    const anchorDate = options.recurrenceContext?.anchorDate ?? today;
+    const minEndDate = options.recurrenceContext?.minEndDate ?? today;
+    const clean = rule ? normalizeRecurrenceRule(rule) : null;
+    const error = !clean
+      ? "Bir tekrar seç."
+      : !isRecurrenceRuleValid(clean)
+        ? "En az bir gün seç."
+        : clean.endsOn && clean.endsOn < minEndDate
+          ? "Bitiş bugünden önce olamaz."
+          : null;
+    return { submitRule: clean, firstDate: null, error, hint: null, anchorDate, monthDay: clean?.monthDay ?? null, minEndDate };
+  }
+
+  const start = isTaskDateKey(values.dueDate) ? values.dueDate : today;
+  const minEndDate = start < today ? today : start;
+  const base = { anchorDate: start, monthDay: dayOfMonth(start), minEndDate };
+  if (!options.quick || !rule) return { submitRule: null, firstDate: null, error: null, hint: null, ...base };
+
+  const planned = plannedRecurrence(rule, start, today);
+  const error = !isRecurrenceRuleValid(planned.rule)
+    ? "En az bir gün seç."
+    : planned.rule.endsOn && planned.rule.endsOn < minEndDate
+      ? "Bitiş başlangıçtan önce olamaz."
+      : !planned.firstDate
+        ? "Bu tekrar bitiş tarihine kadar hiçbir güne denk gelmiyor."
+        : null;
+  const hint =
+    !error && planned.firstDate && planned.firstDate !== values.dueDate
+      ? `İlk görev: ${relativeDayLabel(planned.firstDate, today) ?? longDateLabel(planned.firstDate, today)}`
+      : null;
+  return { submitRule: planned.rule, firstDate: planned.firstDate, error, hint, ...base };
+}
+
+export function TaskFormBody({
+  mode,
+  initialValues,
+  todayKey,
+  onSubmit,
+  onCancel,
+  titleInputRef,
+  notice,
+  recurrenceContext,
+}: TaskFormBodyProps) {
   const quick = mode === "create";
+  const ruleMode = mode === "recurrence";
   const tomorrowKey = isTaskDateKey(todayKey) ? addDaysToDateKey(todayKey, 1) : todayKey;
   const [form, setForm] = useState<TaskFormState>(() => createFormState(initialValues));
   const values = form.values;
@@ -104,9 +195,10 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   // Özet çipinden açılan bölüm: açıldıktan sonra o bölümün seçili düğmesi odaklanır.
-  const [focusSection, setFocusSection] = useState<"date" | "time" | null>(null);
+  const [focusSection, setFocusSection] = useState<"date" | "time" | "repeat" | null>(null);
   const dateGroupRef = useRef<HTMLDivElement>(null);
   const timeGroupRef = useRef<HTMLDivElement>(null);
+  const repeatGroupRef = useRef<HTMLDivElement>(null);
   const idPrefix = useId();
   const ids = {
     date: `${idPrefix}-date`,
@@ -122,7 +214,8 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
   const title = quick ? effectiveTitle(form, todayKey) : values.title.trim();
   // Bitiş boşsa (bitişsiz görev) hata yok: kayıt bitişsiz kalır.
   const timeError = Boolean(values.startTime && values.endTime && toMinutes(values.endTime) < toMinutes(values.startTime));
-  const canSubmit = title.length > 0 && !timeError && isTaskDateKey(values.dueDate);
+  const repeat = recurrenceFormState(values, { quick, ruleMode, todayKey, recurrenceContext });
+  const canSubmit = title.length > 0 && !timeError && isTaskDateKey(values.dueDate) && !repeat.error;
   const dateMode: DateMode = pickOpen
     ? "pick"
     : values.dueDate === todayKey
@@ -169,14 +262,19 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
     update("endTime", time);
   };
 
-  const openSection = (section: "date" | "time") => {
+  const openSection = (section: "date" | "time" | "repeat") => {
     setDetailsOpen(true);
     setFocusSection(section);
   };
 
   useEffect(() => {
     if (!focusSection || !detailsOpen) return;
-    const group = focusSection === "date" ? dateGroupRef.current : timeGroupRef.current;
+    const group =
+      focusSection === "date"
+        ? dateGroupRef.current
+        : focusSection === "time"
+          ? timeGroupRef.current
+          : repeatGroupRef.current;
     const target =
       group?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? group?.querySelector<HTMLElement>("button, input");
     target?.focus({ preventScroll: true });
@@ -189,8 +287,15 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
     if (submitting || !canSubmit) return;
     setSubmitting(true);
     setSubmitError("");
+    // Tekrar yalnız yeni görevde ve kural düzenlemede gönderilir; yeni tekrarlı görevin günü ilk örneğin günüdür.
+    const submitted: TaskFormValues = { ...values, title, description: values.description.trim() };
+    delete submitted.recurrence;
+    if (repeat.submitRule && (ruleMode || repeat.firstDate)) {
+      submitted.recurrence = repeat.submitRule;
+      if (quick && repeat.firstDate) submitted.dueDate = repeat.firstDate;
+    }
     try {
-      await onSubmit({ ...values, title, description: values.description.trim() });
+      await onSubmit(submitted);
     } catch (error) {
       setSubmitError(submitErrorMessage(error));
     } finally {
@@ -200,8 +305,32 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
 
   const dateLabel = dateChipLabel(values.dueDate, todayKey);
 
+  const setRecurrence = (rule: TaskFormValues["recurrence"]) => setValues((current) => ({ ...current, recurrence: rule }));
+  const recurrenceSection =
+    quick || ruleMode ? (
+      <RecurrenceFields
+        idPrefix={idPrefix}
+        rule={values.recurrence ?? null}
+        allowNone={!ruleMode}
+        anchorDate={repeat.anchorDate}
+        monthDay={repeat.monthDay}
+        minEndDate={repeat.minEndDate}
+        todayKey={todayKey}
+        hint={repeat.hint}
+        error={repeat.error}
+        groupRef={repeatGroupRef}
+        onChange={setRecurrence}
+      />
+    ) : null;
+
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col lg:mt-[2px]">
+      {notice ? (
+        <p className="glass-tint mb-[10px] flex items-start gap-2 rounded-[14px] px-3 py-[10px] text-lm-footnote font-medium text-lm-ink2">
+          <SolarIcon name="repeat" size={16} className="mt-[1px] text-lm-pri-text" />
+          <span className="min-w-0">{notice}</span>
+        </p>
+      ) : null}
       <TitleField
         value={values.title}
         tokens={tokens}
@@ -230,6 +359,16 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
               name="Saat"
               onApply={() => openSection("time")}
               onDismiss={() => setForm((current) => dismissQuickToken(current, "time"))}
+            />
+          ) : null}
+          {values.recurrence && !detailsOpen ? (
+            <SummaryChip
+              icon="repeat"
+              applied={false}
+              label={recurrenceSummary(repeat.submitRule ?? values.recurrence)}
+              name="Tekrar"
+              onApply={() => openSection("repeat")}
+              onDismiss={() => setRecurrence(null)}
             />
           ) : null}
           <button
@@ -263,43 +402,48 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
             />
           </label>
 
-          <p id={ids.date} className="lm-cap mt-[14px] lg:mt-4">
-            Tarih
-          </p>
-          <div
-            ref={dateGroupRef}
-            role="group"
-            aria-labelledby={ids.date}
-            className="mt-2 grid grid-cols-3 gap-2 lg:gap-[6px]"
-          >
-            <Chip
-              selected={dateMode === "today"}
-              className="h-11"
-              onClick={() => {
-                setPickOpen(false);
-                update("dueDate", todayKey);
-              }}
-            >
-              Bugün
-            </Chip>
-            <Chip
-              selected={dateMode === "tomorrow"}
-              className="h-11"
-              onClick={() => {
-                setPickOpen(false);
-                update("dueDate", tomorrowKey);
-              }}
-            >
-              Yarın
-            </Chip>
-            <Chip selected={dateMode === "pick"} className="h-11" onClick={() => setPickOpen(true)}>
-              <span className="lg:hidden">{dateMode === "pick" ? shortDateLabel(values.dueDate, todayKey) : "Seç"}</span>
-              <span className="hidden lg:inline">Seç</span>
-            </Chip>
-          </div>
-          {dateMode === "pick" ? (
-            <DateStrip value={values.dueDate} todayKey={todayKey} onChange={(dateKey) => update("dueDate", dateKey)} />
-          ) : null}
+          {ruleMode ? null : (
+            <>
+              <p id={ids.date} className="lm-cap mt-[14px] lg:mt-4">
+                {/* Tekrarlı yeni görevde seçilen gün tekrarın başlangıcıdır. */}
+                {quick && values.recurrence ? "Başlangıç" : "Tarih"}
+              </p>
+              <div
+                ref={dateGroupRef}
+                role="group"
+                aria-labelledby={ids.date}
+                className="mt-2 grid grid-cols-3 gap-2 lg:gap-[6px]"
+              >
+                <Chip
+                  selected={dateMode === "today"}
+                  className="h-11"
+                  onClick={() => {
+                    setPickOpen(false);
+                    update("dueDate", todayKey);
+                  }}
+                >
+                  Bugün
+                </Chip>
+                <Chip
+                  selected={dateMode === "tomorrow"}
+                  className="h-11"
+                  onClick={() => {
+                    setPickOpen(false);
+                    update("dueDate", tomorrowKey);
+                  }}
+                >
+                  Yarın
+                </Chip>
+                <Chip selected={dateMode === "pick"} className="h-11" onClick={() => setPickOpen(true)}>
+                  <span className="lg:hidden">{dateMode === "pick" ? shortDateLabel(values.dueDate, todayKey) : "Seç"}</span>
+                  <span className="hidden lg:inline">Seç</span>
+                </Chip>
+              </div>
+              {dateMode === "pick" ? (
+                <DateStrip value={values.dueDate} todayKey={todayKey} onChange={(dateKey) => update("dueDate", dateKey)} />
+              ) : null}
+            </>
+          )}
 
           <p id={ids.time} className="lm-cap mt-[14px] lg:mt-4">
             Saat
@@ -343,6 +487,8 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
               Bitiş saati başlangıç saatinden önce olamaz.
             </p>
           ) : null}
+
+          {recurrenceSection}
 
           <p id={ids.category} className="lm-cap mt-[14px] lg:mt-4">
             Kategori
@@ -454,7 +600,7 @@ export function TaskFormBody({ mode, initialValues, todayKey, onSubmit, onCancel
           disabled={!canSubmit}
           className="lg:w-auto lg:flex-[2_1_auto]"
         >
-          {submitting ? "Kaydediliyor" : mode === "edit" ? "Kaydet" : "Ekle"}
+          {submitting ? "Kaydediliyor" : mode === "create" ? "Ekle" : "Kaydet"}
         </Button>
       </div>
     </form>
@@ -568,11 +714,11 @@ function TitleField({ value, tokens, inputRef, enterKeyHint, onChange }: TitleFi
 }
 
 type SummaryChipProps = {
-  icon: "calendar" | "clock-circle";
+  icon: "calendar" | "clock-circle" | "repeat";
   /** Değer başlıktan geldi: dolu çip, dokununca geri alınır. Değilse dokununca ayrıntılardaki bölüm açılır. */
   applied: boolean;
   label: string;
-  name: "Tarih" | "Saat";
+  name: "Tarih" | "Saat" | "Tekrar";
   onApply: () => void;
   onDismiss: () => void;
 };
