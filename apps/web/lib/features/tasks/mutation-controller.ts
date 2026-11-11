@@ -4,6 +4,7 @@ import {
   applyFormValues,
   buildOptimisticTask,
   createTempTaskId,
+  endRecurrence,
   patchTask,
   removeTask,
   revertFormFields,
@@ -24,12 +25,15 @@ import type { AppTask, TaskFormValues } from "@/lib/features/tasks/types";
 // başarısızsa bağlı istekler sunucuya gitmez ve başarı sayılır: görev zaten geri alınmıştır, hatayı oluşturma anlatır.
 
 export type TaskMutationApi = {
+  /** `values.recurrence` varsa tekrarlı görev oluşturur; dönen kimlik ilk örneğindir. */
   create(values: TaskFormValues): Promise<MutationResult<string>>;
   update(id: string, values: TaskFormValues): Promise<MutationResult<void>>;
   /** Görevin mevcut durumuna göre tamamlar ya da yeniden açar (toggleTaskStatus). */
   setCompletion(task: AppTask): Promise<MutationResult<void>>;
   archive(id: string): Promise<MutationResult<string>>;
   restore(task: AppTask): Promise<MutationResult<string>>;
+  stopRecurrence(recurrenceId: string): Promise<MutationResult<number>>;
+  updateRecurrence(recurrenceId: string, values: TaskFormValues): Promise<MutationResult<void>>;
 };
 
 export type TaskMutationHooks = {
@@ -204,5 +208,28 @@ export function createTaskMutationController({
     return { settled };
   }
 
-  return { create, update, toggle, remove, restore };
+  /**
+   * Tekrarı durdurur. İyimser değildir: kaldırılacak örnekleri (dokunulmamışlar) yalnız sunucu bilir. Onaydan sonra
+   * kuralın örnekleri durmuş işaretlenir, yarından itibaren açık örnekler listeden kalkar; değişiklik günlüğe girer
+   * (havadaki okuma onları geri getirmez) ve kuyruk boşalınca liste yeniden okunur.
+   */
+  function stopRecurrence(recurrenceId: string, todayKey: string): { settled: Promise<MutationResult<number>> } {
+    const settled = send(() => api.stopRecurrence(recurrenceId)).then(({ value, idle }) => {
+      if (value.ok) change(endRecurrence(recurrenceId, todayKey)).settle(true);
+      hooks.settled({ ok: value.ok, idle });
+      return value;
+    });
+    return { settled };
+  }
+
+  /** Kuralı günceller. İyimser değildir (hangi örneklerin değişeceğini sunucu bilir); sonuç liste okumasıyla gelir. */
+  function updateRecurrence(recurrenceId: string, values: TaskFormValues): { settled: Settled } {
+    const settled = send(() => api.updateRecurrence(recurrenceId, values)).then(({ value, idle }) => {
+      hooks.settled({ ok: value.ok, idle });
+      return value.ok ? OK : failure(value.error);
+    });
+    return { settled };
+  }
+
+  return { create, update, toggle, remove, restore, stopRecurrence, updateRecurrence };
 }

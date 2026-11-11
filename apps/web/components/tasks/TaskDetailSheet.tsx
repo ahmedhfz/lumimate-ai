@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { isTaskDateKey, type MutationResult } from "@lumimate/shared";
+import { isTaskDateKey, type MutationResult, type TaskDateKey } from "@lumimate/shared";
 import { SolarIcon, type SolarIconName } from "@/components/icons/solar";
 import { Button, Sheet, useLmReducedMotion, useToast } from "@/components/ui/glass";
 import { priorityLabel } from "@/lib/features/tasks/constants";
 import { taskFailureToastText } from "@/lib/features/tasks/feedback";
 import { postponeOptions } from "@/lib/features/tasks/postpone";
-import type { AppTask, TaskFormValues } from "@/lib/features/tasks/types";
+import { RULE_EDIT_NOTICE, SINGLE_OCCURRENCE_NOTICE, recurrenceDetailLabel } from "@/lib/features/tasks/recurrence";
+import type { AppTask, TaskFormValues, TaskRecurrenceTemplate } from "@/lib/features/tasks/types";
 import { getTodayDateKey } from "@/lib/task-data";
-import type { SaveTaskOptions } from "@/lib/use-dashboard-data";
+import { useOptionalDashboardTasks, type SaveTaskOptions } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
 import { TaskFormBody } from "./TaskForm";
 import { prefersFieldAutofocus, useOpenSession } from "./task-hooks";
@@ -28,7 +29,8 @@ import {
   weekdayShort,
 } from "./task-visuals";
 
-type TaskView = "detail" | "edit";
+/** detail: görev bilgisi ve eylemler; edit: yalnız bu görev; recurrence: tekrarın kuralı. */
+type TaskView = "detail" | "edit" | "recurrence";
 
 export type TaskDetailSheetProps = {
   open: boolean;
@@ -120,6 +122,15 @@ function TaskDetailPanel({
   const [postponeKey, setPostponeKey] = useState<string | null>(null);
   const postponeOpen = postponeKey === viewKey;
   const postponeId = useId();
+  // Tekrar eylemleri (veri katmanı bağlamından; sağlayıcı dışında gösterilmez). Onay ve yükleme bu açılışa bağlıdır.
+  const tasksApi = useOptionalDashboardTasks();
+  const [stopConfirmKey, setStopConfirmKey] = useState<string | null>(null);
+  const stopConfirmOpen = stopConfirmKey === viewKey;
+  const stopConfirmId = useId();
+  const [busyKey, setBusyKey] = useState<{ key: string; action: "stop" | "load" } | null>(null);
+  const busy = busyKey?.key === viewKey ? busyKey.action : null;
+  const [ruleTemplate, setRuleTemplate] = useState<{ key: string; template: TaskRecurrenceTemplate } | null>(null);
+  const template = ruleTemplate?.key === viewKey ? ruleTemplate.template : null;
   const contentRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const focusAfterSwap = useRef(false);
@@ -134,7 +145,7 @@ function TaskDetailPanel({
   useEffect(() => {
     if (!focusAfterSwap.current) return;
     focusAfterSwap.current = false;
-    const target = current.view === "edit" && prefersFieldAutofocus() ? titleInputRef.current : contentRef.current;
+    const target = current.view !== "detail" && prefersFieldAutofocus() ? titleInputRef.current : contentRef.current;
     target?.focus({ preventScroll: true });
   }, [current.view]);
 
@@ -169,7 +180,12 @@ function TaskDetailPanel({
   const dateLabel = longDateLabel(shown.dueDate, todayKey);
   const duration = taskDurationMinutes(shown);
   const hex = taskHex(shown);
-  const isEdit = current.view === "edit";
+  const isRule = current.view === "recurrence" && template !== null;
+  const isEdit = current.view === "edit" || isRule;
+  const recurrence = shown.recurrence ?? null;
+  const recurrenceLabel = recurrence ? recurrenceDetailLabel(recurrence, todayKey, { active: recurrence.active }) : null;
+  // Kural kimliği iyimser (yeni) görevde sunucu cevabına kadar yoktur; durmuş kural düzenlenmez.
+  const canManageRecurrence = Boolean(tasksApi && recurrence?.id && recurrence.active);
 
   // Tamamla / yeniden aç: iyimser, toast hemen çıkar (kutlama dahil). Sunucu hatasında görev eski durumuna döner ve
   // kutlamanın yerini açık bir hata alır: "Görev tamamlanamadı · Tekrar dene" (sessiz geri dönüş yok).
@@ -244,7 +260,53 @@ function TaskDetailPanel({
     swapView("detail");
   };
 
-  const title = isEdit ? (
+  // "Tekrarı düzenle": kuralın şablonu okunur (örnek elle değişmiş olabilir), sonra kural formu açılır.
+  const openRuleEdit = async () => {
+    const recurrenceId = recurrence?.id;
+    if (!tasksApi || !recurrenceId || busy) return;
+    const key = viewKey;
+    setBusyKey({ key, action: "load" });
+    const result = await tasksApi.loadRecurrence(recurrenceId);
+    setBusyKey((currentBusy) => (currentBusy?.key === key ? null : currentBusy));
+    if (result.status !== "ready") {
+      showToast({ text: "Tekrar bilgisi alınamadı", kind: "error", onRetry: () => void openRuleEdit() });
+      return;
+    }
+    setRuleTemplate({ key, template: result.data });
+    swapView("recurrence");
+  };
+
+  const handleRuleSubmit = async (values: TaskFormValues) => {
+    const recurrenceId = template?.id;
+    if (!tasksApi || !recurrenceId) throw new Error("Tekrar bulunamadı.");
+    const result = await tasksApi.updateRecurrence(recurrenceId, values);
+    if (!result.ok) throw new Error(result.error);
+    showToast({ text: "Tekrar güncellendi", kind: "done" });
+    swapView("detail");
+  };
+
+  // "Tekrarı durdur" onaylanınca: sunucu onayı beklenir (hangi günlerin kalkacağını sunucu bilir), sonra panel kapanır.
+  const stopRecurrence = async (target: AppTask) => {
+    if (!tasksApi || busy) return;
+    const key = viewKey;
+    setBusyKey({ key, action: "stop" });
+    const result = await tasksApi.stopRecurrence(target);
+    setBusyKey((currentBusy) => (currentBusy?.key === key ? null : currentBusy));
+    if (!result.ok) {
+      showToast({
+        text: taskFailureToastText("stop-recurrence"),
+        kind: "error",
+        onRetry: () => void stopRecurrence(target),
+      });
+      return;
+    }
+    onClose();
+    showToast({ text: "Tekrar durduruldu", kind: "info" });
+  };
+
+  const title = isRule ? (
+    "Tekrarı düzenle"
+  ) : isEdit ? (
     "Görevi düzenle"
   ) : (
     <span className="flex items-start gap-3">
@@ -275,7 +337,21 @@ function TaskDetailPanel({
       }
     >
       <div ref={contentRef} tabIndex={-1} className="outline-none" style={phaseStyle[current.phase]}>
-        {isEdit ? (
+        {isRule && template ? (
+          <TaskFormBody
+            mode="recurrence"
+            initialValues={template.values}
+            todayKey={todayKey}
+            onSubmit={handleRuleSubmit}
+            onCancel={onClose}
+            titleInputRef={titleInputRef}
+            notice={RULE_EDIT_NOTICE}
+            recurrenceContext={{
+              anchorDate: shown.dueDate,
+              minEndDate: maxDateKey(template.startsOn, todayKey),
+            }}
+          />
+        ) : isEdit ? (
           <TaskFormBody
             mode="edit"
             initialValues={taskToFormValues(shown)}
@@ -283,6 +359,7 @@ function TaskDetailPanel({
             onSubmit={handleEditSubmit}
             onCancel={onClose}
             titleInputRef={titleInputRef}
+            notice={recurrence ? SINGLE_OCCURRENCE_NOTICE : undefined}
           />
         ) : (
           <>
@@ -311,6 +388,11 @@ function TaskDetailPanel({
                   {priorityLabel[shown.priority]}
                 </span>
               </InfoRow>
+              {recurrenceLabel ? (
+                <InfoRow icon="repeat" label="Tekrar" bordered>
+                  {recurrenceLabel}
+                </InfoRow>
+              ) : null}
               {/* Açıklama yoksa satır gösterilmez ("Açıklama yok" yazılmaz). */}
               {shown.description ? (
                 <div className="flex items-start gap-[10px] border-t border-lm-track py-[13px]">
@@ -338,6 +420,13 @@ function TaskDetailPanel({
                   <DetailChip>
                     <SolarIcon name="clock-circle" size={15} />
                     {duration} dk
+                  </DetailChip>
+                ) : null}
+                {recurrenceLabel ? (
+                  <DetailChip>
+                    <SolarIcon name="repeat" size={15} />
+                    <span className="sr-only">Tekrar: </span>
+                    {recurrenceLabel}
                   </DetailChip>
                 ) : null}
                 {done ? (
@@ -381,11 +470,65 @@ function TaskDetailPanel({
                 onPick={postponeTo}
               />
             ) : null}
+            {canManageRecurrence ? (
+              <>
+                {/* Kural ayrı ve açık bir eylemdir: "Düzenle" yalnız bu görevi, bunlar tekrarın tamamını değiştirir. */}
+                <div className="mt-2 grid grid-cols-2 gap-2 lg:mt-[10px]">
+                  <Button
+                    variant="tint"
+                    className="min-w-0 gap-[6px] px-2"
+                    loading={busy === "load"}
+                    onClick={() => void openRuleEdit()}
+                  >
+                    <span className="truncate">Tekrarı düzenle</span>
+                  </Button>
+                  <Button
+                    variant="tint"
+                    className="min-w-0 gap-[6px] px-2 text-lm-rose-text"
+                    aria-expanded={stopConfirmOpen}
+                    aria-controls={stopConfirmOpen ? stopConfirmId : undefined}
+                    onClick={() => setStopConfirmKey(stopConfirmOpen ? null : viewKey)}
+                  >
+                    <span className="truncate">Tekrarı durdur</span>
+                  </Button>
+                </div>
+                {stopConfirmOpen ? (
+                  <div
+                    id={stopConfirmId}
+                    role="group"
+                    aria-label="Tekrarı durdurmayı onayla"
+                    className="glass-tint mt-2 animate-lm-fade rounded-[16px] px-[14px] py-3"
+                  >
+                    <p className="m-0 text-lm-footnote font-medium text-lm-ink2">
+                      Yarından itibaren yeni görev eklenmez. Bugünkü, tamamlanan ve düzenlediğin görevler kalır.
+                    </p>
+                    <div className="mt-[10px] grid grid-cols-2 gap-2">
+                      <Button variant="tint" onClick={() => setStopConfirmKey(null)}>
+                        Vazgeç
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="md"
+                        loading={busy === "stop"}
+                        onClick={() => void stopRecurrence(shown)}
+                      >
+                        Durdur
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
           </>
         )}
       </div>
     </Sheet>
   );
+}
+
+/** İki gün anahtarından sonraki (geçersiz bugün anahtarında ilki). */
+function maxDateKey(left: TaskDateKey, right: string): TaskDateKey {
+  return isTaskDateKey(right) && right > left ? right : left;
 }
 
 function InfoRow({

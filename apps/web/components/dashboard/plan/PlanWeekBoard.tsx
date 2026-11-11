@@ -1,6 +1,7 @@
 "use client";
 
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { RecurrenceMark } from "@/components/tasks/RecurrenceMark";
 import { dayNumber, taskHex, weekdayShort } from "@/components/tasks/task-visuals";
 import type { AppTask } from "@/lib/features/tasks/types";
 import { cn } from "@/lib/utils";
@@ -96,7 +97,10 @@ export function PlanWeekBoard({
                       className={styles.item}
                       style={{ borderLeftColor: taskHex(task) }}
                     >
-                      <span className={styles.itemTime}>{task.startTime}</span>
+                      <span className={styles.itemTime}>
+                        {task.startTime}
+                        <RecurrenceMark task={task} size={11} className="ml-[3px] inline-block align-[-1px]" />
+                      </span>
                       <span className={cn(styles.itemTitle, task.status === "done" && styles.isDone)}>{task.title}</span>
                     </span>
                   ))}

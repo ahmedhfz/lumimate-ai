@@ -8,7 +8,8 @@ import { TaskFormBody } from "./TaskForm";
 import { TaskNoticeToast } from "./TaskNoticeToast";
 import { prefersFieldAutofocus, useOpenSession } from "./task-hooks";
 import { TaskToastScope } from "./task-toast";
-import { dativeDayLabel, defaultTaskTimes, taskToFormValues } from "./task-visuals";
+import { SINGLE_OCCURRENCE_NOTICE, taskSavedToastText } from "@/lib/features/tasks/recurrence";
+import { defaultTaskTimes, taskToFormValues } from "./task-visuals";
 
 type TaskFormModalProps = {
   open: boolean;
@@ -72,14 +73,7 @@ function TaskFormModalPanel({ open, mode, task, defaultDate, initialTitle, onClo
 
   const handleSubmit = async (values: TaskFormValues) => {
     await onSubmit(values);
-    showToast({
-      text: editing
-        ? "Görev güncellendi"
-        : values.dueDate === todayKey
-          ? "Görev eklendi"
-          : `Görev ${dativeDayLabel(values.dueDate, todayKey)} eklendi`,
-      kind: "done",
-    });
+    showToast({ text: taskSavedToastText(values, Boolean(editing), todayKey), kind: "done" });
   };
 
   return (
@@ -97,6 +91,7 @@ function TaskFormModalPanel({ open, mode, task, defaultDate, initialTitle, onClo
           mode={editing ? "edit" : "create"}
           initialValues={initialValues}
           todayKey={todayKey}
+          notice={editing?.recurrence ? SINGLE_OCCURRENCE_NOTICE : undefined}
           onSubmit={handleSubmit}
           onCancel={onClose}
           titleInputRef={(element) => {

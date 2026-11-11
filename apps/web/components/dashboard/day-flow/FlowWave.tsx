@@ -2,6 +2,8 @@
 
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { SolarIcon } from "@/components/icons/solar";
+import { RecurrenceMark } from "@/components/tasks/RecurrenceMark";
+import { recurrenceA11yLabel } from "@/lib/features/tasks/recurrence";
 import type { AppTask } from "@/lib/features/tasks/types";
 import {
   flowProgressIndexes,
@@ -153,7 +155,7 @@ export function FlowWave({ wave, focusId, ready, nowMinutes, onOpenTask, onToggl
               <button
                 type="button"
                 className={cn(flowLabelClass, "w-[var(--flow-card-w)] px-[10px] py-[8px] text-center")}
-                aria-label={`${task.title}, ${flowCardLabel(task, state, isGoal, live)}, ${timeRangeLabel(task, "–")}${done ? ", tamamlandı" : ""}. Ayrıntıları aç`}
+                aria-label={`${task.title}${recurrenceA11yLabel(task)}, ${flowCardLabel(task, state, isGoal, live)}, ${timeRangeLabel(task, "–")}${done ? ", tamamlandı" : ""}. Ayrıntıları aç`}
                 onClick={() => onOpenTask(task)}
                 style={cardStyle}
               >
@@ -165,6 +167,7 @@ export function FlowWave({ wave, focusId, ready, nowMinutes, onOpenTask, onToggl
                   style={{ color: done ? "var(--ink2)" : undefined, textDecoration: done ? "line-through" : "none" }}
                 >
                   {task.title}
+                  <RecurrenceMark task={task} size={13} className="ml-[4px] inline-block align-[-2px]" />
                 </span>
                 <span className="mt-[4px] flex min-w-0 flex-col text-lm-caption">
                   <span className="truncate font-medium" style={{ color: flowLabelColor[state] }}>
