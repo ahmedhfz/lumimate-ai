@@ -1,17 +1,36 @@
-import { isAppPath, isTaskId, parsePushPayload, PUSH_ACTION_TITLES, type PushAction } from "./payload";
+import { isAppPath, isTaskId, parsePushPayload, PUSH_ACTION_TITLES, type PushAction } from "../push/payload";
+import { createWorkerCore, type CacheStorageLike, type WorkerFetchEvent } from "./worker-core";
 
-// LumiMate service worker'ı: yalnız bildirimler. `push` gelen yükü gösterir, `notificationclick` uygulamayı açar ya
-// da "Tamamla" / "Yarına ertele" eylemini uygulama açılmadan çalıştırır. Bilinçli olarak `fetch` dinleyicisi ve
-// önbellek yoktur (çevrimdışı ayrı iş); sayfa istekleri service worker'dan geçmez.
+// LumiMate service worker'ı. Üç iş:
+// 1. Bildirimler: `push` gelen yükü gösterir, `notificationclick` uygulamayı açar ya da "Tamamla" / "Yarına ertele"
+//    eylemini uygulama açılmadan çalıştırır.
+// 2. Çevrimdışı açılış: dashboard kabukları ve hash'li statik dosyalar önbellekte; uygulama ağsız soğuk açılır
+//    (kurallar lib/sw/rules.ts, çekirdek lib/sw/worker-core.ts). Veri ve yazma kuyruğu sayfadadır (IndexedDB,
+//    lib/offline); worker kuyruğa dokunmaz.
+// 3. Paylaş menüsü: POST `/share` yakalanır; fotoğraf cihazdaki paylaşım önbelleğine yazılır ve Beslenme'de öğün
+//    analizine açılır, metin görev paneline gider. Fotoğraf sunucuya gönderilmez.
 //
 // Next derlemesi bu dosyayı `navigator.serviceWorker.register(new URL("./service-worker.ts", import.meta.url))`
-// çağrısından ayrı paket olarak `/_next/static/service-worker/` altına çıkarır ve `Service-Worker-Allowed: /` ekler
-// (kapsam "/"). Kayıt: lib/push/client.ts.
+// çağrısından (lib/sw/client.ts) ayrı paket olarak `/_next/static/service-worker/` altına çıkarır ve
+// `Service-Worker-Allowed: /` ekler (kapsam "/"). Bu pakete env gömülmez (`process.env` kullanılamaz): yayın kimliği ve
+// önbelleğin açık olup olmadığı sayfadan mesajla gelir (lumimate:config). Kapatma yolları sayfadadır (lib/sw/config.ts).
+//
+// skipWaiting + clients.claim: yeni worker beklemeden devreye girer ve açık sayfaları üstlenir. Kurulu uygulama Android'de
+// arka planda açık kaldığı için "bütün sekmeler kapanınca" anı neredeyse hiç gelmez; worker düzeltmesi ancak böyle hızla
+// ulaşır. Güvenli: önbellekler worker sürümüne değil yayın kimliğine bağlıdır ve yeni worker eskisinin önbelleğini
+// aynen kullanır; sayfa istekleri önbellekten değilse ağdan aynen geçer. İlk kurulumda claim, açık sayfanın paylaşım ve
+// önbellek işini yeniden yükleme beklemeden başlatır.
 
 type ExtendableEventLike = Event & { waitUntil(promise: Promise<unknown>): void };
 type PushEventLike = ExtendableEventLike & { data: { json(): unknown } | null };
 type NotificationLike = { data: unknown; close(): void };
 type NotificationEventLike = ExtendableEventLike & { action: string; notification: NotificationLike };
+type FetchEventLike = ExtendableEventLike & {
+  request: Request;
+  preloadResponse?: Promise<Response | undefined>;
+  respondWith(response: Promise<Response>): void;
+};
+type MessageEventLike = ExtendableEventLike & { data: unknown };
 type WindowClientLike = {
   url: string;
   focus(): Promise<WindowClientLike>;
@@ -20,6 +39,7 @@ type WindowClientLike = {
 type ServiceWorkerScopeLike = {
   registration: ServiceWorkerRegistration;
   location: Location;
+  caches: CacheStorage;
   clients: {
     matchAll(options: { type: "window"; includeUncontrolled: boolean }): Promise<readonly WindowClientLike[]>;
     openWindow(url: string): Promise<WindowClientLike | null>;
@@ -27,6 +47,8 @@ type ServiceWorkerScopeLike = {
   };
   skipWaiting(): Promise<void>;
   addEventListener(type: "install" | "activate", listener: (event: ExtendableEventLike) => void): void;
+  addEventListener(type: "fetch", listener: (event: FetchEventLike) => void): void;
+  addEventListener(type: "message", listener: (event: MessageEventLike) => void): void;
   addEventListener(type: "push", listener: (event: PushEventLike) => void): void;
   addEventListener(type: "notificationclick", listener: (event: NotificationEventLike) => void): void;
 };
@@ -41,12 +63,35 @@ type NotificationData = { url: string; taskId?: string };
 const sw = self as unknown as ServiceWorkerScopeLike;
 const ACTION_TIMEOUT_MS = 10_000;
 
+const core = createWorkerCore({
+  origin: sw.location.origin,
+  caches: sw.caches as unknown as CacheStorageLike,
+  fetch: (request, init) => fetch(request as Request | string, init),
+});
+
 sw.addEventListener("install", () => {
   void sw.skipWaiting();
 });
 
 sw.addEventListener("activate", (event) => {
-  event.waitUntil(sw.clients.claim());
+  event.waitUntil(activate());
+});
+
+async function activate() {
+  await core.activate().catch(() => undefined);
+  // Gezinme ön yüklemesi: worker uyanırken sayfa isteği beklemeden başlar (ağ önce kabuk için).
+  await sw.registration.navigationPreload?.enable().catch(() => undefined);
+  await sw.clients.claim();
+}
+
+sw.addEventListener("fetch", (event) => {
+  const response = core.handleFetch(event as unknown as WorkerFetchEvent);
+  if (response) event.respondWith(response);
+});
+
+sw.addEventListener("message", (event) => {
+  const work = core.handleMessage(event.data);
+  if (work) event.waitUntil(work);
 });
 
 sw.addEventListener("push", (event) => {

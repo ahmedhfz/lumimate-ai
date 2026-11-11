@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { SolarIcon } from "@/components/icons/solar";
+import { OnlineRequiredNote } from "@/components/offline/PendingMark";
 import { ErrorNotice, Switch, useToast } from "@/components/ui/glass";
+import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import {
   currentPushEndpoint,
   disablePushOnThisDevice,
@@ -27,7 +29,8 @@ import styles from "./settings.module.css";
 // Ayarlar > Genel > Bildirimler. Ana anahtar bu cihazın aboneliğidir (izin isteğini tetikler); tür anahtarları,
 // saatler ve sessiz saatler hesaba kayıtlıdır ve bütün cihazlara uygulanır. Durumlar: tarayıcı desteklemiyor, iOS'ta
 // önce kurulum gerekir, bildirimler kullanılamıyor (yapılandırma/kapatma yolu), izin reddedilmiş, bu cihazda kapalı,
-// açık. Tercihler iyimser yazılır; kaydedilemezse geri alınır.
+// açık. Tercihler iyimser yazılır; kaydedilemezse geri alınır. Çevrimdışıyken (ya da oturum yenilenmeliyken) anahtarlar,
+// saatler ve deneme bildirimi devre dışıdır ve "İnternet gerekli" notu görünür (kaydetmeyi deneyip hata vermez).
 
 const SAVE_DELAY_MS = 400;
 
@@ -83,12 +86,14 @@ function PreferenceSwitch({
   label,
   hint,
   checked,
+  disabled,
   onChange,
   children,
 }: {
   label: string;
   hint: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (next: boolean) => void;
   children?: ReactNode;
 }) {
@@ -108,6 +113,7 @@ function PreferenceSwitch({
           aria-labelledby={`${id}-label`}
           aria-describedby={`${id}-hint`}
           checked={checked}
+          disabled={disabled}
           onCheckedChange={onChange}
         />
       </div>
@@ -123,6 +129,7 @@ function QuietWarning({ show }: { show: boolean }) {
 export function NotificationSettings({ delay = 0 }: { delay?: number }) {
   const supabase = useMemo(() => createClient(), []);
   const { showToast } = useToast();
+  const canWrite = useCanWriteOnline();
   const deviceId = useId();
   const [device, setDevice] = useState<PushDeviceState | "loading">("loading");
   const [android, setAndroid] = useState(false);
@@ -286,11 +293,12 @@ export function NotificationSettings({ delay = 0 }: { delay?: number }) {
             aria-labelledby={`${deviceId}-label`}
             aria-describedby={`${deviceId}-hint`}
             checked={device === "on"}
-            disabled={!canToggle}
+            disabled={!canToggle || !canWrite}
             aria-busy={busy || undefined}
             onCheckedChange={(next) => void toggleDevice(next)}
           />
         </div>
+        {canToggle && !canWrite ? <OnlineRequiredNote className={local.offlineNote} /> : null}
       </div>
 
       {device === "denied" ? (
@@ -311,12 +319,14 @@ export function NotificationSettings({ delay = 0 }: { delay?: number }) {
               label="Görev saati gelince"
               hint="Başlarken; Tamamla ve Yarına ertele düğmeleriyle."
               checked={preferences.taskReminders}
+              disabled={!canWrite}
               onChange={(taskReminders) => updatePreferences({ taskReminders })}
             />
             <PreferenceSwitch
               label="Seri uyarısı"
               hint="O gün görev bitmediyse, seri bozulmadan önce."
               checked={preferences.streakWarning}
+              disabled={!canWrite}
               onChange={(streakWarning) => updatePreferences({ streakWarning })}
             >
               {preferences.streakWarning ? (
@@ -326,6 +336,7 @@ export function NotificationSettings({ delay = 0 }: { delay?: number }) {
                     <TimeChip
                       label="Seri uyarısı saati"
                       value={preferences.streakWarningTime}
+                      disabled={!canWrite}
                       onChange={(streakWarningTime) => updatePreferences({ streakWarningTime })}
                     />
                   </div>
@@ -342,6 +353,7 @@ export function NotificationSettings({ delay = 0 }: { delay?: number }) {
               label="Sabah özeti"
               hint="Günün görev sayısı ve ilk iş."
               checked={preferences.dailySummary}
+              disabled={!canWrite}
               onChange={(dailySummary) => updatePreferences({ dailySummary })}
             >
               {preferences.dailySummary ? (
@@ -351,6 +363,7 @@ export function NotificationSettings({ delay = 0 }: { delay?: number }) {
                     <TimeChip
                       label="Sabah özeti saati"
                       value={preferences.dailySummaryTime}
+                      disabled={!canWrite}
                       onChange={(dailySummaryTime) => updatePreferences({ dailySummaryTime })}
                     />
                   </div>
@@ -367,6 +380,7 @@ export function NotificationSettings({ delay = 0 }: { delay?: number }) {
               label="Sessiz saatler"
               hint="Bu aralıkta bildirim gelmez."
               checked={preferences.quietHours}
+              disabled={!canWrite}
               onChange={(quietHours) => updatePreferences({ quietHours })}
             >
               {preferences.quietHours ? (
@@ -376,12 +390,14 @@ export function NotificationSettings({ delay = 0 }: { delay?: number }) {
                     <TimeChip
                       label="Sessiz saatlerin başlangıcı"
                       value={preferences.quietStart}
+                      disabled={!canWrite}
                       onChange={(quietStart) => updatePreferences({ quietStart })}
                     />
                     <span aria-hidden="true">–</span>
                     <TimeChip
                       label="Sessiz saatlerin bitişi"
                       value={preferences.quietEnd}
+                      disabled={!canWrite}
                       onChange={(quietEnd) => updatePreferences({ quietEnd })}
                     />
                   </span>
@@ -392,7 +408,7 @@ export function NotificationSettings({ delay = 0 }: { delay?: number }) {
               type="button"
               className={styles.row}
               onClick={() => void sendTest()}
-              disabled={testing}
+              disabled={testing || !canWrite}
               aria-busy={testing || undefined}
             >
               <SolarIcon name="letter" size={20} className={styles.rowIcon} />

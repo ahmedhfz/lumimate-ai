@@ -1,13 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@lumimate/shared";
+import { registerAppWorker } from "@/lib/sw/client";
 
 // Tarayıcı tarafı: service worker kaydı, bu cihazın push aboneliği ve sunucudaki kayıtla eşitleme.
 //
 // - "Bu cihazda açık" = bildirim izni verildi + bu cihazda açma kararı (localStorage bayrağı) + abonelik var.
 // - pushsubscriptionchange güvenilir olmadığı için her uygulama açılışında abonelik sunucuya yeniden yazılır (upsert);
 //   VAPID anahtarı değiştiyse eski abonelik bırakılıp yenisi alınır.
-// - Kapatma yolu: NEXT_PUBLIC_PUSH_DISABLED=1 (ya da public anahtar yok) iken açılışta service worker kaydı silinir ve
-//   Ayarlar bölümü kullanılamaz görünür. Bozuk bir worker'ı geri çekmek için env değiştirilip yeniden yayınlanır.
+// - Service worker kaydı ve kapatma yolu lib/sw/client.ts'tedir (worker bildirimlerden bağımsız, her açılışta kaydedilir).
+//   NEXT_PUBLIC_PUSH_DISABLED=1 ya da public anahtar yokken Ayarlar bölümü kullanılamaz görünür.
 
 type AppSupabaseClient = SupabaseClient<Database>;
 
@@ -78,17 +79,6 @@ export function subscriptionUsesKey(subscription: PushSubscription, publicKey: s
   return bytesToBase64Url(current) === publicKey.replace(/=+$/, "");
 }
 
-/**
- * Service worker'ı kaydeder (kapsam "/"). Next bu çağrıdaki dosyayı ayrı paket olarak derler; aynı adresle tekrar
- * kayıt güncelleme denetimidir. updateViaCache "none": worker betiği HTTP önbelleğinden okunmaz.
- */
-export function registerPushWorker() {
-  return navigator.serviceWorker.register(new URL("./service-worker.ts", import.meta.url), {
-    scope: "/",
-    updateViaCache: "none",
-  });
-}
-
 async function existingRegistration() {
   try {
     return (await navigator.serviceWorker.getRegistration("/")) ?? null;
@@ -97,14 +87,8 @@ async function existingRegistration() {
   }
 }
 
-/** Kapatma yolu: bu uygulamanın service worker kayıtlarını siler (uygulamada başka worker yok). */
-export async function unregisterPushWorkers() {
-  const registrations = await navigator.serviceWorker.getRegistrations();
-  await Promise.all(registrations.map((registration) => registration.unregister()));
-}
-
 async function readyRegistration() {
-  await registerPushWorker();
+  await registerAppWorker();
   return navigator.serviceWorker.ready;
 }
 
@@ -204,17 +188,15 @@ export async function disablePushOnThisDevice(supabase: AppSupabaseClient) {
 }
 
 /**
- * Uygulama açılışında eşitleme. Kapatma yolu açıksa worker kaydı silinir. Bu cihazda açıksa ve izin sürüyorsa
- * abonelik (gerekirse yenilenip) sunucuya yazılır; izin geri alındıysa bayrak kalkar ve kayıt silinir.
+ * Uygulama açılışında eşitleme (worker kaydından sonra; components/layout/AppWorkerSync). Bu cihazda açıksa ve izin
+ * sürüyorsa abonelik (gerekirse yenilenip) sunucuya yazılır; izin geri alındıysa bayrak kalkar ve kayıt silinir.
+ * Bildirimler yapılandırılmamış ya da kapatılmışsa bir şey yapılmaz (worker kaydını kapatma yolu yönetir).
  */
 export async function syncPushOnThisDevice(supabase: AppSupabaseClient) {
   if (detectPushSupport() !== "supported") return;
 
   const publicKey = pushPublicKey();
-  if (!publicKey) {
-    await unregisterPushWorkers();
-    return;
-  }
+  if (!publicKey) return;
 
   if (!readDeviceFlag()) return;
 

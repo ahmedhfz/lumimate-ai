@@ -6,11 +6,23 @@ import { buildSecurityHeaders } from "./lib/security/headers";
 
 loadEnvConfig(resolve(process.cwd(), "../.."));
 
+// Yayın kimliği: sayfa paketine gömülür (lib/sw/config.ts) ve service worker'a mesajla bildirilir; worker'ın önbellek
+// adları bununla sürümlenir (eski yayınların önbellekleri silinir). Vercel'de commit (yoksa deploy) kimliği; yerelde
+// derleme anı. Değer bir kez üretilip env'e yazılır: aynı derlemedeki bütün yapılandırma yüklemeleri aynı kimliği görür.
+process.env.LUMIMATE_BUILD_ID ??= (
+  process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ||
+  process.env.VERCEL_DEPLOYMENT_ID ||
+  `local-${Date.now().toString(36)}`
+).replace(/[^A-Za-z0-9._-]+/g, "");
+
 // Next.js çalışma ayarları: strict mode açık, geliştirme göstergeleri kapalı.
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   devIndicators: false,
   transpilePackages: ["@lumimate/shared"],
+  env: {
+    NEXT_PUBLIC_APP_BUILD: process.env.LUMIMATE_BUILD_ID,
+  },
   experimental: {
     // Çevrimdışıyken kabuk içi gezinme (alt nav, kenar rayı) tarayıcının hata sayfasına düşmesin: ağ hatasında Next
     // gezinmeyi bekletir ve bağlantı gelince yeniden dener (varsayılan davranış tam sayfa yüklemeye düşmekti).
