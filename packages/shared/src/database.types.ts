@@ -1975,7 +1975,7 @@ export type Database = {
           timezone: string
         }[]
       }
-      get_nutrition_day:{ Args: { p_day: string }; Returns: Json }
+      get_nutrition_day: { Args: { p_day: string }; Returns: Json }
       get_nutrition_week: {
         Args: { p_end_date: string }
         Returns: {
