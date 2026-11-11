@@ -45,14 +45,16 @@ docs/                source-of-truth dokümantasyon
 Public beta aktif route'ları:
 
 - `/`: yalnız yönlendirir (auth-first). Session yoksa `/login`, varsa `/dashboard/today`.
-- `/login`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`: auth ekranları (`components/auth/AuthShell`).
+- `/login`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`: auth ekranları (`components/auth/AuthShell`). `/login?next=` girişten sonra dönülecek adresi taşır (bkz. Auth).
 - `/auth/callback`: OAuth ve e-posta bağlantısı dönüşü; güvenli relatif `next`.
 - `/onboarding`: yalnız yönlendirir. Oturumluyu `/dashboard/today`'e (tanışma orada açılır), oturumsuzu `/signup`'a gönderir.
+- `/share`: paylaş menüsü hedefi (manifest `share_target`, GET). Veri okumaz/yazmaz; `title`/`text`/`url`'den görev başlığı üretir ve `/dashboard/today?add=task&title=` adresine yönlendirir (bkz. PWA).
 - `/dashboard/today`: Bugün.
 - `/dashboard/day-flow`: Gün Akışı (Bugün'ün alt görünümü).
 - `/dashboard/plan`: Plan; `?task=&date=` görev detayını açar.
+- Bütün dashboard sayfalarında `?add=task[&title=]` görev ekleme panelini (bugün tarihli, başlık doluysa o başlıkla) açar (bkz. PWA).
 - `/dashboard/companion`: Asistan (AI sohbeti).
-- `/dashboard/nutrition`: Beslenme.
+- `/dashboard/nutrition`: Beslenme; `?add=meal` öğün ekleme panelini, `&method=camera` ile kamerayı açar.
 - `/dashboard/progress`: İlerleme (seri, rank/XP, son 7 gün, içgörüler, bellek).
 - `/dashboard/settings`: Ayarlar, Genel ve AI sekmeleri. `?tab=ai-memory` AI sekmesini açar; diğer eski `?tab=` değerleri Genel'e düşer.
 
@@ -98,6 +100,8 @@ Tasarım sistemi ve UI kuralları `DESIGN_SYSTEM.md` içindedir.
 - `apps/web/proxy.ts` Supabase auth cookie refresh akışını yönetir; `getClaims()` süresi dolmuş token'ı yeniler ve ES256 access token'ı önbellekteki JWKS ile yerelde doğrular.
 - Sunucu tarafı kimlik (dashboard layout, `/`, `/login`, `/onboarding` ve API route'ları) `apps/web/lib/supabase/session-user.ts` `getSessionUser` ile alınır: yerel JWT doğrulaması, her istekte Auth sunucusuna tur yok. Ödünleşim: çıkış yapılmış ya da iptal edilmiş oturumun token'ı süresi dolana kadar (en çok 1 saat) geçerli sayılır; veri erişimini yine RLS sınırlar. `user_metadata` okuyan kod `getSession()`/`getUser()` kullanır.
 - Dashboard route'ları server-side auth guard ile korunur.
+- Girişten sonra hedefe dönüş: `proxy.ts` istenen yol ve sorguyu `x-lumimate-path` istek başlığıyla iletir (istemcinin gönderdiği aynı adlı başlık ezilir). Dashboard layout oturum yoksa `/login?next=<adres>` adresine yönlendirir (hedef `/dashboard/today` ise yalnız `/login`). Giriş ekranı (sunucuda oturum varsa doğrudan, e-posta/şifre girişinden sonra istemcide) ve Google girişi (`/auth/callback?next=`) bu adrese döner; OAuth dönüşü başarısızsa giriş ekranı hedefi korur. Kayıt ve e-posta doğrulama akışları hedefi taşımaz, Bugün'e gider.
+- `next` yalnız `apps/web/lib/auth-redirect.ts` `getSafeNextPath` ile kabul edilir (açık yönlendirme koruması): "/" ile başlayan, "//", ters bölü, boşluk ya da kontrol karakteri içermeyen, en çok 4096 karakterlik ve URL ayrıştırmasıyla değişmeyen aynı-origin yollar. Değilse `/dashboard/today`.
 - Auth sonrası `bootstrap_user` RPC kullanılır.
 - Mobile M8 auth sonrası da `bootstrap_user` RPC kullanır; auth state `onAuthStateChange` event'i, tek in-flight bootstrap ve epoch guard ile uygulanır.
 - Auth provider teknik hataları kullanıcıya raw gösterilmez.
@@ -228,6 +232,13 @@ Kurallar:
 
 - `apps/web/app/manifest.ts` Next metadata route'u olarak `/manifest.webmanifest` sunar; `<link rel="manifest">` Next tarafından eklenir. `start_url` `/dashboard/today`, `scope` `/`, `display` `standalone`. Renkler `globals.css` açık tema token'larındandır: `background_color` `--bg2` (`#f3edff`), `theme_color` `--bg1` (`#f7f3ff`).
 - İkonlar `apps/web/public/icons/` altındadır (192/512 `any`, 512 `maskable`, 180x180 `apple-touch-icon`) ve `scripts/generate-pwa-icons.mjs` ile `public/assets/logo-icon.svg`'den üretilir; elle düzenlenmez. Aynı script uygulama içi raster logoları da üretir: `components/icons/logo-icon-128.webp` (sidebar ve auth) ve `components/icons/logo-icon-48.png` (favicon). İkisi statik import edildiği için içerik hash'li, uzun önbellekli URL alır.
+- Hızlı giriş (`lib/quick-entry.ts`): ana ekran simgesine basılı tutunca çıkan üç kısayol (`shortcuts`; Android en çok üç gösterir) ve paylaş menüsü (`share_target`).
+  - "Görev ekle" → `/dashboard/today?add=task`, "Öğün ekle" → `/dashboard/nutrition?add=meal`, "Öğün fotoğrafı" → `/dashboard/nutrition?add=meal&method=camera`. Adresler `scope` içindedir.
+  - Kısayol ikonları PNG'dir (Android SVG kabul etmez), 96 ve 192 px, her biri `any` (saydam köşeli lila daire) ve `maskable` (tam kare lila zemin) varyantla: `public/icons/shortcut-<ad>[-maskable]-<boyut>.png`. Aynı script Solar Bold Duotone glifinden (`pen-new-square`, `chef-hat-minimalistic`, `camera`; `components/icons/solar-data.ts`) birincil mor gradyanla üretir.
+  - `share_target` GET'tir (`/share`, `title`/`text`/`url`). Android'de `url` çoğu zaman boştur, bağlantı `text`te gelir. `lib/share-target.ts` üç alandan başlık üretir: ilk http(s) bağlantı sona olduğu gibi eklenir, kalan metin temizlenir ve 120 karakterde sözcük sınırında kısaltılır, başlık ile metin tekrarsa biri alınır. Dosya/fotoğraf paylaşımı yoktur: POST share target service worker ister.
+  - Panelleri adres açar: kabuk (`ShellLayout`) `?add=task`'ı her dashboard sayfasında, `NutritionScreen` `?add=meal`'ı ilk okuma bitince işler. Hedefler kurulmamışsa ya da okunamadıysa öğün paneli açılmaz, normal Beslenme ekranı kalır. Parametreler bir kez okunup `history.replaceState` ile adresten silinir (geçmişe kayıt eklenmez, sunucuya gidilmez); yenileme ve geri tuşu paneli yeniden açmaz. Yazma bir sonraki görev turuna bırakılır: Next, `replaceState`'i router'a bağlayan yaması kökteki mount effect'inde kurar ve ilk açılışta çocuk effect'ler ondan önce çalışır. `router.replace` sayfayı sunucudan yeniden çizdirdiği için kullanılmaz.
+  - Oturumsuz açılan kısayol ve paylaşım girişten sonra aynı panele döner (bkz. Auth).
+  - Kurulu uygulamada kısayollar ve paylaş menüsü girişi manifest değişikliğini aldıktan sonra görünür. Chrome WebAPK'yı manifest değişince uygulama açılışlarında kendisi günceller; bu birkaç gün sürebilir, kaldırıp yeniden kurmak hemen getirir (telefonda henüz doğrulanmadı).
 - iOS meta'ları (`appleWebApp`, `statusBarStyle: "default"`, apple-touch-icon) ve `viewport` (`viewportFit: "cover"`) root `layout.tsx` içindeki `metadata`/`viewport` export'larındadır.
 - `theme-color`'un açık/koyu media sorgulu çifti JS'siz yedektir. Geçerli rengi ilk boyama betiğinin head başına eklediği etiket verir; `html[data-appearance]` değiştikçe güncellenir. Etiketteki büyük harf hex bilinçlidir: React Next'in etiketlerini sahiplenirken bu etiketi kaldırmasın.
 - Mevcut iOS kurulumları ana ekran meta'larını ekleme anında saklar; renk değişikliği için uygulamanın ana ekrana yeniden eklenmesi gerekebilir.

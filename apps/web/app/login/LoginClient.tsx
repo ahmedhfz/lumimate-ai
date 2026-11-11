@@ -21,6 +21,7 @@ import {
   authStyles as styles,
 } from "@/components/auth/AuthShell";
 import { TextField, useToast } from "@/components/ui/glass";
+import { DEFAULT_AUTH_REDIRECT } from "@/lib/auth-redirect";
 import { createClient } from "@/lib/supabase/client";
 import { getSafeAuthErrorMessage } from "@/lib/supabase/auth-errors";
 
@@ -69,8 +70,10 @@ function getLoginErrorMessage(error: { code?: string; message?: string }): Alert
   };
 }
 
-function getOAuthRedirectUrl() {
-  return `${window.location.origin}/auth/callback?next=/dashboard/today`;
+// Varsayılan hedefte adres eskisiyle aynı kalır (Supabase izinli yönlendirme adresleri değişmesin); başka hedef kodlanır.
+function getOAuthRedirectUrl(next: string) {
+  const target = next === DEFAULT_AUTH_REDIRECT ? next : encodeURIComponent(next);
+  return `${window.location.origin}/auth/callback?next=${target}`;
 }
 
 function isEmailNotConfirmedError(error: { code?: string; message?: string }) {
@@ -84,7 +87,8 @@ function isEmailNotConfirmedError(error: { code?: string; message?: string }) {
 
 type FieldErrors = { email?: string; password?: string };
 
-function LoginForm() {
+/** `next`: girişten sonra dönülecek uygulama içi adres (sunucu sayfası getSafeNextPath'ten geçirir). */
+function LoginForm({ next }: { next: string }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [email, setEmail] = useState("");
@@ -105,7 +109,7 @@ function LoginForm() {
     let isActive = true;
     const supabase = createClient();
 
-    // Kullanıcıda geçerli session varsa login formunu tekrar göstermeden dashboard'a döner.
+    // Kullanıcıda geçerli session varsa login formunu tekrar göstermeden hedefe (varsayılan Bugün) döner.
     supabase.auth
       .getSession()
       .then(({ data }) => {
@@ -114,7 +118,7 @@ function LoginForm() {
         }
 
         if (data.session) {
-          router.replace("/dashboard/today");
+          router.replace(next);
           router.refresh();
           return;
         }
@@ -130,7 +134,7 @@ function LoginForm() {
     return () => {
       isActive = false;
     };
-  }, [router]);
+  }, [router, next]);
 
   // Şifre yenileme akışından gelindiyse: "Şifren güncellendi" toast'ı ve e-posta ön dolu. Kayıtta "Bu e-posta zaten
   // kayıtlı" uyarısındaki "Giriş yap"tan gelindiyse yazılan e-posta ön dolu (kullanıcı bu arada yazdıysa ezilmez).
@@ -184,8 +188,8 @@ function LoginForm() {
       return;
     }
 
-    // Başarı: buton "Giriş yapılıyor…" olarak kalır, dashboard açılır.
-    router.replace("/dashboard/today");
+    // Başarı: buton "Giriş yapılıyor…" olarak kalır, hedef (varsayılan Bugün) açılır.
+    router.replace(next);
     router.refresh();
   }
 
@@ -199,7 +203,7 @@ function LoginForm() {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: getOAuthRedirectUrl(),
+        redirectTo: getOAuthRedirectUrl(next),
       },
     });
 
@@ -282,10 +286,10 @@ function LoginForm() {
   );
 }
 
-export function LoginClient() {
+export function LoginClient({ next = DEFAULT_AUTH_REDIRECT }: { next?: string }) {
   return (
     <AuthShell screen="login" label="Giriş">
-      <LoginForm />
+      <LoginForm next={next} />
     </AuthShell>
   );
 }
