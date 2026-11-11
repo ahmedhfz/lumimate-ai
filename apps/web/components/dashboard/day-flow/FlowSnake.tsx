@@ -1,6 +1,8 @@
 "use client";
 
 import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
+import { RecurrenceMark } from "@/components/tasks/RecurrenceMark";
+import { recurrenceA11yLabel } from "@/lib/features/tasks/recurrence";
 import type { AppTask } from "@/lib/features/tasks/types";
 import {
   flowProgressIndexes,
@@ -121,7 +123,7 @@ export function FlowSnake({ tasks, focusId, ready, nowMinutes, onOpenTask, onTog
                     "flex flex-col justify-center gap-[2px] px-[8px]",
                     left ? "items-start text-left" : "items-end text-right",
                   )}
-                  aria-label={`${task.title}, ${flowCardLabel(task, state, goal, live)}, ${range}${done ? ", tamamlandı" : ""}. Ayrıntıları aç`}
+                  aria-label={`${task.title}${recurrenceA11yLabel(task)}, ${flowCardLabel(task, state, goal, live)}, ${range}${done ? ", tamamlandı" : ""}. Ayrıntıları aç`}
                   onClick={() => onOpenTask(task)}
                   style={{
                     left: left ? NODE_SLOT : 0,
@@ -131,11 +133,14 @@ export function FlowSnake({ tasks, focusId, ready, nowMinutes, onOpenTask, onTog
                     animation: `lmRise 700ms ${80 + index * 60}ms var(--ease-premium) backwards`,
                   }}
                 >
-                  <span
-                    className="block max-w-full truncate text-lm-body font-semibold"
-                    style={{ color: done ? "var(--ink2)" : undefined, textDecoration: done ? "line-through" : "none" }}
-                  >
-                    {task.title}
+                  <span className="flex max-w-full items-center gap-[4px]">
+                    <span
+                      className="block min-w-0 truncate text-lm-body font-semibold"
+                      style={{ color: done ? "var(--ink2)" : undefined, textDecoration: done ? "line-through" : "none" }}
+                    >
+                      {task.title}
+                    </span>
+                    <RecurrenceMark task={task} size={13} />
                   </span>
                   <span className="block max-w-full truncate text-lm-caption font-medium text-lm-ink2">
                     <span style={current ? { fontWeight: 600, color: "var(--ink)" } : undefined}>

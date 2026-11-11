@@ -11,10 +11,14 @@ export type { TaskQueryRange } from "@/lib/features/tasks/services/client";
 export {
   createTask,
   deleteTask,
+  ensureRecurringTasks,
   fetchTaskBundle,
+  fetchTaskRecurrence,
   restoreTask,
+  stopTaskRecurrence,
   toggleTaskStatus,
   updateTask,
+  updateTaskRecurrence,
 } from "@/lib/features/tasks/services/client";
 
 /**

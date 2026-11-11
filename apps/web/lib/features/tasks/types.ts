@@ -3,11 +3,23 @@ import type {
   TaskColor,
   TaskDateKey,
   TaskPriority,
+  TaskRecurrenceRule,
   TaskStatus,
 } from "@lumimate/shared";
 
 export type { TaskCategory, TaskColor, TaskDateKey, TaskPriority, TaskStatus } from "@lumimate/shared";
+export type { IsoWeekday, TaskRecurrenceKind, TaskRecurrenceRule } from "@lumimate/shared";
 export type TaskScope = "task" | "routine" | "personal" | "health";
+
+/** Tekrarlayan görev örneğinin kural özeti (liste RPC'sinden ya da iyimser oluşturmadan). */
+export type TaskRecurrenceInfo = TaskRecurrenceRule & {
+  /** Kuralın kimliği; iyimser (sunucu cevabı gelmemiş) görevde null. */
+  id: string | null;
+  /** Kural durdurulmadıysa true. */
+  active: boolean;
+  /** Örneğin kuraldaki günü; görev ertelenince `dueDate`'ten farklıdır. */
+  occurrenceDate: TaskDateKey | null;
+};
 
 export type AppTask = {
   id: string;
@@ -30,10 +42,30 @@ export type AppTask = {
   createdAt: string;
   completedAt?: string;
   xpReward: number;
+  /** Tekrarlayan görevin örneğiyse kural özeti; normal görevde yoktur. */
+  recurrence?: TaskRecurrenceInfo;
 };
 
-export type TaskFormValues = Omit<AppTask, "id" | "createdAt" | "completedAt" | "status" | "scope" | "xpReward" | "dueDate"> & {
+export type TaskFormValues = Omit<
+  AppTask,
+  "id" | "createdAt" | "completedAt" | "status" | "scope" | "xpReward" | "dueDate" | "recurrence"
+> & {
   dueDate: string;
   status?: TaskStatus;
   scope?: TaskScope;
+  /**
+   * Yalnız yeni görevde (ve kural düzenlemede): verilirse görev tekrarlayan olarak oluşturulur, `dueDate` ilk
+   * örneğin günüdür. Var olan örneğin düzenlenmesi (yalnız bu görev) bu alanı taşımaz.
+   */
+  recurrence?: TaskRecurrenceRule | null;
+};
+
+/** Kuralı düzenleme formunun kaynağı (public.task_recurrences satırı). */
+export type TaskRecurrenceTemplate = {
+  id: string;
+  startsOn: TaskDateKey;
+  active: boolean;
+  rule: TaskRecurrenceRule;
+  /** Şablon alanları form değeri olarak; `dueDate` kuralın başlangıç günüdür. */
+  values: TaskFormValues;
 };

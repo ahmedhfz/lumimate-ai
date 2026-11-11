@@ -3,7 +3,9 @@
 import type { CSSProperties, Ref } from "react";
 import { TaskCheckButton } from "@/components/dashboard/day-flow/TaskCheckButton";
 import { SolarIcon } from "@/components/icons/solar";
+import { RecurrenceMark } from "@/components/tasks/RecurrenceMark";
 import { longDateLabel, relativeDayLabel, shortDateLabel, taskHex } from "@/components/tasks/task-visuals";
+import { recurrenceA11yLabel } from "@/lib/features/tasks/recurrence";
 import type { AppTask } from "@/lib/features/tasks/types";
 import { cn } from "@/lib/utils";
 import styles from "./plan.module.css";
@@ -106,11 +108,12 @@ export function PlanAgenda({
                     className={styles.row}
                     onClick={() => onOpenTask(task)}
                     aria-haspopup="dialog"
-                    aria-label={`${task.startTime}, ${task.title}${done ? ", tamamlandı" : ""}. Ayrıntıları aç`}
+                    aria-label={`${task.startTime}, ${task.title}${recurrenceA11yLabel(task)}${done ? ", tamamlandı" : ""}. Ayrıntıları aç`}
                   >
                     <span className={styles.rowTime}>{task.startTime}</span>
                     <span aria-hidden="true" className={styles.rowDot} style={{ background: taskHex(task) }} />
                     <span className={cn(styles.rowTitle, done && styles.isDone)}>{task.title}</span>
+                    <RecurrenceMark task={task} />
                     <SolarIcon name="alt-arrow-right" size={16} className={styles.rowChevron} />
                   </button>
                 </div>

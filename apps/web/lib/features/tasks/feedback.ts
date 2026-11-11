@@ -1,7 +1,16 @@
 // Görev yazması başarısız olunca kullanıcıya gösterilen metinler (toast ve MutationResult.error). Ham sunucu/ağ hatası
 // gösterilmez; çevrimdışıysa neden ("Bağlantı yok") söylenir, değilse çözüm ("Tekrar dene" düğmesi ya da cümlesi).
 
-export type TaskAction = "create" | "update" | "postpone" | "complete" | "reopen" | "delete" | "restore";
+export type TaskAction =
+  | "create"
+  | "update"
+  | "postpone"
+  | "complete"
+  | "reopen"
+  | "delete"
+  | "restore"
+  | "stop-recurrence"
+  | "update-recurrence";
 
 // Tek görev ve çok görev (toplu erteleme gibi art arda hatalar tek bildirimde birleşir) için başlıklar.
 const failureHeadline: Record<TaskAction, { one: string; many: (count: number) => string }> = {
@@ -12,6 +21,8 @@ const failureHeadline: Record<TaskAction, { one: string; many: (count: number) =
   reopen: { one: "Görev yeniden açılamadı", many: (count) => `${count} görev yeniden açılamadı` },
   delete: { one: "Görev silinemedi", many: (count) => `${count} görev silinemedi` },
   restore: { one: "Görev geri yüklenemedi", many: (count) => `${count} görev geri yüklenemedi` },
+  "stop-recurrence": { one: "Tekrar durdurulamadı", many: (count) => `${count} tekrar durdurulamadı` },
+  "update-recurrence": { one: "Tekrar kaydedilemedi", many: (count) => `${count} tekrar kaydedilemedi` },
 };
 
 function headline(action: TaskAction, count: number) {

@@ -1019,6 +1019,77 @@ export type Database = {
           },
         ]
       }
+      task_recurrences: {
+        Row: {
+          category: string
+          color: string
+          created_at: string
+          description: string | null
+          end_time: string | null
+          ends_on: string | null
+          id: string
+          kind: string
+          month_day: number | null
+          priority: string
+          start_time: string | null
+          starts_on: string
+          stopped_at: string | null
+          timezone: string
+          title: string
+          updated_at: string
+          user_id: string
+          weekdays: number[] | null
+        }
+        Insert: {
+          category: string
+          color: string
+          created_at?: string
+          description?: string | null
+          end_time?: string | null
+          ends_on?: string | null
+          id?: string
+          kind: string
+          month_day?: number | null
+          priority: string
+          start_time?: string | null
+          starts_on: string
+          stopped_at?: string | null
+          timezone?: string
+          title: string
+          updated_at?: string
+          user_id: string
+          weekdays?: number[] | null
+        }
+        Update: {
+          category?: string
+          color?: string
+          created_at?: string
+          description?: string | null
+          end_time?: string | null
+          ends_on?: string | null
+          id?: string
+          kind?: string
+          month_day?: number | null
+          priority?: string
+          start_time?: string | null
+          starts_on?: string
+          stopped_at?: string | null
+          timezone?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+          weekdays?: number[] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_recurrences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tasks: {
         Row: {
           completed_at: string | null
@@ -1030,7 +1101,9 @@ export type Database = {
           focus_level: string | null
           goal_id: string | null
           id: string
+          occurrence_date: string | null
           priority: string
+          recurrence_id: string | null
           sort_order: number
           source: string
           start_time: string | null
@@ -1050,7 +1123,9 @@ export type Database = {
           focus_level?: string | null
           goal_id?: string | null
           id?: string
+          occurrence_date?: string | null
           priority?: string
+          recurrence_id?: string | null
           sort_order?: number
           source?: string
           start_time?: string | null
@@ -1070,7 +1145,9 @@ export type Database = {
           focus_level?: string | null
           goal_id?: string | null
           id?: string
+          occurrence_date?: string | null
           priority?: string
+          recurrence_id?: string | null
           sort_order?: number
           source?: string
           start_time?: string | null
@@ -1086,6 +1163,13 @@ export type Database = {
             columns: ["goal_id", "user_id"]
             isOneToOne: false
             referencedRelation: "goals"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "tasks_recurrence_id_user_id_fkey"
+            columns: ["recurrence_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "task_recurrences"
             referencedColumns: ["id", "user_id"]
           },
           {
@@ -1438,6 +1522,27 @@ export type Database = {
         Returns: Json
       }
       consume_ai_daily_usage: { Args: never; Returns: Json }
+      create_recurring_task: {
+        Args: {
+          p_category: string
+          p_color: string
+          p_description: string | null
+          p_end_time: string | null
+          p_ends_on: string | null
+          p_kind: string
+          p_month_day: number | null
+          p_priority: string
+          p_start_date: string
+          p_start_time: string | null
+          p_title: string
+          p_weekdays: number[] | null
+        }
+        Returns: {
+          occurrence_date: string
+          recurrence_id: string
+          task_id: string
+        }[]
+      }
       create_task_with_label: {
         Args: {
           p_category: string
@@ -1459,6 +1564,10 @@ export type Database = {
       }
       delete_water_log: { Args: { p_log_id: string }; Returns: undefined }
       delete_weight_log: { Args: { p_logged_on: string }; Returns: undefined }
+      ensure_recurring_tasks: {
+        Args: { p_from: string; p_to: string }
+        Returns: number
+      }
       get_ai_usage: { Args: never; Returns: Json }
       get_nutrition_day: { Args: { p_day: string }; Returns: Json }
       get_nutrition_week: {
@@ -1501,7 +1610,14 @@ export type Database = {
           due_date: string
           end_time: string | null
           id: string
+          occurrence_date: string | null
           priority: string
+          recurrence_active: boolean | null
+          recurrence_ends_on: string | null
+          recurrence_id: string | null
+          recurrence_kind: string | null
+          recurrence_month_day: number | null
+          recurrence_weekdays: number[] | null
           start_time: string | null
           status: string
           title: string
@@ -1521,6 +1637,10 @@ export type Database = {
       set_task_completion: {
         Args: { p_completed: boolean; p_task_id: string }
         Returns: undefined
+      }
+      stop_task_recurrence: {
+        Args: { p_recurrence_id: string }
+        Returns: number
       }
       track_product_event: {
         Args: {
@@ -1569,6 +1689,23 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      update_task_recurrence: {
+        Args: {
+          p_category: string
+          p_color: string
+          p_description: string | null
+          p_end_time: string | null
+          p_ends_on: string | null
+          p_kind: string
+          p_month_day: number | null
+          p_priority: string
+          p_recurrence_id: string
+          p_start_time: string | null
+          p_title: string
+          p_weekdays: number[] | null
+        }
+        Returns: undefined
       }
       update_task_with_label: {
         Args: {

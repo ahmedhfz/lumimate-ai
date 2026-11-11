@@ -23,18 +23,23 @@ import { createSerialQueue } from "@/lib/features/tasks/mutation-queue";
 import { createOptimisticJournal, createTaskIdRegistry, type ListTransform } from "@/lib/features/tasks/optimistic";
 import { getTodayDateKey } from "@/lib/task-data";
 import type { AppTask, TaskFormValues } from "@/lib/task-data";
+import type { TaskRecurrenceTemplate } from "@/lib/features/tasks/types";
 import {
   type DashboardProfile,
   type TaskAnalytics,
   type TaskQueryRange,
   createTask,
   deleteTask,
+  ensureRecurringTasks,
   fetchDashboardProfile,
   fetchTaskAnalytics,
   fetchTaskBundle,
+  fetchTaskRecurrence,
   restoreTask,
+  stopTaskRecurrence,
   toggleTaskStatus,
   updateTask,
+  updateTaskRecurrence,
 } from "@/lib/dashboard-data";
 import { createClient } from "@/lib/supabase/client";
 import { PROFILE_CHANGED_EVENT } from "@/lib/events";
@@ -108,6 +113,15 @@ type DashboardTasksApi = TaskDataState & {
   dismissDeletedTask: (task?: AppTask | null) => void;
   /** Bildirim gösterildi/kapandı; yalnız aynı kimlikteki bildirim temizlenir. */
   dismissTaskNotice: (id: number) => void;
+  /**
+   * Görevin tekrarını durdurur (sunucu onaylı, iyimser değil): yarından itibaren dokunulmamış örnekler kalkar; geçmiş,
+   * bugün, tamamlanan ve elle değiştirilen örnekler kalır. Kaldırılan örnek sayısını döner; hatayı çağıran gösterir.
+   */
+  stopRecurrence: (task: AppTask) => Promise<MutationResult<number>>;
+  /** Kuralı günceller (sunucu onaylı); örnekler kuyruk boşalınca yeniden okunur. Hatayı çağıran gösterir. */
+  updateRecurrence: (recurrenceId: string, values: TaskFormValues) => Promise<MutationResult<void>>;
+  /** Kuralın şablonunu okur (kural düzenleme formu). */
+  loadRecurrence: (recurrenceId: string) => Promise<DataResult<TaskRecurrenceTemplate>>;
 };
 
 type DashboardAnalyticsApi = {
@@ -181,7 +195,29 @@ const supabaseTaskApi: TaskMutationApi = {
   setCompletion: (task) => toggleTaskStatus(createClient(), task),
   archive: (id) => deleteTask(createClient(), id),
   restore: (task) => restoreTask(createClient(), task),
+  stopRecurrence: (recurrenceId) => stopTaskRecurrence(createClient(), recurrenceId),
+  updateRecurrence: (recurrenceId, values) => updateTaskRecurrence(createClient(), recurrenceId, values),
 };
+
+/**
+ * Okunan aralıktaki tekrar örneklerini sunucuda üretir (ensure_recurring_tasks). Bugünü ya da ileriyi kapsayan her
+ * aralık oturumda gün başına bir kez istenir: kural yazmaları zaten bugün + 92 güne kadar üretir, burada yalnız
+ * günün ilerlemesiyle açılan pencere doldurulur. Hata listeyi engellemez (konsola yazılır, sonraki okuma yeniden dener).
+ * Eklenen örnek sayısını döner.
+ */
+async function ensureRecurrenceRanges(ranges: TaskQueryRange[], todayKey: string, ensured: Set<string>) {
+  const pending = ranges.filter((range) => range.to >= todayKey && !ensured.has(`${todayKey}|${range.from}|${range.to}`));
+  if (pending.length === 0) return 0;
+  const counts = await Promise.all(
+    pending.map(async (range) => {
+      const result = await ensureRecurringTasks(createClient(), range).catch(() => null);
+      if (!result?.ok) return 0;
+      ensured.add(`${todayKey}|${range.from}|${range.to}`);
+      return result.data;
+    }),
+  );
+  return counts.reduce((total, count) => total + count, 0);
+}
 
 const OK: MutationResult<void> = { ok: true, data: undefined };
 
@@ -208,6 +244,8 @@ function useDashboardTasksController(): DashboardTasksApi {
   const [mutations] = useState(createSerialQueue);
   const [taskIds] = useState(createTaskIdRegistry);
   const [journal] = useState(createOptimisticJournal);
+  /** Bu oturumda tekrar örnekleri üretilmiş aralıklar (`gün|from|to`). */
+  const [ensuredRecurrenceRanges] = useState(() => new Set<string>());
 
   const setTodaySnapshot = useCallback((snapshot: TodaySnapshot | null) => {
     snapshotRef.current = snapshot;
@@ -241,10 +279,19 @@ function useDashboardTasksController(): DashboardTasksApi {
       cached !== null &&
       cached.status === "ready" &&
       isSameRange(cached.range, todayRange);
-    const [result, snapshotResult] = await Promise.all([
-      fetchTaskBundle(createClient(), range),
-      needsSnapshot && !reuseSnapshot ? fetchTaskBundle(createClient(), todayRange) : null,
+    const fetchSnapshot = needsSnapshot && !reuseSnapshot;
+    const readRanges = () =>
+      Promise.all([
+        fetchTaskBundle(createClient(), range),
+        fetchSnapshot ? fetchTaskBundle(createClient(), todayRange) : null,
+      ]);
+    // Tekrar örnekleri okumayla paralel üretilir; yeni örnek eklendiyse (gün ilerledi) liste bir kez daha okunur.
+    const [[firstResult, firstSnapshot], inserted] = await Promise.all([
+      readRanges(),
+      ensureRecurrenceRanges(fetchSnapshot ? [range, todayRange] : [range], todayKey, ensuredRecurrenceRanges),
     ]);
+    if (requestId !== latestRequest.current) return;
+    const [result, snapshotResult] = inserted > 0 ? await readRanges() : [firstResult, firstSnapshot];
     if (requestId !== latestRequest.current) return;
 
     if (!needsSnapshot) {
@@ -293,7 +340,7 @@ function useDashboardTasksController(): DashboardTasksApi {
       error: getResultError(result),
       loadedRange: range,
     }));
-  }, [journal, setTodaySnapshot, taskIds]);
+  }, [ensuredRecurrenceRanges, journal, setTodaySnapshot, taskIds]);
 
   const ensureRange = useCallback(
     (range: TaskQueryRange) => {
@@ -452,6 +499,33 @@ function useDashboardTasksController(): DashboardTasksApi {
     [getController],
   );
 
+  const stopRecurrence = useCallback(
+    async (task: AppTask): Promise<MutationResult<number>> => {
+      const recurrenceId = task.recurrence?.id;
+      if (!recurrenceId) return { ok: false, error: taskFailureMessage("stop-recurrence") };
+      const result = await getController().stopRecurrence(recurrenceId, getTodayDateKey()).settled;
+      if (result.ok) return result;
+      setState((current) => ({ ...current, error: result.error }));
+      return { ok: false, error: taskFailureMessage("stop-recurrence") };
+    },
+    [getController],
+  );
+
+  const updateRecurrence = useCallback(
+    async (recurrenceId: string, values: TaskFormValues): Promise<MutationResult<void>> => {
+      const result = await getController().updateRecurrence(recurrenceId, values).settled;
+      if (result.ok) return result;
+      setState((current) => ({ ...current, error: result.error }));
+      return { ok: false, error: taskFailureMessage("update-recurrence") };
+    },
+    [getController],
+  );
+
+  const loadRecurrence = useCallback(
+    (recurrenceId: string) => fetchTaskRecurrence(createClient(), recurrenceId),
+    [],
+  );
+
   const dismissDeletedTask = useCallback((task?: AppTask | null) => {
     setState((current) =>
       current.deletedTask && (!task || current.deletedTask === task) ? { ...current, deletedTask: null } : current,
@@ -498,6 +572,9 @@ function useDashboardTasksController(): DashboardTasksApi {
       undoDeleteTask,
       dismissDeletedTask,
       dismissTaskNotice,
+      stopRecurrence,
+      updateRecurrence,
+      loadRecurrence,
     }),
     [
       state,
@@ -511,6 +588,9 @@ function useDashboardTasksController(): DashboardTasksApi {
       undoDeleteTask,
       dismissDeletedTask,
       dismissTaskNotice,
+      stopRecurrence,
+      updateRecurrence,
+      loadRecurrence,
     ],
   );
 }
