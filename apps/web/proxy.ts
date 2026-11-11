@@ -1,7 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { REQUEST_PATH_HEADER, requestPathOf } from "./lib/auth-redirect";
 
 export async function proxy(request: NextRequest) {
+  // İstenen yol ve sorgu sunucuya başlıkla iletilir: dashboard layout oturum yoksa girişe bu hedefle yönlendirir
+  // (?next=; ör. kısayol ya da paylaşım adresi girişten sonra kaybolmasın). İstemcinin gönderdiği aynı adlı başlık
+  // burada ezilir; layout değeri yine de getSafeNextPath'ten geçirir. Yazılamazsa başlık atılır (giriş Bugün'e döner).
+  try {
+    request.headers.set(REQUEST_PATH_HEADER, requestPathOf(request.nextUrl));
+  } catch {
+    request.headers.delete(REQUEST_PATH_HEADER);
+  }
+
   let response = NextResponse.next({
     request,
   });
