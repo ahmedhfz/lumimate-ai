@@ -21,7 +21,9 @@ import {
   type TaskRecurrenceRule,
 } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
+import { OnlineRequiredNote } from "@/components/offline/PendingMark";
 import { Button, Chip } from "@/components/ui/glass";
+import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import { categoryDefaultColor, categoryOptions, priorityOptions, taskColorOptions } from "@/lib/features/tasks/constants";
 import type { QuickToken } from "@/lib/features/tasks/quick-parse";
 import { plannedRecurrence, recurrenceSummary } from "@/lib/features/tasks/recurrence";
@@ -215,7 +217,11 @@ export function TaskFormBody({
   // Bitiş boşsa (bitişsiz görev) hata yok: kayıt bitişsiz kalır.
   const timeError = Boolean(values.startTime && values.endTime && toMinutes(values.endTime) < toMinutes(values.startTime));
   const repeat = recurrenceFormState(values, { quick, ruleMode, todayKey, recurrenceContext });
-  const canSubmit = title.length > 0 && !timeError && isTaskDateKey(values.dueDate) && !repeat.error;
+  // Yeni (tekrarsız) görev çevrimdışıyken de eklenir (kuyrukta bekler); düzenleme, kural ve tekrarlı ekleme internet ister.
+  const canWriteOnline = useCanWriteOnline();
+  const needsInternet = mode !== "create" || Boolean(repeat.submitRule && repeat.firstDate);
+  const offlineBlocked = needsInternet && !canWriteOnline;
+  const canSubmit = title.length > 0 && !timeError && isTaskDateKey(values.dueDate) && !repeat.error && !offlineBlocked;
   const dateMode: DateMode = pickOpen
     ? "pick"
     : values.dueDate === todayKey
@@ -584,6 +590,12 @@ export function TaskFormBody({
         <p role="alert" className="lm-err mt-[14px]">
           {submitError}
         </p>
+      ) : null}
+      {offlineBlocked ? (
+        <OnlineRequiredNote
+          className="mt-[14px]"
+          text={mode === "create" ? "Tekrarlı görev için internet gerekli" : "Kaydetmek için internet gerekli"}
+        />
       ) : null}
       <div className="mt-[18px] flex gap-[10px] lg:mt-5">
         <Button

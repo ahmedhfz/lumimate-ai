@@ -113,6 +113,10 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Yeni tekrarlı görevin başlangıcı bugünden önceyse bugüne çekilir; hiç örnek üretmeyen kural (bitiş ilk günden önce) reddedilir.
   - `list_tasks_in_date_range` tekrar özetini döner. Parametreleri aynı kaldı (overload yok); dönüş kolonları sona eklendiği için fonksiyon drop + create ile yeniden oluşturuldu, eski istemciler ek alanları yok sayar.
   - Kaçan tekrar birikmesin diye Bugün'deki toplu "Yarına taşı" ve "Bugünü sadeleştir" önerisi tekrarlayan görevi taşımaz; tek örnek detaydan yine ertelenebilir.
+- 2026-11-11 çevrimdışı yazmaların idempotent yolları (`20261111150000_add_idempotent_offline_writes`):
+  - Yeni adlı RPC'ler `create_task_with_id` ve `add_water_log_with_id` satırın birincil anahtarını istemcinin ürettiği UUID olarak alır. Aynı kullanıcı aynı kimlikle yeniden çağırırsa hiçbir şey değişmez ve mevcut kayıt döner (cevabı kaybolan istek ikinci kayıt üretmez; arşivlenmiş görev de geri gelmez). Kimlik başka kullanıcının satırındaysa `23505` ile reddedilir, o satır okunmaz ve değişmez.
+  - Ayrı bir `client_request_id` kolonu yerine birincil anahtar seçildi: istemci kaydın gerçek kimliğini baştan bilir, kuyruktaki bağlı yazmalar (eklenen görevi tamamlamak) ve ekrandaki liste anahtarı eşleme tutmadan aynı kimliği kullanır; sayfa kapanıp açılınca kaybolacak geçici kimlik eşlemesi yoktur. Bedeli: var olan bir kimliğin başka kullanıcıya ait olduğu çakışma hatasından anlaşılabilir; UUID tahmin edilemediği için kabul edildi.
+  - Mevcut `create_task_with_label` ve `add_water_log` imzaları ve gövdeleri değişmedi (mobil ve AI araçları kullanıyor); overload da eklenmedi. Tekrarlı görev oluşturma kuyruğa alınmadı (ilk örneği ve sonrakileri sunucu üretir), çevrimdışıyken internet ister.
 
 ## AI
 
@@ -158,6 +162,12 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Uzun vadede native mobile istenebilir; bu yüzden business logic UI'dan ayrı tutulur.
 - Web uygulaması PWA olarak kurulabilir: Android'de Chrome (WebAPK), iOS'ta Safari "Ana Ekrana Ekle". Kurulabilirlik yalnız manifest, ikonlar ve iOS meta'larıyla sağlanır.
 - Service worker ve offline önbellek bilinçli olarak eklenmez. AI ve Supabase akışları ağ gerektirdiği için offline değeri düşüktür; service worker ise auth'lu içeriğin önbelleğe alınması ve deploy sonrası bayat asset riski getirir. Offline ihtiyaç doğarsa ayrı kararla eklenir.
+- 2026-11-11: Çevrimdışı veri katmanı eklendi (`apps/web/lib/offline`, mimari `ARCHITECTURE.md` > Çevrimdışı Veri Katmanı). Kullanıcı telefonda PWA kullanıyor ve zayıf bağlantıda ekranlar boş kalıyordu. Kapsam kararı "gör + basit işlemler": son görülen veriler çevrimdışı görünür; görev ekleme, tamamlama/geri açma ve su ekleme/geri alma sıraya alınır ve bağlantı gelince gönderilir; öğün analizi, asistan ve diğer yazmalar internet ister (düğme gizlenmez, devre dışı görünür ve "İnternet gerekli" der).
+  - Okumaların çoğu PostgREST RPC'si (POST) olduğu için önbellek service worker'da değil uygulama katmanında, IndexedDB'dedir. Yeni bağımlılık eklenmedi: küçük kendi sarmalayıcı (`idb.ts`).
+  - Kuyruğu service worker değil sayfa boşaltır: Supabase JS oturum yenilemesini kendisi yapar, cookie tabanlı oturum service worker'da taşınmaz. Bekleyen görev yazmaları ile bellekteki iyimser kuyruk tek yapıdır (aynı sıra kuyruğu ve değişiklik günlüğü).
+  - 401'de kayıt atılmaz; kuyruk donar ve yeniden giriş istenir. Kalıcı hatadaki kayıt "Gönderilemedi" listesinde kullanıcı kararına kalır.
+  - Çıkışta okuma önbelleği ve bu kullanıcının kuyruğu cihazdan silinir; önbellek anahtarı kullanıcı kimliğini içerir.
+  - Next'in deneysel `experimental.useOffline` ayarı açıldı: kapalıyken çevrimdışı sekme değişimi tam sayfa yüklemeye düşüp uygulamayı tarayıcının hata sayfasına atıyordu. `experimental.staleTimes.dynamic` 4 saat yapıldı: dashboard sayfaları istemci ekranı olduğu için sunucu yükü bayatlamaz, oturumda açılan sekmeler çevrimdışı açılır. İkisi de deneyseldir; Next güncellemelerinde yeniden doğrulanır.
 - 2026-11-11: Hızlı giriş manifestle yapılır: üç ana ekran kısayolu (Görev ekle, Öğün ekle, Öğün fotoğrafı) ve GET paylaşım hedefi (`/share`: paylaşılan metin/bağlantı görev başlığı olur). Kısayol ve paylaşım panelleri adresle açar, panel açılınca parametreler adresten silinir. Fotoğraf/dosya paylaşımı POST share target ve service worker istediği için bu adımda yoktur.
 - 2026-10-22: `theme-color` sistem temasını değil uygulamanın görünüm ayarını izler; ilk boyama betiği geçerli temaya göre ekler ve günceller. Media sorgulu çift yalnız JS'siz yedektir.
 - 2026-10-22: iOS `statusBarStyle` `default` kalır. `black-translucent` modunda durum çubuğu ikonları her zaman beyaz çizilir ve açık temada okunmaz.

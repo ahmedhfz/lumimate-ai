@@ -37,6 +37,7 @@ import { clearFirstTaskSuggestion, readFirstTaskSuggestion } from "@/lib/onboard
 import { getTodayDateKey, type AppTask, type TaskFormValues } from "@/lib/task-data";
 import {
   useDashboardAnalytics,
+  useReportAnalyticsAge,
   useDashboardDefaultTaskRange,
   useDashboardProfile,
   useDashboardTasks,
@@ -51,6 +52,8 @@ export default function TodayPage() {
   const titleId = useId();
   const profile = useDashboardProfile();
   const { analytics, loading: analyticsLoading } = useDashboardAnalytics();
+  // Seri ve XP gösterildiği için verinin yaşı çevrimdışı şeridine bildirilir ("Son güncelleme …").
+  useReportAnalyticsAge();
   const {
     tasks,
     todayRangeTasks,

@@ -3,12 +3,14 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { isTaskDateKey, type MutationResult, type TaskDateKey } from "@lumimate/shared";
 import { SolarIcon, type SolarIconName } from "@/components/icons/solar";
+import { OnlineRequiredNote, PendingNote } from "@/components/offline/PendingMark";
 import { Button, Sheet, useLmReducedMotion, useToast } from "@/components/ui/glass";
 import { priorityLabel } from "@/lib/features/tasks/constants";
 import { taskFailureToastText } from "@/lib/features/tasks/feedback";
 import { postponeOptions } from "@/lib/features/tasks/postpone";
 import { RULE_EDIT_NOTICE, SINGLE_OCCURRENCE_NOTICE, recurrenceDetailLabel } from "@/lib/features/tasks/recurrence";
 import type { AppTask, TaskFormValues, TaskRecurrenceTemplate } from "@/lib/features/tasks/types";
+import { useCanWriteOnline, usePendingTaskIds } from "@/lib/offline/use-offline";
 import { getTodayDateKey } from "@/lib/task-data";
 import { useOptionalDashboardTasks, type SaveTaskOptions } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
@@ -124,6 +126,9 @@ function TaskDetailPanel({
   const postponeId = useId();
   // Tekrar eylemleri (veri katmanı bağlamından; sağlayıcı dışında gösterilmez). Onay ve yükleme bu açılışa bağlıdır.
   const tasksApi = useOptionalDashboardTasks();
+  // Çevrimdışı ya da oturum yenilenmeliyken internet isteyen eylemler devre dışıdır; görev kuyrukta bekliyorsa not çıkar.
+  const canWrite = useCanWriteOnline();
+  const pendingIds = usePendingTaskIds();
   const [stopConfirmKey, setStopConfirmKey] = useState<string | null>(null);
   const stopConfirmOpen = stopConfirmKey === viewKey;
   const stopConfirmId = useId();
@@ -176,6 +181,7 @@ function TaskDetailPanel({
   if (!shown) return null;
 
   const done = shown.status === "done";
+  const pending = pendingIds.has(shown.id);
   const relative = relativeDayLabel(shown.dueDate, todayKey);
   const dateLabel = longDateLabel(shown.dueDate, todayKey);
   const duration = taskDurationMinutes(shown);
@@ -444,24 +450,34 @@ function TaskDetailPanel({
               ) : null}
             </div>
 
+            {pending ? <PendingNote className="mt-[10px]">Gönderilmeyi bekliyor</PendingNote> : null}
             <Button fullWidth className="mt-[14px] gap-2 lg:mt-4" onClick={handleToggle}>
               <SolarIcon name={done ? "undo-left-round" : "check"} size={20} className="lg:hidden" />
               {done ? "Geri al" : "Tamamla"}
             </Button>
+            {/* Tamamlama çevrimdışıyken de çalışır (kuyrukta bekler); düzenleme, erteleme ve silme internet ister. */}
             <div className="mt-2 grid grid-cols-3 gap-2 lg:mt-[10px]">
-              <ActionButton icon="pen" label="Düzenle" onClick={() => swapView("edit")} />
+              <ActionButton icon="pen" label="Düzenle" disabled={!canWrite} onClick={() => swapView("edit")} />
               <ActionButton
                 icon="calendar-add"
                 webIcon="calendar"
                 label="Ertele"
-                disabled={done}
+                disabled={done || !canWrite}
                 expanded={postponeOpen}
                 controls={postponeId}
                 onClick={() => setPostponeKey(postponeOpen ? null : viewKey)}
               />
-              <ActionButton icon="trash-bin-minimalistic" webIcon="trash-bin-trash" label="Sil" danger onClick={handleDelete} />
+              <ActionButton
+                icon="trash-bin-minimalistic"
+                webIcon="trash-bin-trash"
+                label="Sil"
+                danger
+                disabled={!canWrite}
+                onClick={handleDelete}
+              />
             </div>
-            {postponeOpen && !done ? (
+            {!canWrite ? <OnlineRequiredNote className="mt-[10px] justify-center" text="Düzenleme, erteleme ve silme için internet gerekli" /> : null}
+            {postponeOpen && !done && canWrite ? (
               <PostponeMenu
                 id={postponeId}
                 options={postponeChoices}
@@ -476,23 +492,25 @@ function TaskDetailPanel({
                 <div className="mt-2 grid grid-cols-2 gap-2 lg:mt-[10px]">
                   <Button
                     variant="tint"
-                    className="min-w-0 gap-[6px] px-2"
+                    className="min-w-0 gap-[6px] px-2 disabled:cursor-default disabled:opacity-50"
                     loading={busy === "load"}
+                    disabled={!canWrite}
                     onClick={() => void openRuleEdit()}
                   >
                     <span className="truncate">Tekrarı düzenle</span>
                   </Button>
                   <Button
                     variant="tint"
-                    className="min-w-0 gap-[6px] px-2 text-lm-rose-text"
+                    className="min-w-0 gap-[6px] px-2 text-lm-rose-text disabled:cursor-default disabled:opacity-50"
                     aria-expanded={stopConfirmOpen}
                     aria-controls={stopConfirmOpen ? stopConfirmId : undefined}
+                    disabled={!canWrite}
                     onClick={() => setStopConfirmKey(stopConfirmOpen ? null : viewKey)}
                   >
                     <span className="truncate">Tekrarı durdur</span>
                   </Button>
                 </div>
-                {stopConfirmOpen ? (
+                {stopConfirmOpen && canWrite ? (
                   <div
                     id={stopConfirmId}
                     role="group"

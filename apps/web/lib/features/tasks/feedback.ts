@@ -1,3 +1,5 @@
+import { isOnline } from "@/lib/offline/connectivity";
+
 // Görev yazması başarısız olunca kullanıcıya gösterilen metinler (toast ve MutationResult.error). Ham sunucu/ağ hatası
 // gösterilmez; çevrimdışıysa neden ("Bağlantı yok") söylenir, değilse çözüm ("Tekrar dene" düğmesi ya da cümlesi).
 
@@ -29,9 +31,12 @@ function headline(action: TaskAction, count: number) {
   return count > 1 ? failureHeadline[action].many(count) : failureHeadline[action].one;
 }
 
-/** Tarayıcı çevrimdışı olduğunu biliyorsa true (sunucu hatasında da `navigator.onLine` true kalır). */
+/**
+ * Uygulama çevrimdışıysa true: tarayıcının `offline` olayı ya da Supabase isteğinin ağ hatasıyla düşmesi
+ * (lib/offline/connectivity.ts; `navigator.onLine` kaptif portalda yanıltır).
+ */
 export function isOffline(): boolean {
-  return typeof navigator !== "undefined" && navigator.onLine === false;
+  return !isOnline();
 }
 
 /** "Tekrar dene" düğmeli hata toast'ının metni: düğme çözümü söyler, metin ne olduğunu (ve biliniyorsa nedenini). */

@@ -3,10 +3,12 @@
 import Link from "next/link";
 import type { AppTask } from "@/lib/features/tasks/types";
 import { SolarIcon } from "@/components/icons/solar";
+import { PendingMark, pendingA11yLabel } from "@/components/offline/PendingMark";
 import { RecurrenceMark } from "@/components/tasks/RecurrenceMark";
 import { taskHex } from "@/components/tasks/task-visuals";
 import { recurrenceA11yLabel } from "@/lib/features/tasks/recurrence";
 import { dayFlowHref } from "@/lib/navigation";
+import { usePendingTaskIds } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
 import { etaLabel } from "./today-model";
 
@@ -86,12 +88,14 @@ function UpNextRow({
   onOpen: (task: AppTask) => void;
 }) {
   const eta = nowMinutes === null ? "" : etaLabel(task, nowMinutes);
+  // Çevrimdışı eklenen görev gönderilene kadar "bekliyor" işareti taşır.
+  const pending = usePendingTaskIds().has(task.id);
 
   return (
     <button
       type="button"
       className="lm-press flex min-h-[62px] w-full items-center gap-[12px] px-d-16 py-d-10 text-left text-lm-ink transition-colors duration-200 hover:bg-[var(--tint)]"
-      aria-label={`${task.title}, ${task.startTime}, ${task.category}${recurrenceA11yLabel(task)}${eta ? `, ${eta}` : ""}. Ayrıntıları aç`}
+      aria-label={`${task.title}, ${task.startTime}, ${task.category}${recurrenceA11yLabel(task)}${pendingA11yLabel(pending)}${eta ? `, ${eta}` : ""}. Ayrıntıları aç`}
       onClick={() => onOpen(task)}
     >
       <span aria-hidden="true" className="h-[8px] w-[8px] flex-none rounded-full" style={{ background: taskHex(task) }} />
@@ -102,6 +106,7 @@ function UpNextRow({
           <span className="truncate">
             {task.startTime} · {task.category}
           </span>
+          <PendingMark pending={pending} />
         </span>
       </span>
       {eta ? <span className="lm-mut flex-none whitespace-nowrap text-lm-footnote font-medium">{eta}</span> : null}

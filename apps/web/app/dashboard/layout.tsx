@@ -23,5 +23,6 @@ export default async function DashboardLayout({
 
   await supabase.rpc("bootstrap_user");
 
-  return <DashboardShell>{children}</DashboardShell>;
+  // Kullanıcı kimliği çevrimdışı veri katmanının anahtarıdır (önbellek ve kuyruk kullanıcıya bağlı; ağ gerekmeden bilinir).
+  return <DashboardShell userId={user.id}>{children}</DashboardShell>;
 }

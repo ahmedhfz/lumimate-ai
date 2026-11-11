@@ -216,7 +216,10 @@ export function createOptimisticJournal(): OptimisticJournal {
  * giden her istek kimliği `resolve` ile çevirir, sunucudan okunan liste `toClient` ile istemci kimliğine döner.
  */
 export type TaskIdRegistry = {
-  /** Oluşturma başarılı: geçici kimlik artık bu sunucu kimliğini temsil eder. */
+  /**
+   * Oluşturma başarılı: geçici kimlik artık bu sunucu kimliğini temsil eder. Kalıcı kuyruktaki eklemede kimliği istemci
+   * üretir (UUID) ve sunucu aynısını döner; eşleme kimliğin kendisidir.
+   */
   link(clientId: string, serverId: string): void;
   /** Oluşturma başarısız: bu kimliğe bağlı sonraki istekler sunucuya gitmez. */
   fail(clientId: string): void;
@@ -232,6 +235,8 @@ export function createTaskIdRegistry(): TaskIdRegistry {
 
   return {
     link(clientId, serverId) {
+      // "Gönderilemedi" listesinden yeniden denenen ekleme başarılı olabilir: önceki başarısızlık kalkar.
+      failed.delete(clientId);
       serverIds.set(clientId, serverId);
       clientIds.set(serverId, clientId);
     },

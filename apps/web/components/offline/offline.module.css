@@ -1,0 +1,98 @@
+/* Çevrimdışı şeridi (OfflineStrip): içeriğin başında, kaydırınca üst barın hemen altında yapışkan kalan sakin hap.
+   Sayfa içeriğiyle aynı katmandadır (kabuğun .content izolasyonu): bar, nav ve paneller üstte kalır. Dokunmatikte
+   kalıcı katman kuralı gereği lm-glass-chrome alır (bulanıklık yerine opak dolgu). */
+
+.slot {
+  position: sticky;
+  top: calc(var(--lm-top-chrome, 0px) + 2px);
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  margin: 0 0 12px;
+  pointer-events: none;
+}
+
+@media (min-width: 1024px) {
+  .slot {
+    top: 16px;
+    justify-content: flex-start;
+  }
+}
+
+/* Telefonda tam genişlik (kaydırırken içeriğin üstünde düzgün bir şerit); ≥1024'te içerik kadar hap. */
+.strip {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 6px 6px 6px 12px;
+  border-radius: 16px;
+}
+
+.icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--ink2);
+}
+
+.iconWarn {
+  color: var(--warn-text);
+}
+
+.text {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  padding-right: 6px;
+}
+
+.title {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.detail {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+/* Eylem şeridin sağ ucudur: yükseklik boyunca dokunma alanı (≥44 px), ince çizgiyle ayrılır. */
+.action {
+  flex: none;
+  align-self: stretch;
+  min-height: 44px;
+  margin: -6px -6px -6px 0;
+  padding: 0 14px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0 16px 16px 0;
+  background: transparent;
+  color: var(--pri-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .action:hover {
+    background: var(--tint);
+  }
+}
+
+/* ≥1024: içerik kadar hap (taban kuraldan sonra gelir ki genişliği ezsin). */
+@media (min-width: 1024px) {
+  .strip {
+    width: auto;
+  }
+}

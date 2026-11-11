@@ -8,6 +8,7 @@ import { ErrorNotice, PageTitle } from "@/components/ui/glass";
 import { getTodayDateKey, type TaskFormValues } from "@/lib/task-data";
 import {
   useDashboardAnalytics,
+  useReportAnalyticsAge,
   useDashboardProfile,
   useDashboardProfileReload,
   useDashboardTasks,
@@ -35,6 +36,8 @@ export function ProgressScreen() {
   // Seri bölümü analitik gelince takılır; alev görseli sayfa açılırken (SSR <head>'de) önden istenir.
   preload(streakFlameSrc, { as: "image", fetchPriority: "high" });
   const { analytics, loading, reload } = useDashboardAnalytics();
+  // Seri ve XP gösterildiği için verinin yaşı çevrimdışı şeridine bildirilir ("Son güncelleme …").
+  useReportAnalyticsAge();
   const profile = useDashboardProfile();
   const reloadProfile = useDashboardProfileReload();
   const { ready: suggestionsReady, suggestions } = useLumiSuggestions();

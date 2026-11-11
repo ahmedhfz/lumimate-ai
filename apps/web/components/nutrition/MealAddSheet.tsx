@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { MealEntryInput, MutationResult, NutritionMeal, TaskDateKey } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
+import { OnlineRequiredNote } from "@/components/offline/PendingMark";
 import { Button, Chip, IconButton, SectionCaption, Sheet, useToast } from "@/components/ui/glass";
 import type { ReferenceOption } from "@/lib/ai/nutrition/grounding";
 import { MAX_MEAL_TEXT_LENGTH } from "@/lib/ai/nutrition/limits";
@@ -56,6 +57,7 @@ import { requestMealParse } from "@/lib/features/nutrition/services/parse";
 import { fetchRecentMealRows, RECENT_MEAL_ROW_LIMIT } from "@/lib/features/nutrition/services/recent-meals";
 import { requestBarcodeLookup, requestFoodSearch } from "@/lib/features/nutrition/services/search";
 import { addedMessage, daysBeforeToday, formatInteger, formatMacroLine } from "@/lib/features/nutrition/view-model";
+import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { AnalyzingCard } from "./CameraAnalyzing";
@@ -156,6 +158,8 @@ const omitKeys = <T,>(record: Record<string, T>, keys: ReadonlySet<string>) =>
 // Her yöntem aynı taslağa kalem ekler; kalemler aynı ekranda gramla düzeltilir ve tek "…e ekle" ile kaydedilir.
 // AI kayıt yapmaz; değerler sunucuda besin referansına bağlanmış gelir.
 export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, onDone, dayKey, dayHint = null, onDraftChange }: MealAddSheetProps) {
+  // Öğün analizi ve kaydı internet ister: çevrimdışıyken düğmeler devre dışı, nedeni panelde yazar (taslak korunur).
+  const canWrite = useCanWriteOnline();
   const [slot, setSlot] = useState<NutritionMeal>(request.meal);
   const [slotExplicit, setSlotExplicit] = useState(request.explicit);
   const [query, setQuery] = useState("");
@@ -899,7 +903,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 type="button"
                 aria-label="Kamera: tabak fotoğrafı, barkod ya da besin etiketi"
                 onClick={() => setCamera("photo")}
-                disabled={saving || thinking}
+                disabled={saving || thinking || !canWrite}
                 // Sıvı dolu küçük cam küre: ana ekrandaki Kamera küresiyle aynı (panelin en zengin yolu). Küre taşanı
                 // kırptığı için 44 px vuruş alanı düğmede, küre içteki span'de.
                 className={cn(HIT_44, "lm-press grid h-10 w-10 flex-none place-items-center rounded-full disabled:opacity-50")}
@@ -912,6 +916,8 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
           ) : null}
         </div>
         {parseError ? <StepError>{parseError}</StepError> : null}
+        {/* Arama, Lumi analizi, kamera ve kayıt sunucuya gider: çevrimdışıyken devre dışıdır, taslak korunur. */}
+        {!canWrite ? <OnlineRequiredNote className="mt-[10px]" text="Öğün analizi ve kayıt için internet gerekli" /> : null}
 
         <div className="mt-[14px]">
           {mode === "voice" ? (
@@ -963,14 +969,14 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
           ) : null}
 
           {mode === "barcode" ? (
-            <Button fullWidth onClick={() => void lookupBarcodeNumber(trimmed)} loading={barcodeBusy}>
+            <Button fullWidth onClick={() => void lookupBarcodeNumber(trimmed)} loading={barcodeBusy} disabled={!canWrite}>
               <SolarIcon name="barcode" size={20} />
               Barkodu ara
             </Button>
           ) : null}
 
           {mode === "sentence" ? (
-            <Button fullWidth onClick={() => void parseText(trimmed)}>
+            <Button fullWidth onClick={() => void parseText(trimmed)} disabled={!canWrite}>
               <SolarIcon name="stars" variant="duotone" size={20} />
               Lumi ile ayrıştır
             </Button>
@@ -1087,7 +1093,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
           {items.length > 0 && (mode === "home" || mode === "search" || mode === "sentence") ? (
             <div className={styles.draftDock}>
               {mode === "home" ? (
-                <Button fullWidth onClick={() => void confirm()} loading={saving} disabled={thinking}>
+                <Button fullWidth onClick={() => void confirm()} loading={saving} disabled={thinking || !canWrite}>
                   <span>
                     {`${addLabel} · `}
                     <span key={popTick} className={popClass}>

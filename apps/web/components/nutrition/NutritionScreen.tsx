@@ -242,7 +242,7 @@ export function NutritionScreen() {
     () => (day ? { day: shownKey, waterMl: day.water_ml, logs: day.water_logs, fetchedAt: dayFetchedAt } : null),
     [day, shownKey, dayFetchedAt],
   );
-  const water = useWaterLog({ server: waterServer, runMutation, reload });
+  const water = useWaterLog({ server: waterServer, reload });
 
   const [addRequest, setAddRequest] = useState<MealAddRequest>({ open: false, meal: "breakfast", explicit: false });
   const [mealDraft, setMealDraft] = useState<MealDraftSummary | null>(null);
@@ -621,6 +621,7 @@ export function NutritionScreen() {
             waterMl={water.waterMl}
             targetMl={profile.water_ml_target}
             canUndo={water.canUndo}
+            pendingMl={water.pendingMl}
             onAdd={() => water.add(WATER_STEP_ML)}
             onUndo={water.undo}
           />

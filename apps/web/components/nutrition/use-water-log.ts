@@ -1,87 +1,70 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MutationResult, TaskDateKey } from "@lumimate/shared";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useToast } from "@/components/ui/glass";
-import { addWaterLog, deleteWaterLog } from "@/lib/features/nutrition/services/client";
 import type { useNutritionDay } from "@/lib/features/nutrition/use-nutrition-day";
-import { pruneWaterOps, waterUndoTarget, waterView, type WaterOp, type WaterServerState } from "@/lib/features/nutrition/view-model";
+import { waterUndoTarget, waterView, type WaterOp, type WaterServerState } from "@/lib/features/nutrition/view-model";
+import type { WaterFailure } from "@/lib/offline/water-queue";
+import { useOfflineRuntime, useOutboxSnapshot } from "@/lib/offline/use-offline";
 
 type NutritionDayHook = ReturnType<typeof useNutritionDay>;
-
-type FailedWaterOp = Pick<WaterOp, "kind" | "day" | "amountMl" | "logId">;
 
 type UseWaterLogOptions = {
   /** Gösterilen günün sunucu verisi (gün yüklenirken null). */
   server: WaterServerState | null;
-  runMutation: NutritionDayHook["runMutation"];
   reload: NutritionDayHook["reload"];
 };
 
+const noOps: readonly WaterOp[] = [];
+const noopSubscribe = () => () => {};
+const emptyOps = () => noOps;
+
 /**
- * Su kartının iyimser kuyruğu: "+" ve "−" dokunuşları hemen ekrana yansır ve hiçbiri yutulmaz. İşlemler sırayla yazılır
- * (`add_water_log` her dokunuşta bir kayıt; "−" her seferinde son kaydı geri alır, kayıt başına aynı adım). Henüz
- * gönderilmemiş eklemeyi "−" ağa gitmeden düşürür, gönderilmekte olanı yazılınca siler. Kuyruk boşalınca veri bir kez
- * yeniden okunur. Yazma başarısız olursa işlem geri alınır ve "Tekrar dene"li bildirim çıkar; art arda başarısız
- * olanlar birlikte yeniden denenir.
+ * Su kartı: "+" ve "−" dokunuşları hemen ekrana yansır ve hiçbiri yutulmaz. İşlemler kalıcı kuyruktan sırayla yazılır
+ * (lib/offline/water-queue.ts): çevrimdışıyken bekler, sayfa kapanıp açılsa da kaybolmaz. "−" henüz gönderilmemiş
+ * eklemeyi ağa gitmeden düşürür, gönderilmekte olanı ya da yazılmışı siler (kayıt başına aynı adım). Su yazmaları bitip
+ * kuyrukta su işlemi kalmayınca gün bir kez yeniden okunur. Az önce yapılan yazma reddedilirse işlem geri alınır ve
+ * "Tekrar dene"li bildirim çıkar; art arda başarısız olanlar birlikte yeniden denenir. Bekleyip sonradan reddedilen
+ * yazma "Gönderilemedi" listesindedir.
  */
-export function useWaterLog({ server, runMutation, reload }: UseWaterLogOptions) {
+export function useWaterLog({ server, reload }: UseWaterLogOptions) {
   const { showToast } = useToast();
-  const opsRef = useRef<readonly WaterOp[]>([]);
-  const [ops, setOps] = useState<readonly WaterOp[]>([]);
-  const keyRef = useRef(0);
-  const runningRef = useRef(false);
-  const failures = useRef<{ generation: number; items: FailedWaterOp[] }>({ generation: 0, items: [] });
-
-  const commit = useCallback((next: readonly WaterOp[]) => {
-    opsRef.current = next;
-    setOps(next);
-  }, []);
-
-  const patch = useCallback(
-    (key: number, values: Partial<WaterOp> | null) =>
-      commit(
-        values
-          ? opsRef.current.map((op) => (op.key === key ? { ...op, ...values } : op))
-          : opsRef.current.filter((op) => op.key !== key),
-      ),
-    [commit],
-  );
+  const runtime = useOfflineRuntime();
+  const water = runtime?.water ?? null;
+  const { gate } = useOutboxSnapshot();
+  const ops = useSyncExternalStore(water ? water.subscribe : noopSubscribe, water ? water.getOps : emptyOps, emptyOps);
+  const failures = useRef<{ generation: number; items: WaterFailure[] }>({ generation: 0, items: [] });
 
   // Yeni okuma gelince yansımış işlemler listeden çıkar (ekran yalnız sunucu verisini gösterir).
   const serverDay = server?.day ?? null;
   const serverFetchedAt = server?.fetchedAt ?? 0;
   useEffect(() => {
-    if (serverDay === null) return;
-    const next = pruneWaterOps(opsRef.current, { day: serverDay, fetchedAt: serverFetchedAt });
-    if (next !== opsRef.current) commit(next);
-  }, [serverDay, serverFetchedAt, commit]);
+    if (serverDay === null || !water) return;
+    water.prune({ day: serverDay, fetchedAt: serverFetchedAt });
+  }, [serverDay, serverFetchedAt, water]);
 
-  const enqueue = useCallback(
-    (op: FailedWaterOp) => {
-      keyRef.current += 1;
-      commit([...opsRef.current, { ...op, key: keyRef.current, status: "queued", completedAt: null, cancelled: false }]);
-    },
-    [commit],
-  );
+  // Su yazmaları bitince (kuyrukta su kalmayınca) gün yeniden okunur: toplam ve kimlikler sunucudan kesinleşir.
+  useEffect(() => {
+    if (!water) return;
+    return water.onWritten(({ idle }) => {
+      if (idle) void reload();
+    });
+  }, [reload, water]);
 
-  // `processQueue` ve `fail` birbirini çağırır ("Tekrar dene" kuyruğu yeniden başlatır): ref üzerinden bağlanır.
-  const processRef = useRef<() => Promise<void>>(async () => {});
-
-  const fail = useCallback(
-    (op: WaterOp, error: string) => {
+  useEffect(() => {
+    if (!water) return;
+    return water.onFailure((failure) => {
       const record = failures.current;
-      record.items.push({ kind: op.kind, day: op.day, amountMl: op.amountMl, logId: op.logId });
+      record.items.push(failure);
       record.generation += 1;
       const generation = record.generation;
       showToast({
-        text: error,
+        text: failure.error,
         kind: "error",
         onRetry: () => {
           const items = record.items;
           record.items = [];
-          items.forEach(enqueue);
-          void processRef.current();
+          items.forEach((item) => item.retry());
         },
         // "Tekrar dene"de toast önce kapanır, hemen ardından onRetry çalışır: liste bir mikro görev sonra temizlenir.
         // Yeni hata toast'ı bunun yerini alınca (kuşak değişti) liste korunur, birlikte yeniden denenir.
@@ -90,81 +73,43 @@ export function useWaterLog({ server, runMutation, reload }: UseWaterLogOptions)
             if (record.generation === generation) record.items = [];
           }),
       });
-    },
-    [enqueue, showToast],
-  );
-
-  // Ad `process` olamaz: Next'in üretim sunucu derlemesi effect'leri `process.env.…` ile sarar ve yerel bir `process`
-  // bağı bunu bozar (sunucu çiziminde "Cannot access before initialization"; tests/unit/process-binding.test.mjs).
-  const processQueue = useCallback(async () => {
-    if (runningRef.current) return;
-    runningRef.current = true;
-    let wrote = false;
-    for (;;) {
-      const op = opsRef.current.find((item) => item.status === "queued");
-      if (!op) break;
-      patch(op.key, { status: "sending" });
-      const day = op.day as TaskDateKey;
-      const result: MutationResult<string | null | void> =
-        op.kind === "add"
-          ? await runMutation((supabase) => addWaterLog(supabase, day, op.amountMl), { reload: false })
-          : await runMutation((supabase) => deleteWaterLog(supabase, op.logId ?? ""), { reload: false });
-      const latest = opsRef.current.find((item) => item.key === op.key) ?? op;
-      if (!result.ok) {
-        patch(op.key, null);
-        // Gönderilirken geri alınan ekleme yazılamadıysa istenen sonuç oluştu: bildirim yok.
-        if (!(latest.kind === "add" && latest.cancelled)) fail(latest, result.error);
-        continue;
-      }
-      wrote = true;
-      const completedAt = performance.now();
-      if (latest.kind === "add") {
-        const logId = typeof result.data === "string" ? result.data : null;
-        if (latest.cancelled) {
-          // Gönderilirken "−" geldi: ekleme düşer, yazılan kayıt silinir (kimliği yoksa yeniden okumada görünür).
-          patch(op.key, null);
-          if (logId) enqueue({ kind: "remove", day: op.day, amountMl: op.amountMl, logId });
-        } else {
-          patch(op.key, { status: "done", logId, completedAt });
-        }
-      } else {
-        patch(op.key, { status: "done", completedAt });
-      }
-    }
-    runningRef.current = false;
-    if (wrote) await reload();
-  }, [enqueue, fail, patch, reload, runMutation]);
-
-  useEffect(() => {
-    processRef.current = processQueue;
-  }, [processQueue]);
+    });
+  }, [showToast, water]);
 
   const view = useMemo(() => (server ? waterView(server, ops) : null), [server, ops]);
 
+  // Kuyruk gönderemeden beklerken (çevrimdışı, oturum) gösterilen günün bekleyen eklemeleri: kartta "bekliyor" notu.
+  const pendingMl = useMemo(() => {
+    if (!server || gate === "open") return 0;
+    return ops
+      .filter((op) => op.day === server.day && op.kind === "add" && op.status !== "done")
+      .reduce((sum, op) => sum + op.amountMl, 0);
+  }, [gate, ops, server]);
+
   const add = useCallback(
     (amountMl: number) => {
-      if (!server) return;
-      enqueue({ kind: "add", day: server.day, amountMl, logId: null });
-      void processQueue();
+      if (!server || !water) return;
+      water.add(server.day, amountMl);
     },
-    [enqueue, processQueue, server],
+    [server, water],
   );
 
   const undo = useCallback(() => {
-    if (!server) return;
-    const target = waterUndoTarget(server, opsRef.current);
+    if (!server || !water) return;
+    const target = waterUndoTarget(server, water.getOps());
     if (!target) return;
     if (target.type === "drop") {
-      patch(target.key, null);
+      water.drop(target.key);
       return;
     }
     if (target.type === "cancel") {
-      patch(target.key, { cancelled: true });
+      // Gönderilmekte olan ekleme: kimliği bilindiği için silmesi kuyrukta hemen ardına girer.
+      const op = water.getOps().find((item) => item.key === target.key);
+      if (op?.logId) water.remove(op.logId, op.day, op.amountMl);
       return;
     }
-    enqueue({ kind: "remove", day: server.day, amountMl: target.amountMl, logId: target.logId });
-    void processQueue();
-  }, [enqueue, patch, processQueue, server]);
+    water.remove(target.logId, server.day, target.amountMl);
+  }, [server, water]);
 
-  return { waterMl: view?.waterMl ?? 0, canUndo: view?.canUndo ?? false, add, undo };
+  return { waterMl: view?.waterMl ?? 0, canUndo: view?.canUndo ?? false, pendingMl, add, undo };
 }

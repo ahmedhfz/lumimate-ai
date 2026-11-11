@@ -3,10 +3,12 @@
 import type { CSSProperties, Ref } from "react";
 import { TaskCheckButton } from "@/components/dashboard/day-flow/TaskCheckButton";
 import { SolarIcon } from "@/components/icons/solar";
+import { PendingMark, pendingA11yLabel } from "@/components/offline/PendingMark";
 import { RecurrenceMark } from "@/components/tasks/RecurrenceMark";
 import { longDateLabel, relativeDayLabel, shortDateLabel, taskHex } from "@/components/tasks/task-visuals";
 import { recurrenceA11yLabel } from "@/lib/features/tasks/recurrence";
 import type { AppTask } from "@/lib/features/tasks/types";
+import { usePendingTaskIds } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
 import styles from "./plan.module.css";
 
@@ -53,6 +55,8 @@ export function PlanAgenda({
   style,
   ref,
 }: PlanAgendaProps) {
+  // Çevrimdışı eklenen ya da tamamlanan görev gönderilene kadar "bekliyor" işareti taşır.
+  const pendingIds = usePendingTaskIds();
   return (
     <section
       ref={ref}
@@ -108,12 +112,13 @@ export function PlanAgenda({
                     className={styles.row}
                     onClick={() => onOpenTask(task)}
                     aria-haspopup="dialog"
-                    aria-label={`${task.startTime}, ${task.title}${recurrenceA11yLabel(task)}${done ? ", tamamlandı" : ""}. Ayrıntıları aç`}
+                    aria-label={`${task.startTime}, ${task.title}${recurrenceA11yLabel(task)}${done ? ", tamamlandı" : ""}${pendingA11yLabel(pendingIds.has(task.id))}. Ayrıntıları aç`}
                   >
                     <span className={styles.rowTime}>{task.startTime}</span>
                     <span aria-hidden="true" className={styles.rowDot} style={{ background: taskHex(task) }} />
                     <span className={cn(styles.rowTitle, done && styles.isDone)}>{task.title}</span>
                     <RecurrenceMark task={task} />
+                    <PendingMark pending={pendingIds.has(task.id)} />
                     <SolarIcon name="alt-arrow-right" size={16} className={styles.rowChevron} />
                   </button>
                 </div>

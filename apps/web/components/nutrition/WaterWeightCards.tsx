@@ -1,6 +1,7 @@
 "use client";
 
 import { SolarIcon } from "@/components/icons/solar";
+import { PendingNote } from "@/components/offline/PendingMark";
 import { Button, IconButton } from "@/components/ui/glass";
 import { getProgressPercent } from "@/lib/features/nutrition/calculations";
 import { formatDateKey } from "@/lib/features/nutrition/labels";
@@ -22,6 +23,8 @@ type WaterCardProps = {
   waterMl: number;
   targetMl: number;
   canUndo: boolean;
+  /** Çevrimdışı kuyrukta bekleyen eklemeler (ml); 0 değilse "… bekliyor" notu. */
+  pendingMl?: number;
   onAdd: () => void;
   onUndo: () => void;
 };
@@ -30,8 +33,9 @@ type WaterCardProps = {
 // "+ 250 ml". Bardak ekranın imza göstergesidir (sıvı seviyesi = hedefin yüzdesi); yüzde ayrıca yalnız ekran okuyucu
 // metnidir, litreyle aynı bilgiyi ikinci kez yazmaz. Dokunuşlar iyimserdir (use-water-log): bardak ve litre hemen
 // değişir, art arda dokunuşların hepsi sırayla yazılır; düğmeler istek sürerken beklemez. "−" geri alınacak kayıt
-// yokken aria-disabled olur (disabled değil: odak body'ye düşmesin). Yeni toplam canlı bölgeden duyurulur.
-export function WaterGlassCard({ waterMl, targetMl, canUndo, onAdd, onUndo }: WaterCardProps) {
+// yokken aria-disabled olur (disabled değil: odak body'ye düşmesin). Yeni toplam canlı bölgeden duyurulur. Çevrimdışıyken
+// eklenen su toplama hemen girer; gönderilene kadar hedefin altında "250 ml bekliyor" yazar.
+export function WaterGlassCard({ waterMl, targetMl, canUndo, pendingMl = 0, onAdd, onUndo }: WaterCardProps) {
   const percent = Math.round(getProgressPercent(waterMl, targetMl));
   const ready = useAfterFirstFrame();
 
@@ -60,6 +64,7 @@ export function WaterGlassCard({ waterMl, targetMl, canUndo, onAdd, onUndo }: Wa
           <span className="lm-mut text-lm-footnote font-medium">/ {formatLitres(targetMl)}</span>
           {/* Ekran okuyucu: "İçilen su: 1,5 L / 2,5 L, hedefin yüzde 60". */}
           <span className="sr-only">{`, hedefin yüzde ${percent}`}</span>
+          {pendingMl > 0 ? <PendingNote>{`${pendingMl} ml bekliyor`}</PendingNote> : null}
         </p>
       </div>
       <div className="flex gap-[6px] md:gap-2">

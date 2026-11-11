@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { SolarIcon } from "@/components/icons/solar";
 import { useLmReducedMotion } from "@/components/ui/glass";
+import { PendingMark, pendingA11yLabel } from "@/components/offline/PendingMark";
 import { RecurrenceMark } from "@/components/tasks/RecurrenceMark";
 import { taskHex } from "@/components/tasks/task-visuals";
 import { recurrenceA11yLabel } from "@/lib/features/tasks/recurrence";
 import type { AppTask } from "@/lib/features/tasks/types";
+import { usePendingTaskIds } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
 import { etaLabel, focusMetaLabel, type FocusPhase } from "./today-model";
 import styles from "./today.module.css";
@@ -335,6 +337,8 @@ function FocusTask({
         ? "Biraz daha basılı tut"
         : "Tamamlamak için basılı tut";
   const eta = nowMinutes === null ? null : etaLabel(task, nowMinutes);
+  // Çevrimdışı eklenen görev gönderilene kadar "bekliyor" işareti taşır.
+  const pending = usePendingTaskIds().has(task.id);
 
   return (
     <>
@@ -357,7 +361,7 @@ function FocusTask({
             type="button"
             className="lm-hv -mx-[4px] rounded-[10px] px-[4px] text-left [font:inherit] [overflow-wrap:anywhere]"
             aria-haspopup="dialog"
-            aria-label={`${task.title}${recurrenceA11yLabel(task)}. Ayrıntıları aç`}
+            aria-label={`${task.title}${recurrenceA11yLabel(task)}${pendingA11yLabel(pending)}. Ayrıntıları aç`}
             disabled={busy}
             onClick={() => onOpenTask(task)}
           >
@@ -367,6 +371,7 @@ function FocusTask({
         <p className="m-0 mt-[6px] flex min-w-0 items-center gap-[6px] text-lm-body text-lm-ink2">
           <RecurrenceMark task={task} size={16} />
           <span className="min-w-0">{focusMetaLabel(task)}</span>
+          <PendingMark pending={pending} />
         </p>
       </div>
       <div className="relative mt-[18px]">
