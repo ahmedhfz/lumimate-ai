@@ -65,7 +65,7 @@ export function useWaterLog({ server, runMutation, reload }: UseWaterLogOptions)
     [commit],
   );
 
-  // `process` ve `fail` birbirini çağırır ("Tekrar dene" kuyruğu yeniden başlatır): ref üzerinden bağlanır.
+  // `processQueue` ve `fail` birbirini çağırır ("Tekrar dene" kuyruğu yeniden başlatır): ref üzerinden bağlanır.
   const processRef = useRef<() => Promise<void>>(async () => {});
 
   const fail = useCallback(
@@ -94,7 +94,9 @@ export function useWaterLog({ server, runMutation, reload }: UseWaterLogOptions)
     [enqueue, showToast],
   );
 
-  const process = useCallback(async () => {
+  // Ad `process` olamaz: Next'in üretim sunucu derlemesi effect'leri `process.env.…` ile sarar ve yerel bir `process`
+  // bağı bunu bozar (sunucu çiziminde "Cannot access before initialization"; tests/unit/process-binding.test.mjs).
+  const processQueue = useCallback(async () => {
     if (runningRef.current) return;
     runningRef.current = true;
     let wrote = false;
@@ -134,8 +136,8 @@ export function useWaterLog({ server, runMutation, reload }: UseWaterLogOptions)
   }, [enqueue, fail, patch, reload, runMutation]);
 
   useEffect(() => {
-    processRef.current = process;
-  }, [process]);
+    processRef.current = processQueue;
+  }, [processQueue]);
 
   const view = useMemo(() => (server ? waterView(server, ops) : null), [server, ops]);
 
@@ -143,9 +145,9 @@ export function useWaterLog({ server, runMutation, reload }: UseWaterLogOptions)
     (amountMl: number) => {
       if (!server) return;
       enqueue({ kind: "add", day: server.day, amountMl, logId: null });
-      void process();
+      void processQueue();
     },
-    [enqueue, process, server],
+    [enqueue, processQueue, server],
   );
 
   const undo = useCallback(() => {
@@ -161,8 +163,8 @@ export function useWaterLog({ server, runMutation, reload }: UseWaterLogOptions)
       return;
     }
     enqueue({ kind: "remove", day: server.day, amountMl: target.amountMl, logId: target.logId });
-    void process();
-  }, [enqueue, patch, process, server]);
+    void processQueue();
+  }, [enqueue, patch, processQueue, server]);
 
   return { waterMl: view?.waterMl ?? 0, canUndo: view?.canUndo ?? false, add, undo };
 }
