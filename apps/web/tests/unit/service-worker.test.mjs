@@ -447,6 +447,42 @@ test("girişten ya da başka siteden gelen gezinmede önbellekteki kabuk göster
   assert.equal(fromGoogle.status, 503);
 });
 
+test("asistan ve Google Takvim: API istekleri ve OAuth dönüşü worker'dan geçmez; dönüşteki sorgulu Ayarlar adresi saklanmaz", async () => {
+  const kind = (path, options) => rules.classifyRequest(request(path, options), ORIGIN);
+  // Sohbet (POST, SSE akışı; GET geçmiş), eylem kartı kararları, takvim durumu/bağlantı kesme ve bağlanma başlangıcı.
+  assert.equal(kind("/api/ai/chat", { method: "POST", mode: "cors", headers: { accept: "text/event-stream" } }), "pass");
+  assert.equal(kind("/api/ai/chat?threadId=t1", { mode: "cors" }), "pass");
+  assert.equal(kind("/api/ai/actions/00000000-0000-4000-8000-000000000001", { method: "POST", mode: "cors" }), "pass");
+  assert.equal(kind("/api/integrations/google-calendar", { mode: "cors" }), "pass");
+  assert.equal(kind("/api/integrations/google-calendar", { method: "DELETE", mode: "cors" }), "pass");
+  assert.equal(kind("/api/integrations/google-calendar/connect", { method: "POST", mode: "cors" }), "pass");
+  // Google'dan dönüş üst düzey GET gezinmesidir: /api altında olduğu için kabuk ya da sayfa sayılmaz.
+  const callback = "/api/integrations/google-calendar/callback?code=c&state=s";
+  assert.equal(kind(callback, { referrer: "https://accounts.google.com/" }), "pass");
+
+  const { core, caches, net } = await setup({
+    routes: { "/dashboard/settings": html("<p>ayarlar</p>"), "/api/integrations/google-calendar/callback": html() },
+  });
+  for (const path of ["/api/ai/chat", callback]) {
+    const options = path === callback ? { referrer: "https://accounts.google.com/" } : { method: "POST", mode: "cors" };
+    assert.equal(core.handleFetch(event(request(path, options))), null, `${path} ağa gider`);
+  }
+  assert.equal(net.calls.length, 0, "worker bu istekleri kendisi göndermez (tarayıcı doğrudan ağa gider)");
+
+  // Callback'in 303 hedefi (Referrer-Policy: no-referrer) kabuk gezinmesidir: çevrimiçiyken ağ cevabı gelir ve sorgulu
+  // adres saklanmaz; sorgusuz Ayarlar kabuğu (ör. ısıtmadan) varsa ağ düşünce o açılır, adresin sorgusu sayfada kalır
+  // (`?calendar=` istemcide window.location'dan okunur).
+  const back = "/dashboard/settings?tab=ai&calendar=connected";
+  assert.equal(kind(back), "shell");
+  assert.equal((await serve(core, request(back))).status, 200);
+  assert.deepEqual(caches.urls("lumimate-pages-b2"), [], "sorgulu dönüş adresi saklanmaz");
+  await serve(core, request("/dashboard/settings"));
+  net.setOffline(true);
+  assert.match(await (await serve(core, request(back))).text(), /ayarlar/);
+  // Google'ın referrer'ı ulaşsaydı (başka site) önbellekteki kabuk kullanılmazdı.
+  assert.equal((await serve(core, request(back, { referrer: "https://accounts.google.com/" }))).status, 503);
+});
+
 test("RSC: önbelleğe alınmaz; ağsız düşerse tam sayfa yüklemesi için RSC olmayan 503; önceden yükleme karışılmaz", async () => {
   const { core, caches, net } = await setup({
     routes: { "/dashboard/plan": () => new Response("0:{}", { headers: { "content-type": "text/x-component" } }) },

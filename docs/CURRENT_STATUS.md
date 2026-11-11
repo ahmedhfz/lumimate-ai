@@ -62,7 +62,7 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - `product_events` onboarding/first-task CTA sinyalleri için `ai_logs` dışı minimal event yüzeyi olarak eklendi.
 - `ai_logs` observability MVP.
 - Sentry runtime exception monitoring.
-- Web PWA manifest'i ve ikonları: Android Chrome ve iOS Safari'den ana ekrana kurulabilir; telefonda kurulum henüz doğrulanmadı. Service worker yalnız hatırlatma bildirimleri içindir (2026-11-11; önbellek yok).
+- Web PWA manifest'i ve ikonları: Android Chrome ve iOS Safari'den ana ekrana kurulabilir; telefonda kurulum henüz doğrulanmadı. Service worker hatırlatma bildirimlerini, çevrimdışı açılış için dashboard kabuğu ve statik dosya önbelleğini ve paylaş menüsünü taşır (#70; `/api/**`, RSC ve Supabase istekleri önbelleğe girmez; ayrıntı `ARCHITECTURE.md` > Service Worker).
 - Playwright E2E smoke altyapısı.
 - Responsive sözleşmesi (320–1920px; web dashboard, auth ve onboarding katmanı; mobile Auth/Today ekranları) ve opt-in Playwright responsive matrisi (`RESPONSIVE_E2E=1`, 12 route × 11 viewport). Gerçek iOS/Android cihazda (PWA standalone dahil) doğrulama henüz yapılmadı.
 - Public beta AI günlük kullanım limiti:
