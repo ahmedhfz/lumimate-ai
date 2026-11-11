@@ -3,8 +3,10 @@
 import { useId } from "react";
 import type { NutritionDaySummary, NutritionMeal } from "@lumimate/shared";
 import { SolarIcon, type SolarIconName } from "@/components/icons/solar";
+import { OnlineRequiredNote } from "@/components/offline/PendingMark";
 import { MEAL_LABELS } from "@/lib/features/nutrition/labels";
 import { MEAL_DISPLAY_ORDER, MEAL_TARGET_COPY, formatInteger, mealStartTime } from "@/lib/features/nutrition/view-model";
+import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
 import { CountUpInteger } from "./CountUpInteger";
 import type { MealAddMethod, MealDraftSummary } from "./MealAddSheet";
@@ -39,6 +41,8 @@ export function MealAddMethods({ voiceAvailable, onOpen, draft = null, onResumeD
   const headingId = useId();
   const methods = METHODS.filter((item) => item.method !== "voice" || voiceAvailable);
   const showDraft = Boolean(draft && draft.count > 0 && onResumeDraft);
+  // Öğün analizi ve kaydı internet ister: çevrimdışıyken yollar devre dışı görünür ve nedenini söyler.
+  const canWrite = useCanWriteOnline();
 
   return (
     <section aria-labelledby={headingId} className="lm-rise" style={{ animationDelay: "120ms" }}>
@@ -73,7 +77,8 @@ export function MealAddMethods({ voiceAvailable, onOpen, draft = null, onResumeD
               type="button"
               aria-label={item.ariaLabel}
               onClick={() => onOpen(item.method)}
-              className={cn(styles.method, "lm-press")}
+              disabled={!canWrite}
+              className={cn(styles.method, "lm-press disabled:cursor-default disabled:opacity-50")}
             >
               <span aria-hidden="true" className={cn("lm-vessel", styles.orb, primary && styles.orbFull)} data-tone={item.tone}>
                 {primary ? <SolarIcon name="camera" variant="bold" size={24} /> : <SolarIcon name={item.icon} size={24} />}
@@ -85,6 +90,7 @@ export function MealAddMethods({ voiceAvailable, onOpen, draft = null, onResumeD
           );
         })}
       </div>
+      {!canWrite ? <OnlineRequiredNote className="mt-d-10 justify-center" text="Öğün eklemek için internet gerekli" /> : null}
     </section>
   );
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useUndoDeleteWithToast } from "@/components/dashboard/today/today-hooks";
+import { OfflineStrip } from "@/components/offline/OfflineStrip";
 import { IntroHost } from "@/components/onboarding/IntroHost";
 import { useOnboarding } from "@/components/onboarding/OnboardingContext";
 import { TaskDetailSheet } from "@/components/tasks/TaskDetailSheet";
@@ -270,7 +271,11 @@ export function ShellLayout({ children }: { children: ReactNode }) {
                 onOpenSearch={() => setPaletteOpen(true)}
               />
               <div className={styles.content}>
-                <div className={styles.page}>{children}</div>
+                <div className={styles.page}>
+                  {/* Çevrimdışı şeridi (components/offline): yalnız söylenecek bir şey varken görünür. */}
+                  <OfflineStrip />
+                  {children}
+                </div>
               </div>
             </div>
             {/* Sayfanın sabit alt katmanı (ShellBottomDock): içerikten sonra, nav'dan önce (Tab sırası). */}

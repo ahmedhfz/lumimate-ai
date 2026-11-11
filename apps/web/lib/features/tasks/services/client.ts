@@ -19,6 +19,7 @@ import {
 import { categoryDefaultColor } from "@/lib/features/tasks/constants";
 import { mapTaskListRows, type TaskListRow } from "@/lib/features/tasks/mappers";
 import type { AppTask, TaskFormValues, TaskRecurrenceTemplate } from "@/lib/features/tasks/types";
+import { classifyRpcFailure, type SendResult } from "@/lib/offline/failure";
 
 type SupabaseAppClient = SupabaseClient<Database>;
 
@@ -146,6 +147,51 @@ export async function createTask(
 
   if (error || !data) return mutationFailure("create", error, "Görev kaydedilemedi.");
   return { ok: true, data };
+}
+
+/** Kuyruk yazmasının hatası: kullanıcı metni ve kuyruğun karar verdiği hata türü (lib/offline/failure.ts). */
+function sendFailure(scope: string, error: RpcError | null, status: number, message: string): SendResult<never> {
+  if (error) console.error(`[tasks] ${scope}_failed`, error.code ?? "", error.message);
+  return { ok: false, error: message, kind: error ? classifyRpcFailure(error, status) : "permanent" };
+}
+
+/**
+ * Çevrimdışı kuyruğun görev eklemesi (tekrarsız): görev istemcinin ürettiği kimlikle yazılır (`create_task_with_id`).
+ * Aynı kimlikle yeniden deneme yeni görev üretmez, aynı kimliği döner; kimlik başka kullanıcınınsa reddedilir.
+ */
+export async function createTaskWithId(
+  supabase: SupabaseAppClient,
+  taskId: string,
+  values: TaskFormValues,
+): Promise<SendResult<string>> {
+  if (!isTaskDateKey(values.dueDate)) return { ok: false, error: "Geçerli bir görev tarihi seçin.", kind: "permanent" };
+
+  const { data, error, status } = await supabase.rpc("create_task_with_id", {
+    p_task_id: taskId,
+    p_title: values.title,
+    p_description: values.description || null,
+    p_category: normalizeTaskCategory(values.category),
+    p_color: values.color,
+    p_priority: values.priority,
+    p_due_date: values.dueDate,
+    p_start_time: values.startTime || null,
+    p_end_time: values.endTime || null,
+  });
+
+  if (error || !data) return sendFailure("create_with_id", error, status, "Görev kaydedilemedi.");
+  return { ok: true, data };
+}
+
+/** Kuyruğun tamamlama yazması: hedef durumu taşır (`set_task_completion`), tekrar gönderilmesi güvenlidir. */
+export async function setTaskCompletion(
+  supabase: SupabaseAppClient,
+  taskId: string,
+  completed: boolean,
+): Promise<SendResult<void>> {
+  const { error, status } = await supabase.rpc("set_task_completion", { p_task_id: taskId, p_completed: completed });
+
+  if (error) return sendFailure("completion", error, status, "Görev güncellenemedi.");
+  return { ok: true, data: undefined };
 }
 
 export async function updateTask(

@@ -11,6 +11,15 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   devIndicators: false,
   transpilePackages: ["@lumimate/shared"],
+  experimental: {
+    // Çevrimdışıyken kabuk içi gezinme (alt nav, kenar rayı) tarayıcının hata sayfasına düşmesin: ağ hatasında Next
+    // gezinmeyi bekletir ve bağlantı gelince yeniden dener (varsayılan davranış tam sayfa yüklemeye düşmekti).
+    useOffline: true,
+    // Dashboard sayfaları istemci ekranıdır (veri tarayıcıda okunur, sunucu yükü yalnız bileşen başvurusu): oturumda
+    // ziyaret edilen sayfa 4 saat istemci önbelleğinden yeniden kullanılır; çevrimdışıyken bu sekmeler arasında
+    // gezilebilir. Hiç açılmamış sekme bağlantı gelince açılır (Next dinamik sayfayı önceden yüklemez).
+    staleTimes: { dynamic: 14_400 },
+  },
   async headers() {
     return [
       {

@@ -3,9 +3,11 @@
 import { useState, type ChangeEvent, type CSSProperties } from "react";
 import type { MutationResult } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
+import { OnlineRequiredNote } from "@/components/offline/PendingMark";
 import { Button, Sheet } from "@/components/ui/glass";
 import { formatDateKey } from "@/lib/features/nutrition/labels";
 import { formatKg, formatSignedKg, weightDiffTone } from "@/lib/features/nutrition/view-model";
+import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
 import { HoldStepButton } from "./HoldStepButton";
 import { WEIGHT_TONE_CLASS } from "./meal-visuals";
@@ -32,6 +34,8 @@ type WeightSheetProps = {
 // (aynı gün yeniden kaydedilirse güncellenir). Haftalık fark canlı hesaplanır. Kaydırıcı "cam kap + sıvı" dilindedir:
 // izi yatay bir cam tüp, sıvı tutamağa kadar dolar (değer = sıvı seviyesi).
 export function WeightSheet({ open, initialKg, referenceKg, goal, todayKey, dayTitle = "Bugün", onClose, onSave }: WeightSheetProps) {
+  // Kilo kaydı internet ister (çevrimdışı kuyrukta yalnız görev ve su vardır).
+  const canWrite = useCanWriteOnline();
   // Panel alt satırı yalnız ölçümün günü: "Bugün, 30 Ekim", "Dün, 29 Ekim" ya da "28 Ekim Salı".
   const dayLine = dayTitle === "Bugün" || dayTitle === "Dün" ? `${dayTitle}, ${formatDateKey(todayKey)}` : dayTitle;
   const toTenths = (kg: number | null) => Math.min(maxTenths, Math.max(minTenths, Math.round((kg ?? 70) * 10)));
@@ -140,11 +144,12 @@ export function WeightSheet({ open, initialKg, referenceKg, goal, todayKey, dayT
           {error}
         </p>
       ) : null}
+      {!canWrite ? <OnlineRequiredNote className="mt-3" text="Kaydetmek için internet gerekli" /> : null}
       <div className="mt-4 flex gap-2">
         <Button variant="tint" size="lg" onClick={onClose} className="hidden flex-1 lg:inline-flex">
           Vazgeç
         </Button>
-        <Button className="flex-1 lg:flex-[1.3]" onClick={save} loading={saving}>
+        <Button className="flex-1 lg:flex-[1.3]" onClick={save} loading={saving} disabled={!canWrite}>
           Kaydet
         </Button>
       </div>

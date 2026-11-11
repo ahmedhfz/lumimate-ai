@@ -1579,6 +1579,22 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      add_water_log_with_id: {
+        Args: { p_amount_ml: number; p_log_id: string; p_logged_on: string }
+        Returns: {
+          amount_ml: number
+          created_at: string
+          id: string
+          logged_on: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "water_logs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       archive_task_with_progress: {
         Args: { p_task_id: string }
         Returns: string
@@ -1652,6 +1668,20 @@ export type Database = {
           recurrence_id: string
           task_id: string
         }[]
+      }
+      create_task_with_id: {
+        Args: {
+          p_category: string
+          p_color: string
+          p_description: string | null
+          p_due_date: string | null
+          p_end_time: string | null
+          p_priority: string
+          p_start_time: string | null
+          p_task_id: string
+          p_title: string
+        }
+        Returns: string
       }
       create_task_with_label: {
         Args: {

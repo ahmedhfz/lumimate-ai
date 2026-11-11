@@ -12,6 +12,7 @@ import {
   type TaskDateKey,
 } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
+import { OnlineRequiredNote } from "@/components/offline/PendingMark";
 import { Button, LiquidTube, Sheet } from "@/components/ui/glass";
 import type { NutritionProfileValues } from "@/lib/features/nutrition/services/client";
 import {
@@ -23,6 +24,7 @@ import {
   type GoalKey,
   type GoalValues,
 } from "@/lib/features/nutrition/view-model";
+import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
 import { HoldStepButton } from "./HoldStepButton";
 import { MACRO_TONES, STEP_ACTIONS_CLASS } from "./meal-visuals";
@@ -187,6 +189,8 @@ function GoalsSummary({ saved, draft, overridden }: GoalsSummaryProps) {
 // "Elle düzenle": kayıtlı hedeflerden başlayan, ince çizgiyle ayrılmış ± adım satırları; kaydedince hedefler elle ayarlı (targets_overridden) olur,
 // yalnız su değiştiyse bu işaret korunur.
 export function GoalsSheet({ open, profile, latestWeightKg, todayKey, onClose, onSave, onEditProfile }: GoalsSheetProps) {
+  // Hedef kaydı internet ister: çevrimdışıyken "Kaydet" ve "Öneriyi uygula" devre dışı, nedeni panelde yazar.
+  const canWrite = useCanWriteOnline();
   const saved = savedGoals(profile);
   const recommended = recommendedGoals(profile, latestWeightKg, todayKey);
   const suggestion = recommended && !sameMacroTargets(recommended, saved) ? recommended : null;
@@ -268,7 +272,7 @@ export function GoalsSheet({ open, profile, latestWeightKg, todayKey, onClose, o
             variant="ghost"
             onClick={applySuggestion}
             loading={saving === "suggestion"}
-            disabled={saving !== null && saving !== "suggestion"}
+            disabled={(saving !== null && saving !== "suggestion") || !canWrite}
             aria-label={`Öneriyi uygula: günlük ${formatInteger(suggestion.kcal)} kcal`}
             className="ml-auto flex-none gap-[6px] px-[10px]"
           >
@@ -321,11 +325,17 @@ export function GoalsSheet({ open, profile, latestWeightKg, todayKey, onClose, o
         </p>
       ) : null}
 
+      {!canWrite ? <OnlineRequiredNote className="mt-3" text="Hedefleri kaydetmek için internet gerekli" /> : null}
       <div className={cn(STEP_ACTIONS_CLASS, "mt-4")}>
         <Button variant="tint" size="lg" onClick={secondary} disabled={saving !== null} className="flex-1">
           {editing ? "Vazgeç" : "Elle düzenle"}
         </Button>
-        <Button onClick={confirm} loading={saving === "edit"} disabled={saving === "suggestion"} className="flex-[1.3]">
+        <Button
+          onClick={confirm}
+          loading={saving === "edit"}
+          disabled={saving === "suggestion" || (editing && !canWrite)}
+          className="flex-[1.3]"
+        >
           {editing ? "Kaydet" : "Tamam"}
         </Button>
       </div>

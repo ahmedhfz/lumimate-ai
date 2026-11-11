@@ -5,24 +5,28 @@ import { ShellLayout } from "@/components/layout/ShellLayout";
 import { OnboardingDraftSubmitter } from "@/components/onboarding/OnboardingDraftSubmitter";
 import { OnboardingRoot } from "@/components/onboarding/OnboardingRoot";
 import { AppBackground } from "@/components/ui/glass";
+import { OfflineProvider } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
 import styles from "./shell.module.css";
 
 // Dashboard kabuğu (Liquid Glass): tema ayarları, aurora arka plan, veri sağlayıcı ve gezinme kabuğu.
 // Her sayfa kabuğun içinde tek <main> render eder; yan boşluk, mobil bar payları ve web'de 1200 px genişlik kabuktan gelir.
-export function DashboardShell({ children }: { children: React.ReactNode }) {
+// Çevrimdışı veri katmanı (lib/offline) oturumdaki kullanıcıyla kurulur; kullanıcı değişirse yeniden kurulur (key).
+export function DashboardShell({ userId, children }: { userId: string; children: React.ReactNode }) {
   return (
     <div className={cn("lm-root", styles.root)}>
       <SettingsApplier />
       <PushDeviceSync />
       <AppBackground />
-      <DashboardDataProvider>
-        <OnboardingDraftSubmitter />
-        {/* OnboardingApiProvider (useOnboarding) + tanışma/tanıtım durumu; katman ShellLayout içindeki IntroHost'ta. */}
-        <OnboardingRoot>
-          <ShellLayout>{children}</ShellLayout>
-        </OnboardingRoot>
-      </DashboardDataProvider>
+      <OfflineProvider key={userId} userId={userId}>
+        <DashboardDataProvider>
+          <OnboardingDraftSubmitter />
+          {/* OnboardingApiProvider (useOnboarding) + tanışma/tanıtım durumu; katman ShellLayout içindeki IntroHost'ta. */}
+          <OnboardingRoot>
+            <ShellLayout>{children}</ShellLayout>
+          </OnboardingRoot>
+        </DashboardDataProvider>
+      </OfflineProvider>
     </div>
   );
 }

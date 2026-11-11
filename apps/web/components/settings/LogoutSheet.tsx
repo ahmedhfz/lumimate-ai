@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { SolarIcon } from "@/components/icons/solar";
 import { useOpenSession } from "@/components/tasks/task-hooks";
 import { Button, Sheet } from "@/components/ui/glass";
+import { clearOfflineData } from "@/lib/offline/runtime";
 import { disablePushOnThisDevice } from "@/lib/push/client";
 import { createClient } from "@/lib/supabase/client";
 
@@ -33,6 +34,9 @@ function LogoutSheetBody({ onClose }: { onClose: () => void }) {
       setError("Çıkış yapılamadı. Bağlantını kontrol edip tekrar dene.");
       return;
     }
+    // Cihazdaki çevrimdışı veri (okuma önbelleği, bekleyen yazmalar) oturum kapandıktan sonra silinir: ağ istemez, çıkış
+    // başarısız olursa veri kaybolmaz; aynı cihazdaki başka hesap görmez.
+    await clearOfflineData();
     router.replace("/login");
     router.refresh();
   };

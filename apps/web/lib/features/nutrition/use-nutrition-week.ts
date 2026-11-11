@@ -10,6 +10,9 @@ import {
   weightTrendRange,
   type WeightLogPoint,
 } from "@/lib/features/nutrition/weekly";
+import { isOnline, onReconnect } from "@/lib/offline/connectivity";
+import { readCache, writeCache } from "@/lib/offline/read-cache";
+import { useReportDataAge } from "@/lib/offline/use-offline";
 import { createClient } from "@/lib/supabase/client";
 
 /** Önceden okunan komşu hafta bu süreden yeniyse yeniden okunmaz (seçilince yine arka planda tazelenir). */
@@ -31,6 +34,9 @@ type WeekState = {
   data: NutritionWeekBundle | null;
   loading: boolean;
   error: string;
+  /** Verinin sunucudan alındığı an; `stale`: okuma düştü ya da veri önbellekten. */
+  syncedAt: number | null;
+  stale: boolean;
 };
 
 // Kilo aralığı bugüne göre değiştiği için (eğilim penceresi) anahtar ikisini de taşır.
@@ -68,7 +74,7 @@ export function useNutritionWeek({ weekStart, todayKey, enabled }: { weekStart: 
   const latestRequest = useRef(0);
   const prefetching = useRef(new Set<string>());
   const targetRef = useRef({ weekStart, todayKey });
-  const [state, setState] = useState<WeekState>({ dataKey: null, data: null, loading: enabled, error: "" });
+  const [state, setState] = useState<WeekState>({ dataKey: null, data: null, loading: enabled, error: "", syncedAt: null, stale: false });
 
   const prefetchNeighbors = useCallback((start: TaskDateKey, today: TaskDateKey) => {
     const { canGoBack, canGoForward } = nutritionWeekNav(start, today);
@@ -100,17 +106,37 @@ export function useNutritionWeek({ weekStart, todayKey, enabled }: { weekStart: 
       const request = ++latestRequest.current;
       const startedGeneration = generation.current;
       const fetchedAt = performance.now();
+      // Önbellek (lib/offline/read-cache.ts): hafta henüz gösterilmiyorsa cihazdaki son hâli ağ cevabından önce gelir.
+      let networkDone = false;
+      const cached = readCache<NutritionWeekBundle>(`nutrition:weekBundle:${key}`);
+      void cached.then((entry) => {
+        if (!entry || networkDone || request !== latestRequest.current) return;
+        setState((current) =>
+          current.dataKey === key ? current : { dataKey: key, data: entry.data, loading: false, error: "", syncedAt: entry.savedAt, stale: false },
+        );
+      });
       const result = await fetchWeekBundle(start, today);
+      networkDone = true;
+      const readAt = Date.now();
       if (result.status === "ready" && startedGeneration === generation.current) {
         cacheRef.current.set(key, { data: result.data, fetchedAt });
       }
+      if (result.status === "ready") void writeCache(`nutrition:weekBundle:${key}`, result.data, readAt);
       if (request !== latestRequest.current) return;
-      setState((current) =>
-        result.status === "ready"
-          ? { dataKey: key, data: result.data, loading: false, error: "" }
-          : // Eldeki veri gösterilmeye devam eder; başka haftanınsa ekran hatayı "Tekrar dene" ile gösterir.
-            { ...current, loading: false, error: result.status === "error" ? result.error : result.reason },
-      );
+      const entry = result.status === "ready" ? null : await cached;
+      if (request !== latestRequest.current) return;
+      const offline = !isOnline();
+      setState((current) => {
+        if (result.status === "ready") return { dataKey: key, data: result.data, loading: false, error: "", syncedAt: readAt, stale: false };
+        const error = result.status === "error" ? result.error : result.reason;
+        // Okunamadı: hafta önbellekte varsa o gösterilir (bayat; çevrimdışıyken hata notu yok).
+        if (current.dataKey !== key && entry) {
+          return { dataKey: key, data: entry.data, loading: false, error: offline ? "" : error, syncedAt: entry.savedAt, stale: true };
+        }
+        // Eldeki veri gösterilmeye devam eder; başka haftanınsa ekran hatayı "Tekrar dene" ile gösterir.
+        const showing = current.dataKey === key && current.data !== null;
+        return { ...current, loading: false, error: offline && showing ? "" : error, stale: showing };
+      });
       if (result.status === "ready") prefetchNeighbors(start, today);
     },
     [prefetchNeighbors],
@@ -122,7 +148,9 @@ export function useNutritionWeek({ weekStart, todayKey, enabled }: { weekStart: 
     const key = bundleKey(weekStart, todayKey);
     const cached = cacheRef.current.get(key);
     setState((current) =>
-      cached ? { dataKey: key, data: cached.data, loading: false, error: "" } : { ...current, loading: true, error: "" },
+      cached
+        ? { ...current, dataKey: key, data: cached.data, loading: false, error: "" }
+        : { ...current, loading: true, error: "" },
     );
     void load(weekStart, todayKey);
   }, [enabled, weekStart, todayKey, load]);
@@ -134,7 +162,12 @@ export function useNutritionWeek({ weekStart, todayKey, enabled }: { weekStart: 
       if (document.visibilityState === "visible") void load(targetRef.current.weekStart, targetRef.current.todayKey);
     };
     document.addEventListener("visibilitychange", handleVisibility);
-    return () => document.removeEventListener("visibilitychange", handleVisibility);
+    // Bağlantı geri gelince de tazelenir (çevrimdışıyken gösterilen bayat hafta).
+    const offReconnect = onReconnect(() => void load(targetRef.current.weekStart, targetRef.current.todayKey));
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      offReconnect();
+    };
   }, [enabled, load]);
 
   const reload = useCallback(() => {
@@ -145,6 +178,7 @@ export function useNutritionWeek({ weekStart, todayKey, enabled }: { weekStart: 
 
   const current = state.dataKey === bundleKey(weekStart, todayKey);
   const data = enabled && current ? state.data : null;
+  useReportDataAge(enabled && current ? state.syncedAt : null, enabled && current && state.stale);
 
   return {
     /** Seçili haftanın verisi; okunurken ya da okunamadıysa null. */

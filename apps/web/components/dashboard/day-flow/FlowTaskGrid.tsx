@@ -2,10 +2,12 @@
 
 import { timeRangeLabel } from "@/components/dashboard/today/today-model";
 import { SolarIcon } from "@/components/icons/solar";
+import { PendingMark, pendingA11yLabel } from "@/components/offline/PendingMark";
 import { RecurrenceMark } from "@/components/tasks/RecurrenceMark";
 import { taskHex } from "@/components/tasks/task-visuals";
 import { recurrenceA11yLabel } from "@/lib/features/tasks/recurrence";
 import type { AppTask } from "@/lib/features/tasks/types";
+import { usePendingTaskIds } from "@/lib/offline/use-offline";
 import { TaskCheckButton } from "./TaskCheckButton";
 
 type FlowTaskGridProps = {
@@ -23,6 +25,8 @@ type FlowTaskGridProps = {
  * haritadaki "+N" notları zaten söyler, burada ayrıca açıklanmaz).
  */
 export function FlowTaskGrid({ title, tasks, onOpenTask, onToggleTask }: FlowTaskGridProps) {
+  // Çevrimdışı eklenen ya da tamamlanan görev gönderilene kadar "bekliyor" işareti taşır.
+  const pendingIds = usePendingTaskIds();
   return (
     <section aria-label={title} className="lm-rise flex flex-col gap-[10px]" style={{ animationDelay: "160ms" }}>
       <h2 className="lm-h2 flex min-h-[32px] items-center px-[4px]">
@@ -44,7 +48,7 @@ export function FlowTaskGrid({ title, tasks, onOpenTask, onToggleTask }: FlowTas
                   type="button"
                   // Kart taşanı kırpar: odak halkası satırın içinde kalır.
                   className="flex min-h-[62px] min-w-0 flex-1 items-center gap-[12px] rounded-[10px] py-d-8 pl-[4px] text-left focus-visible:[outline-offset:-2px]"
-                  aria-label={`${task.title}, ${timeRangeLabel(task, "–")}${recurrenceA11yLabel(task)}. Ayrıntıları aç`}
+                  aria-label={`${task.title}, ${timeRangeLabel(task, "–")}${recurrenceA11yLabel(task)}${pendingA11yLabel(pendingIds.has(task.id))}. Ayrıntıları aç`}
                   onClick={() => onOpenTask(task)}
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
@@ -59,6 +63,7 @@ export function FlowTaskGrid({ title, tasks, onOpenTask, onToggleTask }: FlowTas
                       <span className="truncate">
                         {timeRangeLabel(task, "–")} · {task.category}
                       </span>
+                      <PendingMark pending={pendingIds.has(task.id)} />
                     </span>
                   </span>
                   <span
