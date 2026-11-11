@@ -22,6 +22,14 @@
   color: color-mix(in srgb, var(--rose-text) 85%, var(--ink));
 }
 
+/* Eylem kartının uyarı satırları (katılımcı, "Geri alınamaz."): amber metin token'ı mürekkeple koyulaştırılır
+   (.failureText ile aynı yol). Düz --warn-text onay kartının lila yıkaması üstünde açık temada ≥1024'te ~4,1:1,
+   telefonda ~4,5:1 kalıyordu; karışımla ~5:1. Koyu temada karışım metni açar (yine yükselir). */
+.warningText {
+  color: var(--warn-text);
+  color: color-mix(in srgb, var(--warn-text) 85%, var(--ink));
+}
+
 /* Geçmiş panelindeki "Yeni sohbet": açık temada --pri-text (prototip), koyu temada --pri-text yarı saydam tint
    üstünde 4.5:1'in altında kaldığı için metin --ink (ikon --pri-text kalır). */
 .sheetNewChat {
@@ -143,6 +151,31 @@
 @media (min-width: 1024px) {
   .stickyHeader {
     display: none;
+  }
+}
+
+/* Telefonda toast alt nav'ın üstündedir (98 px); Asistan'da o yükseklikte sabit yazma alanı durur (kabuk yuvası 92 px +
+   56 px). Eylem kartlarının toast'ı ("Geri alındı", "Onaylanamadı · Tekrar dene") yazma alanını örtmesin diye toast
+   yazma alanının 8 px üstüne çıkar. Yalnız mobil yazma alanı takılıyken (onboarding açıkken yoktur); panel açıkken
+   toast zaten ekranın tepesindedir. Yazma alanı çok satıra büyürse üst kısmı örtülebilir (toast kısa sürelidir). */
+@media (max-width: 1023px) {
+  :global(html:not([data-sheet-open])):has(form.composer) :global(.lm-toast-wrap) {
+    bottom: calc(156px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 1023px) and (max-height: 500px) {
+  :global(html:not([data-sheet-open])):has(form.composer) :global(.lm-toast-wrap) {
+    bottom: calc(134px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ≥1024 toast sağ alttadır (24 px). Kısa pencerede (≲837 px) sohbet kartı pencerenin dibine uzanır ve toast yazma
+   alanının gönder düğmesini örterdi: toast yazma alanının üstüne çıkar (yazma alanı üstü = pencere − 104 px). Daha
+   uzun pencerede kart 700 px'te durur ve toast varsayılan yerinde yazma alanının altında kalır. */
+@media (min-width: 1024px) and (max-height: 837px) {
+  :global(html:not([data-sheet-open])):has(form.composer) :global(.lm-toast-wrap) {
+    bottom: 112px;
   }
 }
 

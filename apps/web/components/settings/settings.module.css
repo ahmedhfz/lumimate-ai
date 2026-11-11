@@ -303,6 +303,13 @@
   padding-bottom: 4px;
 }
 
+/* Takvim bağlantısı okunamadı (kompakt ErrorNotice satırı). Dikey dolgu burada verilir: .item'ın "padding: 0 16px"
+   kısaltması aynı öğedeki Tailwind py-* sınıfını eziyordu ve not kartın üst/alt kenarına yapışıyordu. */
+.connectionError {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
 .connection + .connectionNote {
   border-top-color: transparent;
   padding-top: 0;

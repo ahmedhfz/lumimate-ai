@@ -144,7 +144,7 @@ export function CalendarConnectionSection({ calendar, delay = 0 }: { calendar: C
               title="Takvim bağlantısı yüklenemedi."
               onRetry={retry}
               retrying={retrying}
-              className={cn(styles.item, "py-[10px]")}
+              className={cn(styles.item, styles.connectionError)}
             />
           ) : status === "ready" && connection ? (
             <CalendarRow connection={connection} actionRef={actionRef} onAction={setSheet} />

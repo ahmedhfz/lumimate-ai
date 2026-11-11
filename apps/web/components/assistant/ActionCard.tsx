@@ -175,7 +175,7 @@ function Warnings({ warnings }: { warnings: string[] }) {
       {warnings.map((warning, index) => (
         <li
           key={index}
-          className="flex items-start gap-[6px] text-lm-footnote font-medium text-[var(--warn-text)] [overflow-wrap:anywhere]"
+          className={cn(styles.warningText, "flex items-start gap-[6px] text-lm-footnote font-medium [overflow-wrap:anywhere]")}
         >
           <SolarIcon name="danger-triangle" size={15} className="mt-[1.5px]" />
           <span className="min-w-0">{warning}</span>
@@ -256,17 +256,18 @@ function CardBody({
   }
 
   // Yapıldı (ya da geri alma başarısız): başlık, ayrıntılar (uygulanan sonucun özetiyse liste ve uyarılar) ve süre
-  // içindeyse sağda "Geri al".
+  // içindeyse sağda "Geri al". "Geri al" yalnız başlık satırını paylaşır; ayrıntılar altında kartın tam genişliğini
+  // kullanır (dar ekranda öğün satırları ve uzun notlar "Geri al" sütunu yüzünden dar bir şeride sıkışmasın).
   const undo = model.buttons.find((button) => button.op === "undo");
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-[8px]">
-      <div className="min-w-0">
-        <Title id={titleId}>{model.title}</Title>
+      <Title id={titleId}>{model.title}</Title>
+      {undo ? <UndoButton button={undo} onPress={() => onPress("undo")} /> : null}
+      <div className="col-span-2 min-w-0">
         <Lines lines={model.lines} asList={model.linesAsList} />
         <Warnings warnings={model.warnings} />
         <Reason text={model.reason} />
       </div>
-      {undo ? <UndoButton button={undo} onPress={() => onPress("undo")} /> : null}
     </div>
   );
 }
