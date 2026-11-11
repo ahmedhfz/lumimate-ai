@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import type { MutationResult, NutritionDaySummary, NutritionMeal } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
+import { OnlineRequiredNote } from "@/components/offline/PendingMark";
 import { Button, IconButton, Sheet } from "@/components/ui/glass";
 import { MEAL_LABELS } from "@/lib/features/nutrition/labels";
 import {
@@ -16,6 +17,7 @@ import {
   type MealDraftValues,
 } from "@/lib/features/nutrition/meal-draft";
 import { describeAmount, formatInteger, mealStartTime } from "@/lib/features/nutrition/view-model";
+import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
 import { CountUpInteger } from "./CountUpInteger";
 import { MacroSplitTube } from "./MacroSplitTube";
@@ -74,6 +76,7 @@ export function MealDetailSheet({
   onRepeatToday,
 }: MealDetailSheetProps) {
   const [shownMeal, setShownMeal] = useState<NutritionMeal | null>(meal);
+  const canWrite = useCanWriteOnline();
   // Düzenleme oturumu açılıştaki kayıt değerlerini tutar: gram değişince kcal/makrolar ona oranla güncellenir.
   const [editing, setEditing] = useState<EditingState | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -245,8 +248,10 @@ export function MealDetailSheet({
                 <IconButton
                   variant="plain"
                   label={`${entry.name} kalemini sil`}
-                  onClick={() => remove(entry)}
-                  aria-disabled={busy || undefined}
+                  onClick={() => {
+                    if (canWrite) remove(entry);
+                  }}
+                  aria-disabled={busy || !canWrite || undefined}
                   aria-busy={(busyId === entry.id && !isEditing) || undefined}
                   className="-mr-[10px] text-lm-rose-text aria-disabled:cursor-default aria-disabled:opacity-50"
                 >
@@ -279,7 +284,7 @@ export function MealDetailSheet({
                     <Button variant="tint" className="flex-1" onClick={() => setEditing(null)} disabled={busy}>
                       Vazgeç
                     </Button>
-                    <Button size="md" className="flex-1" onClick={() => save(entry)} loading={busyId === entry.id}>
+                    <Button size="md" className="flex-1" onClick={() => save(entry)} loading={busyId === entry.id} disabled={!canWrite}>
                       Kaydet
                     </Button>
                   </div>
@@ -295,13 +300,15 @@ export function MealDetailSheet({
           {error}
         </p>
       ) : null}
+      {/* Öğün kayıtları internet ister: çevrimdışıyken düzenleme, silme ve ekleme devre dışı. */}
+      {!canWrite ? <OnlineRequiredNote className="mt-3" text="Öğünü değiştirmek için internet gerekli" /> : null}
       {pastDay && list.length ? (
-        <Button variant="tint" fullWidth className="mt-4" onClick={repeatToday} loading={repeating} disabled={busyId !== null}>
+        <Button variant="tint" fullWidth className="mt-4" onClick={repeatToday} loading={repeating} disabled={busyId !== null || !canWrite}>
           <SolarIcon name="restart" size={20} />
           Bugüne tekrar ekle
         </Button>
       ) : null}
-      <Button fullWidth className={pastDay && list.length ? "mt-2" : "mt-4"} onClick={() => onAddToMeal(current)} disabled={repeating}>
+      <Button fullWidth className={pastDay && list.length ? "mt-2" : "mt-4"} onClick={() => onAddToMeal(current)} disabled={repeating || !canWrite}>
         <SolarIcon name="add-circle" size={20} />
         Bu öğüne ekle
       </Button>

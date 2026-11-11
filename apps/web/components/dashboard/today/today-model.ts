@@ -127,12 +127,13 @@ const priorityWeight: Record<AppTask["priority"], number> = { low: 0, medium: 1,
 
 /**
  * "Bugünü sadeleştir" önerisinin taşıyacağı görev: şu an sürmeyen açık görevlerden en düşük öncelikli olanı; eşitlikte
- * en geç başlayan. Uygun görev yoksa null.
+ * en geç başlayan. Tekrarlayan görev taşınmaz (kaçan tekrar birikmez, sıradaki gününde yenisi gelir). Uygun görev yoksa
+ * null.
  */
 export function pickPostponeCandidate(tasks: AppTask[], nowMinutes: number | null): AppTask | null {
   let pick: AppTask | null = null;
   for (const task of tasks) {
-    if (!isOpenTask(task) || (nowMinutes !== null && isTaskInProgress(task, nowMinutes))) continue;
+    if (!isOpenTask(task) || task.recurrence || (nowMinutes !== null && isTaskInProgress(task, nowMinutes))) continue;
     if (
       !pick ||
       priorityWeight[task.priority] < priorityWeight[pick.priority] ||

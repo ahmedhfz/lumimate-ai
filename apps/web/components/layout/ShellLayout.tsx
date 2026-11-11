@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useUndoDeleteWithToast } from "@/components/dashboard/today/today-hooks";
+import { OfflineStrip } from "@/components/offline/OfflineStrip";
 import { IntroHost } from "@/components/onboarding/IntroHost";
 import { useOnboarding } from "@/components/onboarding/OnboardingContext";
 import { TaskDetailSheet } from "@/components/tasks/TaskDetailSheet";
@@ -10,6 +11,7 @@ import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
 import { ToastProvider } from "@/components/ui/glass";
 import { activeNavIndex, isPath } from "@/lib/navigation";
+import { clearQuickAddFromUrl, readQuickAdd } from "@/lib/quick-entry";
 import { getTodayDateKey, type TaskFormValues } from "@/lib/task-data";
 import { useDashboardTasks } from "@/lib/use-dashboard-data";
 import { CommandPalette } from "./CommandPalette";
@@ -26,6 +28,7 @@ import styles from "./shell.module.css";
 // komut paleti (⌘K / Ctrl+K her genişlikte), "+" görev ekleme paneli, kabuğun görev detayı (palet ve Lumi önerisi
 // görevi bulunulan sayfada açar), klavye kısayolları (N, G + harf, ?), genel toast ve onboarding katmanı.
 // Onboarding katmanı açıkken (useOnboarding().active) mobil bar ve nav gizlenir, toast alta (24 px) iner.
+// Hızlı giriş (ana ekran kısayolu ve paylaş menüsü, lib/quick-entry.ts): ?add=task[&title=…] görev panelini açar.
 
 const taskAddRoutes = ["/dashboard/today", "/dashboard/day-flow", "/dashboard/plan"];
 const nutritionHref = "/dashboard/nutrition";
@@ -98,6 +101,7 @@ function ShellTaskDetail({ taskId, onClose }: { taskId: string | null; onClose: 
 
 export function ShellLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
+  const searchParams = useSearchParams();
   const router = useRouter();
   const { active: introActive } = useOnboarding();
   const activeIndex = activeNavIndex(pathname);
@@ -110,6 +114,7 @@ export function ShellLayout({ children }: { children: ReactNode }) {
   const actionsValue = useMemo(() => ({ setAddAction: setRegisteredAdd }), []);
   const [dock, setDock] = useState<HTMLDivElement | null>(null);
   const goPendingAt = useRef(0);
+  const handledQuickAdd = useRef<string | null>(null);
 
   // Rota değişince palet kapanır (önceki rotayı state'te tutup render sırasında eşitlemek).
   const [seenPath, setSeenPath] = useState(pathname);
@@ -165,6 +170,22 @@ export function ShellLayout({ children }: { children: ReactNode }) {
     setPendingAdd(null);
     registeredAdd.run();
   }, [pendingAdd, registeredAdd, pathname]);
+
+  // Hızlı giriş (?add=task[&title=…], kısayol ya da paylaşım): görev paneli (bugün tarihli) bir kez başlıkla açılır ve
+  // parametreler adresten silinir; yenileme ve geri tuşu paneli yeniden açmaz. Öğün eklemeyi Beslenme kendisi açar
+  // (?add=meal).
+  useEffect(() => {
+    const entry = readQuickAdd(searchParams);
+    if (entry?.kind !== "task") {
+      handledQuickAdd.current = null;
+      return;
+    }
+    const key = searchParams.toString();
+    if (handledQuickAdd.current === key) return;
+    handledQuickAdd.current = key;
+    setTaskForm({ open: true, title: entry.title });
+    clearQuickAddFromUrl();
+  }, [searchParams]);
 
   const closeDetail = useCallback(() => setDetailTaskId(null), []);
 
@@ -250,7 +271,11 @@ export function ShellLayout({ children }: { children: ReactNode }) {
                 onOpenSearch={() => setPaletteOpen(true)}
               />
               <div className={styles.content}>
-                <div className={styles.page}>{children}</div>
+                <div className={styles.page}>
+                  {/* Çevrimdışı şeridi (components/offline): yalnız söylenecek bir şey varken görünür. */}
+                  <OfflineStrip />
+                  {children}
+                </div>
               </div>
             </div>
             {/* Sayfanın sabit alt katmanı (ShellBottomDock): içerikten sonra, nav'dan önce (Tab sırası). */}

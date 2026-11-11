@@ -1,14 +1,25 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  TASK_COLORS,
+  TASK_PRIORITIES,
+  isIsoWeekday,
+  isRecurrenceRuleValid,
   isTaskDateKey,
+  isTaskRecurrenceKind,
+  normalizeRecurrenceRule,
   normalizeTaskCategory,
   type DataResult,
   type Database,
   type MutationResult,
+  type TaskColor,
   type TaskDateKey,
+  type TaskPriority,
+  type TaskRecurrenceRule,
 } from "@lumimate/shared";
+import { categoryDefaultColor } from "@/lib/features/tasks/constants";
 import { mapTaskListRows, type TaskListRow } from "@/lib/features/tasks/mappers";
-import type { AppTask, TaskFormValues } from "@/lib/features/tasks/types";
+import type { AppTask, TaskFormValues, TaskRecurrenceTemplate } from "@/lib/features/tasks/types";
+import { classifyRpcFailure, type SendResult } from "@/lib/offline/failure";
 
 type SupabaseAppClient = SupabaseClient<Database>;
 
@@ -84,11 +95,44 @@ export async function fetchTaskBundle(
   return { status: "incomplete", reason: "Görev aralığı güvenli sayfalama sınırını aştı." };
 }
 
+/** Kuralın RPC parametreleri (create_recurring_task / update_task_recurrence ortak). */
+function recurrenceParams(rule: TaskRecurrenceRule) {
+  const clean = normalizeRecurrenceRule(rule);
+  return {
+    p_kind: clean.kind,
+    p_weekdays: clean.kind === "weekly" ? clean.weekdays : null,
+    p_month_day: clean.kind === "monthly" ? clean.monthDay : null,
+    p_ends_on: clean.endsOn,
+  };
+}
+
+/**
+ * Yeni görev. `values.recurrence` varsa tekrarlı görev oluşturulur (create_recurring_task): sunucu bugünden itibaren
+ * örnekleri üretir ve dönen kimlik ilk örneğin (`values.dueDate` günündeki) görev kimliğidir.
+ */
 export async function createTask(
   supabase: SupabaseAppClient,
   values: TaskFormValues,
 ): Promise<MutationResult<string>> {
   if (!isTaskDateKey(values.dueDate)) return { ok: false, error: "Geçerli bir görev tarihi seçin." };
+
+  if (values.recurrence) {
+    if (!isRecurrenceRuleValid(values.recurrence)) return { ok: false, error: "Geçerli bir tekrar seçin." };
+    const { data, error } = await supabase.rpc("create_recurring_task", {
+      p_title: values.title,
+      p_description: values.description || null,
+      p_category: normalizeTaskCategory(values.category),
+      p_color: values.color,
+      p_priority: values.priority,
+      p_start_date: values.dueDate,
+      p_start_time: values.startTime || null,
+      p_end_time: values.endTime || null,
+      ...recurrenceParams(values.recurrence),
+    });
+    const first = Array.isArray(data) ? data[0] : null;
+    if (error || !first?.task_id) return mutationFailure("create_recurring", error, "Görev kaydedilemedi.");
+    return { ok: true, data: first.task_id };
+  }
 
   const { data, error } = await supabase.rpc("create_task_with_label", {
     p_title: values.title,
@@ -103,6 +147,51 @@ export async function createTask(
 
   if (error || !data) return mutationFailure("create", error, "Görev kaydedilemedi.");
   return { ok: true, data };
+}
+
+/** Kuyruk yazmasının hatası: kullanıcı metni ve kuyruğun karar verdiği hata türü (lib/offline/failure.ts). */
+function sendFailure(scope: string, error: RpcError | null, status: number, message: string): SendResult<never> {
+  if (error) console.error(`[tasks] ${scope}_failed`, error.code ?? "", error.message);
+  return { ok: false, error: message, kind: error ? classifyRpcFailure(error, status) : "permanent" };
+}
+
+/**
+ * Çevrimdışı kuyruğun görev eklemesi (tekrarsız): görev istemcinin ürettiği kimlikle yazılır (`create_task_with_id`).
+ * Aynı kimlikle yeniden deneme yeni görev üretmez, aynı kimliği döner; kimlik başka kullanıcınınsa reddedilir.
+ */
+export async function createTaskWithId(
+  supabase: SupabaseAppClient,
+  taskId: string,
+  values: TaskFormValues,
+): Promise<SendResult<string>> {
+  if (!isTaskDateKey(values.dueDate)) return { ok: false, error: "Geçerli bir görev tarihi seçin.", kind: "permanent" };
+
+  const { data, error, status } = await supabase.rpc("create_task_with_id", {
+    p_task_id: taskId,
+    p_title: values.title,
+    p_description: values.description || null,
+    p_category: normalizeTaskCategory(values.category),
+    p_color: values.color,
+    p_priority: values.priority,
+    p_due_date: values.dueDate,
+    p_start_time: values.startTime || null,
+    p_end_time: values.endTime || null,
+  });
+
+  if (error || !data) return sendFailure("create_with_id", error, status, "Görev kaydedilemedi.");
+  return { ok: true, data };
+}
+
+/** Kuyruğun tamamlama yazması: hedef durumu taşır (`set_task_completion`), tekrar gönderilmesi güvenlidir. */
+export async function setTaskCompletion(
+  supabase: SupabaseAppClient,
+  taskId: string,
+  completed: boolean,
+): Promise<SendResult<void>> {
+  const { error, status } = await supabase.rpc("set_task_completion", { p_task_id: taskId, p_completed: completed });
+
+  if (error) return sendFailure("completion", error, status, "Görev güncellenemedi.");
+  return { ok: true, data: undefined };
 }
 
 export async function updateTask(
@@ -159,4 +248,114 @@ export async function restoreTask(
 
   if (error || !data) return mutationFailure("restore", error, "Görev geri alınamadı.");
   return { ok: true, data };
+}
+
+/**
+ * Aralıktaki tekrar örneklerini sunucuda üretir (idempotent; geçmişe ve bugün + 92 günden ileriye üretmez). Eklenen
+ * örnek sayısını döner. Hata kullanıcıya gösterilmez: liste var olan örneklerle çalışmaya devam eder.
+ */
+export async function ensureRecurringTasks(
+  supabase: SupabaseAppClient,
+  range: TaskQueryRange,
+): Promise<MutationResult<number>> {
+  const { data, error } = await supabase.rpc("ensure_recurring_tasks", { p_from: range.from, p_to: range.to });
+  if (error || typeof data !== "number") return mutationFailure("ensure_recurring", error, "Tekrarlar hazırlanamadı.");
+  return { ok: true, data };
+}
+
+/** Tekrarı durdurur; yarından itibaren dokunulmamış örnekleri kaldırır. Kaldırılan örnek sayısını döner. */
+export async function stopTaskRecurrence(
+  supabase: SupabaseAppClient,
+  recurrenceId: string,
+): Promise<MutationResult<number>> {
+  const { data, error } = await supabase.rpc("stop_task_recurrence", { p_recurrence_id: recurrenceId });
+  if (error || typeof data !== "number") return mutationFailure("stop_recurrence", error, "Tekrar durdurulamadı.");
+  return { ok: true, data };
+}
+
+/** Kuralı (şablon, tekrar, bitiş) günceller; bugünden itibaren dokunulmamış örnekler yeni kurala geçer. */
+export async function updateTaskRecurrence(
+  supabase: SupabaseAppClient,
+  recurrenceId: string,
+  values: TaskFormValues,
+): Promise<MutationResult<void>> {
+  if (!values.recurrence || !isRecurrenceRuleValid(values.recurrence)) {
+    return { ok: false, error: "Geçerli bir tekrar seçin." };
+  }
+
+  const { error } = await supabase.rpc("update_task_recurrence", {
+    p_recurrence_id: recurrenceId,
+    p_title: values.title,
+    p_description: values.description || null,
+    p_category: normalizeTaskCategory(values.category),
+    p_color: values.color,
+    p_priority: values.priority,
+    p_start_time: values.startTime || null,
+    p_end_time: values.endTime || null,
+    ...recurrenceParams(values.recurrence),
+  });
+
+  if (error) return mutationFailure("update_recurrence", error, "Tekrar kaydedilemedi.");
+  return { ok: true, data: undefined };
+}
+
+type RecurrenceRow = Database["public"]["Tables"]["task_recurrences"]["Row"];
+
+/** "07:00:00" → "07:00"; boşsa "". */
+function dbTimeToForm(value: string | null) {
+  return value ? value.slice(0, 5) : "";
+}
+
+export function mapRecurrenceTemplate(row: RecurrenceRow): TaskRecurrenceTemplate | null {
+  if (!isTaskRecurrenceKind(row.kind) || !isTaskDateKey(row.starts_on)) return null;
+  const endsOn = row.ends_on ?? "";
+  const rule = normalizeRecurrenceRule({
+    kind: row.kind,
+    weekdays: (row.weekdays ?? []).filter(isIsoWeekday),
+    monthDay: row.month_day,
+    endsOn: isTaskDateKey(endsOn) ? endsOn : null,
+  });
+  const category = normalizeTaskCategory(row.category);
+  const color = TASK_COLORS.includes(row.color as TaskColor)
+    ? (row.color as TaskColor)
+    : (categoryDefaultColor[category] ?? "purple");
+  const priority = TASK_PRIORITIES.includes(row.priority as TaskPriority) ? (row.priority as TaskPriority) : "medium";
+
+  return {
+    id: row.id,
+    startsOn: row.starts_on,
+    active: row.stopped_at === null,
+    rule,
+    values: {
+      title: row.title,
+      description: row.description ?? "",
+      category,
+      color,
+      priority,
+      dueDate: row.starts_on,
+      startTime: dbTimeToForm(row.start_time) || "09:00",
+      endTime: dbTimeToForm(row.end_time),
+      hasEndTime: Boolean(row.end_time),
+      recurrence: rule,
+    },
+  };
+}
+
+/** Kuralın şablonu (kural düzenleme formu için). RLS yalnız sahibin satırını döndürür. */
+export async function fetchTaskRecurrence(
+  supabase: SupabaseAppClient,
+  recurrenceId: string,
+): Promise<DataResult<TaskRecurrenceTemplate>> {
+  const { data, error } = await supabase
+    .from("task_recurrences")
+    .select(
+      "id, user_id, kind, weekdays, month_day, starts_on, ends_on, timezone, title, description, category, color, priority, start_time, end_time, stopped_at, created_at, updated_at",
+    )
+    .eq("id", recurrenceId)
+    .maybeSingle();
+
+  if (error) return { status: "error", error: getErrorMessage(error, "Tekrar bilgisi alınamadı.") };
+  const template = data ? mapRecurrenceTemplate(data) : null;
+  if (!template) return { status: "incomplete", reason: "Tekrar bulunamadı." };
+  return { status: "ready", data: template };
 }

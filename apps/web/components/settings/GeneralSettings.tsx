@@ -8,11 +8,12 @@ import { useEntryReady } from "@/components/progress/use-entry-ready";
 import { Avatar, Button, LiquidTube, SegmentedControl, Switch } from "@/components/ui/glass";
 import { useDashboardAnalytics, useDashboardProfile } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
+import { NotificationSettings } from "./NotificationSettings";
 import { RowChevron, SettingsSection } from "./settings-ui";
 import styles from "./settings.module.css";
 
 // Ayarlar → Genel: profil satırı (kartsız, zeminde; rank ilerlemesi ince cam tüpte), Deneyim grubu (görünüm, yoğunluk, şeffaflık, hareket ve iki
-// görünüm eylemi) ve en sonda sakin "Çıkış yap". Her genişlikte aynı tek kolon. "Görünümü varsayılana döndür" yalnız bu
+// görünüm eylemi), Bildirimler (NotificationSettings) ve en sonda sakin "Çıkış yap". Her genişlikte aynı tek kolon. "Görünümü varsayılana döndür" yalnız bu
 // cihazdaki görünüm ayarlarını sıfırlar (hesap verisine dokunmaz). "Verilerimi indir" ve "Hesabı sil" backend'i
 // olmadığı için gösterilmez (SPEC §8).
 
@@ -188,6 +189,8 @@ export function GeneralSettings({
           <span className={styles.rowLabel}>Tanıtımları yeniden göster</span>
         </button>
       </SettingsSection>
+
+      <NotificationSettings delay={160} />
 
       {/* Çıkış: listenin sonunda sakin ikincil düğme; yıkıcı ton yalnız yazıda. */}
       <Button

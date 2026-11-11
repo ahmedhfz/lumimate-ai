@@ -23,23 +23,39 @@ import { createSerialQueue } from "@/lib/features/tasks/mutation-queue";
 import { createOptimisticJournal, createTaskIdRegistry, type ListTransform } from "@/lib/features/tasks/optimistic";
 import { getTodayDateKey } from "@/lib/task-data";
 import type { AppTask, TaskFormValues } from "@/lib/task-data";
+import type { TaskRecurrenceTemplate } from "@/lib/features/tasks/types";
 import {
   type DashboardProfile,
   type TaskAnalytics,
   type TaskQueryRange,
   createTask,
   deleteTask,
+  ensureRecurringTasks,
   fetchDashboardProfile,
   fetchTaskAnalytics,
   fetchTaskBundle,
+  fetchTaskRecurrence,
   restoreTask,
+  stopTaskRecurrence,
   toggleTaskStatus,
   updateTask,
+  updateTaskRecurrence,
 } from "@/lib/dashboard-data";
 import { createClient } from "@/lib/supabase/client";
 import { PROFILE_CHANGED_EVENT } from "@/lib/events";
+import { isOnline, onReconnect } from "@/lib/offline/connectivity";
+import { ONLINE_REQUIRED_MESSAGE, RECURRING_ONLINE_MESSAGE, SESSION_REQUIRED_MESSAGE } from "@/lib/offline/messages";
+import { readCache, writeCache } from "@/lib/offline/read-cache";
+import { useOfflineRuntime, useReportDataAge } from "@/lib/offline/use-offline";
 
 type DataStatus = DataResult<unknown>["status"];
+
+// Çevrimdışı okuma: her okuma önce cihazdaki son veriyi gösterir (o aralık/ekran henüz gösterilmiyorsa), sonra ağdan
+// tazeler ve başarılı sonucu önbelleğe yazar (lib/offline/read-cache.ts). Ağdan okunamazsa önbellekteki veri kalır ve
+// `stale` olur; kabuktaki şerit "Son güncelleme …" gösterir (`syncedAt`: verinin sunucudan alındığı an).
+const tasksCacheKey = (range: TaskQueryRange) => `tasks:${range.from}:${range.to}`;
+const ANALYTICS_CACHE_KEY = "analytics";
+const PROFILE_CACHE_KEY = "profile";
 
 /**
  * Sunucuda başarısız olan kaydetmenin bildirimi (görev ekleme, düzenleme, erteleme). Kaydetme iyimser olduğu için
@@ -64,6 +80,10 @@ type TaskDataState = {
   /** `tasks` listesinin yüklendiği aralık (ilk yükleme bitene kadar null). */
   loadedRange: TaskQueryRange | null;
   taskNotice: TaskNotice | null;
+  /** Gösterilen listenin sunucudan alındığı an (önbellekten gösteriliyorsa önbelleğe yazıldığı an). */
+  syncedAt: number | null;
+  /** Son tazeleme düştü ya da liste önbellekten: veri bayat olabilir ("Son güncelleme …"). */
+  stale: boolean;
 };
 
 /** Yüklü aralık bugünü içermiyorsa bugünün ayı için ayrı tutulan anlık görüntü (bkz. todayRangeTasks). */
@@ -92,10 +112,15 @@ type DashboardTasksApi = TaskDataState & {
   /**
    * İyimser kaydetme: değişiklik listeye hemen uygulanır ve sonuç sunucuyu beklemeden döner (panel hemen kapanır).
    * Yalnız yerel doğrulama hatası (geçersiz tarih) `ok: false` döner. Sunucu hatasında değişiklik geri alınır ve
-   * `taskNotice` yayımlanır ("Tekrar dene"li toast). Yeni görev sunucu cevabına kadar geçici kimlikle listededir.
+   * `taskNotice` yayımlanır ("Tekrar dene"li toast). Yeni (tekrarsız) görev çevrimdışıyken de eklenir: kalıcı kuyrukta
+   * bekler ve istemcinin ürettiği kimlikle yazılır. Düzenleme, erteleme ve tekrarlı ekleme internet ister; çevrimdışıyken
+   * değişiklik yapılmadan `ok: false` ("İnternet gerekli") döner.
    */
   saveTask: (values: TaskFormValues, taskId?: string, options?: SaveTaskOptions) => Promise<MutationResult<void>>;
-  /** İyimser tamamla/yeniden aç; sonuç sunucu cevabıyla döner, hatada değişiklik geri alınmış olur. */
+  /**
+   * İyimser tamamla/yeniden aç; sonuç sunucu cevabıyla döner, hatada değişiklik geri alınmış olur. Çevrimdışıyken kalıcı
+   * kuyrukta bekler (sonuç bağlantı gelince döner); bekleyip sonradan reddedilen yazma "Gönderilemedi" listesindedir.
+   */
   toggleTask: (task: AppTask) => Promise<MutationResult<void>>;
   /**
    * İyimser silme: görev listeden hemen kalkar ve `deletedTask` aynı anda dolar ("Geri al" toast'ı hemen çıkar).
@@ -108,6 +133,15 @@ type DashboardTasksApi = TaskDataState & {
   dismissDeletedTask: (task?: AppTask | null) => void;
   /** Bildirim gösterildi/kapandı; yalnız aynı kimlikteki bildirim temizlenir. */
   dismissTaskNotice: (id: number) => void;
+  /**
+   * Görevin tekrarını durdurur (sunucu onaylı, iyimser değil): yarından itibaren dokunulmamış örnekler kalkar; geçmiş,
+   * bugün, tamamlanan ve elle değiştirilen örnekler kalır. Kaldırılan örnek sayısını döner; hatayı çağıran gösterir.
+   */
+  stopRecurrence: (task: AppTask) => Promise<MutationResult<number>>;
+  /** Kuralı günceller (sunucu onaylı); örnekler kuyruk boşalınca yeniden okunur. Hatayı çağıran gösterir. */
+  updateRecurrence: (recurrenceId: string, values: TaskFormValues) => Promise<MutationResult<void>>;
+  /** Kuralın şablonunu okur (kural düzenleme formu). */
+  loadRecurrence: (recurrenceId: string) => Promise<DataResult<TaskRecurrenceTemplate>>;
 };
 
 type DashboardAnalyticsApi = {
@@ -115,6 +149,9 @@ type DashboardAnalyticsApi = {
   loading: boolean;
   dataStatus: DataStatus;
   error: string;
+  /** Analitiğin sunucudan alındığı an; `stale`: son tazeleme düştü ya da veri önbellekten. */
+  syncedAt: number | null;
+  stale: boolean;
   reload: () => Promise<void>;
 };
 
@@ -167,9 +204,12 @@ function useRefreshOnReturn(refresh: () => void) {
     }, DAY_CHECK_INTERVAL_MS);
 
     document.addEventListener("visibilitychange", handleVisibility);
+    // Bağlantı geri gelince de (çevrimdışıyken gösterilen bayat veri) tazelenir.
+    const offReconnect = onReconnect(run);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibility);
       window.clearInterval(interval);
+      offReconnect();
     };
   }, [refresh]);
 }
@@ -181,17 +221,43 @@ const supabaseTaskApi: TaskMutationApi = {
   setCompletion: (task) => toggleTaskStatus(createClient(), task),
   archive: (id) => deleteTask(createClient(), id),
   restore: (task) => restoreTask(createClient(), task),
+  stopRecurrence: (recurrenceId) => stopTaskRecurrence(createClient(), recurrenceId),
+  updateRecurrence: (recurrenceId, values) => updateTaskRecurrence(createClient(), recurrenceId, values),
 };
+
+/**
+ * Okunan aralıktaki tekrar örneklerini sunucuda üretir (ensure_recurring_tasks). Bugünü ya da ileriyi kapsayan her
+ * aralık oturumda gün başına bir kez istenir: kural yazmaları zaten bugün + 92 güne kadar üretir, burada yalnız
+ * günün ilerlemesiyle açılan pencere doldurulur. Hata listeyi engellemez (konsola yazılır, sonraki okuma yeniden dener).
+ * Eklenen örnek sayısını döner.
+ */
+async function ensureRecurrenceRanges(ranges: TaskQueryRange[], todayKey: string, ensured: Set<string>) {
+  const pending = ranges.filter((range) => range.to >= todayKey && !ensured.has(`${todayKey}|${range.from}|${range.to}`));
+  if (pending.length === 0) return 0;
+  const counts = await Promise.all(
+    pending.map(async (range) => {
+      const result = await ensureRecurringTasks(createClient(), range).catch(() => null);
+      if (!result?.ok) return 0;
+      ensured.add(`${todayKey}|${range.from}|${range.to}`);
+      return result.data;
+    }),
+  );
+  return counts.reduce((total, count) => total + count, 0);
+}
 
 const OK: MutationResult<void> = { ok: true, data: undefined };
 
 function useDashboardTasksController(): DashboardTasksApi {
+  const runtime = useOfflineRuntime();
   const eventSource = useRef(Symbol("dashboard-tasks"));
   const activeRange = useRef<TaskQueryRange>(getDefaultTaskRange());
   const latestRequest = useRef(0);
   const tasksRef = useRef<AppTask[]>([]);
   const loadedRangeRef = useRef<TaskQueryRange | null>(null);
-  /** Son başarılı okumanın aralığı (okuma başarısızsa null): arka plan yenilemesi hatasında gösterilen liste korunur. */
+  /**
+   * Gösterilen listenin aralığı (ağdan ya da önbellekten; okunamadıysa null): arka plan yenilemesi düşerse gösterilen
+   * liste korunur.
+   */
   const readyRangeRef = useRef<TaskQueryRange | null>(null);
   const noticeSequence = useRef(0);
   const [state, setState] = useState<TaskDataState>({
@@ -202,17 +268,44 @@ function useDashboardTasksController(): DashboardTasksApi {
     deletedTask: null,
     loadedRange: null,
     taskNotice: null,
+    syncedAt: null,
+    stale: false,
   });
   const snapshotRef = useRef<TodaySnapshot | null>(null);
   const [todaySnapshot, setTodaySnapshotState] = useState<TodaySnapshot | null>(null);
-  const [mutations] = useState(createSerialQueue);
+  const [memoryQueue] = useState(createSerialQueue);
+  // Görev ve su yazmaları tek sıra kuyruğundan gider (kalıcı kuyruğun kuyruğu); çevrimdışı katman yoksa bellekteki sıra.
+  const mutations = runtime?.outbox.queue ?? memoryQueue;
   const [taskIds] = useState(createTaskIdRegistry);
   const [journal] = useState(createOptimisticJournal);
+  /** Bu oturumda tekrar örnekleri üretilmiş aralıklar (`gün|from|to`). */
+  const [ensuredRecurrenceRanges] = useState(() => new Set<string>());
 
   const setTodaySnapshot = useCallback((snapshot: TodaySnapshot | null) => {
     snapshotRef.current = snapshot;
     setTodaySnapshotState(snapshot);
   }, []);
+
+  /** Listeyi gösterir: sunucu listesine bekleyen iyimser değişiklikler uygulanır. */
+  const showTasks = useCallback(
+    (range: TaskQueryRange, serverTasks: AppTask[], age: { syncedAt: number; stale: boolean }) => {
+      const tasks = journal.apply(taskIds.toClient(serverTasks), range);
+      loadedRangeRef.current = range;
+      readyRangeRef.current = range;
+      tasksRef.current = tasks;
+      setState((current) => ({
+        ...current,
+        tasks,
+        loading: false,
+        dataStatus: "ready",
+        error: "",
+        loadedRange: range,
+        syncedAt: age.syncedAt,
+        stale: age.stale,
+      }));
+    },
+    [journal, taskIds],
+  );
 
   const loadTasks = useCallback(async (options?: { showLoading?: boolean; range?: TaskQueryRange }) => {
     const range = options?.range ?? activeRange.current;
@@ -241,49 +334,82 @@ function useDashboardTasksController(): DashboardTasksApi {
       cached !== null &&
       cached.status === "ready" &&
       isSameRange(cached.range, todayRange);
-    const [result, snapshotResult] = await Promise.all([
-      fetchTaskBundle(createClient(), range),
-      needsSnapshot && !reuseSnapshot ? fetchTaskBundle(createClient(), todayRange) : null,
-    ]);
-    if (requestId !== latestRequest.current) return;
+    const fetchSnapshot = needsSnapshot && !reuseSnapshot;
 
-    if (!needsSnapshot) {
-      if (snapshotRef.current) setTodaySnapshot(null);
-    } else if (snapshotResult && !(background && snapshotResult.status !== "ready" && cached?.status === "ready")) {
-      setTodaySnapshot({
-        range: todayRange,
-        // Bu oturumda eklenen görevler ilk (geçici) kimlikleriyle kalır: açık panel ve liste anahtarı değişmez.
-        tasks:
-          snapshotResult.status === "ready" ? journal.apply(taskIds.toClient(snapshotResult.data.tasks), todayRange) : [],
-        status: snapshotResult.status,
+    // Önbellek: aralık henüz gösterilmiyorsa (açılış, Plan'da yeni hafta/ay) cihazdaki son liste ağ cevabından önce
+    // gösterilir. Ağ cevabı önce gelirse önbellek yok sayılır.
+    let networkDone = false;
+    const cachedRange = readCache<AppTask[]>(tasksCacheKey(range));
+    const showing = readyRangeRef.current !== null && isSameRange(readyRangeRef.current, range);
+    if (!showing) {
+      void cachedRange.then((entry) => {
+        if (!entry || networkDone || requestId !== latestRequest.current) return;
+        showTasks(range, entry.data, { syncedAt: entry.savedAt, stale: false });
       });
     }
 
-    // Gösterilen liste varken arka plan yenilemesi düşerse (ör. çevrimdışı, başarısız yazmanın ardından) liste silinmez:
-    // eski ama tutarlı veri kalır, sonraki yenileme yeniden dener. Aralık değişimi ve elle "Tekrar dene" hatayı gösterir.
-    if (result.status !== "ready" && background && readyRangeRef.current && isSameRange(readyRangeRef.current, range)) {
-      console.error("[tasks] background_refresh_failed", getResultError(result));
-      setState((current) => ({ ...current, loading: false }));
+    const readRanges = () =>
+      Promise.all([
+        fetchTaskBundle(createClient(), range),
+        fetchSnapshot ? fetchTaskBundle(createClient(), todayRange) : null,
+      ]);
+    // Tekrar örnekleri okumayla paralel üretilir; yeni örnek eklendiyse (gün ilerledi) liste bir kez daha okunur.
+    const [[firstResult, firstSnapshot], inserted] = await Promise.all([
+      readRanges(),
+      ensureRecurrenceRanges(fetchSnapshot ? [range, todayRange] : [range], todayKey, ensuredRecurrenceRanges),
+    ]);
+    if (requestId !== latestRequest.current) return;
+    const [result, snapshotResult] = inserted > 0 ? await readRanges() : [firstResult, firstSnapshot];
+    networkDone = true;
+    if (requestId !== latestRequest.current) return;
+    const readAt = Date.now();
+
+    if (!needsSnapshot) {
+      if (snapshotRef.current) setTodaySnapshot(null);
+    } else if (snapshotResult?.status === "ready") {
+      void writeCache(tasksCacheKey(todayRange), snapshotResult.data.tasks, readAt);
+      setTodaySnapshot({
+        range: todayRange,
+        // Bu oturumda eklenen görevler ilk (geçici) kimlikleriyle kalır: açık panel ve liste anahtarı değişmez.
+        tasks: journal.apply(taskIds.toClient(snapshotResult.data.tasks), todayRange),
+        status: "ready",
+      });
+    } else if (snapshotResult && !(background && cached?.status === "ready")) {
+      // Bugünün ayı okunamadı: önbellekteki liste (varsa) kullanılır.
+      const entry = await readCache<AppTask[]>(tasksCacheKey(todayRange));
+      if (requestId !== latestRequest.current) return;
+      setTodaySnapshot({
+        range: todayRange,
+        tasks: entry ? journal.apply(taskIds.toClient(entry.data), todayRange) : [],
+        status: entry ? "ready" : snapshotResult.status,
+      });
+    }
+
+    if (result.status === "ready") {
+      void writeCache(tasksCacheKey(range), result.data.tasks, readAt);
+      showTasks(range, result.data.tasks, { syncedAt: readAt, stale: false });
+      journal.commit(readId);
+      return;
+    }
+
+    // Gösterilen liste varken (ağdan ya da önbellekten) yenileme düşerse (ör. çevrimdışı, başarısız yazmanın ardından)
+    // liste silinmez: eski ama tutarlı veri kalır, bayat sayılır ve sonraki yenileme yeniden dener.
+    if (readyRangeRef.current && isSameRange(readyRangeRef.current, range) && (background || !isOnline())) {
+      console.error("[tasks] refresh_failed", getResultError(result));
+      setState((current) => ({ ...current, loading: false, stale: true }));
+      return;
+    }
+
+    // Aralık ilk kez okunuyordu: önbellekte varsa o gösterilir (bayat). Yoksa hata ("Tekrar dene").
+    const entry = await cachedRange;
+    if (requestId !== latestRequest.current) return;
+    if (entry) {
+      showTasks(range, entry.data, { syncedAt: entry.savedAt, stale: true });
       return;
     }
 
     loadedRangeRef.current = range;
-    readyRangeRef.current = result.status === "ready" ? range : null;
-    if (result.status === "ready") {
-      const tasks = journal.apply(taskIds.toClient(result.data.tasks), range);
-      journal.commit(readId);
-      tasksRef.current = tasks;
-      setState((current) => ({
-        ...current,
-        tasks,
-        loading: false,
-        dataStatus: "ready",
-        error: "",
-        loadedRange: range,
-      }));
-      return;
-    }
-
+    readyRangeRef.current = null;
     tasksRef.current = [];
     setState((current) => ({
       ...current,
@@ -292,8 +418,10 @@ function useDashboardTasksController(): DashboardTasksApi {
       dataStatus: result.status,
       error: getResultError(result),
       loadedRange: range,
+      syncedAt: null,
+      stale: false,
     }));
-  }, [journal, setTodaySnapshot, taskIds]);
+  }, [ensuredRecurrenceRanges, journal, setTodaySnapshot, showTasks, taskIds]);
 
   const ensureRange = useCallback(
     (range: TaskQueryRange) => {
@@ -312,10 +440,11 @@ function useDashboardTasksController(): DashboardTasksApi {
   }, []);
 
   // Arka plan yenilemesi (başka kaynaktan olay, sekmeye dönüş, gün değişimi): süren bir yazma varken atlanır; kuyruktaki
-  // son yazma bitince liste zaten yeniden okunur (ara yenileme iyimser durumu geri almasın).
+  // son yazma bitince liste zaten yeniden okunur (ara yenileme iyimser durumu geri almasın). Kuyruk gönderemeden
+  // bekliyorsa (çevrimdışı, oturum, yeniden deneme) yenileme yapılır: bekleyen değişiklikler okumanın üstüne uygulanır.
   const refreshTasks = useCallback(() => {
-    if (!mutations.busy) void loadTasks();
-  }, [loadTasks, mutations]);
+    if (!mutations.busy || (runtime && runtime.gate.state !== "open")) void loadTasks();
+  }, [loadTasks, mutations, runtime]);
 
   useEffect(() => {
     void loadTasks({ showLoading: true });
@@ -343,6 +472,7 @@ function useDashboardTasksController(): DashboardTasksApi {
    * yeniden okunur, böylece önceki yazmanın yenilemesi sonrakinin iyimser durumunu geri almaz.
    */
   // Denetleyici ilk yazmada kurulur (render sırasında ref okunmaz); bağımlılıklar kararlıdır, tek örnek kalır.
+  // Ekleme ve tamamlama kalıcı kuyruktan gider (çevrimdışıyken bekler, sayfa kapansa da kaybolmaz).
   const controllerRef = useRef<TaskMutationController | null>(null);
   const getController = useCallback(() => {
     controllerRef.current ??= createTaskMutationController({
@@ -350,6 +480,9 @@ function useDashboardTasksController(): DashboardTasksApi {
       api: supabaseTaskApi,
       ids: taskIds,
       journal,
+      durable: runtime
+        ? { outbox: runtime.outbox, create: runtime.tasks.create, setCompletion: runtime.tasks.setCompletion }
+        : undefined,
       hooks: {
         apply: (transform: ListTransform) => {
           const tasks = transform(tasksRef.current, loadedRangeRef.current ?? activeRange.current);
@@ -374,7 +507,22 @@ function useDashboardTasksController(): DashboardTasksApi {
       },
     });
     return controllerRef.current;
-  }, [journal, loadTasks, mutations, notifyProfileDataChanged, setTodaySnapshot, taskIds]);
+  }, [journal, loadTasks, mutations, notifyProfileDataChanged, runtime, setTodaySnapshot, taskIds]);
+
+  // Açılışta cihazda saklı görev yazmaları (ve "Gönderilemedi" listesinden "Tekrar dene") denetleyiciye verilir: iyimser
+  // hâlleri kurulur ve sırayla gönderilir.
+  useEffect(() => {
+    if (!runtime) return;
+    runtime.outbox.setHandler("task", (record) => getController().replay(record));
+    return () => runtime.outbox.setHandler("task", null);
+  }, [getController, runtime]);
+
+  /** İnternet gerektiren yazma şu an yapılamıyorsa nedeni (çevrimdışı ya da oturum yenilenmeli). */
+  const onlineBlock = useCallback((): string | null => {
+    if (!isOnline()) return ONLINE_REQUIRED_MESSAGE;
+    if (runtime?.gate.state === "auth") return SESSION_REQUIRED_MESSAGE;
+    return null;
+  }, [runtime]);
 
   const publishNotice = useCallback((action: TaskAction, retry: () => void) => {
     setState((current) => {
@@ -405,12 +553,20 @@ function useDashboardTasksController(): DashboardTasksApi {
       if (!isTaskDateKey(values.dueDate)) {
         return Promise.resolve({ ok: false, error: "Geçerli bir görev tarihi seçin." });
       }
+      // Düzenleme, erteleme ve tekrarlı ekleme internet ister: çevrimdışıyken değişiklik yapılmadan reddedilir.
+      if (taskId || values.recurrence) {
+        const blocked = onlineBlock();
+        if (blocked) {
+          return Promise.resolve({ ok: false, error: !taskId && blocked === ONLINE_REQUIRED_MESSAGE ? RECURRING_ONLINE_MESSAGE : blocked });
+        }
+      }
       const action = options?.intent ?? (taskId ? "update" : "create");
       const run = () => {
         const controller = getController();
         const { settled } = taskId ? controller.update(taskId, values) : controller.create(values);
         void settled.then((result) => {
-          if (result.ok) return;
+          // Bekleyip sonradan gönderilen eklemenin hatası "Gönderilemedi" listesindedir; ayrıca bildirilmez.
+          if (result.ok || result.deferred) return;
           setState((current) => ({ ...current, error: result.error }));
           publishNotice(action, run);
         });
@@ -418,13 +574,14 @@ function useDashboardTasksController(): DashboardTasksApi {
       run();
       return Promise.resolve(OK);
     },
-    [getController, publishNotice],
+    [getController, onlineBlock, publishNotice],
   );
 
   const toggleTask = useCallback(
     async (task: AppTask): Promise<MutationResult<void>> => {
       const result = await getController().toggle(task).settled;
-      if (result.ok) return result;
+      // Çevrimdışı tamamlama bağlantı gelene kadar bekler; sonradan reddedilirse "Gönderilemedi" listesinde gösterilir.
+      if (result.ok || result.deferred) return OK;
       setState((current) => ({ ...current, error: result.error }));
       return { ok: false, error: taskFailureMessage(task.status === "done" ? "reopen" : "complete") };
     },
@@ -433,6 +590,7 @@ function useDashboardTasksController(): DashboardTasksApi {
 
   const removeTask = useCallback(
     async (taskId: string): Promise<MutationResult<void>> => {
+      if (onlineBlock()) return { ok: false, error: taskFailureMessage("delete") };
       const { task, settled } = getController().remove(taskId);
       if (!task) return settled;
 
@@ -449,7 +607,36 @@ function useDashboardTasksController(): DashboardTasksApi {
       }));
       return { ok: false, error: taskFailureMessage("delete") };
     },
-    [getController],
+    [getController, onlineBlock],
+  );
+
+  const stopRecurrence = useCallback(
+    async (task: AppTask): Promise<MutationResult<number>> => {
+      const recurrenceId = task.recurrence?.id;
+      if (!recurrenceId || onlineBlock()) return { ok: false, error: taskFailureMessage("stop-recurrence") };
+      const result = await getController().stopRecurrence(recurrenceId, getTodayDateKey()).settled;
+      if (result.ok) return result;
+      setState((current) => ({ ...current, error: result.error }));
+      return { ok: false, error: taskFailureMessage("stop-recurrence") };
+    },
+    [getController, onlineBlock],
+  );
+
+  const updateRecurrence = useCallback(
+    async (recurrenceId: string, values: TaskFormValues): Promise<MutationResult<void>> => {
+      const blocked = onlineBlock();
+      if (blocked) return { ok: false, error: blocked };
+      const result = await getController().updateRecurrence(recurrenceId, values).settled;
+      if (result.ok) return result;
+      setState((current) => ({ ...current, error: result.error }));
+      return { ok: false, error: taskFailureMessage("update-recurrence") };
+    },
+    [getController, onlineBlock],
+  );
+
+  const loadRecurrence = useCallback(
+    (recurrenceId: string) => fetchTaskRecurrence(createClient(), recurrenceId),
+    [],
   );
 
   const dismissDeletedTask = useCallback((task?: AppTask | null) => {
@@ -461,6 +648,7 @@ function useDashboardTasksController(): DashboardTasksApi {
   const undoDeleteTask = useCallback(async (): Promise<MutationResult<void>> => {
     const task = state.deletedTask;
     if (!task) return { ok: false, error: "Geri alınacak görev bulunamadı." };
+    if (onlineBlock()) return { ok: false, error: taskFailureMessage("restore") };
 
     setState((current) => ({
       ...current,
@@ -472,7 +660,7 @@ function useDashboardTasksController(): DashboardTasksApi {
 
     setState((current) => ({ ...current, error: result.error }));
     return { ok: false, error: taskFailureMessage("restore") };
-  }, [getController, state.deletedTask]);
+  }, [getController, onlineBlock, state.deletedTask]);
 
   const todayKey = getTodayDateKey();
   const coversToday = state.loadedRange !== null && rangeIncludes(state.loadedRange, todayKey);
@@ -498,6 +686,9 @@ function useDashboardTasksController(): DashboardTasksApi {
       undoDeleteTask,
       dismissDeletedTask,
       dismissTaskNotice,
+      stopRecurrence,
+      updateRecurrence,
+      loadRecurrence,
     }),
     [
       state,
@@ -511,6 +702,9 @@ function useDashboardTasksController(): DashboardTasksApi {
       undoDeleteTask,
       dismissDeletedTask,
       dismissTaskNotice,
+      stopRecurrence,
+      updateRecurrence,
+      loadRecurrence,
     ],
   );
 }
@@ -518,12 +712,34 @@ function useDashboardTasksController(): DashboardTasksApi {
 function useDashboardProfileController() {
   const [profile, setProfile] = useState<DashboardProfile | null>(null);
   const latestRequest = useRef(0);
+  const shownRef = useRef(false);
 
-  // Yalnız en son isteğin sonucu yazılır (olay ve elle yeniden deneme üst üste binebilir).
+  // Yalnız en son isteğin sonucu yazılır (olay ve elle yeniden deneme üst üste binebilir). Profil henüz yoksa cihazdaki
+  // son profil hemen gösterilir; okunamazsa (çevrimdışı) eksik profil yerine o kalır.
   const loadProfile = useCallback(async () => {
     const requestId = ++latestRequest.current;
+    let networkDone = false;
+    const cached = readCache<DashboardProfile>(PROFILE_CACHE_KEY);
+    if (!shownRef.current) {
+      void cached.then((entry) => {
+        if (!entry || networkDone || shownRef.current || requestId !== latestRequest.current) return;
+        shownRef.current = true;
+        setProfile(entry.data);
+      });
+    }
     const data = await fetchDashboardProfile(createClient());
-    if (requestId === latestRequest.current) setProfile(data);
+    networkDone = true;
+    if (requestId !== latestRequest.current) return;
+    if (!data.incomplete) {
+      void writeCache(PROFILE_CACHE_KEY, data);
+      shownRef.current = true;
+      setProfile(data);
+      return;
+    }
+    const entry = await cached;
+    if (requestId !== latestRequest.current) return;
+    shownRef.current = true;
+    setProfile((current) => (current && !current.incomplete ? current : (entry?.data ?? data)));
   }, []);
 
   useEffect(() => {
@@ -548,28 +764,55 @@ function useDashboardAnalyticsController(): DashboardAnalyticsApi {
     loading: true,
     dataStatus: "incomplete",
     error: "",
+    syncedAt: null,
+    stale: false,
   });
 
   const latestRequest = useRef(0);
+  const shownRef = useRef(false);
 
   const loadAnalytics = useCallback(async () => {
     const requestId = ++latestRequest.current;
     // Mevcut veri varken arka plan yenilemesi sayfayı loading kartına düşürmez.
     setState((current) => ({ ...current, loading: current.analytics === null, error: "" }));
+    // Analitik henüz yoksa cihazdaki son analitik hemen gösterilir (seri, XP); ağ cevabı gelince yerini alır.
+    let networkDone = false;
+    const cached = readCache<TaskAnalytics>(ANALYTICS_CACHE_KEY);
+    if (!shownRef.current) {
+      void cached.then((entry) => {
+        if (!entry || networkDone || shownRef.current || requestId !== latestRequest.current) return;
+        shownRef.current = true;
+        setState({ analytics: entry.data, loading: false, dataStatus: "ready", error: "", syncedAt: entry.savedAt, stale: false });
+      });
+    }
     const result = await fetchTaskAnalytics(createClient());
+    networkDone = true;
     if (requestId !== latestRequest.current) return;
 
     if (result.status === "ready") {
-      setState({ analytics: result.data, loading: false, dataStatus: "ready", error: "" });
+      const readAt = Date.now();
+      void writeCache(ANALYTICS_CACHE_KEY, result.data, readAt);
+      shownRef.current = true;
+      setState({ analytics: result.data, loading: false, dataStatus: "ready", error: "", syncedAt: readAt, stale: false });
       return;
     }
 
-    setState({
-      analytics: null,
-      loading: false,
-      dataStatus: result.status,
-      error: getResultError(result),
+    // Okunamadı: gösterilen analitik ya da önbellekteki kalır (bayat); ikisi de yoksa hata.
+    const entry = await cached;
+    if (requestId !== latestRequest.current) return;
+    setState((current) => {
+      if (current.analytics) return { ...current, loading: false, stale: true };
+      if (entry) return { analytics: entry.data, loading: false, dataStatus: "ready", error: "", syncedAt: entry.savedAt, stale: true };
+      return {
+        analytics: null,
+        loading: false,
+        dataStatus: result.status,
+        error: getResultError(result),
+        syncedAt: null,
+        stale: false,
+      };
     });
+    if (entry) shownRef.current = true;
   }, []);
 
   useEffect(() => {
@@ -615,14 +858,17 @@ export function useOptionalDashboardTasks() {
   return useContext(dashboardTasksContext);
 }
 
-// Her sayfa ihtiyaç duyduğu aralığı bildirir; Plan'ın seçtiği aralık diğer sayfalarda kalmaz.
+// Her sayfa ihtiyaç duyduğu aralığı bildirir; Plan'ın seçtiği aralık diğer sayfalarda kalmaz. Gösterilen listenin yaşı
+// kabuktaki şeride bildirilir ("Son güncelleme …").
 export function useDashboardTaskRange(range: TaskQueryRange) {
-  const { ensureRange } = useDashboardTasks();
+  const { ensureRange, syncedAt, stale } = useDashboardTasks();
   const { from, to } = range;
 
   useEffect(() => {
     ensureRange({ from, to });
   }, [ensureRange, from, to]);
+
+  useReportDataAge(syncedAt, stale);
 }
 
 // Bugünü içeren varsayılan ay aralığı; Today, Gün Akışı ve Öneriler bunu kullanır.
@@ -649,4 +895,10 @@ export function useDashboardAnalytics() {
   const analytics = useContext(dashboardAnalyticsContext);
   if (!analytics) throw new Error("useDashboardAnalytics must be used inside DashboardDataProvider.");
   return analytics;
+}
+
+/** Analitiği (seri, XP) gösteren sayfa, verinin yaşını kabuktaki şeride bildirir. */
+export function useReportAnalyticsAge() {
+  const { syncedAt, stale } = useDashboardAnalytics();
+  useReportDataAge(syncedAt, stale);
 }

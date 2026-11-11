@@ -5,7 +5,17 @@ import type { MutationResult, NutritionDaySummary, NutritionWeekDay, TaskDateKey
 import { getTodayDateKey } from "@/lib/features/date/today-key";
 import { fetchNutritionDay, fetchNutritionWeek } from "@/lib/features/nutrition/services/client";
 import { clampNutritionDay, nutritionDayNav, shiftNutritionDay } from "@/lib/features/nutrition/view-model";
+import { isOnline, onReconnect } from "@/lib/offline/connectivity";
+import { ONLINE_REQUIRED_MESSAGE } from "@/lib/offline/messages";
+import { readCache, writeCache } from "@/lib/offline/read-cache";
+import { useReportDataAge } from "@/lib/offline/use-offline";
 import { createClient } from "@/lib/supabase/client";
+
+// Çevrimdışı okuma (lib/offline/read-cache.ts): okunan gün ve 7 günlük özet cihazda saklanır. Görünen gün henüz
+// gösterilmiyorsa önce önbellekteki hâli gelir; ağdan okunamazsa önbellekteki veri bayat olarak kalır ve hata notu
+// çevrimdışıyken gösterilmez (kabuktaki şerit "Son güncelleme …" der).
+const dayCacheKey = (day: TaskDateKey) => `nutrition:day:${day}`;
+const weekCacheKey = (endDate: TaskDateKey) => `nutrition:week:${endDate}`;
 
 const DAY_CHECK_INTERVAL_MS = 60_000;
 /** Önceden okunan komşu gün bu süreden yeniyse yeniden okunmaz (gün seçilince yine arka planda tazelenir). */
@@ -30,6 +40,11 @@ type NutritionDayState = {
   loading: boolean;
   dayError: string;
   weekError: boolean;
+  /** `day` verisinin sunucudan alındığı an (Date.now(); önbellekten gösteriliyorsa önbelleğe yazıldığı an). */
+  daySyncedAt: number | null;
+  weekSyncedAt: number | null;
+  /** Son okuma düştü ya da veri önbellekten: bayat olabilir. */
+  stale: boolean;
 };
 
 type CachedDay = { day: NutritionDaySummary; fetchedAt: number };
@@ -71,6 +86,9 @@ export function useNutritionDay({ includeWeek = false, prefetch = false }: { inc
     loading: true,
     dayError: "",
     weekError: false,
+    daySyncedAt: null,
+    weekSyncedAt: null,
+    stale: false,
   }));
 
   const prefetchNeighbors = useCallback((dayKey: TaskDateKey, todayKey: TaskDateKey) => {
@@ -109,20 +127,54 @@ export function useNutritionDay({ includeWeek = false, prefetch = false }: { inc
       const generation = cacheGeneration.current;
       const fetchedAt = performance.now();
       const supabase = createClient();
+
+      // Önbellek: görünen gün (ya da bugünün haftası) henüz gösterilmiyorsa cihazdaki son hâli ağ cevabından önce gelir.
+      // Önbellekten gelen günün okuma anı 0'dır: bekleyen su işlemleri ona yansımış sayılmaz.
+      let networkDone = false;
+      const cachedDay = readCache<NutritionDaySummary>(dayCacheKey(dayKey));
+      const cachedWeek = withWeek ? readCache<NutritionWeekDay[]>(weekCacheKey(todayKey)) : Promise.resolve(null);
+      void Promise.all([cachedDay, cachedWeek]).then(([dayEntry, weekEntry]) => {
+        if (networkDone) return;
+        setState((current) => {
+          const next = { ...current };
+          let changed = false;
+          if (dayEntry && dayRequest === latestDayRequest.current && current.dayKey !== dayKey) {
+            Object.assign(next, { todayKey, dayKey, day: dayEntry.data, dayFetchedAt: 0, loading: false, daySyncedAt: dayEntry.savedAt });
+            changed = true;
+          }
+          if (weekEntry && weekRequest === latestWeekRequest.current && current.weekKey !== todayKey) {
+            Object.assign(next, { week: weekEntry.data, weekKey: todayKey, weekSyncedAt: weekEntry.savedAt });
+            changed = true;
+          }
+          return changed ? next : current;
+        });
+      });
+
       const [dayResult, weekResult] = await Promise.all([
         fetchNutritionDay(supabase, dayKey),
         withWeek ? fetchNutritionWeek(supabase, todayKey) : Promise.resolve(null),
       ]);
+      networkDone = true;
+      const readAt = Date.now();
 
       if (dayResult.status === "ready" && generation === cacheGeneration.current) {
         cacheRef.current.set(dayKey, { day: dayResult.data, fetchedAt });
       }
+      if (dayResult.status === "ready") void writeCache(dayCacheKey(dayKey), dayResult.data, readAt);
+      if (weekResult?.status === "ready") void writeCache(weekCacheKey(todayKey), weekResult.data, readAt);
 
       // Geç dönen eski istek yeni veriyi ezmez (gün ve hafta ayrı ayrı).
       const dayCurrent = dayRequest === latestDayRequest.current;
       const weekCurrent = weekResult !== null && weekRequest === latestWeekRequest.current;
       if (!dayCurrent && !weekCurrent) return;
       if (dayCurrent && dayResult.status === "ready") loadedTodayKey.current = todayKey;
+
+      // Okunamayan gün ve hafta için önbellekteki hâl (varsa).
+      const [dayEntry, weekEntry] = await Promise.all([
+        dayResult.status === "ready" ? null : cachedDay,
+        weekResult && weekResult.status !== "ready" ? cachedWeek : null,
+      ]);
+      const offline = !isOnline();
 
       setState((current) => {
         const next = { ...current };
@@ -131,10 +183,17 @@ export function useNutritionDay({ includeWeek = false, prefetch = false }: { inc
             next.week = weekResult.data;
             next.weekKey = todayKey;
             next.weekError = false;
+            next.weekSyncedAt = readAt;
+          } else if (current.weekKey !== todayKey && weekEntry) {
+            // Okunamadı: bugünün haftası önbellekte varsa o gösterilir (bayat).
+            next.week = weekEntry.data;
+            next.weekKey = todayKey;
+            next.weekSyncedAt = weekEntry.savedAt;
+            next.weekError = !offline;
           } else {
             // Okunamadıysa aynı günün eski özeti kalır; gün değiştiyse önceki günün haftası gösterilmez.
             if (current.weekKey !== todayKey) next.week = null;
-            next.weekError = true;
+            next.weekError = !(offline && next.week);
           }
         }
         if (dayCurrent) {
@@ -145,10 +204,20 @@ export function useNutritionDay({ includeWeek = false, prefetch = false }: { inc
             next.day = dayResult.data;
             next.dayFetchedAt = fetchedAt;
             next.dayError = "";
+            next.daySyncedAt = readAt;
+            next.stale = false;
           } else {
-            // Eldeki veri aynı günündeyse gösterilmeye devam eder (ekranda kompakt not); başka günündeyse `day` null
-            // kalır ve ekran hatayı "Tekrar dene" ile gösterir.
-            next.dayError = dayResult.status === "error" ? dayResult.error : dayResult.reason;
+            if (current.dayKey !== dayKey && dayEntry) {
+              next.dayKey = dayKey;
+              next.day = dayEntry.data;
+              next.dayFetchedAt = 0;
+              next.daySyncedAt = dayEntry.savedAt;
+            }
+            const showing = next.dayKey === dayKey && next.day !== null;
+            next.stale = showing;
+            // Eldeki veri aynı günündeyse gösterilmeye devam eder (çevrimiçiyse ekranda kompakt not; çevrimdışıyken not
+            // yok, şerit söyler); başka günündeyse `day` null kalır ve ekran hatayı "Tekrar dene" ile gösterir.
+            next.dayError = offline && showing ? "" : dayResult.status === "error" ? dayResult.error : dayResult.reason;
           }
         }
         return next;
@@ -171,9 +240,12 @@ export function useNutritionDay({ includeWeek = false, prefetch = false }: { inc
     }, DAY_CHECK_INTERVAL_MS);
 
     document.addEventListener("visibilitychange", handleVisibility);
+    // Bağlantı geri gelince çevrimdışıyken gösterilen bayat gün tazelenir.
+    const offReconnect = onReconnect(() => void reload());
     return () => {
       document.removeEventListener("visibilitychange", handleVisibility);
       window.clearInterval(interval);
+      offReconnect();
     };
   }, [reload]);
 
@@ -208,7 +280,9 @@ export function useNutritionDay({ includeWeek = false, prefetch = false }: { inc
   );
 
   const runMutation = useCallback(
-    async <T>(mutation: NutritionMutation<T>, { reload: reloadAfter = true }: MutationOptions = {}) => {
+    async <T>(mutation: NutritionMutation<T>, { reload: reloadAfter = true }: MutationOptions = {}): Promise<MutationResult<T>> => {
+      // Öğün, kilo ve hedef yazmaları internet ister (çevrimdışı kuyrukta yalnız su vardır, water-queue.ts).
+      if (!isOnline()) return { ok: false, error: ONLINE_REQUIRED_MESSAGE };
       // Yazmanın günü çağrı anındaki seçimdir; cevap gelmeden gün değişse de kayıt seçilen güne gider.
       const result = await mutation(createClient(), selectedRef.current ?? getTodayDateKey());
       if (result.ok) {
@@ -224,6 +298,12 @@ export function useNutritionDay({ includeWeek = false, prefetch = false }: { inc
 
   const viewKey = state.selectedKey ?? state.todayKey;
   const current = state.dayKey === viewKey;
+
+  // Gösterilen günün ve haftanın yaşı kabuktaki şeride bildirilir ("Son güncelleme …"); ikisinden eskisi sayılır.
+  const syncedTimes = [current ? state.daySyncedAt : null, includeWeek ? state.weekSyncedAt : null].filter(
+    (time): time is number => time !== null,
+  );
+  useReportDataAge(syncedTimes.length ? Math.min(...syncedTimes) : null, current && state.stale);
 
   return {
     todayKey: state.todayKey,

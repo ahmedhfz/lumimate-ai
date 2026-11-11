@@ -3,12 +3,22 @@ import {
   TASK_COLORS,
   TASK_PRIORITIES,
   TASK_STATUSES,
+  isIsoWeekday,
   isTaskDateKey,
+  isTaskRecurrenceKind,
+  normalizeRecurrenceRule,
   normalizeTaskCategory,
 } from "@lumimate/shared";
 import { categoryDefaultColor } from "@/lib/features/tasks/constants";
 import { sortTasksByTime } from "@/lib/features/tasks/selectors";
-import type { AppTask, TaskColor, TaskPriority, TaskScope, TaskStatus } from "@/lib/features/tasks/types";
+import type {
+  AppTask,
+  TaskColor,
+  TaskPriority,
+  TaskRecurrenceInfo,
+  TaskScope,
+  TaskStatus,
+} from "@/lib/features/tasks/types";
 
 export { defaultTaskLabels } from "@/lib/features/tasks/constants";
 
@@ -29,7 +39,34 @@ export type TaskRow = {
 export type TaskListRow = TaskRow & {
   category: string;
   color: string | null;
+  // Tekrar bilgisi (list_tasks_in_date_range). Eski RPC sürümü bunları döndürmez: yoksa görev normaldir.
+  recurrence_id?: string | null;
+  occurrence_date?: string | null;
+  recurrence_kind?: string | null;
+  recurrence_weekdays?: number[] | null;
+  recurrence_month_day?: number | null;
+  recurrence_ends_on?: string | null;
+  recurrence_active?: boolean | null;
 };
+
+/** Satırın tekrar özeti; tekrarlı olmayan (ya da tanınmayan türde) satırda null. */
+export function mapTaskRecurrence(row: TaskListRow): TaskRecurrenceInfo | null {
+  if (!row.recurrence_id || !isTaskRecurrenceKind(row.recurrence_kind)) return null;
+  const endsOn = row.recurrence_ends_on ?? "";
+  const occurrenceDate = row.occurrence_date ?? "";
+  const rule = normalizeRecurrenceRule({
+    kind: row.recurrence_kind,
+    weekdays: (row.recurrence_weekdays ?? []).filter(isIsoWeekday),
+    monthDay: row.recurrence_month_day ?? null,
+    endsOn: isTaskDateKey(endsOn) ? endsOn : null,
+  });
+  return {
+    ...rule,
+    id: row.recurrence_id,
+    active: row.recurrence_active !== false,
+    occurrenceDate: isTaskDateKey(occurrenceDate) ? occurrenceDate : null,
+  };
+}
 
 export function getTaskScope(category: string): TaskScope {
   if (category === "Sağlık") return "health";
@@ -65,7 +102,14 @@ function formatDbTime(value: string | null, fallback: string) {
 }
 
 export function mapTaskListRows(rows: TaskListRow[]): AppTask[] {
-  return sortTasksByTime(rows.map((row) => mapTaskRow(row, row.category, row.color)));
+  return sortTasksByTime(
+    rows.map((row) => {
+      const task = mapTaskRow(row, row.category, row.color);
+      const recurrence = mapTaskRecurrence(row);
+      // Normal görevin nesne biçimi değişmez (alan yalnız tekrarlı örnekte vardır).
+      return recurrence ? { ...task, recurrence } : task;
+    }),
+  );
 }
 
 function mapTaskRow(task: TaskRow, categoryValue?: string | null, colorValue?: string | null): AppTask {

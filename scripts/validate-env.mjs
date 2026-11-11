@@ -46,13 +46,40 @@ const forbiddenPublicKeys = [
   "NEXT_PUBLIC_GOOGLE_CALENDAR_CLIENT_SECRET",
   "NEXT_PUBLIC_INTEGRATION_TOKEN_KEY",
   "NEXT_PUBLIC_INTEGRATION_TOKEN_KEY_PREVIOUS",
+  "NEXT_PUBLIC_VAPID_PRIVATE_KEY",
+  "NEXT_PUBLIC_PUSH_DISPATCH_SECRET",
   "EXPO_PUBLIC_ANTHROPIC_API_KEY",
   "EXPO_PUBLIC_SENTRY_AUTH_TOKEN",
   "EXPO_PUBLIC_SUPABASE_SERVICE_ROLE_KEY",
   "EXPO_PUBLIC_GOOGLE_CALENDAR_CLIENT_SECRET",
   "EXPO_PUBLIC_INTEGRATION_TOKEN_KEY",
   "EXPO_PUBLIC_INTEGRATION_TOKEN_KEY_PREVIOUS",
+  "EXPO_PUBLIC_VAPID_PRIVATE_KEY",
+  "EXPO_PUBLIC_PUSH_DISPATCH_SECRET",
 ];
+
+// Hatırlatma bildirimleri (web push) opsiyoneldir: hiçbiri yoksa özellik kapalıdır. Biri tanımlıysa hepsi gerekir.
+// VAPID_PRIVATE_KEY ve PUSH_DISPATCH_SECRET yalnız sunucudadır; subject kişisel e-posta olarak repoya yazılmaz.
+const pushKeys = ["NEXT_PUBLIC_VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "PUSH_DISPATCH_SECRET"];
+const definedPushKeys = pushKeys.filter((key) => process.env[key]?.trim());
+
+if (definedPushKeys.length > 0) {
+  for (const key of pushKeys) {
+    if (!definedPushKeys.includes(key)) {
+      problems.push(`Bildirim env'i eksik (biri tanımlıysa hepsi gerekir): ${key}`);
+    }
+  }
+
+  const subject = process.env.VAPID_SUBJECT?.trim();
+  if (subject && !/^(mailto:|https:\/\/)/.test(subject)) {
+    problems.push("VAPID_SUBJECT mailto: ya da https:// ile başlamalıdır");
+  }
+
+  const dispatchSecret = process.env.PUSH_DISPATCH_SECRET?.trim();
+  if (dispatchSecret && dispatchSecret.length < 32) {
+    problems.push("PUSH_DISPATCH_SECRET en az 32 karakter olmalıdır");
+  }
+}
 
 for (const key of forbiddenPublicKeys) {
   if (process.env[key]?.trim()) {

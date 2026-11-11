@@ -206,6 +206,79 @@ test("noktalı ifade ek alınca belirsizlikten çıkar", () => {
   assert.equal(parse("10.10 görüşme").time, null);
 });
 
+// --- Bağlantılar (paylaşılan başlık) ----------------------------------------------------------------------------------
+
+test("bağlantının içi ayrıştırılmaz: tarih benzeri yol, ?t=14:30, # ve www", () => {
+  for (const text of [
+    "Tarif https://site.com/2026/11/05/haber?t=14:30",
+    "Video https://youtu.be/abc?t=14:30",
+    "Plan https://example.com/takvim#cuma-14:00",
+    "Haber https://example.com/2026/11/05/yarin-aksam-9da",
+    "https://example.com/5/11/2026",
+    "Oku www.site.com/12/11/haber/saat-9",
+    "HTTPS://SITE.COM/5.11.2026/14.30",
+    "Toplantı notu http://intranet/2026-11-05/14:30-15:30-kayit",
+  ]) {
+    const result = parse(text);
+    assert.deepEqual([result.date, result.time], [null, null], text);
+    assert.equal(result.title, text, "bağlantı ve başlık olduğu gibi kalır");
+  }
+});
+
+test("bağlantı + gerçek tarih/saat: bağlantı dışı ayrıştırılır, bağlantı başlıkta aynen kalır", () => {
+  assert.deepEqual(parse("Yarın 14:30 toplantı https://meet.example.com/abc-2026-11-05?t=09:00"), {
+    date: "2026-11-03",
+    dateText: "Yarın",
+    time: "14:30",
+    timeText: "14:30",
+    title: "Toplantı https://meet.example.com/abc-2026-11-05?t=09:00",
+  });
+  // Bağlantıdan sonra gelen ifade de bulunur.
+  assert.deepEqual(parse("https://example.com/5/11 cuma 9'da oku"), {
+    date: "2026-11-06",
+    dateText: "cuma",
+    time: "09:00",
+    timeText: "9'da",
+    title: "https://example.com/5/11 oku",
+  });
+});
+
+test("parantezli ve birden çok bağlantı: yalnız bağlantı dışındaki ifade alınır", () => {
+  assert.deepEqual(parse("Makale (https://tr.wikipedia.org/wiki/Ankara_(il)#5/11) yarın 9'da"), {
+    date: "2026-11-03",
+    dateText: "yarın",
+    time: "09:00",
+    timeText: "9'da",
+    title: "Makale (https://tr.wikipedia.org/wiki/Ankara_(il)#5/11)",
+  });
+  assert.deepEqual(parse("https://a.com/5/11 ve https://b.com/?saat=10:30 cuma 14:30 toplantı"), {
+    date: "2026-11-06",
+    dateText: "cuma",
+    time: "14:30",
+    timeText: "14:30",
+    title: "https://a.com/5/11 ve https://b.com/?saat=10:30 toplantı",
+  });
+});
+
+test("bağlantı tarih ile gün bölümünü bitiştirmez; kelime içindeki 'www.' bağlantı sayılmaz", () => {
+  // "yarın akşam" bitişikken saat; araya bağlantı girince gün bölümü tek başına kalır.
+  assert.equal(parse("yarın https://x.com/a akşam").time, null);
+  assert.equal(parse("yarın https://x.com/a akşam").date, "2026-11-03");
+  // Bağlantı olmayan "https" sözcüğü ve kelime içindeki "www." metindir.
+  assert.equal(parse("https ayarını kontrol et yarın").date, "2026-11-03");
+  assert.equal(parse("awww.5/11 doktor").date, "2026-11-05");
+});
+
+test("form: paylaşılan başlığı düzenlemek tarih/saat uygulamaz, bağlantı kaydedilen adda bozulmaz", () => {
+  const shared = "Tarif https://site.com/2026/11/05/haber?t=14:30";
+  let state = createFormState(formValues({ title: shared }));
+  for (const suffix of [" ", " d", " de", " dene"]) state = withTitle(state, `${shared}${suffix}`, MON);
+  assert.equal(state.values.dueDate, MON);
+  assert.deepEqual([state.values.startTime, state.values.endTime], ["18:00", "19:00"]);
+  assert.deepEqual(appliedTokens(state, MON), []);
+  assert.equal(effectiveTitle(state, MON), `${shared} dene`);
+});
+
 // --- Metinden çıkarma ----------------------------------------------------------------------------------------------------
 
 test("stripQuickTokens boşlukları ve uçta kalan noktalamayı toparlar", () => {

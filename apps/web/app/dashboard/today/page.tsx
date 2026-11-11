@@ -37,6 +37,7 @@ import { clearFirstTaskSuggestion, readFirstTaskSuggestion } from "@/lib/onboard
 import { getTodayDateKey, type AppTask, type TaskFormValues } from "@/lib/task-data";
 import {
   useDashboardAnalytics,
+  useReportAnalyticsAge,
   useDashboardDefaultTaskRange,
   useDashboardProfile,
   useDashboardTasks,
@@ -51,6 +52,8 @@ export default function TodayPage() {
   const titleId = useId();
   const profile = useDashboardProfile();
   const { analytics, loading: analyticsLoading } = useDashboardAnalytics();
+  // Seri ve XP gösterildiği için verinin yaşı çevrimdışı şeridine bildirilir ("Son güncelleme …").
+  useReportAnalyticsAge();
   const {
     tasks,
     todayRangeTasks,
@@ -219,7 +222,8 @@ export default function TodayPage() {
   const postponeMissed = async () => {
     if (postponing) return;
     setPostponing("missed");
-    const moved = await postponeTasks(missed);
+    // Tekrarlayan görev toplu taşınmaz: kaçan tekrar birikmez, sıradaki gününde yenisi gelir.
+    const moved = await postponeTasks(missed.filter((task) => !task.recurrence));
     setPostponing(null);
     if (moved > 0) setMissedOpen(false);
   };

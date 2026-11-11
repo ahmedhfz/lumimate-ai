@@ -782,6 +782,59 @@ export type Database = {
           },
         ]
       }
+      notification_preferences: {
+        Row: {
+          created_at: string
+          daily_summary: boolean
+          daily_summary_time: string
+          quiet_end: string
+          quiet_hours: boolean
+          quiet_start: string
+          streak_warning: boolean
+          streak_warning_time: string
+          task_reminders: boolean
+          timezone: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          daily_summary?: boolean
+          daily_summary_time?: string
+          quiet_end?: string
+          quiet_hours?: boolean
+          quiet_start?: string
+          streak_warning?: boolean
+          streak_warning_time?: string
+          task_reminders?: boolean
+          timezone?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          daily_summary?: boolean
+          daily_summary_time?: string
+          quiet_end?: string
+          quiet_hours?: boolean
+          quiet_start?: string
+          streak_warning?: boolean
+          streak_warning_time?: string
+          task_reminders?: boolean
+          timezone?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_preferences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       nutrition_profiles: {
         Row: {
           activity_level: string
@@ -976,6 +1029,50 @@ export type Database = {
           },
         ]
       }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          failure_count: number
+          id: string
+          last_success_at: string | null
+          p256dh: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          failure_count?: number
+          id?: string
+          last_success_at?: string | null
+          p256dh: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          failure_count?: number
+          id?: string
+          last_success_at?: string | null
+          p256dh?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_subscriptions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ranks: {
         Row: {
           created_at: string
@@ -1135,6 +1232,77 @@ export type Database = {
           },
         ]
       }
+      task_recurrences: {
+        Row: {
+          category: string
+          color: string
+          created_at: string
+          description: string | null
+          end_time: string | null
+          ends_on: string | null
+          id: string
+          kind: string
+          month_day: number | null
+          priority: string
+          start_time: string | null
+          starts_on: string
+          stopped_at: string | null
+          timezone: string
+          title: string
+          updated_at: string
+          user_id: string
+          weekdays: number[] | null
+        }
+        Insert: {
+          category: string
+          color: string
+          created_at?: string
+          description?: string | null
+          end_time?: string | null
+          ends_on?: string | null
+          id?: string
+          kind: string
+          month_day?: number | null
+          priority: string
+          start_time?: string | null
+          starts_on: string
+          stopped_at?: string | null
+          timezone?: string
+          title: string
+          updated_at?: string
+          user_id: string
+          weekdays?: number[] | null
+        }
+        Update: {
+          category?: string
+          color?: string
+          created_at?: string
+          description?: string | null
+          end_time?: string | null
+          ends_on?: string | null
+          id?: string
+          kind?: string
+          month_day?: number | null
+          priority?: string
+          start_time?: string | null
+          starts_on?: string
+          stopped_at?: string | null
+          timezone?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+          weekdays?: number[] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_recurrences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tasks: {
         Row: {
           completed_at: string | null
@@ -1146,7 +1314,9 @@ export type Database = {
           focus_level: string | null
           goal_id: string | null
           id: string
+          occurrence_date: string | null
           priority: string
+          recurrence_id: string | null
           sort_order: number
           source: string
           start_time: string | null
@@ -1166,7 +1336,9 @@ export type Database = {
           focus_level?: string | null
           goal_id?: string | null
           id?: string
+          occurrence_date?: string | null
           priority?: string
+          recurrence_id?: string | null
           sort_order?: number
           source?: string
           start_time?: string | null
@@ -1186,7 +1358,9 @@ export type Database = {
           focus_level?: string | null
           goal_id?: string | null
           id?: string
+          occurrence_date?: string | null
           priority?: string
+          recurrence_id?: string | null
           sort_order?: number
           source?: string
           start_time?: string | null
@@ -1202,6 +1376,13 @@ export type Database = {
             columns: ["goal_id", "user_id"]
             isOneToOne: false
             referencedRelation: "goals"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "tasks_recurrence_id_user_id_fkey"
+            columns: ["recurrence_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "task_recurrences"
             referencedColumns: ["id", "user_id"]
           },
           {
@@ -1514,6 +1695,22 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      add_water_log_with_id: {
+        Args: { p_amount_ml: number; p_log_id: string; p_logged_on: string }
+        Returns: {
+          amount_ml: number
+          created_at: string
+          id: string
+          logged_on: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "water_logs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       ai_claim_tool_call: {
         Args: { p_from: string; p_id: string; p_to: string }
         Returns: {
@@ -1663,6 +1860,19 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      claim_push_deliveries: {
+        Args: { p_limit?: number; p_secret: string }
+        Returns: {
+          attempt: number
+          auth: string
+          delivery_id: number
+          endpoint: string
+          facts: Json
+          kind: string
+          p256dh: string
+          ttl_seconds: number
+        }[]
+      }
       complete_onboarding: {
         Args: {
           p_answers: Json
@@ -1676,6 +1886,41 @@ export type Database = {
         Returns: Json
       }
       consume_ai_daily_usage: { Args: never; Returns: Json }
+      create_recurring_task: {
+        Args: {
+          p_category: string
+          p_color: string
+          p_description: string | null
+          p_end_time: string | null
+          p_ends_on: string | null
+          p_kind: string
+          p_month_day: number | null
+          p_priority: string
+          p_start_date: string
+          p_start_time: string | null
+          p_title: string
+          p_weekdays: number[] | null
+        }
+        Returns: {
+          occurrence_date: string
+          recurrence_id: string
+          task_id: string
+        }[]
+      }
+      create_task_with_id: {
+        Args: {
+          p_category: string
+          p_color: string
+          p_description: string | null
+          p_due_date: string | null
+          p_end_time: string | null
+          p_priority: string
+          p_start_time: string | null
+          p_task_id: string
+          p_title: string
+        }
+        Returns: string
+      }
       create_task_with_label: {
         Args: {
           p_category: string
@@ -1692,16 +1937,39 @@ export type Database = {
       delete_food: { Args: { p_food_id: string }; Returns: undefined }
       delete_google_calendar_connection: { Args: never; Returns: boolean }
       delete_meal_entry: { Args: { p_entry_id: string }; Returns: undefined }
+      delete_push_subscription: {
+        Args: { p_endpoint: string }
+        Returns: boolean
+      }
       delete_task_with_progress: {
         Args: { p_task_id: string }
         Returns: undefined
       }
       delete_water_log: { Args: { p_log_id: string }; Returns: undefined }
       delete_weight_log: { Args: { p_logged_on: string }; Returns: undefined }
+      enqueue_test_push: { Args: { p_endpoint: string }; Returns: number }
+      ensure_recurring_tasks: {
+        Args: { p_from: string; p_to: string }
+        Returns: number
+      }
       get_ai_usage: { Args: never; Returns: Json }
       get_google_calendar_credentials: { Args: never; Returns: Json }
       get_google_calendar_status: { Args: never; Returns: Json }
-      get_nutrition_day: { Args: { p_day: string }; Returns: Json }
+      get_notification_preferences: {
+        Args: never
+        Returns: {
+          daily_summary: boolean
+          daily_summary_time: string
+          quiet_end: string
+          quiet_hours: boolean
+          quiet_start: string
+          streak_warning: boolean
+          streak_warning_time: string
+          task_reminders: boolean
+          timezone: string
+        }[]
+      }
+      get_nutrition_day:{ Args: { p_day: string }; Returns: Json }
       get_nutrition_week: {
         Args: { p_end_date: string }
         Returns: {
@@ -1742,7 +2010,14 @@ export type Database = {
           due_date: string
           end_time: string | null
           id: string
+          occurrence_date: string | null
           priority: string
+          recurrence_active: boolean | null
+          recurrence_ends_on: string | null
+          recurrence_id: string | null
+          recurrence_kind: string | null
+          recurrence_month_day: number | null
+          recurrence_weekdays: number[] | null
           start_time: string | null
           status: string
           title: string
@@ -1766,6 +2041,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      report_push_deliveries: {
+        Args: { p_results: Json; p_secret: string }
+        Returns: number
+      }
       resolve_ai_daily_limit: { Args: { p_role: string }; Returns: number }
       restore_task_with_progress: {
         Args: { p_task_id: string }
@@ -1784,6 +2063,10 @@ export type Database = {
       set_task_completion: {
         Args: { p_completed: boolean; p_task_id: string }
         Returns: undefined
+      }
+      stop_task_recurrence: {
+        Args: { p_recurrence_id: string }
+        Returns: number
       }
       track_product_event: {
         Args: {
@@ -1832,6 +2115,46 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      update_notification_preferences: {
+        Args: {
+          p_daily_summary: boolean
+          p_daily_summary_time: string
+          p_quiet_end: string
+          p_quiet_hours: boolean
+          p_quiet_start: string
+          p_streak_warning: boolean
+          p_streak_warning_time: string
+          p_task_reminders: boolean
+        }
+        Returns: {
+          daily_summary: boolean
+          daily_summary_time: string
+          quiet_end: string
+          quiet_hours: boolean
+          quiet_start: string
+          streak_warning: boolean
+          streak_warning_time: string
+          task_reminders: boolean
+          timezone: string
+        }[]
+      }
+      update_task_recurrence: {
+        Args: {
+          p_category: string
+          p_color: string
+          p_description: string | null
+          p_end_time: string | null
+          p_ends_on: string | null
+          p_kind: string
+          p_month_day: number | null
+          p_priority: string
+          p_recurrence_id: string
+          p_start_time: string | null
+          p_title: string
+          p_weekdays: number[] | null
+        }
+        Returns: undefined
       }
       update_task_with_label: {
         Args: {
@@ -1932,6 +2255,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      upsert_push_subscription: {
+        Args: { p_auth: string; p_endpoint: string; p_p256dh: string }
+        Returns: undefined
       }
       upsert_weight_log: {
         Args: { p_logged_on: string; p_weight_kg: number }

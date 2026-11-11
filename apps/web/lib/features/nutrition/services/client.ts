@@ -12,6 +12,7 @@ import type {
   TaskDateKey,
 } from "@lumimate/shared";
 import { getNutritionErrorMessage } from "@/lib/features/nutrition/errors";
+import { classifyRpcFailure, type SendResult } from "@/lib/offline/failure";
 import type { MealDraftValues } from "@/lib/features/nutrition/meal-draft";
 import type { LibraryFood } from "@/lib/features/nutrition/view-model";
 
@@ -294,6 +295,40 @@ export async function deleteWaterLog(supabase: SupabaseAppClient, logId: string)
   const { error } = await supabase.rpc("delete_water_log", { p_log_id: logId });
 
   if (error && error.code !== "P0002") return { ok: false, error: getNutritionErrorMessage(error, "Su kaydı geri alınamadı.") };
+  return { ok: true, data: undefined };
+}
+
+/**
+ * Çevrimdışı kuyruğun su eklemesi: kayıt istemcinin ürettiği kimlikle yazılır (`add_water_log_with_id`); aynı kimlikle
+ * yeniden deneme ikinci kayıt üretmez. Hata türü kuyruğun kararı içindir (lib/offline/failure.ts).
+ */
+export async function addWaterLogWithId(
+  supabase: SupabaseAppClient,
+  logId: string,
+  day: TaskDateKey,
+  amountMl: number,
+): Promise<SendResult<string>> {
+  const { data, error, status } = await supabase.rpc("add_water_log_with_id", {
+    p_log_id: logId,
+    p_logged_on: day,
+    p_amount_ml: amountMl,
+  });
+
+  if (error) {
+    // 23505 burada barkod değil, başka kullanıcının kimliği: genel metin.
+    const message = error.code === "23505" ? "Su kaydedilemedi." : getNutritionErrorMessage(error, "Su kaydedilemedi.");
+    return { ok: false, error: message, kind: classifyRpcFailure(error, status) };
+  }
+  return { ok: true, data: typeof data?.id === "string" ? data.id : logId };
+}
+
+/** Kuyruğun su silmesi. Kayıt zaten yoksa (P0002) istenen sonuç oluşmuştur, başarı sayılır. */
+export async function removeWaterLog(supabase: SupabaseAppClient, logId: string): Promise<SendResult<void>> {
+  const { error, status } = await supabase.rpc("delete_water_log", { p_log_id: logId });
+
+  if (error && error.code !== "P0002") {
+    return { ok: false, error: getNutritionErrorMessage(error, "Su kaydı geri alınamadı."), kind: classifyRpcFailure(error, status) };
+  }
   return { ok: true, data: undefined };
 }
 
