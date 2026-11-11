@@ -23,6 +23,8 @@ type ProgressOrbProps = {
   glassy?: boolean;
 };
 
+// Bugün'ün imza görseli; özgün hâliyle korunur (cam küre, parlama, çevre işaretleri). Kürenin kenar ve parlama
+// renkleri genel cam token'larından bağımsızdır (today.module.css): cam malzemeleri sakinleşse de küre aynı kalır.
 // P2/P3 sıvı küre: 224 px kutu, çevrede görev işaretleri, 176 px küre içinde iki dalga katmanı ve yüzde etiketi.
 // Görev sayısı çevredeki işaretlerde görünür; "x / y görev" yalnız ekran okuyucuya yazılır (aynı bilgi iki kez yok).
 export function ProgressOrb({
@@ -62,7 +64,7 @@ export function ProgressOrb({
           aria-hidden="true"
           className="absolute left-[24px] top-[24px] h-[176px] w-[176px] rounded-full"
           style={{
-            border: "2px solid var(--glass-hi)",
+            border: "2px solid rgba(255, 255, 255, 0.9)",
             boxShadow: "0 0 24px rgba(109, 74, 255, 0.5)",
             animation: "lmPulse 1100ms var(--ease-premium) both",
           }}
@@ -116,10 +118,7 @@ export function ProgressOrb({
           />
           <div className="absolute inset-0 grid place-items-center">
             {status === "ready" ? (
-              <p
-                className={cn("glass-tint m-0 rounded-[22px] px-[16px] py-[6px]", styles.orbLabel)}
-                style={{ boxShadow: "inset 0 1px 0 var(--glass-hi), 0 8px 20px -8px rgba(65, 40, 130, 0.35)" }}
-              >
+              <p className={cn("m-0 rounded-[22px] px-[16px] py-[6px]", styles.orbLabel)}>
                 <span aria-hidden="true" className="block text-lm-display font-semibold">
                   %<CountUp value={ready ? percent : 0} />
                 </span>

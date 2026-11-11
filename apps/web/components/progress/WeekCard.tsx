@@ -1,20 +1,29 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { SolarIcon } from "@/components/icons/solar";
-import { Button, useLmReducedMotion } from "@/components/ui/glass";
+import { Button, LiquidTube, useLmReducedMotion } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import { ProgressCard } from "./ProgressCard";
 import { daySummary, type WeekSummary } from "./progress-model";
 import { useEntryReady } from "./use-entry-ready";
 import styles from "./progress.module.css";
 
-// "Son 7 gün" kartı (P2/P3 "Haftalık rapor"): tamamlanan görev, tamamlama oranı, en verimli gün ve günlük çubuklar.
-// Hiç görev tamamlanmadıysa sayı kutuları yerine tek satır durum ve görev ekleme eylemi yazılır (oran ve en verimli gün o
-// zaman tanımsızdır; "–" yer tutucusu gösterilmez). Çubuk sayısı yalnız görev tamamlanan günde yazılır.
+// "Son 7 gün" kartı: tamamlanan görev, tamamlama oranı, en verimli gün (ince çizgiyle ayrılmış üç sütun) ve günlük
+// çubuklar. Çubuklar cam tüptür (Beslenme'deki haftalık grafikle aynı dil): içindeki sıvı o gün tamamlanan görevler;
+// bugünün ve açık günün sıvısı dolu mor, diğerleri soluk mor. Hiç görev tamamlanmadıysa sayılar yerine tek satır durum
+// ve görev ekleme eylemi yazılır (oran ve en verimli gün o zaman tanımsızdır; "–" yer tutucusu gösterilmez) ve tüpler
+// kısa, boş durur. Gün sayısı yalnız görev tamamlanan günde, tüpün üstünde yazılır.
 // Çubuklar düğmedir: dokunma, tıklama ya da Enter/Boşluk o günün kısa özetini çubukların altında açar/kapatır (açılır
 // bölüm, aria-expanded); Esc kapatır. Özet Plan'da o güne gider.
+/** Tüpteki sıvı yüzdesi. En yoğun gün tüpün %90'ına çıkar (üstte cam görünür kalır); tek görevlik gün de görünür bir
+ *  damla bırakır (yuvarlak dipte kaybolmasın). */
+function liquidPercent(completed: number, scaleMax: number) {
+  if (completed <= 0 || scaleMax <= 0) return 0;
+  return Math.max(16, Math.min(90, (completed / scaleMax) * 90));
+}
+
 export function WeekCard({
   week,
   onAddTask,
@@ -56,22 +65,26 @@ export function WeekCard({
   };
 
   return (
-    <ProgressCard aria-labelledby={titleId} className={cn(styles.week, "lm-rise", styles.rise3, className)}>
+    <ProgressCard
+      aria-labelledby={titleId}
+      data-empty={week.completed === 0 || undefined}
+      className={cn(styles.week, "lm-rise", styles.rise3, className)}
+    >
       <h2 id={titleId} className="lm-h2">
         Son 7 gün
       </h2>
 
       {week.completed > 0 && week.completionRate !== null && week.best ? (
         <ul className={styles.stats}>
-          <li className={cn("glass-tint", styles.stat)}>
+          <li className={styles.stat}>
             <p className={styles.statValue}>{week.completed}</p>
             <p className={styles.statLabel}>görev</p>
           </li>
-          <li className={cn("glass-tint", styles.stat)}>
+          <li className={styles.stat}>
             <p className={styles.statValue}>%{week.completionRate}</p>
             <p className={styles.statLabel}>tamamlanma</p>
           </li>
-          <li className={cn("glass-tint", styles.stat)}>
+          <li className={styles.stat}>
             <p aria-hidden="true" className={styles.statValue}>
               {week.best.short}
             </p>
@@ -93,7 +106,11 @@ export function WeekCard({
       )}
 
       <div className={styles.barsWrap} onKeyDown={handleKeyDown}>
-        <ol className={styles.bars} aria-label="Günlere göre tamamlanan görevler">
+        <ol
+          className={styles.bars}
+          data-empty={week.completed === 0 || undefined}
+          aria-label="Günlere göre tamamlanan görevler"
+        >
           {week.days.map((day, index) => {
             const open = openDate === day.date;
             return (
@@ -107,17 +124,15 @@ export function WeekCard({
                   aria-controls={summaryId}
                   onClick={() => toggle(day.date)}
                 >
-                  <span aria-hidden="true" className={styles.barValue}>
-                    {day.completed > 0 ? day.completed : null}
-                  </span>
-                  <span aria-hidden="true" className={cn("glass-tint", styles.barTrack)}>
-                    <span
-                      className={styles.barFill}
-                      data-today={day.isToday}
-                      style={{
-                        height: `${ready ? Math.round((day.completed / week.scaleMax) * 100) : 0}%`,
-                        transitionDelay: `${index * 60}ms`,
-                      }}
+                  {/* Çizim alanı: üstte o günün sayısı, altında cam tüp (sıvı = tamamlanan / haftanın en yoğun günü). */}
+                  <span aria-hidden="true" className={styles.barPlot}>
+                    <span className={styles.barValue}>{day.completed > 0 ? day.completed : null}</span>
+                    <LiquidTube
+                      value={ready ? liquidPercent(day.completed, week.scaleMax) : 0}
+                      tone={day.isToday || open ? "pri" : "soft"}
+                      shine
+                      className={styles.barTube}
+                      style={{ "--tube-delay": `${index * 60}ms` } as CSSProperties}
                     />
                   </span>
                   <span aria-hidden="true" className={styles.barLabel} data-today={day.isToday}>
@@ -149,7 +164,7 @@ export function WeekCard({
               </div>
               <Link href={summary.planHref} className={styles.daySummaryLink}>
                 Plan&apos;da aç
-                <SolarIcon name="alt-arrow-right" size={16} />
+                <SolarIcon name="alt-arrow-right" size={15} className="opacity-60" />
               </Link>
             </div>
           ) : null}

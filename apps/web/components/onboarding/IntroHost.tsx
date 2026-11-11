@@ -21,6 +21,17 @@ const IntroFlow = dynamic(() => import("./IntroFlow").then((mod) => mod.IntroFlo
 // katman body'ye portal edilir (kabuğun içerik katmanı isolation: isolate). role="dialog" + aria-modal, odak tuzağı,
 // sayfa kaydırma kilidi. Açılış: solarak (lmFade); akış değişimi: içerik bulanıklaşıp kayar; kapanış: 380 ms solma.
 
+// Akışın ortam ışığı (globals.css .lm-ambient): her tanıtım, tanıttığı sayfanın rengini taşır.
+const FLOW_MOOD: Record<ActiveFlow["key"], string> = {
+  welcome: "today",
+  today: "today",
+  plan: "plan",
+  assistant: "assistant",
+  nutrition: "nutrition",
+  progress: "progress",
+  edit: "settings",
+};
+
 const SCROLL_LOCK_ID = "onboarding-layer";
 const FLOW_SWAP_MS = 260;
 const CLOSE_MS = 400;
@@ -159,6 +170,7 @@ function IntroLayer({ controller }: { controller: IntroController }) {
         <span className={cn(styles.blob, styles.blob1)} style={{ animation: "var(--lm-drift, lmDriftA) 20s ease-in-out infinite alternate" }} />
         <span className={cn(styles.blob, styles.blob2)} style={{ animation: "var(--lm-drift, lmDriftB) 24s ease-in-out infinite alternate" }} />
         <span className={cn(styles.blob, styles.blob3)} style={{ animation: "var(--lm-drift, lmDriftC) 26s ease-in-out infinite alternate" }} />
+        <span className={cn("lm-ambient", styles.ambient)} data-mood={FLOW_MOOD[shown.flow.key]} />
       </span>
       <div className={styles.scroller}>
         <IntroFlow

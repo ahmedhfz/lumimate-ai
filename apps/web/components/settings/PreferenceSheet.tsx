@@ -79,7 +79,7 @@ function PreferenceSheetBody({ prefKey, data, onClose }: { prefKey: PreferenceKe
       {tone ? (
         <div
           key={tone}
-          className="glass-tint lm-rise mt-[12px] flex items-start gap-[12px] rounded-[18px_18px_18px_6px] px-[14px] py-[12px] lg:rounded-[18px]"
+          className="glass-tint lm-rise mt-[12px] flex items-start gap-[12px] rounded-[14px] px-[14px] py-[12px]"
         >
           <SettingsOrb size={30} highlight={false} className="mt-[2px] hidden lg:block" />
           <span className="flex min-w-0 flex-1 flex-col gap-[4px] lg:gap-[3px]">
@@ -99,7 +99,7 @@ function PreferenceSheetBody({ prefKey, data, onClose }: { prefKey: PreferenceKe
         <Button
           variant="tint"
           size="lg"
-          className="hidden flex-[1_1_auto] rounded-[18px] lg:inline-flex"
+          className="hidden flex-[1_1_auto] lg:inline-flex"
           onClick={onClose}
         >
           Vazgeç

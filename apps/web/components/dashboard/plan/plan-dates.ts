@@ -115,10 +115,15 @@ export function sameMonth(left: string, right: string): boolean {
   return left.slice(0, 7) === right.slice(0, 7);
 }
 
-/** Gün düğmesinin erişilebilir adı: "20 Ekim Salı, bugün, 6 görev". */
+/**
+ * Gün düğmesinin erişilebilir adı: "20 Ekim Salı, bugün, 6 görev, 2 tamamlandı". Tamamlanan sayısı, şişedeki koyu
+ * katmanın sözlü karşılığıdır.
+ */
 export function dayAriaLabel(day: PlanDay, todayKey: string): string {
   const base = `${dayMonthLabel(day.key)} ${weekdayLong(day.key)}`;
   const today = day.key === todayKey ? ", bugün" : "";
   if (!day.tasks) return `${base}${today}`;
-  return `${base}${today}, ${day.tasks.length ? `${day.tasks.length} görev` : "görev yok"}`;
+  if (day.tasks.length === 0) return `${base}${today}, görev yok`;
+  const done = day.tasks.filter((task) => task.status === "done").length;
+  return `${base}${today}, ${day.tasks.length} görev${done > 0 ? `, ${done} tamamlandı` : ""}`;
 }

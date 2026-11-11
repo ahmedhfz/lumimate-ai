@@ -2,6 +2,7 @@
 
 import { useId, type Ref } from "react";
 import type { DashboardProfile } from "@/lib/features/profile/types";
+import { LiquidTube } from "@/components/ui/glass";
 import { useAnimatedNumber } from "@/lib/use-animated-number";
 import { cn } from "@/lib/utils";
 import { ProgressCard } from "./ProgressCard";
@@ -9,9 +10,11 @@ import { buildRankView, formatNumber, nextRankLabel, rankDative } from "./progre
 import { useEntryReady } from "./use-entry-ready";
 import styles from "./progress.module.css";
 
-// Rank ve XP kartı (P2/P3 "XP ve rank"): rank rozeti, sonraki rank'e kalan, toplam XP ve rank aralığı çubuğu.
+// Rank ve XP (kart değil, zeminde özet): toplam XP, sonraki rank'e kalan ve rank aralığını gösteren yatay cam tüp.
+// XP tüpün içindeki sıvıdır: sol uç şimdiki rank, sağ uç sıradaki rank (tüp dolunca rank atlanır). En yüksek rank'te
+// tüp doludur ve sağ uçta etiket yoktur.
 // Aralık eşikleri ("Rank 1 · 0 / Rank 2 · 100") kalan XP'yi tekrar ettiği, görev ödülü de görev tamamlanınca "+N XP"
-// olarak göründüğü için kartta yazılmaz.
+// olarak göründüğü için burada yazılmaz.
 export function RankCard({
   profile,
   className,
@@ -32,19 +35,17 @@ export function RankCard({
     : `${formatNumber(view.totalXp)} XP; en yüksek rank`;
 
   return (
-    <ProgressCard aria-labelledby={headingId} className={cn("lm-rise", styles.rise2, className)}>
+    <ProgressCard bare aria-labelledby={headingId} className={cn(styles.rank, "lm-rise", styles.rise2, className)}>
       <h2 id={headingId} ref={headingRef} tabIndex={-1} className={cn("sr-only", styles.focusTarget)}>
         XP ve rank
       </h2>
       <div className={styles.rankTop}>
-        <span className={styles.rankBadge}>{view.rankName}</span>
+        <p className={cn("lm-num", styles.xpValue)}>
+          <span aria-hidden="true">{formatNumber(shownXp)}</span>
+          <span className="sr-only">{formatNumber(view.totalXp)}</span> <span className={styles.xpUnit}>XP</span>
+        </p>
         <span className={styles.rankNext}>{nextLabel}</span>
       </div>
-
-      <p className={styles.xpValue}>
-        <span aria-hidden="true">{formatNumber(shownXp)}</span>
-        <span className="sr-only">{formatNumber(view.totalXp)}</span> <span className={styles.xpUnit}>XP</span>
-      </p>
 
       <div
         role="progressbar"
@@ -53,9 +54,15 @@ export function RankCard({
         aria-valuemax={100}
         aria-valuenow={view.percent}
         aria-valuetext={progressText}
-        className={cn("glass-tint", styles.xpTrack)}
+        className={styles.xpTrack}
       >
-        <span className={styles.xpFill} style={{ width: `${ready ? view.percent : 0}%` }} />
+        <LiquidTube orientation="horizontal" value={ready ? view.percent : 0} tone="pri" shine className={styles.xpTube} />
+      </div>
+
+      <div className={styles.rankEnds}>
+        <span className={styles.rankNow}>{view.rankName}</span>
+        {/* Sıradaki rank üstte "Rank 7'ye 60 XP" olarak okunur; buradaki etiket tüpün ucunu işaretleyen süstür. */}
+        {view.nextRankName ? <span aria-hidden="true">{view.nextRankName}</span> : null}
       </div>
     </ProgressCard>
   );

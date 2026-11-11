@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { SolarIcon } from "@/components/icons/solar";
 import { useLmReducedMotion } from "@/components/ui/glass";
+import { taskHex } from "@/components/tasks/task-visuals";
 import type { AppTask } from "@/lib/features/tasks/types";
 import { cn } from "@/lib/utils";
 import { etaLabel, focusMetaLabel, type FocusPhase } from "./today-model";
@@ -130,11 +131,8 @@ export function FocusCard({
         if (next && !event.currentTarget.contains(next)) focusInside.current = false;
       }}
       className={cn(
-        "glass-card lm-rise relative overflow-hidden rounded-[30px] p-d-20",
-        "md:rounded-[32px] md:p-[calc(26px*var(--dS))]",
-        // Görev yok / yüklenemedi: altında "Sonra" listesi olmadığı için ≥768'de kolonu ("Günün ilerlemesi" kartının
-        // boyu) doldurur, içerik dikeyde ortalanır; yanında boş bir delik kalmaz.
-        (view === "empty" || view === "error") && "md:flex md:flex-1 md:flex-col md:justify-center",
+        "glass-card lm-rise relative overflow-hidden rounded-[24px] p-d-20",
+        "md:p-[calc(24px*var(--dS))]",
       )}
       style={{ animationDelay: "180ms", "--lx": "70px", "--ly": "30px" } as CSSProperties}
     >
@@ -168,7 +166,7 @@ export function FocusCard({
           </h2>
           <div className="mt-[16px] flex flex-wrap items-center gap-[10px] md:mt-[18px]">
             <MissedPill count={missedCount} onOpen={onOpenMissed} />
-            <button type="button" className="lm-btn2 glass-tint lm-hv rounded-full" onClick={onAddTask}>
+            <button type="button" className="lm-btn2 glass-tint lm-hv" onClick={onAddTask}>
               Görev ekle
             </button>
           </div>
@@ -180,7 +178,7 @@ export function FocusCard({
           </h2>
           <button
             type="button"
-            className="lm-btn2 glass-tint lm-hv mt-[16px] h-[48px] rounded-[16px] md:mt-[18px] md:self-start md:px-5"
+            className="lm-btn2 glass-tint lm-hv mt-[16px] h-[48px] md:mt-[18px] md:self-start md:px-5"
             onClick={onAddTask}
           >
             Görev ekle
@@ -193,7 +191,7 @@ export function FocusCard({
           </h2>
           <button
             type="button"
-            className="lm-btn lm-hv mt-[16px] h-[52px] md:mt-[18px] md:self-start"
+            className="lm-btn lm-hv mt-[16px] md:mt-[18px] md:self-start"
             onClick={onAddTask}
           >
             Görev ekle
@@ -211,7 +209,7 @@ function FocusSkeleton() {
       <div aria-hidden="true" className="flex flex-col gap-[12px]">
         <span className="h-[24px] w-[72%] rounded-full bg-lm-track motion-safe:animate-pulse" />
         <span className="h-[14px] w-[46%] rounded-full bg-lm-track motion-safe:animate-pulse" />
-        <span className="mt-[4px] h-[56px] w-full rounded-[20px] bg-lm-track motion-safe:animate-pulse md:h-[58px]" />
+        <span className="mt-[4px] h-[54px] w-full rounded-[16px] bg-lm-track motion-safe:animate-pulse" />
       </div>
     </div>
   );
@@ -222,7 +220,7 @@ function MissedPill({ count, onOpen }: { count: number; onOpen: () => void }) {
   return (
     <button
       type="button"
-      className="lm-chip glass-tint lm-hv gap-[6px] pl-[12px] pr-[10px] text-[var(--warn-text)]"
+      className="lm-chip lm-hv gap-[6px] border-0 bg-lm-warn-soft pl-[12px] pr-[10px] text-[var(--warn-text)]"
       aria-haspopup="dialog"
       aria-label={`Kaçırılanlar: ${count} görev. Listeyi aç`}
       onClick={onOpen}
@@ -339,6 +337,18 @@ function FocusTask({
   return (
     <>
       <div className="relative" style={phaseStyle[phase]}>
+        {/* Üst satır: kartın ne olduğu ("Sıradaki") ve kalan süre. */}
+        <div className="mb-[10px] flex min-h-[24px] items-center justify-between gap-[10px]">
+          <p className="m-0 inline-flex items-center gap-[8px] text-lm-footnote font-medium text-lm-ink2">
+            <span aria-hidden="true" className="h-[8px] w-[8px] rounded-full" style={{ background: taskHex(task) }} />
+            Sıradaki
+          </p>
+          {eta ? (
+            <span className="flex-none rounded-full bg-lm-pri-soft px-[10px] py-[3px] text-lm-caption font-medium text-lm-pri-text">
+              {eta}
+            </span>
+          ) : null}
+        </div>
         <h2 className={cn(titleClass, "break-words")}>
           {/* Başlık görev detayını açar (listelerdeki satır gibi). */}
           <button
@@ -352,15 +362,9 @@ function FocusTask({
             {task.title}
           </button>
         </h2>
-        {/* Dar ekranda (320) saat aralığı kırpılmaz: kalan süre hapı alt satıra geçer. */}
-        <div className="mt-[6px] flex flex-wrap items-center justify-between gap-x-[10px] gap-y-[6px]">
-          <p className="m-0 min-w-0 text-lm-body text-lm-ink2">{focusMetaLabel(task)}</p>
-          {eta ? (
-            <span className="glass-tint flex-none rounded-full px-[10px] py-[4px] text-lm-caption font-medium">{eta}</span>
-          ) : null}
-        </div>
+        <p className="m-0 mt-[6px] min-w-0 text-lm-body text-lm-ink2">{focusMetaLabel(task)}</p>
       </div>
-      <div className="relative mt-[16px] md:mt-[20px]">
+      <div className="relative mt-[18px]">
         {success ? (
           <>
             <span
@@ -381,7 +385,6 @@ function FocusTask({
                   className="absolute left-1/2 top-[28px] z-[2] h-[7px] w-[7px] rounded-full"
                   style={{
                     background: color,
-                    boxShadow: `0 0 10px ${color}`,
                     transform: burst
                       ? `translate(${Math.round(Math.cos(angle) * radius)}px, ${Math.round(Math.sin(angle) * radius)}px) scale(0.4)`
                       : "translate(0, 0) scale(1)",
@@ -397,7 +400,7 @@ function FocusTask({
           type="button"
           className={cn(
             styles.holdButton,
-            "h-[56px] rounded-[20px] md:h-[58px]",
+            "h-[54px] rounded-[16px]",
             nudging && !reduceMotion && (nudge % 2 === 0 ? styles.holdNudgeA : styles.holdNudgeB),
           )}
           style={{ background: success ? "#17133A" : "#6D4AFF", transform: holding ? "scale(0.97)" : undefined }}
@@ -428,11 +431,6 @@ function FocusTask({
             if (event.detail === 0 && !busy) onComplete(task);
           }}
         >
-          <span
-            aria-hidden="true"
-            className="absolute left-[10%] right-[10%] top-[2px] h-[22px] rounded-full"
-            style={{ background: "linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0))" }}
-          />
           <span
             aria-hidden="true"
             className="absolute bottom-0 left-0 top-0"
@@ -474,7 +472,7 @@ function FocusTask({
       <div className="relative mt-[12px] flex flex-wrap items-center justify-between gap-[8px]" style={phaseStyle[phase]}>
         <button
           type="button"
-          className="lm-btn2 glass-tint lm-hv gap-[6px] rounded-full pl-[14px] pr-[16px]"
+          className="lm-btn2 glass-tint lm-hv gap-[6px] pl-[14px] pr-[16px]"
           aria-label={`${task.title}: yarına ertele`}
           aria-busy={postponing || undefined}
           disabled={busy || postponing}

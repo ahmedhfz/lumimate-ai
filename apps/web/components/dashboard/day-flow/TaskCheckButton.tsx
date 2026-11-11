@@ -31,8 +31,9 @@ export function TaskCheckButton({
         className="box-border grid h-[28px] w-[28px] place-items-center rounded-full text-white"
         style={{
           background: done ? "var(--pri)" : "transparent",
-          border: `1.5px solid ${done ? "var(--pri)" : "var(--ink2)"}`,
-          transition: "background 300ms ease",
+          // Boş dairenin kenarı sakin ama seçilebilir: kart zemininde ~3.5:1 (WCAG 1.4.11).
+          border: `1.5px solid ${done ? "var(--pri)" : "color-mix(in srgb, var(--ink) 50%, transparent)"}`,
+          transition: "background 300ms ease, border-color 300ms ease",
         }}
       >
         <SolarIcon name="check" variant="bold" size={16} style={{ opacity: done ? 1 : 0 }} />

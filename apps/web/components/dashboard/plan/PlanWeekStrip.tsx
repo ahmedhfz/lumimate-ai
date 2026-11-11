@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, type CSSProperties } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useHorizontalSwipe } from "@/components/dashboard/use-horizontal-swipe";
 import { dayNumber, weekdayShort } from "@/components/tasks/task-visuals";
 import { cn } from "@/lib/utils";
 import { dayAriaLabel, type PlanDay } from "./plan-dates";
 import styles from "./plan.module.css";
+import { PlanVial, dayLoad, loadScale } from "./PlanVial";
 import { useDayRoving, type DaySelectSource } from "./use-day-roving";
 
 type PlanWeekStripProps = {
@@ -21,8 +22,10 @@ type PlanWeekStripProps = {
   style?: CSSProperties;
 };
 
-// P2 gün şeridi (<768): 7 cam gün kutusu; seçili gün dolu birincil, görev sayısı en fazla 3 nokta. Dokunmatikte yatay
-// kaydırma haftayı değiştirir (‹ › ile aynı).
+// Hafta şişeleri (<768): ekranın imza görseli, zeminde durur. Yedi gün yedi dar cam şişe; sıvı seviyesi o günün görev
+// yükü (haftanın en yoğun gününe oranla), dipteki koyu katman tamamlananlar. Şerit hem gün seçici hem haftanın yük
+// grafiğidir. Seçili günün şişesi büyür ve rakamı dolu mürekkep olur; bugün mor yazılır ve sıvısı dalgalanır.
+// Dokunmatikte yatay kaydırma haftayı değiştirir (‹ › ile aynı).
 export function PlanWeekStrip({
   days,
   selectedKey,
@@ -42,6 +45,13 @@ export function PlanWeekStrip({
     },
     [containerRef, swipeRef],
   );
+  // Şişeler boş başlar, bir kare sonra dolar (CSS geçişi).
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setReady(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+  const scale = loadScale(days);
 
   return (
     <div
@@ -55,10 +65,11 @@ export function PlanWeekStrip({
     >
       {days.map((day, dayIndex) => {
         const on = day.key === selectedKey;
-        const dots = Math.min(3, day.tasks?.length ?? 0);
+        const today = day.key === todayKey;
         return (
           <button
-            key={day.key}
+            // Sıraya göre anahtar: hafta değişince aynı şişeler kalır, sıvı yeni seviyeye akar (0'dan yeniden dolmaz).
+            key={dayIndex}
             type="button"
             role="radio"
             aria-checked={on}
@@ -66,17 +77,13 @@ export function PlanWeekStrip({
             data-day={day.key}
             aria-label={dayAriaLabel(day, todayKey)}
             onClick={() => onSelect(day.key, "pointer")}
-            className={cn(styles.stripDay, !on && "glass-card", day.key === todayKey && styles.isToday)}
+            className={cn(styles.stripDay, today && styles.isToday)}
             // Dar ekranda (320–339 px) vuruş karosunun konumu sıraya bağlı (plan.module.css .stripDay::after).
             style={{ "--i": String(dayIndex) } as CSSProperties}
           >
             <span className={styles.stripWd}>{weekdayShort(day.key)}</span>
+            <PlanVial load={dayLoad(day.tasks)} scale={scale} ready={ready} wave={today} className={styles.stripVial} />
             <span className={styles.stripNum}>{dayNumber(day.key)}</span>
-            <span aria-hidden="true" className={styles.dots}>
-              {Array.from({ length: dots }, (_, index) => (
-                <span key={index} className={styles.dot} />
-              ))}
-            </span>
           </button>
         );
       })}

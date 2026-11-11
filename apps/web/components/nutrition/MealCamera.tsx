@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { AnalyzingCard, AnalyzingFrame } from "./CameraAnalyzing";
 import { createBarcodeReader, useCameraStream, type BarcodeReader } from "./camera-helpers";
 import { prepareLabelImage } from "./label-image";
+import { MacroSplitTube } from "./MacroSplitTube";
 import { ComposeSlotPicker, StepError } from "./MealAddSteps";
 import { MealComposeList } from "./MealComposeList";
 import styles from "./nutrition.module.css";
@@ -320,7 +321,7 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
               <button
                 type="button"
                 onClick={() => onModeChange("label")}
-                className={cn(styles.camGlass, "lm-press h-[52px] rounded-full px-5 text-lm-body font-medium")}
+                className={cn(styles.camGlass, "lm-press h-[50px] rounded-[15px] px-5 text-lm-body font-medium")}
               >
                 Etiketi fotoğrafla
               </button>
@@ -345,7 +346,7 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
         </button>
         <span className="flex-1" />
         {draftCount > 0 ? (
-          <button type="button" onClick={onClose} className={cn(styles.camGlass, "flex h-11 items-center gap-[6px] rounded-full px-[14px] text-lm-footnote font-semibold")}>
+          <button type="button" onClick={onClose} className={cn(styles.camGlass, "flex h-11 items-center gap-[6px] rounded-[14px] px-[14px] text-lm-footnote font-semibold")}>
             <SolarIcon name="chef-hat-minimalistic" size={18} />
             {`${draftCount} · ${formatInteger(draftKcal)} kcal`}
           </button>
@@ -372,13 +373,13 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
             <button
               type="button"
               onClick={onTypeBarcode}
-              className={cn(styles.camGlass, "flex h-11 items-center gap-2 rounded-full px-4 text-lm-footnote font-medium")}
+              className={cn(styles.camGlass, "flex h-11 items-center gap-2 rounded-[14px] px-4 text-lm-footnote font-medium")}
             >
               <SolarIcon name="barcode" size={18} />
               Numarayı yaz
             </button>
           ) : null}
-          <div role="tablist" aria-label="Kamera modu" className="flex gap-1 rounded-full bg-black/40 p-1">
+          <div role="tablist" aria-label="Kamera modu" className="flex rounded-[14px] bg-black/45 p-[3px]">
             {MODES.map((item) => (
               <button
                 key={item.mode}
@@ -386,7 +387,7 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
                 role="tab"
                 aria-selected={mode === item.mode}
                 onClick={() => onModeChange(item.mode)}
-                className={`h-11 rounded-full px-[14px] text-lm-footnote font-medium ${mode === item.mode ? "bg-white/20 text-white" : "text-white/70"}`}
+                className={`h-11 rounded-[11px] px-[16px] text-lm-footnote font-medium transition-colors duration-200 ${mode === item.mode ? "bg-white/20 text-white" : "text-white/70"}`}
               >
                 {item.label}
               </button>
@@ -398,7 +399,7 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
               aria-label="Galeriden fotoğraf seç"
               onClick={() => fileRef.current?.click()}
               disabled={mode === "barcode"}
-              className={cn(styles.camGlass, "grid h-[52px] w-[52px] place-items-center rounded-[16px] disabled:opacity-40")}
+              className={cn(styles.camGlass, "grid h-[52px] w-[52px] place-items-center rounded-full disabled:opacity-40")}
             >
               <SolarIcon name="document-text" size={22} />
             </button>
@@ -432,7 +433,7 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
       {phase.status === "result" || phase.status === "missing" || phase.status === "error" ? (
         <section
           aria-label="Kamera sonucu"
-          className="glass-card lm-glass-live lm-rise absolute inset-x-2 bottom-[calc(8px+env(safe-area-inset-bottom,0px))] mx-auto max-h-[78vh] max-w-[560px] overflow-y-auto overscroll-contain rounded-[30px] px-[18px] pb-5 pt-3 text-lm-ink"
+          className="glass-card lm-glass-live lm-rise absolute inset-x-2 bottom-[calc(8px+env(safe-area-inset-bottom,0px))] mx-auto max-h-[78vh] max-w-[560px] overflow-y-auto overscroll-contain rounded-[28px] px-[18px] pb-5 pt-3 text-lm-ink"
         >
           {phase.status === "result" ? (
             <>
@@ -450,21 +451,21 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
                 <>
                   {/* Etiketin 100 g değerleri; okunamadıysa kutular tireyle değil hiç gösterilmez. */}
                   {labelPer100 ? (
-                    <div className="mt-3 grid grid-cols-4 gap-[6px]">
+                    <dl className="m-0 mt-3 grid grid-cols-4 border-y border-[var(--line)]">
                       {[
                         ["kcal", formatInteger(labelPer100.kcal)],
                         ["Protein", formatMacroGrams(labelPer100.protein_g)],
                         ["Karb.", formatMacroGrams(labelPer100.carbs_g)],
                         ["Yağ", formatMacroGrams(labelPer100.fat_g)],
-                      ].map(([label, value]) => (
-                        <div key={label} className="glass-control rounded-[14px] px-[10px] py-2">
-                          <p className="lm-mut text-lm-caption font-medium">{label}</p>
-                          <p className="mt-px text-lm-body font-semibold">{value}</p>
+                      ].map(([label, value], index) => (
+                        <div key={label} className={cn("min-w-0 py-[10px]", index > 0 && "border-l border-[var(--line)] pl-[10px]")}>
+                          <dt className="lm-mut text-lm-caption font-medium">{label}</dt>
+                          <dd className="m-0 mt-px text-lm-body font-semibold">{value}</dd>
                         </div>
                       ))}
-                    </div>
+                    </dl>
                   ) : null}
-                  <label className="glass-tint mt-3 flex h-14 items-center gap-[10px] rounded-[18px] px-4 focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]">
+                  <label className="glass-tint mt-3 flex h-14 items-center gap-[10px] rounded-[15px] px-4 transition-[border-color,box-shadow] duration-200 focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.14)]">
                     <span className="flex-none text-lm-footnote font-medium text-lm-ink2">Ürün adı</span>
                     <input
                       value={labelName}
@@ -476,6 +477,12 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
                   </label>
                 </>
               ) : null}
+
+              {/* Tabağın ya da ürünün makro dağılımı: üç sıvılı cam tüp ve gramlar (gram düzeltilince canlı). Etikette
+                  100 g değerleri yukarıdaki tabloda yazar. */}
+              {phase.label ? null : (
+                <MacroSplitTube protein={resultTotals.protein_g} carbs={resultTotals.carbs_g} fat={resultTotals.fat_g} className="mt-3" />
+              )}
 
               <div className="mt-3">
                 <MealComposeList
@@ -510,11 +517,11 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
               {/* Kart parlak bir kamera görüntüsünün üstünde durabilir: ikincil düğme kontrol camıyla (kenarlıklı) çizilir. */}
               <div className="mt-3 flex gap-2">
                 {mode === "photo" ? (
-                  <Button variant="secondary" size="lg" className="flex-none rounded-[18px] px-4" onClick={reset}>
+                  <Button variant="secondary" size="lg" className="flex-none px-4" onClick={reset}>
                     Tekrar çek
                   </Button>
                 ) : (
-                  <Button variant="secondary" size="lg" className="flex-none rounded-[18px] px-4" onClick={() => finish("more")} disabled={invalid || resultItems.length === 0}>
+                  <Button variant="secondary" size="lg" className="flex-none px-4" onClick={() => finish("more")} disabled={invalid || resultItems.length === 0}>
                     Bir tane daha
                   </Button>
                 )}
@@ -535,7 +542,7 @@ export function MealCamera({ mode, slot, slotExplicit, draftItems, onSlotChange,
               <h2 className="lm-sheet-title">{phase.incomplete ? "Ürünün değerleri eksik" : "Bu barkod listede yok"}</h2>
               <p className="lm-sub mt-1">Besin değerleri tablosunu çekersen Lumi okur.</p>
               <div className="mt-4 flex gap-2">
-                <Button variant="tint" className="h-[52px] flex-1 rounded-[18px]" onClick={reset}>
+                <Button variant="tint" size="lg" className="flex-1" onClick={reset}>
                   Tekrar okut
                 </Button>
                 <Button className="flex-1" onClick={() => readLabelFor(phase.barcode, phase.name)}>

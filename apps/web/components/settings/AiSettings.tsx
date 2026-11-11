@@ -1,7 +1,8 @@
 "use client";
 
 import { SolarIcon } from "@/components/icons/solar";
-import { Button, ErrorNotice, useRetry } from "@/components/ui/glass";
+import { useEntryReady } from "@/components/progress/use-entry-ready";
+import { Button, ErrorNotice, LiquidTube, useRetry } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import { preferenceDefs, preferenceOptionLabel, type PreferenceKey } from "./settings-data";
 import { RowChevron, SettingsSection } from "./settings-ui";
@@ -9,10 +10,11 @@ import { aiUsageValue, useAiUsage } from "./use-ai-usage";
 import type { useMemories, usePreferences } from "./use-settings-data";
 import styles from "./settings.module.css";
 
-// Ayarlar → AI: AI ve Bellek (günlük AI hakkı, kayıtlı bilgiler), AI tercihleri (6 satır → seçenek paneli). Prototipteki "Lumi'yi
+// Ayarlar → AI: AI ve Bellek (günlük AI hakkı yatay cam tüpte, kayıtlı bilgiler), AI tercihleri (6 satır →
+// seçenek paneli). Her genişlikte tek kolon; satırlar kartın kenarına uzanır, ince çizgiyle ayrılır. Prototipteki "Lumi'yi
 // kişiselleştir" giriş kartı yalnız başlık ve açıklama taşıdığı için kaldırıldı (sekme ve sayfa başlığı aynı şeyi söyler).
 // "Belleği kullan" anahtarı backend'de olmadığı için yok (SPEC §8); bunun yerine Lumi'nin ne zaman kaydettiği tek
-// cümleyle yazılır (panelde tekrar edilmez).
+// cümleyle grubun altında yazılır (panelde tekrar edilmez).
 
 const visibleChipCount = 6;
 
@@ -34,7 +36,7 @@ function InlineError({ message, retrying, onRetry }: { message: string; retrying
       title={message}
       onRetry={onRetry}
       retrying={retrying}
-      className="py-[8px] md:px-[10px]"
+      className={cn(styles.item, "py-[10px]")}
     />
   );
 }
@@ -50,7 +52,6 @@ function MemoryOverview({ memories, onOpenMemory }: Pick<AiSettingsProps, "memor
       <button
         type="button"
         className={styles.row}
-        data-size="lg"
         aria-haspopup="dialog"
         aria-label={ready ? `Kayıtlı bilgiler: ${items.length} kayıt. Yönet` : "Kayıtlı bilgiler. Yönet"}
         onClick={() => onOpenMemory()}
@@ -69,15 +70,14 @@ function MemoryOverview({ memories, onOpenMemory }: Pick<AiSettingsProps, "memor
       ) : null}
 
       {status === "loading" && !retrying ? (
-        <p className="lm-mut m-0 hidden pb-[14px] pt-[2px] text-lm-footnote font-medium md:block md:px-[10px]" aria-live="polite">
+        <p className="lm-mut m-0 hidden px-[16px] pb-[14px] pt-[2px] text-lm-footnote font-medium md:block" aria-live="polite">
           Kayıtlı bilgiler yükleniyor…
         </p>
       ) : null}
 
-      {/* Boş durum (≥768; kart tercihler kartıyla aynı boyda uzar): satırdaki 0 sayısı durumu söyler; yalnız panele
-          giden ekleme butonu. */}
+      {/* Boş durum (≥768): satırdaki 0 sayısı durumu söyler; yalnız panele giden ekleme butonu. */}
       {ready && items.length === 0 ? (
-        <div className="hidden flex-col items-start pb-[14px] pt-[2px] md:flex md:px-[10px]">
+        <div className="hidden flex-col items-start px-[16px] pb-[14px] pt-[2px] md:flex">
           <Button variant="tint" aria-haspopup="dialog" onClick={() => onOpenMemory(true)}>
             <SolarIcon name="add" size={18} />
             Bilgi ekle
@@ -86,7 +86,7 @@ function MemoryOverview({ memories, onOpenMemory }: Pick<AiSettingsProps, "memor
       ) : null}
 
       {ready && items.length > 0 ? (
-        <ul aria-label="Kayıtlı bilgilerden örnekler" className="m-0 hidden list-none flex-wrap gap-[8px] p-0 pb-[14px] pt-[2px] md:flex md:px-[10px]">
+        <ul aria-label="Kayıtlı bilgilerden örnekler" className="m-0 hidden list-none flex-wrap gap-[8px] px-[16px] pb-[14px] pt-[2px] md:flex">
           {items.slice(0, visibleChipCount).map((memory) => (
             <li key={memory.id} className="min-w-0 max-w-full">
               <span className={cn("glass-tint", styles.memChip)}>{memory.content}</span>
@@ -97,10 +97,6 @@ function MemoryOverview({ memories, onOpenMemory }: Pick<AiSettingsProps, "memor
           ) : null}
         </ul>
       ) : null}
-
-      <p className="m-0 mb-[14px] mt-auto text-lm-footnote text-[var(--ink2)] md:mx-[10px]">
-        Lumi yalnız sen “Bunu hatırla” dediğinde yeni bilgi kaydeder.
-      </p>
     </>
   );
 }
@@ -141,41 +137,48 @@ function PreferenceRows({ preferences, onOpenPreference }: Pick<AiSettingsProps,
   );
 }
 
-// Günlük AI hakkı: salt okunur satır. Hak okunamazsa (ör. sunucu tarafı henüz hazır değil) satır hiç gösterilmez.
+// Günlük AI hakkı: salt okunur. Etiket + değer ve altında yatay cam tüp: içindeki sıvı kalan haktır (süs; değeri metin
+// söyler). Hak beşte bire inince sıvı uyarı tonuna döner (Asistan'daki göstergeyle aynı eşik), bitince tüp boş kalır.
+// Hak okunamazsa (ör. sunucu tarafı henüz hazır değil) hiç gösterilmez.
 function UsageRow() {
   const usage = useAiUsage();
+  const ready = useEntryReady();
   if (!usage) return null;
+  const percent = Math.min(100, Math.max(0, Math.round((usage.remaining / usage.limit) * 100)));
+  const low = usage.remaining <= Math.max(1, Math.floor(usage.limit / 5));
   return (
-    <div className={styles.row} data-size="lg" data-static="">
-      <span className={styles.rowLabel}>Günlük AI hakkı</span>
-      <span className={styles.rowValue} data-tone={usage.remaining > 0 ? undefined : "out"}>
-        {aiUsageValue(usage)}
-      </span>
+    <div className={cn(styles.item, styles.usage)}>
+      <div className={styles.usageHead}>
+        <span className={styles.rowLabel}>Günlük AI hakkı</span>
+        <span className={styles.rowValue} data-tone={usage.remaining > 0 ? undefined : "out"}>
+          {aiUsageValue(usage)}
+        </span>
+      </div>
+      <LiquidTube
+        orientation="horizontal"
+        value={ready ? percent : 0}
+        tone={low ? "warn" : "pri"}
+        shine
+        className={styles.usageTube}
+      />
     </div>
   );
 }
 
 export function AiSettings({ memories, preferences, onOpenMemory, onOpenPreference }: AiSettingsProps) {
   return (
-    <div className="grid grid-cols-1 md:mt-d-20 md:grid-cols-2 md:gap-x-d-20">
+    <div className="mt-d-22 flex min-w-0 flex-col gap-d-20">
       <SettingsSection
         id="settings-ai-memory"
         title="AI ve Bellek"
         delay={60}
-        className="mt-d-22 md:mt-0"
-        cardClassName="flex flex-1 flex-col px-d-16 py-d-4 md:px-d-8"
+        footer="Lumi yalnız sen “Bunu hatırla” dediğinde yeni bilgi kaydeder."
       >
         <UsageRow />
         <MemoryOverview memories={memories} onOpenMemory={onOpenMemory} />
       </SettingsSection>
 
-      <SettingsSection
-        id="settings-ai-preferences"
-        title="AI tercihleri"
-        delay={100}
-        className="mt-d-22 md:mt-0"
-        cardClassName="flex-1 px-d-16 py-d-4 md:px-d-8"
-      >
+      <SettingsSection id="settings-ai-preferences" title="AI tercihleri" delay={100}>
         <PreferenceRows preferences={preferences} onOpenPreference={onOpenPreference} />
       </SettingsSection>
     </div>

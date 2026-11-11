@@ -3,14 +3,14 @@ import { GlassCard } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import styles from "./progress.module.css";
 
-// İlerleme kartı: glass-card + ekranın iç boşluğu ve köşesi (P2 30 px, ≥1024 P3 32 px). GlassCard köşeyi satır içi
-// stil olarak yazdığı için CSS'teki duyarlı değer ancak değişkenle uygulanır (--progress-card-radius, .card'da).
-const radiusStyle = { borderRadius: "var(--progress-card-radius)" };
+// İlerleme bölümü. Kart (glass-card, 24 px köşe) yalnız gerçekten gruplanan içerik içindir: grafik, içgörü listesi,
+// hata notu. Özet öğeler (alev + seri, rank + XP) `bare` ile doğrudan zeminde durur; her şey kart olmasın.
+type ProgressCardProps = Omit<ComponentProps<typeof GlassCard>, "padding" | "radius" | "material"> & {
+  /** Kartsız bölüm: yüzey, kenar ve gölge yok; yalnız düzen. */
+  bare?: boolean;
+};
 
-type ProgressCardProps = Omit<ComponentProps<typeof GlassCard>, "padding" | "radius" | "material">;
-
-export function ProgressCard({ as = "section", className, style, ...props }: ProgressCardProps) {
-  return (
-    <GlassCard as={as} padding="none" className={cn(styles.card, className)} style={{ ...radiusStyle, ...style }} {...props} />
-  );
+export function ProgressCard({ as: Tag = "section", bare = false, className, ...props }: ProgressCardProps) {
+  if (bare) return <Tag className={cn(styles.bare, className)} {...props} />;
+  return <GlassCard as={Tag} padding="none" radius={24} className={cn(styles.card, className)} {...props} />;
 }

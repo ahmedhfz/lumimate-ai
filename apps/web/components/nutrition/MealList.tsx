@@ -3,36 +3,38 @@
 import { useId } from "react";
 import type { NutritionDaySummary, NutritionMeal } from "@lumimate/shared";
 import { SolarIcon, type SolarIconName } from "@/components/icons/solar";
-import { IconButton } from "@/components/ui/glass";
 import { MEAL_LABELS } from "@/lib/features/nutrition/labels";
 import { MEAL_DISPLAY_ORDER, MEAL_TARGET_COPY, formatInteger, mealStartTime } from "@/lib/features/nutrition/view-model";
 import { cn } from "@/lib/utils";
 import { CountUpInteger } from "./CountUpInteger";
 import type { MealAddMethod, MealDraftSummary } from "./MealAddSheet";
 import { MEAL_ICONS } from "./meal-visuals";
+import styles from "./nutrition.module.css";
 
 type MealEntry = NutritionDaySummary["entries"][number];
 
 type MealAddMethodsProps = {
   voiceAvailable: boolean;
   onOpen: (method: MealAddMethod) => void;
-  /** Panel kapalıyken bekleyen taslak; null ya da boşsa hap gösterilmez. */
+  /** Panel kapalıyken bekleyen taslak; null ya da boşsa taslak satırı gösterilmez. */
   draft?: MealDraftSummary | null;
-  /** Taslak hapı: paneli taslakla açar. */
+  /** Taslak satırı: paneli taslakla açar. */
   onResumeDraft?: () => void;
 };
 
-const METHODS: { method: MealAddMethod; label: string; ariaLabel: string; icon: SolarIconName }[] = [
-  { method: "camera", label: "Kamera", ariaLabel: "Kamerayla ekle: tabak, barkod ya da etiket", icon: "camera" },
+const METHODS: { method: MealAddMethod; label: string; ariaLabel: string; icon: SolarIconName; tone: "pri" | "rose" | "help" | "warn" }[] = [
+  { method: "camera", label: "Kamera", ariaLabel: "Kamerayla ekle: tabak, barkod ya da etiket", icon: "camera", tone: "pri" },
   // Erişilebilir ad görünür kelimeyle başlar (sesli komutla "Söyle"ye basılabilsin).
-  { method: "voice", label: "Söyle", ariaLabel: "Söyle: sesle ekle", icon: "microphone" },
-  { method: "type", label: "Yaz", ariaLabel: "Yazarak ekle", icon: "pen" },
-  { method: "saved", label: "Kayıtlı", ariaLabel: "Kayıtlı öğünlerden ekle", icon: "bookmark" },
+  { method: "voice", label: "Söyle", ariaLabel: "Söyle: sesle ekle", icon: "microphone", tone: "rose" },
+  { method: "type", label: "Yaz", ariaLabel: "Yazarak ekle", icon: "pen", tone: "help" },
+  { method: "saved", label: "Kayıtlı", ariaLabel: "Kayıtlı öğünlerden ekle", icon: "bookmark", tone: "warn" },
 ];
 
-// "Öğün ekle" yöntem kartları: her biri paneli o yöntemle açar. Kamera (tabak, barkod, etiket) en zengin yol olduğu
-// için dolu birincil ikonla öne çıkar. "Söyle" yalnız tarayıcı sesle eklemeyi destekliyorsa görünür. Panel kaydedilmeden
-// kapandıysa başlığın altında taslak hapı çıkar ("Taslak · 3 kalem · 674 kcal · Devam et"); dokununca panel taslakla açılır.
+// "Öğün ekle" yöntemleri: zeminde dört yuvarlak cam düğme (kart ya da şerit değil), altında adı; her biri paneli o
+// yöntemle açar. Kamera (tabak, barkod, etiket) en zengin yol olduğu için sıvı dolu mor küredir; diğerleri kendi
+// renginde yumuşak camdır (söyle gül, yaz mavi, kayıtlı kehribar). "Söyle" yalnız tarayıcı sesle eklemeyi destekliyorsa
+// görünür. Panel kaydedilmeden kapandıysa başlığın altında taslak satırı çıkar ("Taslak · 3 kalem · 674 kcal · Devam
+// et"); dokununca panel taslakla açılır.
 export function MealAddMethods({ voiceAvailable, onOpen, draft = null, onResumeDraft }: MealAddMethodsProps) {
   const headingId = useId();
   const methods = METHODS.filter((item) => item.method !== "voice" || voiceAvailable);
@@ -40,7 +42,7 @@ export function MealAddMethods({ voiceAvailable, onOpen, draft = null, onResumeD
 
   return (
     <section aria-labelledby={headingId} className="lm-rise" style={{ animationDelay: "120ms" }}>
-      <h2 id={headingId} className="lm-h2 mb-d-10 px-[2px]">
+      <h2 id={headingId} className="lm-h2 mb-d-10 px-[4px]">
         Öğün ekle
       </h2>
       {showDraft && draft ? (
@@ -48,7 +50,7 @@ export function MealAddMethods({ voiceAvailable, onOpen, draft = null, onResumeD
           type="button"
           onClick={onResumeDraft}
           aria-label={`Taslağa devam et: ${draft.count} kalem, ${formatInteger(draft.kcal)} kcal`}
-          className="glass-control lm-press lm-hv animate-lm-fade mb-d-10 flex min-h-11 w-full min-w-0 items-center gap-2 rounded-full py-[6px] pl-[14px] pr-[10px] text-left text-lm-ink"
+          className="glass-control lm-press lm-hv animate-lm-fade mb-d-10 flex min-h-11 w-full min-w-0 items-center gap-2 rounded-[14px] py-[6px] pl-[14px] pr-[10px] text-left text-lm-ink"
         >
           <span aria-hidden="true" className="h-2 w-2 flex-none rounded-full bg-[var(--pri)]" />
           <span aria-hidden="true" className="min-w-0 flex-1 text-lm-footnote font-medium">
@@ -62,7 +64,7 @@ export function MealAddMethods({ voiceAvailable, onOpen, draft = null, onResumeD
           </span>
         </button>
       ) : null}
-      <div className={cn("grid gap-d-10", methods.length === 4 ? "grid-cols-4" : "grid-cols-3")}>
+      <div className={cn(styles.methods, methods.length === 3 && styles.methodsThree)}>
         {methods.map((item) => {
           const primary = item.method === "camera";
           return (
@@ -71,18 +73,10 @@ export function MealAddMethods({ voiceAvailable, onOpen, draft = null, onResumeD
               type="button"
               aria-label={item.ariaLabel}
               onClick={() => onOpen(item.method)}
-              className="glass-card lm-press lm-hv flex min-h-[92px] min-w-0 flex-col items-center justify-center gap-[10px] rounded-[22px] px-1 py-d-14 text-lm-ink"
+              className={cn(styles.method, "lm-press")}
             >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "grid h-11 w-11 place-items-center rounded-full",
-                  primary
-                    ? "bg-[var(--pri)] text-[var(--on-pri)] shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_10px_22px_-10px_rgba(109,74,255,0.9)]"
-                    : "bg-lm-pri-soft text-lm-pri-text",
-                )}
-              >
-                {primary ? <SolarIcon name="camera" variant="bold" size={21} /> : <SolarIcon name={item.icon} size={21} />}
+              <span aria-hidden="true" className={cn("lm-vessel", styles.orb, primary && styles.orbFull)} data-tone={item.tone}>
+                {primary ? <SolarIcon name="camera" variant="bold" size={24} /> : <SolarIcon name={item.icon} size={24} />}
               </span>
               <span aria-hidden="true" className="max-w-full truncate text-lm-footnote font-medium">
                 {item.label}
@@ -105,69 +99,87 @@ type MealRowsProps = {
 };
 
 // Öğün adının solundaki dekoratif ikon; adla aynı satırda ortalanır.
+const MEAL_ICON_TONE: Record<NutritionMeal, string> = {
+  breakfast: "bg-lm-rose-soft text-lm-rose-text",
+  snack: "bg-lm-ok-soft text-lm-ok-text",
+  lunch: "bg-lm-warn-soft text-lm-warn-text",
+  dinner: "bg-lm-pri-soft text-lm-pri-text",
+};
+
+// Günün saatine göre renklenir: sabah gül, öğle güneş sarısı, ara öğün nane, akşam mor.
 function MealIcon({ meal }: { meal: NutritionMeal }) {
-  return <SolarIcon name={MEAL_ICONS[meal]} size={20} className="flex-none text-lm-pri-text" />;
+  return (
+    <span aria-hidden="true" className={cn("grid h-[30px] w-[30px] flex-none place-items-center rounded-full", MEAL_ICON_TONE[meal])}>
+      <SolarIcon name={MEAL_ICONS[meal]} size={18} />
+    </span>
+  );
 }
 
-// Dört öğün satırı: dolu satır öğün detayını açar; boş satırda yalnız ikon, öğün adı ve "+" (o öğüne ekleme paneli).
+// Kart taşanı kırptığı için satırın odak halkası içe çizilir (ilk ve son satır kartın köşesini izler).
+const rowClass =
+  "lm-press flex w-full items-center gap-3 px-d-16 text-left text-lm-ink transition-colors duration-200 hover:bg-[var(--tint)] focus-visible:-outline-offset-2";
+
+// Dört öğün tek kartta, ince çizgiyle ayrılmış satırlar: dolu satır öğün detayını açar (ikon, öğün adı · saat, içerik
+// özeti, kcal, ok); boş satırın tamamı o öğüne ekleme panelini açar (ikon, öğün adı ve sakin bir "+").
 export function MealRows({ dayKey, entries, meals, onOpenMeal, onAddToMeal }: MealRowsProps) {
   return (
-    <section aria-label="Öğünler" className="flex flex-col gap-d-10 md:gap-d-12">
-      {MEAL_DISPLAY_ORDER.map((meal, index) => {
-        const list = entries.filter((entry) => entry.meal === meal);
-        const label = MEAL_LABELS[meal];
-        const delay = { animationDelay: `${180 + index * 40}ms` };
+    <section aria-label="Öğünler" className="lm-rise" style={{ animationDelay: "180ms" }}>
+      <ul className="glass-card m-0 list-none overflow-hidden rounded-[20px] p-0 [&>li:first-child>button]:rounded-t-[19px] [&>li:last-child>button]:rounded-b-[19px]">
+        {MEAL_DISPLAY_ORDER.map((meal, index) => {
+          const list = entries.filter((entry) => entry.meal === meal);
+          const label = MEAL_LABELS[meal];
+          const divider = index > 0 && "border-t border-[var(--line)]";
 
-        if (list.length === 0) {
+          if (list.length === 0) {
+            return (
+              <li key={meal} className={cn(divider)}>
+                <button
+                  type="button"
+                  onClick={() => onAddToMeal(meal)}
+                  aria-label={MEAL_TARGET_COPY[meal].add}
+                  className={cn(rowClass, "min-h-[56px] py-d-10")}
+                >
+                  <MealIcon meal={meal} />
+                  <span className="min-w-0 flex-1 text-lm-body font-semibold">{label}</span>
+                  <SolarIcon name="add" size={18} className="flex-none text-lm-pri-text" />
+                </button>
+              </li>
+            );
+          }
+
+          const kcal = meals.find((total) => total.meal === meal)?.kcal ?? list.reduce((sum, entry) => sum + entry.kcal, 0);
+          const time = mealStartTime(list, dayKey);
+
           return (
-            <div
-              key={meal}
-              className="glass-card lm-rise flex items-center gap-3 rounded-[22px] py-d-14 pl-d-18 pr-d-14 md:min-h-[72px] md:py-d-12"
-              style={delay}
-            >
-              <p className="flex min-w-0 flex-1 items-center gap-[10px] text-lm-body font-semibold">
-                <MealIcon meal={meal} />
-                {label}
-              </p>
-              <IconButton variant="tint" label={MEAL_TARGET_COPY[meal].add} onClick={() => onAddToMeal(meal)} className="text-lm-pri-text">
-                <SolarIcon name="add" size={18} />
-              </IconButton>
-            </div>
-          );
-        }
-
-        const kcal = meals.find((total) => total.meal === meal)?.kcal ?? list.reduce((sum, entry) => sum + entry.kcal, 0);
-        const time = mealStartTime(list, dayKey);
-
-        return (
-          <button
-            key={meal}
-            type="button"
-            onClick={() => onOpenMeal(meal)}
-            aria-label={`${label}${time ? `, ${time}` : ""}, ${list.length} kalem, ${formatInteger(kcal)} kcal. Ayrıntıları aç`}
-            className="glass-card lm-press lm-hv lm-rise flex w-full items-center gap-3 rounded-[22px] py-d-14 pl-d-18 pr-d-12 text-left text-lm-ink max-[359px]:gap-[10px] md:min-h-[72px] md:py-d-12 md:pr-d-14"
-            style={delay}
-          >
-            <span className="block min-w-0 flex-1">
-              <span className="flex items-center gap-[10px] text-lm-body font-semibold">
-                <MealIcon meal={meal} />
-                <span className="min-w-0">
-                  {label}
-                  {time ? <span className="lm-mut whitespace-nowrap text-lm-footnote font-medium">{` · ${time}`}</span> : null}
+            <li key={meal} className={cn(divider)}>
+              <button
+                type="button"
+                onClick={() => onOpenMeal(meal)}
+                aria-label={`${label}${time ? `, ${time}` : ""}, ${list.length} kalem, ${formatInteger(kcal)} kcal. Ayrıntıları aç`}
+                className={cn(rowClass, "min-h-[62px] py-d-12 max-[359px]:gap-[10px]")}
+              >
+                <span className="block min-w-0 flex-1">
+                  <span className="flex items-center gap-[10px] text-lm-body font-semibold">
+                    <MealIcon meal={meal} />
+                    <span className="min-w-0">
+                      {label}
+                      {time ? <span className="lm-mut whitespace-nowrap text-lm-footnote font-medium">{` · ${time}`}</span> : null}
+                    </span>
+                  </span>
+                  <span className="lm-mut mt-[2px] line-clamp-2 pl-[40px] text-lm-footnote [overflow-wrap:anywhere]">
+                    {list.map((entry) => entry.name).join(", ")}
+                  </span>
                 </span>
-              </span>
-              <span className="lm-mut mt-[2px] line-clamp-2 pl-[30px] text-lm-footnote [overflow-wrap:anywhere]">
-                {list.map((entry) => entry.name).join(", ")}
-              </span>
-            </span>
-            <span className="flex-none whitespace-nowrap text-lm-body font-semibold">
-              <CountUpInteger value={kcal} /> kcal
-            </span>
-            {/* 360 px altında ok gizlenir (dekoratif): öğün adı ve saati tek satıra sığsın. */}
-            <SolarIcon name="alt-arrow-right" size={16} className="flex-none opacity-60 max-[359px]:hidden" />
-          </button>
-        );
-      })}
+                <span className="flex-none whitespace-nowrap text-lm-body font-semibold">
+                  <CountUpInteger value={kcal} /> kcal
+                </span>
+                {/* 360 px altında ok gizlenir (dekoratif): öğün adı ve saati tek satıra sığsın. */}
+                <SolarIcon name="alt-arrow-right" size={15} className="flex-none opacity-40 max-[359px]:hidden" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

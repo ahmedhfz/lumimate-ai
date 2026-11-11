@@ -12,7 +12,7 @@ import {
   type TaskDateKey,
 } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
-import { Button, Sheet } from "@/components/ui/glass";
+import { Button, LiquidTube, Sheet } from "@/components/ui/glass";
 import type { NutritionProfileValues } from "@/lib/features/nutrition/services/client";
 import {
   GOAL_STEPS,
@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { HoldStepButton } from "./HoldStepButton";
 import { MACRO_TONES, STEP_ACTIONS_CLASS } from "./meal-visuals";
 import styles from "./nutrition.module.css";
+import { useAfterFirstFrame } from "./use-first-frame";
 
 type NutritionProfile = NonNullable<NutritionDaySummary["profile"]>;
 
@@ -105,13 +106,11 @@ const rows: { key: GoalKey; label: string; unit: string }[] = [
 ];
 
 const tiles = [
-  { key: "protein", tone: MACRO_TONES.protein, unit: "g", kcalPerUnit: 4 },
-  { key: "carbs", tone: MACRO_TONES.carbs, unit: "g", kcalPerUnit: 4 },
-  { key: "fat", tone: MACRO_TONES.fat, unit: "g", kcalPerUnit: 9 },
-  { key: "water", tone: MACRO_TONES.water, unit: "ml", kcalPerUnit: 0 },
+  { key: "protein", tone: MACRO_TONES.protein, liquid: "pri", unit: "g" },
+  { key: "carbs", tone: MACRO_TONES.carbs, liquid: "help", unit: "g" },
+  { key: "fat", tone: MACRO_TONES.fat, liquid: "warn", unit: "g" },
+  { key: "water", tone: MACRO_TONES.water, liquid: "help", unit: "ml" },
 ] as const;
-
-const stepClass = "text-lm-pri-text lg:border lg:border-lm-glass-border lg:bg-lm-tint lg:text-lm-ink";
 
 type GoalsSummaryProps = {
   /** Kayıtlı hedefler. */
@@ -122,50 +121,60 @@ type GoalsSummaryProps = {
   overridden: boolean;
 };
 
-// Günlük kalori kutusu ve dört hedef kutusu. Değerler açılışta doğrudan görünür (sayaç yok): panel her açıldığında
-// hedefler 0'dan sayılmaz, düzenlerken de taslak anında yazılır.
+// Günlük kalori ve dört küçük cam kap ("cam kap + sıvı" dili; kutu ve çizgi yok): makro hedefleri üç şişe, su hedefi
+// küçük bir bardak. Şişelerin seviyesi makroların kalori paylarını birbirine göre gösterir (düzenlerken canlı değişir),
+// bardak 3 litreye göre dolar. Kaplar süstür; değeri altındaki rakam söyler. Rakamlar açılışta doğrudan görünür (sayaç yok): panel her
+// açıldığında hedefler 0'dan sayılmaz; yalnız sıvılar dolar.
 function GoalsSummary({ saved, draft, overridden }: GoalsSummaryProps) {
+  const ready = useAfterFirstFrame();
   const shown = draft ?? saved;
   const display = (key: GoalKey) => shown[key];
-  const share = (key: GoalKey, kcalPerUnit: number) =>
-    key === "water"
-      ? Math.min(100, Math.round(shown.water / 30))
-      : shown.kcal
-        ? Math.min(100, Math.round(((shown[key] * kcalPerUnit) / shown.kcal) * 100))
-        : 0;
+  // Şişeler makro dengesini karşılaştırır: en büyük kalori payı olan makro şişenin %86'sına kadar dolar, diğerleri ona
+  // oranla (mutlak pay %25–45 arasında kaldığı için küçük şişede seviyeler ayırt edilmiyordu). Bardak 3 litreye göre.
+  const macroKcal = { protein: shown.protein * 4, carbs: shown.carbs * 4, fat: shown.fat * 9 };
+  const topKcal = Math.max(macroKcal.protein, macroKcal.carbs, macroKcal.fat);
+  const level = (key: (typeof tiles)[number]["key"]) =>
+    key === "water" ? Math.min(100, Math.round(shown.water / 30)) : topKcal > 0 ? Math.round((macroKcal[key] / topKcal) * 86) : 0;
 
   return (
     <div className={cn(draft && "hidden lg:block")}>
-      <div className="glass-tint flex flex-col items-center gap-1 rounded-[22px] p-[14px] text-center lg:flex-row lg:items-end lg:justify-between lg:gap-3 lg:px-[18px] lg:py-4 lg:text-left">
+      <div className="flex items-end justify-between gap-3">
         <span className="flex min-w-0 flex-col gap-[2px]">
           <span className="lm-mut text-lm-footnote font-medium">Günlük kalori</span>
-          <span className="text-lm-display font-semibold">
+          <span className="lm-num text-lm-display">
             {formatInteger(display("kcal"))}
             <span className="lm-mut ml-[6px] text-lm-body font-medium">kcal</span>
           </span>
         </span>
         {overridden && !draft ? (
-          <span className="mt-1 flex-none rounded-full bg-lm-pri-soft px-[10px] py-[5px] text-lm-caption font-medium text-lm-pri-text lg:mt-0">
+          <span className="mb-[10px] flex-none rounded-full bg-lm-pri-soft px-[10px] py-[5px] text-lm-caption font-medium text-lm-pri-text">
             Elle ayarlı
           </span>
         ) : null}
       </div>
-      <ul className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-4">
-        {tiles.map((tile) => (
-          <li key={tile.key} className="glass-tint flex min-w-0 flex-col gap-1 rounded-[18px] px-[14px] py-3 lg:gap-[6px] lg:px-[13px]">
-            <span className="flex items-center gap-[6px]">
-              <span aria-hidden="true" className="h-2 w-2 flex-none rounded-full lg:hidden" style={{ background: tile.tone.dot }} />
-              <span className="lm-mut text-lm-footnote font-medium">{tile.tone.label}</span>
-            </span>
-            <span className="text-lm-title3 font-semibold">
-              {formatInteger(display(tile.key))}
-              <span className="lm-mut text-lm-footnote font-medium"> {tile.unit}</span>
-            </span>
-            <span aria-hidden="true" className="hidden h-[5px] overflow-hidden rounded-full bg-lm-track lg:block">
-              <span className={styles.barFill} style={{ width: `${share(tile.key, tile.kcalPerUnit)}%`, background: tile.tone.fill }} />
-            </span>
-          </li>
-        ))}
+      <ul className={styles.goalVessels}>
+        {tiles.map((tile) => {
+          const shownLevel = ready ? level(tile.key) : 0;
+          return (
+            <li key={tile.key} className={styles.goalVessel}>
+              {tile.key === "water" ? (
+                <span aria-hidden="true" className={cn(styles.glass, styles.glassMini)}>
+                  <span className={styles.glassFill} style={{ height: `${shownLevel}%` }}>
+                    <span className={styles.glassBody} />
+                  </span>
+                  <span className={styles.glassShine} />
+                </span>
+              ) : (
+                <LiquidTube value={shownLevel} tone={tile.liquid} shine className="h-[58px] w-[24px]" />
+              )}
+              <span className="lm-mut mt-[8px] max-w-full truncate text-lm-caption font-medium">{tile.tone.short}</span>
+              <span className="whitespace-nowrap text-lm-headline font-semibold max-[359px]:text-lm-body">
+                {formatInteger(display(tile.key))}
+                <span className="lm-mut text-lm-caption font-medium"> {tile.unit}</span>
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -175,7 +184,7 @@ function GoalsSummary({ saved, draft, overridden }: GoalsSummaryProps) {
 // aynı); "Tamam" yazmadan kapatır (görünümde kaydedilecek değişiklik yoktur). Bilgilerine ve son kilona göre
 // hesaplanan öneri kayıtlı hedeften farklıysa ayrı bir satırda sunulur: "Öneriyi uygula" öneriyi kaydeder ve elle
 // ayarlı işaretini kaldırır.
-// "Elle düzenle": kayıtlı hedeflerden başlayan ± adımlar; kaydedince hedefler elle ayarlı (targets_overridden) olur,
+// "Elle düzenle": kayıtlı hedeflerden başlayan, ince çizgiyle ayrılmış ± adım satırları; kaydedince hedefler elle ayarlı (targets_overridden) olur,
 // yalnız su değiştiyse bu işaret korunur.
 export function GoalsSheet({ open, profile, latestWeightKg, todayKey, onClose, onSave, onEditProfile }: GoalsSheetProps) {
   const saved = savedGoals(profile);
@@ -248,8 +257,8 @@ export function GoalsSheet({ open, profile, latestWeightKg, todayKey, onClose, o
       <GoalsSummary saved={saved} draft={editing ? draft : null} overridden={overridden} />
 
       {!editing && suggestion ? (
-        <div className="glass-tint mt-2 flex flex-wrap items-center gap-x-3 gap-y-0 rounded-[18px] py-[6px] pl-[14px] pr-[6px]">
-          <p className="min-w-[min(100%,220px)] flex-1 py-1 text-lm-footnote">
+        <div className="glass-tint mt-3 flex flex-wrap items-center gap-x-3 gap-y-0 rounded-[14px] py-[6px] pl-[14px] pr-[6px]">
+          <p className="min-w-[min(100%,180px)] flex-1 py-1 text-lm-footnote">
             <span className="block font-semibold">{`Güncel öneri: ${formatInteger(suggestion.kcal)} kcal`}</span>
             <span className="lm-mut block">
               {formatMacroLine(suggestion.protein, suggestion.carbs, suggestion.fat)}
@@ -269,43 +278,36 @@ export function GoalsSheet({ open, profile, latestWeightKg, todayKey, onClose, o
       ) : null}
 
       {editing ? (
-        <ul aria-label="Hedef değerleri" className="grid gap-2 lg:mt-2 lg:grid-cols-2">
-          {rows.map((row) => {
+        <ul aria-label="Hedef değerleri" className="m-0 flex list-none flex-col p-0 lg:mt-3">
+          {rows.map((row, index) => {
             const limits = GOAL_STEPS[row.key];
             return (
               <li
                 key={row.key}
-                className={cn(
-                  "glass-tint flex min-h-[60px] items-center gap-1 rounded-[18px] pl-[14px] pr-1 max-[359px]:pl-3",
-                  row.key === "water" && "lg:col-span-2",
-                )}
+                className={cn("flex min-h-[60px] items-center gap-2", index > 0 && "border-t border-[var(--line)]")}
               >
                 <span className="block min-w-0 flex-1 text-lm-body font-medium max-[359px]:text-lm-footnote">{row.label}</span>
                 <HoldStepButton
-                  variant="plain"
+                  variant="tint"
                   label={`${row.label} hedefini azalt`}
                   onStep={() => step(row.key, -1)}
                   disabled={draft[row.key] <= limits.min || saving !== null}
-                  className={stepClass}
                 >
-                  <SolarIcon name="minus-circle" size={22} className="lg:hidden" />
-                  <SolarIcon name="minus" size={18} className="hidden lg:block" />
+                  <SolarIcon name="minus" size={18} />
                 </HoldStepButton>
                 <output
                   aria-label={`${row.label} hedefi`}
-                  className="min-w-[76px] whitespace-nowrap text-center text-lm-headline font-semibold max-[359px]:min-w-0 max-[359px]:text-lm-body lg:min-w-[64px]"
+                  className="w-[104px] flex-none whitespace-nowrap text-center text-lm-headline font-semibold max-[359px]:w-[84px] max-[359px]:text-lm-body"
                 >
                   {formatInteger(draft[row.key])} {row.unit}
                 </output>
                 <HoldStepButton
-                  variant="plain"
+                  variant="tint"
                   label={`${row.label} hedefini artır`}
                   onStep={() => step(row.key, 1)}
                   disabled={draft[row.key] >= limits.max || saving !== null}
-                  className={stepClass}
                 >
-                  <SolarIcon name="add-circle" size={22} className="lg:hidden" />
-                  <SolarIcon name="add" size={18} className="hidden lg:block" />
+                  <SolarIcon name="add" size={18} />
                 </HoldStepButton>
               </li>
             );
@@ -320,7 +322,7 @@ export function GoalsSheet({ open, profile, latestWeightKg, todayKey, onClose, o
       ) : null}
 
       <div className={cn(STEP_ACTIONS_CLASS, "mt-4")}>
-        <Button variant="tint" onClick={secondary} disabled={saving !== null} className="h-[52px] flex-1 rounded-[18px]">
+        <Button variant="tint" size="lg" onClick={secondary} disabled={saving !== null} className="flex-1">
           {editing ? "Vazgeç" : "Elle düzenle"}
         </Button>
         <Button onClick={confirm} loading={saving === "edit"} disabled={saving === "suggestion"} className="flex-[1.3]">

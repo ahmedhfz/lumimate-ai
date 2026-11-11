@@ -53,7 +53,8 @@ function joinTranscript(base: string, transcript: string) {
   return (head && tail ? `${head} ${tail}` : head || tail).slice(0, CHAT_MESSAGE_MAX_LENGTH);
 }
 
-// Mesaj yazma alanı: kendiliğinden büyüyen metin alanı (en çok 5 satır), Enter gönderir, Shift+Enter yeni satır.
+// Mesaj yazma alanı: cam bir kap (üst kenarda ışık, dipte iç gölge) içinde kendiliğinden büyüyen metin alanı (en çok 5
+// satır); sağında dolu mor gönder düğmesi. Enter gönderir, Shift+Enter yeni satır.
 // Mikrofon dinlemeyi kullanıcı bitirir; metin alana yazılır, kendiliğinden gönderilmez.
 export function ChatComposer({
   value,
@@ -155,8 +156,9 @@ export function ChatComposer({
       // kullanıcısı yer işaretleriyle doğrudan buraya atlayabilir.
       aria-label="Lumi'ye mesaj"
       className={cn(
+        styles.composer,
         "relative flex min-h-[56px] items-end gap-[6px] rounded-[28px] pl-[18px] pr-[6px] transition-[border-color,box-shadow] duration-200",
-        surface === "glass" ? "glass-control lm-glass-chrome" : "glass-tint shadow-[inset_0_1px_0_var(--glass-hi)]",
+        surface === "glass" ? "glass-control lm-glass-chrome" : "glass-tint",
         // Odak halkası kapsayıcıda (alanın kendi halkası hapın içinde sıkışık durur).
         "focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]",
       )}
@@ -231,7 +233,7 @@ export function ChatComposer({
           aria-label="Yanıtı durdur"
           onClick={onStop}
           onMouseDown={(event) => event.preventDefault()}
-          className="lm-ib mb-[6px] border-0 bg-[var(--pri)] text-[var(--on-pri)] shadow-[0_10px_20px_-10px_rgba(109,74,255,0.8)]"
+          className="lm-ib mb-[6px] border-0 bg-[var(--pri)] text-[var(--on-pri)] shadow-[var(--pri-shadow)]"
         >
           {/* Durdur işareti: dolu kare (Solar setinde durdur ikonu yok). */}
           <span aria-hidden="true" className="block size-[13px] rounded-[3px] bg-current" />
@@ -247,7 +249,7 @@ export function ChatComposer({
           // Fare/dokunuşla gönderirken odak yazma alanında kalır (mobilde klavye kapanıp yeniden açılmaz).
           onMouseDown={(event) => event.preventDefault()}
           className={cn(
-            "lm-ib mb-[6px] border-0 bg-[var(--pri)] text-[var(--on-pri)] shadow-[0_10px_20px_-10px_rgba(109,74,255,0.8)]",
+            "lm-ib mb-[6px] border-0 bg-[var(--pri)] text-[var(--on-pri)] shadow-[var(--pri-shadow)]",
             sendBlocked && "opacity-50 shadow-none",
           )}
         >

@@ -7,6 +7,7 @@ import { MEAL_LABELS } from "@/lib/features/nutrition/labels";
 import { parseDraftNumber, type MealDraft } from "@/lib/features/nutrition/meal-draft";
 import { MEAL_DISPLAY_ORDER, formatMacroLine } from "@/lib/features/nutrition/view-model";
 import { cn } from "@/lib/utils";
+import { SLOT_GROUP_CLASS, slotButtonClass } from "./MealAddSteps";
 
 type MealItemEditorProps = {
   draft: MealDraft;
@@ -23,25 +24,16 @@ const field = "h-12 rounded-[14px] pl-3 pr-2";
 
 type MealSlotPickerProps = { value: NutritionMeal; onChange: (meal: NutritionMeal) => void; className?: string };
 
-// Öğün seçimi (P2/P3 "Öğün ekle" paneli): dört eşit hap, seçili olan dolu birincil. 360 px altında iki kolon.
-// Seçiliyken cam sınıfı verilmez ("Şeffaflığı azalt" cam zeminini düzleştirir, seçim rengi kaybolmasın).
+// Öğün seçimi (P2/P3 "Öğün ekle" paneli): iç yüzeyde dört eşit seçenek, seçili olan kalkık nötr yüzey (ortak görünüm
+// MealAddSteps'te). 360 px altında iki kolon.
 export function MealSlotPicker({ value, onChange, className }: MealSlotPickerProps) {
   return (
-    <div role="group" aria-label="Öğün" className={cn("grid grid-cols-4 gap-[6px] max-[359px]:grid-cols-2 lg:gap-2", className)}>
+    <div role="group" aria-label="Öğün" className={cn(SLOT_GROUP_CLASS, className)}>
       {MEAL_DISPLAY_ORDER.map((meal) => {
         const on = value === meal;
         return (
-          <button
-            key={meal}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onChange(meal)}
-            className={cn(
-              "h-11 min-w-0 whitespace-nowrap rounded-full border px-1 font-medium transition-[background-color,color] duration-200",
-              on ? "border-transparent bg-[var(--pri)] text-[var(--on-pri)]" : "glass-tint lm-hv text-lm-ink",
-            )}
-          >
-            <span className="text-lm-footnote lg:text-lm-body">{MEAL_LABELS[meal]}</span>
+          <button key={meal} type="button" aria-pressed={on} onClick={() => onChange(meal)} className={slotButtonClass(on)}>
+            <span className="relative text-lm-footnote lg:text-lm-body">{MEAL_LABELS[meal]}</span>
           </button>
         );
       })}

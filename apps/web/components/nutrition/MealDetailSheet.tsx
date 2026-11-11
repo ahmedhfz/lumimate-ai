@@ -15,8 +15,10 @@ import {
   type MealDraftEdit,
   type MealDraftValues,
 } from "@/lib/features/nutrition/meal-draft";
-import { describeAmount, formatInteger, formatMacroLine, mealStartTime } from "@/lib/features/nutrition/view-model";
+import { describeAmount, formatInteger, mealStartTime } from "@/lib/features/nutrition/view-model";
+import { cn } from "@/lib/utils";
 import { CountUpInteger } from "./CountUpInteger";
+import { MacroSplitTube } from "./MacroSplitTube";
 import { MealItemEditor } from "./MealItemEditor";
 
 type MealEntry = NutritionDaySummary["entries"][number];
@@ -55,9 +57,9 @@ function draftPreview(draft: MealDraft) {
   };
 }
 
-// Öğün detayı (P2 "Öğün detayı", P3 p12): kalemler (dokununca düzenle, çöp kutusu sil + geri al), makro özeti,
-// geçmiş günde "Bugüne tekrar ekle" ve "Bu öğüne ekle". Düzenleme sade açılır: gram ve öğün; kalemin satırındaki miktar
-// ve kalori kaydedilecek değeri canlı gösterir. Ad, miktar, birim, kalori ve makrolar "Tüm alanlar"dadır (gramı
+// Öğün detayı (P2 "Öğün detayı", P3 p12): üstte makro dağılımı (üç sıvılı cam tüp ve gramlar), ince çizgili kalemler
+// (dokununca düzenle, çöp kutusu sil + geri al), geçmiş günde "Bugüne tekrar ekle" ve "Bu öğüne ekle". Düzenleme sade
+// açılır: gram ve öğün; kalemin satırındaki miktar ve kalori kaydedilecek değeri canlı gösterir. Ad, miktar, birim, kalori ve makrolar "Tüm alanlar"dadır (gramı
 // olmayan kalemde gram oranı kurulamadığı için doğrudan açık). Kapanış animasyonu sürerken son açık öğün gösterilir.
 export function MealDetailSheet({
   open,
@@ -181,14 +183,18 @@ export function MealDetailSheet({
       ariaLabel={`Öğün detayı: ${label}`}
       headerExtra={
         list.length ? (
-          <span className="glass-tint flex-none rounded-full px-[10px] py-[5px] text-lm-footnote font-semibold lg:hidden">
+          <span className="flex-none whitespace-nowrap text-lm-footnote font-semibold lg:hidden">
             <CountUpInteger value={totalKcal} /> kcal
           </span>
         ) : null
       }
     >
-      <ul ref={listRef} tabIndex={-1} aria-label={`${label} kalemleri`} className="flex flex-col gap-2 outline-none">
-        {list.map((entry) => {
+      {/* Öğünün enerjisi makrolara nasıl bölünüyor: üç sıvılı cam tüp ve gramlar (düzenlerken canlı güncellenir). */}
+      {list.length ? (
+        <MacroSplitTube protein={sum("protein_g")} carbs={sum("carbs_g")} fat={sum("fat_g")} className="mb-[6px] mt-[2px]" />
+      ) : null}
+      <ul ref={listRef} tabIndex={-1} aria-label={`${label} kalemleri`} className="m-0 flex list-none flex-col p-0 outline-none">
+        {list.map((entry, index) => {
           const isEditing = activeEditing?.id === entry.id;
           const live = isEditing ? preview : null;
           const amount = live ? live.amount : describeAmount(entry);
@@ -197,8 +203,15 @@ export function MealDetailSheet({
           const fieldsId = `${editorId}-fields`;
 
           return (
-            <li key={entry.id} className="glass-tint rounded-[16px]">
-              <div className="flex min-h-14 items-center gap-[10px] py-[6px] pl-[14px] pr-1">
+            // Kalemler ince çizgiyle ayrılır; düzenlenen kalem iç yüzey alır (panel dolgusuna 10 px taşar).
+            <li
+              key={entry.id}
+              className={cn(
+                index > 0 && (isEditing ? "border-t border-transparent" : "border-t border-[var(--line)]"),
+                isEditing && "-mx-[10px] rounded-[14px] bg-[var(--tint)] px-[10px]",
+              )}
+            >
+              <div className="flex min-h-14 items-center gap-[10px] py-[6px]">
                 <button
                   type="button"
                   aria-expanded={isEditing}
@@ -209,7 +222,7 @@ export function MealDetailSheet({
                     else startEdit(entry);
                   }}
                   disabled={busy}
-                  className="-my-[6px] -ml-[14px] flex min-h-14 min-w-0 flex-1 flex-col justify-center rounded-[16px] py-[6px] pl-[14px] text-left disabled:cursor-default"
+                  className="-my-[6px] flex min-h-14 min-w-0 flex-1 flex-col justify-center rounded-[12px] py-[6px] text-left disabled:cursor-default"
                 >
                   <span className="text-lm-body font-medium [overflow-wrap:anywhere]">{entry.name}</span>
                   {amount ? <span className="lm-mut text-lm-caption font-medium">{amount}</span> : null}
@@ -235,13 +248,13 @@ export function MealDetailSheet({
                   onClick={() => remove(entry)}
                   aria-disabled={busy || undefined}
                   aria-busy={(busyId === entry.id && !isEditing) || undefined}
-                  className="text-lm-rose-text aria-disabled:cursor-default aria-disabled:opacity-50"
+                  className="-mr-[10px] text-lm-rose-text aria-disabled:cursor-default aria-disabled:opacity-50"
                 >
                   {busyId === entry.id && !isEditing ? <span aria-hidden="true" className="lm-spin h-4 w-4" /> : <SolarIcon name="trash-bin-minimalistic" size={19} />}
                 </IconButton>
               </div>
               {isEditing && activeEditing ? (
-                <div id={editorId} className="border-t border-lm-track px-[14px] pb-[14px] pt-3">
+                <div id={editorId} className="border-t border-[var(--line)] pb-[10px] pt-3">
                   <div id={fieldsId}>
                     <MealItemEditor
                       draft={activeEditing.edit.draft}
@@ -257,7 +270,7 @@ export function MealDetailSheet({
                     aria-expanded={activeEditing.expanded}
                     aria-controls={fieldsId}
                     onClick={() => setEditing((prev) => (prev?.id === entry.id ? { ...prev, expanded: !prev.expanded } : prev))}
-                    className="lm-mut -mx-1 mt-1 inline-flex min-h-11 items-center gap-1 rounded-full px-1 text-lm-footnote font-medium"
+                    className="lm-mut -mx-1 mt-1 inline-flex min-h-11 items-center gap-1 rounded-[10px] px-1 text-lm-footnote font-medium"
                   >
                     {activeEditing.expanded ? "Daha az alan" : "Tüm alanlar"}
                     <SolarIcon name={activeEditing.expanded ? "alt-arrow-up" : "alt-arrow-down"} size={16} />
@@ -266,7 +279,7 @@ export function MealDetailSheet({
                     <Button variant="tint" className="flex-1" onClick={() => setEditing(null)} disabled={busy}>
                       Vazgeç
                     </Button>
-                    <Button className="h-11 flex-1 rounded-[16px]" onClick={() => save(entry)} loading={busyId === entry.id}>
+                    <Button size="md" className="flex-1" onClick={() => save(entry)} loading={busyId === entry.id}>
                       Kaydet
                     </Button>
                   </div>
@@ -281,9 +294,6 @@ export function MealDetailSheet({
         <p className="lm-err" role="alert">
           {error}
         </p>
-      ) : null}
-      {list.length ? (
-        <p className="lm-sub mx-1 mt-[10px]">{formatMacroLine(sum("protein_g"), sum("carbs_g"), sum("fat_g"))}</p>
       ) : null}
       {pastDay && list.length ? (
         <Button variant="tint" fullWidth className="mt-4" onClick={repeatToday} loading={repeating} disabled={busyId !== null}>

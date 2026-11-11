@@ -22,9 +22,9 @@ type NutritionWeekViewProps = {
 
 export function WeekLoadingState() {
   return (
-    <div role="status" aria-label="Haftalık özet yükleniyor" className={cn(styles.weekGrid, "mt-d-18 lg:mt-0")}>
-      <span aria-hidden="true" className="glass-card block h-[420px] animate-pulse rounded-[30px] md:h-[460px]" />
-      <span aria-hidden="true" className="glass-card block h-[300px] animate-pulse rounded-[30px] md:h-[460px]" />
+    <div role="status" aria-label="Haftalık özet yükleniyor" className={styles.weekGrid}>
+      <span aria-hidden="true" className="glass-card block h-[380px] animate-pulse rounded-[24px] md:h-[440px]" />
+      <span aria-hidden="true" className="glass-card block h-[280px] animate-pulse rounded-[24px] md:h-[440px]" />
     </div>
   );
 }
@@ -42,7 +42,7 @@ export function NutritionWeekView({ week, todayKey, kcalTarget, goal, onOpenDay,
     return loading ? (
       <WeekLoadingState />
     ) : (
-      <ErrorNotice title="Haftalık özet alınamadı." onRetry={retry} retrying={retrying} className="mt-d-18 lg:mt-0 lg:max-w-[640px]" />
+      <ErrorNotice title="Haftalık özet alınamadı." onRetry={retry} retrying={retrying} className="lg:max-w-[640px]" />
     );
   }
 
@@ -52,8 +52,8 @@ export function NutritionWeekView({ week, todayKey, kcalTarget, goal, onOpenDay,
 
   return (
     <>
-      {error && data ? <ErrorNotice compact title={error} onRetry={retry} retrying={retrying} radius={22} className="mt-d-14 lg:mt-0" /> : null}
-      <div className={cn(styles.weekGrid, stale && styles.dayStale, "mt-d-18 lg:mt-0")} inert={stale} aria-busy={stale || undefined}>
+      {error && data ? <ErrorNotice compact title={error} onRetry={retry} retrying={retrying} radius={20} /> : null}
+      <div className={cn(styles.weekGrid, stale && styles.dayStale)} inert={stale} aria-busy={stale || undefined}>
         <WeekKcalCard summary={kcal} isCurrentWeek={isCurrentWeek} onOpenDay={onOpenDay} onAddMeal={onAddMeal} />
         <WeekWeightCard
           summary={weight}

@@ -17,7 +17,7 @@ const variantClass: Record<IconButtonVariant, string> = {
   glass: "glass-control lm-hv",
   tint: "glass-tint lm-hv",
   plain: "border-0 bg-transparent",
-  primary: "border-0 bg-[var(--pri)] text-[var(--on-pri)] shadow-[0_10px_20px_-10px_rgba(109,74,255,0.8)] lm-hv",
+  primary: "border-0 bg-[var(--pri)] text-[var(--on-pri)] shadow-[var(--pri-shadow)] lm-hv",
 };
 
 // 44px yuvarlak ikon buton (prototip .lm-ib). İkon: <SolarIcon name=... size={20} />.

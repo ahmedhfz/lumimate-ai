@@ -11,10 +11,10 @@ import { BirthdayCard } from "@/components/dashboard/today/BirthdayCard";
 import { FirstTaskCard } from "@/components/dashboard/today/FirstTaskCard";
 import { FocusCard } from "@/components/dashboard/today/FocusCard";
 import { MissedTasksSheet } from "@/components/dashboard/today/MissedTasksSheet";
-import { ProgressOrb } from "@/components/dashboard/today/ProgressOrb";
+import { TodayHero } from "@/components/dashboard/today/TodayHero";
 import { TodayLumiCard } from "@/components/dashboard/today/TodayLumiCard";
 import { NutritionCard, NutritionRow } from "@/components/dashboard/today/TodayNutrition";
-import { StatPills, StatRows, type TodayStatsData } from "@/components/dashboard/today/TodayStats";
+import type { TodayStatsData } from "@/components/dashboard/today/TodayStats";
 import { UpNext } from "@/components/dashboard/today/UpNext";
 import {
   useFocusCompletion,
@@ -42,11 +42,9 @@ import {
   useDashboardTasks,
 } from "@/lib/use-dashboard-data";
 
-// Bugün (P2 mobil / P3 web). <768: P2 tek kolon (tarih ve tempo hapları, küre, üç istatistik hapı, Sıradaki,
-// Sonra destesi, beslenme satırı). ≥768: P3 kartları (Günün ilerlemesi | Sıradaki + Sonra listesi | Lumi + Beslenme);
-// ≥1024 başlıkta selam, "Görev ekle" ve Lumi hapı (mobilde bunlar kabuğun üst barında).
-
-const pillClass = "glass-card rounded-full px-[12px] py-[7px] text-lm-footnote font-medium";
+// Bugün. Telefon (<768) tek kolon: tarih + tempo satırı, cam küre ve üç istatistik (kartsız, zeminde), Sıradaki,
+// Sonra listesi, beslenme satırı. ≥768 iki kolon: solda Sıradaki + Sonra, sağda özet, beslenme ve Lumi.
+// ≥1024 başlıkta selam, "Görev ekle" ve Lumi hapı (telefonda bunlar kabuğun üst barında).
 
 export default function TodayPage() {
   const todayKey = getTodayDateKey();
@@ -236,23 +234,26 @@ export default function TodayPage() {
     null;
 
   return (
-    <main aria-labelledby={titleId} className="md:flex md:flex-col md:gap-d-20">
+    <main aria-labelledby={titleId} data-mood="today" className="lm-ambient flex flex-col gap-d-14 md:gap-d-20">
       <header className="lm-rise relative z-[6] flex flex-wrap items-end justify-between gap-x-[20px] gap-y-[16px]">
         <div className="w-full min-w-0 lg:w-auto">
-          <div className="flex items-center justify-between gap-[8px] lg:flex-wrap lg:justify-start">
-            <span className={pillClass}>{datePillLabel(todayKey)}</span>
-            {/* Tempo görev sayılarından hesaplanır: yalnız açık görev varken anlamlı (görevsiz ya da bitmiş günde
-                "Sakin" bir şey söylemez); liste okunmadan gösterilmez. */}
-            {tasksReady && remainingCount > 0 ? <span className={pillClass}>{tempo} tempo</span> : null}
-          </div>
-          <h1 id={titleId} className="lm-h1 sr-only lg:not-sr-only lg:mt-[14px]">
+          {/* Tarih ve tempo düz metin (hap değil). Tempo görev sayılarından hesaplanır: yalnız açık görev varken
+              anlamlı (görevsiz ya da bitmiş günde "Sakin" bir şey söylemez); liste okunmadan gösterilmez. */}
+          <p className="lm-cap flex items-center justify-between gap-[8px] px-[4px] lg:justify-start lg:px-0">
+            <span>{datePillLabel(todayKey)}</span>
+            {tasksReady && remainingCount > 0 ? (
+              <span className="lg:before:mr-[8px] lg:before:content-['·']">{tempo} tempo</span>
+            ) : null}
+          </p>
+          {/* Telefonda selam kabuğun Lumi adasında; başlık yalnız ekran okuyucuya. ≥1024'te başlık selamdır. */}
+          <h1 id={titleId} className="lm-h1 sr-only lg:not-sr-only lg:mt-[4px]">
             {heading ?? "Bugün"}
           </h1>
         </div>
         <div className="hidden flex-wrap items-center gap-[10px] lg:flex">
           <button
             type="button"
-            className="lm-btn lm-hv h-[44px] gap-[6px] rounded-full pl-[14px] pr-[18px]"
+            className="lm-btn lm-hv h-[44px] gap-[6px] rounded-[14px] pl-[12px] pr-[16px]"
             onClick={() => openCreate()}
           >
             <SolarIcon name="add-circle" variant="bold" size={18} />
@@ -272,53 +273,30 @@ export default function TodayPage() {
           title="Görevler yüklenemedi."
           onRetry={retryTasks}
           retrying={retryingTasks}
-          className="mt-[12px] md:mt-0"
         />
       ) : null}
 
       <BirthdayCard firstName={firstName} todayKey={todayKey} />
 
-      <div className="md:grid md:grid-cols-[272px_minmax(0,1fr)] md:items-stretch md:gap-d-20 min-[1360px]:grid-cols-[288px_minmax(0,1fr)_320px]">
-        {/* Mobil (P2): kart dışında küre ve üç hap */}
-        <div className="md:hidden">
-          <div className="lm-rise mx-auto mt-[4px] w-[224px]" style={{ animationDelay: "60ms" }}>
-            <ProgressOrb
-              ratio={ratio}
-              percent={percent}
-              doneCount={doneCount}
-              taskCount={taskCount}
-              ready={ready}
-              status={tasksStatus}
-              pulse={phase === "success"}
-              glassy
-            />
-          </div>
-          <StatPills stats={stats} countReady={levelReady} />
-        </div>
+      <div className="flex flex-col gap-d-14 md:grid md:grid-cols-[minmax(0,1fr)_320px] md:items-start md:gap-d-20 lg:grid-cols-[minmax(0,1fr)_348px]">
+        <TodayHero
+          ratio={ratio}
+          percent={percent}
+          doneCount={doneCount}
+          taskCount={taskCount}
+          ready={ready}
+          status={tasksStatus}
+          pulse={phase === "success"}
+          stats={stats}
+          countReady={levelReady}
+          className="md:col-start-2 md:row-start-1"
+        />
 
-        {/* ≥768 (P3): Günün ilerlemesi kartı */}
-        <section
-          aria-label="Günün ilerlemesi"
-          className="glass-card lm-rise hidden flex-col rounded-[32px] px-[calc(18px*var(--dS))] pb-[calc(18px*var(--dS))] pt-[calc(20px*var(--dS))] md:flex"
-          style={{ animationDelay: "60ms" }}
+        <div
+          ref={focusColumnRef}
+          tabIndex={-1}
+          className="flex min-w-0 flex-col gap-d-14 outline-none md:col-start-1 md:row-span-2 md:row-start-1 md:gap-d-20"
         >
-          {/* Tempo başlıktaki hapta; burada tekrarlanmaz. */}
-          <h2 className="lm-h2">Günün ilerlemesi</h2>
-          <div className="grid min-h-[248px] flex-1 place-items-center py-[8px]">
-            <ProgressOrb
-              ratio={ratio}
-              percent={percent}
-              doneCount={doneCount}
-              taskCount={taskCount}
-              ready={ready}
-              status={tasksStatus}
-              pulse={phase === "success"}
-            />
-          </div>
-          <StatRows stats={stats} countReady={levelReady} />
-        </section>
-
-        <div ref={focusColumnRef} tabIndex={-1} className="mt-d-14 flex min-w-0 flex-col outline-none md:mt-0 md:gap-d-20">
           <FocusCard
             task={focus}
             phase={phase}
@@ -341,8 +319,7 @@ export default function TodayPage() {
           ) : null}
         </div>
 
-        <div className="md:col-span-2 md:grid md:grid-cols-2 md:items-start md:gap-d-20 min-[1360px]:col-span-1 min-[1360px]:flex min-[1360px]:flex-col min-[1360px]:items-stretch">
-          <TodayLumiCard todayKey={todayKey} className="hidden md:flex" />
+        <div className="flex min-w-0 flex-col gap-d-14 md:col-start-2 md:row-start-2 md:gap-d-20">
           <NutritionRow day={nutrition.day} loading={nutrition.loading} error={nutrition.error} ready={levelReady} />
           <NutritionCard
             day={nutrition.day}
@@ -351,6 +328,7 @@ export default function TodayPage() {
             ready={levelReady}
             className="hidden md:flex"
           />
+          <TodayLumiCard todayKey={todayKey} className="hidden md:flex" />
         </div>
       </div>
 

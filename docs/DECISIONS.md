@@ -51,6 +51,14 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Tek punto skalası ve 400/500/600 ağırlık geldi.
   - Metin belirgin biçimde sadeleşti. Büyük harfli etiketler kalktı. Masaüstü kenar çubuğundaki "Lumi önerisi" kartı kalktı. Öğün satırlarındaki harf rozetleri kalktı. Yüzde ve boş değer gösterimi sakinleşti.
   - Kurallar `DESIGN_SYSTEM.md` > Token'lar, Tipografi ve İkonlar.
+- 2026-11-10: Görsel yenileme ("Sakin Cam"; bilgi mimarisi, davranış ve veri değişmedi). Kullanıcı arayüzün "slop görünmeyen, güzel" bir hâle gelmesini istedi; lila ve cam teması kaldı.
+  - Karar: sade cam (yüksek opaklık, ince kenar, küçük gölge) ve "cam kap + sıvı" imza dili: bir değer, cam bir kabın içindeki sıvı seviyesidir. Dil önce Beslenme ekranında gösterilip onaylandı, sonra onboarding dahil bütün ekranlara yayıldı.
+  - Geri alınan: zemini sakinleştirmek (çok renkli aurora yerine üç soluk ışık). Kullanıcı eski/yeni karşılaştırmasında zemini "çok sade" buldu ("eskide arkadan renkler geliyor"); renkli aurora lekeleri eski hâline döndü.
+  - Kalori halkasının yeşilden maviye geçen sıvısı tek renge (Beslenme yeşili) indirildi: mavi karbonhidratın rengidir; kullanıcı geçişi palete göre anlamsız buldu.
+  - Reddedilen ilk yaklaşım: her şeyi sadeleştirmek (düz liste, düz çubuk, her şey beyaz kartta, serif başlık, Bugün küresini düzleştirmek). Kullanıcı sonucu dümdüz ve yaratıcılıktan yoksun buldu; her şeyin kartta durması "slop" görünüyordu.
+  - Kalıcı ilkeler: tipografi değişmez; imza görseller (küre, alev, Lumi küresi, Gün Akışı dalgası) korunur; her şey karta konmaz; büyük görsel değişiklik önce tek ekranda onaylanır; tasarım önce telefonda (≈390 px) yapılır ve doğrulanır; zemin soldurulmaz; bir kabın sıvısı tek renk ailesindendir ve renk anlam taşır.
+  - Web kabuğunda cam kenar çubuğu, zeminle bütünleşen kenar rayına dönüştü ve "Ara" raya taşındı (2026-10-22 bilgi mimarisi kaydındaki "cam kenar çubuğu"nun yerine geçer).
+  - Kurallar `DESIGN_SYSTEM.md` > Redesign Policy ve Cam Kap + Sıvı.
 
 ## Auth
 

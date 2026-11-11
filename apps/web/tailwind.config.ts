@@ -52,6 +52,8 @@ const config: Config = {
           bg3: lmColor("bg3"),
           ink: lmColor("ink"),
           ink2: lmColor("ink2"),
+          ink3: lmColor("ink3"),
+          line: lmColor("line"),
           pri: lmColor("pri"),
           "pri-text": lmColor("pri-text"),
           "on-pri": lmColor("on-pri"),

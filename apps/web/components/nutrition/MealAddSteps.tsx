@@ -19,8 +19,8 @@ export function StepError({ children }: { children: string }) {
 
 export function LumiNote({ text }: { text: string }) {
   return (
-    <p className="glass-tint mt-3 flex gap-2 rounded-[16px] p-3 text-lm-footnote">
-      <SolarIcon name="info-circle" size={18} className="text-lm-pri-text" />
+    <p className="glass-tint mt-3 flex gap-2 rounded-[14px] p-3 text-lm-footnote">
+      <SolarIcon name="info-circle" size={18} className="flex-none text-lm-ink2" />
       <span>
         <span className="sr-only">Lumi notu: </span>
         {text}
@@ -29,23 +29,38 @@ export function LumiNote({ text }: { text: string }) {
   );
 }
 
+/**
+ * Öğün seçimi şeridinin ortak görünümü (ComposeSlotPicker ve MealItemEditor'daki MealSlotPicker): iç yüzeyde dört
+ * eşit seçenek; seçili olan kalkık nötr yüzeydir (mor yalnız birincil eylemde). Düğme 44 px dokunma hedefidir, kalkık
+ * yüzey içine 4 px girintili çizilir. 360 px altında iki kolon.
+ */
+export const SLOT_GROUP_CLASS = "grid grid-cols-4 rounded-[14px] bg-[var(--tint)] max-[359px]:grid-cols-2";
+
+export function slotButtonClass(on: boolean) {
+  return cn(
+    "relative flex h-11 min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-[14px] px-1 font-medium transition-colors duration-200",
+    "before:absolute before:inset-[4px] before:rounded-[10px] before:transition-[background-color,box-shadow] before:duration-200 before:content-['']",
+    on ? "text-lm-ink before:bg-[var(--raised)] before:shadow-[var(--raised-shadow)]" : "text-lm-ink2",
+  );
+}
+
 type ComposeSlotPickerProps = {
   /** Kalemlerin yazılacağı tek öğün; kalemler farklı öğünlere yazılacaksa null (hiçbiri seçili görünmez). */
   selected: NutritionMeal | null;
-  /** Lumi'nin kalemler için seçtiği öğünler (öğün elle seçilmediyse): çipte küçük yıldızla işaretlenir. */
+  /** Lumi'nin kalemler için seçtiği öğünler (öğün elle seçilmediyse): seçenekte küçük yıldızla işaretlenir. */
   lumi: readonly NutritionMeal[];
   onChange: (meal: NutritionMeal) => void;
   className?: string;
 };
 
 /**
- * Öğün ekleme taslağının öğün seçimi: dört eşit hap (MealSlotPicker ile aynı görünüm), 360 px altında iki kolon. Seçili
- * hap kalemlerin gerçekten yazılacağı öğündür (kaydet düğmesiyle aynı hesap, `composeSlotView`); Lumi'nin seçtiği öğün
- * yıldızla işaretlenir. Elle seçim bütün kalemleri o öğüne yazar.
+ * Öğün ekleme taslağının öğün seçimi: dört eşit seçenek (MealSlotPicker ile aynı görünüm), 360 px altında iki kolon.
+ * Seçili olan kalemlerin gerçekten yazılacağı öğündür (kaydet düğmesiyle aynı hesap, `composeSlotView`); Lumi'nin
+ * seçtiği öğün yıldızla işaretlenir. Elle seçim bütün kalemleri o öğüne yazar.
  */
 export function ComposeSlotPicker({ selected, lumi, onChange, className }: ComposeSlotPickerProps) {
   return (
-    <div role="group" aria-label="Öğün" className={cn("grid grid-cols-4 gap-[6px] max-[359px]:grid-cols-2 lg:gap-2", className)}>
+    <div role="group" aria-label="Öğün" className={cn(SLOT_GROUP_CLASS, className)}>
       {MEAL_DISPLAY_ORDER.map((meal) => {
         const on = selected === meal;
         const byLumi = lumi.includes(meal);
@@ -56,13 +71,10 @@ export function ComposeSlotPicker({ selected, lumi, onChange, className }: Compo
             aria-pressed={on}
             aria-label={byLumi ? `${MEAL_LABELS[meal]}, Lumi seçti` : undefined}
             onClick={() => onChange(meal)}
-            className={cn(
-              "flex h-11 min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-1 font-medium transition-[background-color,color] duration-200",
-              on ? "border-transparent bg-[var(--pri)] text-[var(--on-pri)]" : "glass-tint lm-hv text-lm-ink",
-            )}
+            className={slotButtonClass(on)}
           >
-            <span className="text-lm-footnote lg:text-lm-body">{MEAL_LABELS[meal]}</span>
-            {byLumi ? <SolarIcon name="stars" variant="duotone" size={13} className={cn("flex-none", on ? "" : "text-lm-pri-text")} /> : null}
+            <span className="relative text-lm-footnote lg:text-lm-body">{MEAL_LABELS[meal]}</span>
+            {byLumi ? <SolarIcon name="stars" variant="duotone" size={13} className="relative flex-none text-lm-pri-text" /> : null}
           </button>
         );
       })}

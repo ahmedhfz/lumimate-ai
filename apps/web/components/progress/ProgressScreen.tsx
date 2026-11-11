@@ -29,9 +29,10 @@ type RetryPhase = "idle" | "retrying" | "done";
 // Öneriler sayfaları buraya yönlenir. Veri: useDashboardAnalytics (get_task_dashboard_analytics),
 // useDashboardProfile (XP/rank), useLumiSuggestions (buildSuggestions), GET /api/ai/memories.
 // Boş "Son 7 gün" kartındaki görev ekleme, Bugün/Plan'daki gibi görev panelini (TaskFormModal, bugün tarihli) açar.
-// Düzen: ≤1100 tek kolon (P2 ve P3 dar), >1100 iki kolon (P3 .lm-prow): Seri | XP, Son 7 gün | İçgörüler.
+// Düzen: seri (kandil + boncuk zinciri) ve rank (XP tüpü) kartsız, zeminde; altında Son 7 gün ve İçgörüler kartları.
+// ≤1100 tek kolon (seri ve rank ilk ekranda birlikte), >1100 iki kolon: Seri | XP, Son 7 gün | İçgörüler.
 export function ProgressScreen() {
-  // Seri kartı analitik gelince takılır; alev görseli sayfa açılırken (SSR <head>'de) önden istenir.
+  // Seri bölümü analitik gelince takılır; alev görseli sayfa açılırken (SSR <head>'de) önden istenir.
   preload(streakFlameSrc, { as: "image", fetchPriority: "high" });
   const { analytics, loading, reload } = useDashboardAnalytics();
   const profile = useDashboardProfile();
@@ -119,7 +120,7 @@ export function ProgressScreen() {
   };
 
   return (
-    <main aria-labelledby="progress-title" aria-busy={busy} className={styles.page}>
+    <main aria-labelledby="progress-title" aria-busy={busy} data-mood="progress" className={cn("lm-ambient", styles.page)}>
       <PageTitle id="progress-title" title="İlerleme" className="lm-rise" />
       {/* Canlı bölge hep DOM'da durur, yalnız metni değişir (sonradan eklenen bölge çoğu ekran okuyucuda duyurulmaz). */}
       <p role="status" className="sr-only">

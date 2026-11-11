@@ -1,20 +1,85 @@
-/* Ayarlar ekranına özgü stiller. Sayfa düzeni <768 P2 (mobil), ≥768 P3 (web; iki kolon); paneller <1024 P2, ≥1024 P3.
-   Cam malzemeleri ve primitive'ler globals.css'tedir (glass-*, lm-*); burada yalnız ekranın satır/seçenek kalıpları var.
+/* Ayarlar ekranına özgü stiller ("Sakin Cam"). Sayfa her genişlikte tek kolondur (en fazla 720 px); paneller <1024
+   alttan, ≥1024 ortalı diyalog. Cam malzemeleri ve primitive'ler globals.css'tedir (glass-*, lm-*); burada yalnız
+   ekranın grup/satır/seçenek kalıpları var.
    Punto tailwind.config.ts skalasıyla aynıdır (caption 12/16, footnote 13/18, body 15/21); kalınlık 400/500/600. */
 
+/* --- Profil satırı ----------------------------------------------------------
+   Kart değil: doğrudan zeminde duran dokunulabilir satır (avatar, ad, rank · seri, ok). 4 px yan pay, metni bölüm
+   başlıklarıyla hizalar. */
+.profile {
+  display: flex;
+  align-items: center;
+  gap: calc(14px * var(--dS));
+  width: 100%;
+  margin: 0;
+  padding: calc(6px * var(--dS)) 4px;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 200ms ease,
+    transform 220ms var(--ease-premium);
+}
+
+.profile:disabled {
+  cursor: default;
+}
+
+/* Rank ilerlemesi: ince yatay cam tüp + toplam XP (İlerleme'deki XP tüpünün küçüğü). Küçük kapta gölge kısa tutulur. */
+.profileXp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.profileTube {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 220px;
+  height: 8px;
+  box-shadow:
+    inset 0 0 0 1px rgba(23, 19, 58, 0.07),
+    0 3px 5px -4px rgba(38, 24, 110, 0.3);
+}
+
+:global(html[data-appearance="Karanlık"]) .profileTube {
+  box-shadow: 0 3px 5px -4px rgba(0, 0, 0, 0.6);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profile:hover:not(:disabled) {
+    background-color: var(--tint);
+  }
+}
+
+/* --- Ayar grubu -----------------------------------------------------------
+   Tek cam kart (20 px köşe), iç boşluksuz: satırlar kartın kenarına kadar uzanır ve ince çizgiyle ayrılır. Kart içinde
+   kart yok. overflow: satırın hover zemini köşeden taşmasın. */
+.group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
 /* --- Liste satırı ---------------------------------------------------------
-   P2: kart içinde yatay boşluksuz, satırlar arası 1 px çizgi. P3 (.lm-srow): 56 px, 10 px iç boşluk, 16 px köşe,
-   çizgi satır kenarından 10 px içeride, fareyle üstüne gelince tint. */
+   .row: düğme (ya da data-static ile salt okunur) satır, 56 px. .item: satır olmayan blok (etiket + segmented, anahtar,
+   kullanım çubuğu). Art arda gelen ikisinin arasına ince çizgi girer. */
 .row {
   position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 52px;
+  min-height: 56px;
   box-sizing: border-box;
   margin: 0;
-  padding: 0;
+  padding: 6px 16px;
   border: none;
   border-radius: 0;
   background: transparent;
@@ -28,22 +93,25 @@
   transition: background-color 200ms ease;
 }
 
-.row[data-size="sm"] {
-  min-height: 48px;
+.item {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 16px;
 }
 
-.row[data-size="lg"] {
-  min-height: 56px;
-}
-
-.row + .row,
-.row[data-divider="true"] {
-  border-top: 1px solid var(--track);
+:is(.row, .item) + :is(.row, .item) {
+  border-top: 1px solid var(--line);
 }
 
 .row:disabled,
 .row[data-static] {
   cursor: default;
+}
+
+/* Satır ikonu çıplaktır (ikon kutusu yok), ikincil mürekkep renginde. */
+.rowIcon {
+  flex: none;
+  color: var(--ink2);
 }
 
 .rowLabel {
@@ -72,109 +140,88 @@
 
 .chevron {
   flex: none;
-  opacity: 0.6;
-}
-
-/* P3 ikon kutusu (.lm-sric) */
-.tile {
-  width: 34px;
-  height: 34px;
-  flex: none;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  background: var(--pri-soft);
-  color: var(--pri-text);
+  opacity: 0.4;
 }
 
 @media (min-width: 768px) {
-  .row,
-  .row[data-size="sm"],
-  .row[data-size="lg"] {
-    min-height: 56px;
-    padding: 8px 10px;
-    border-radius: 16px;
-  }
-
-  .row + .row {
-    border-top: none;
-    margin-top: 1px;
-  }
-
-  .row + .row::before {
-    content: "";
-    position: absolute;
-    left: 10px;
-    right: 10px;
-    top: -1px;
-    height: 1px;
-    background: var(--track);
-    pointer-events: none;
-  }
-
   .rowValue {
     max-width: 55%;
   }
 }
 
-@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+@media (hover: hover) and (pointer: fine) {
   /* Salt okunur satır (data-static, ör. günlük AI hakkı) tıklanabilir görünmez. */
   .row:hover:not(:disabled):not([data-static]) {
     background-color: var(--tint);
   }
 }
 
-/* --- Kayıtlı bilgiler paneli: satır ve satır içi düzenleme --------------------
-   Satırın metin bölümü düğmedir (dokununca düzenleme açılır); silme düğmesi yanında ayrı kalır. Düzenleyici cam içinde
-   ikinci bir tint katmanı açmaz: yalnız vurgu kenarı, alan kendi tint yüzeyini taşır. */
-.memEdit {
-  flex: 1 1 auto;
-  align-self: stretch;
-  display: block;
-  min-width: 0;
-  min-height: 44px;
-  margin: 0;
-  padding: 10px 0 10px 14px;
-  border: 0;
-  border-radius: 18px;
-  background: transparent;
+/* Etiket + kontrol (Görünüm, Yoğunluk): dar ekranda etiket üstte, kontrol altında tam genişlik; ≥640'ta etiket solda,
+   kontrol sağda sabit genişlikte (anahtarlarla aynı sağ kenara hizalı). */
+.setting {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  padding-bottom: 16px;
+}
+
+.settingLabel {
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
   color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
-.memEditor {
-  padding: 10px;
-  border: 1px solid color-mix(in srgb, var(--pri) 45%, var(--glass-border));
-  border-radius: 18px;
-}
-
-@media (min-width: 1024px) {
-  .memEdit {
-    display: flex;
+@media (min-width: 640px) {
+  .setting {
+    flex-direction: row;
     align-items: center;
-    gap: 10px;
-    padding: 6px 0 6px 16px;
-    border-radius: 16px;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 64px;
+    padding-top: 10px;
+    padding-bottom: 10px;
   }
 
-  .memEditor {
-    padding: 12px;
-    border-radius: 16px;
-  }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .memEdit:hover > span:last-child {
-    text-decoration: underline;
-    text-decoration-color: color-mix(in srgb, var(--ink) 35%, transparent);
-    text-underline-offset: 3px;
+  .settingControl {
+    flex: none;
+    width: 320px;
   }
 }
 
-/* Kayıtlı bilgi chip'i (P3 .lgT hap): uzun metin tek satırda kısalır. */
+/* Anahtar satırı. */
+.switchRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+}
+
+/* Günlük AI hakkı: etiket + değer, altında yatay cam tüp (LiquidTube; sıvı = kalan hak). */
+.usage {
+  padding-top: 14px;
+  padding-bottom: 16px;
+}
+
+.usageHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.usageTube {
+  width: 100%;
+  height: 14px;
+  margin-top: 10px;
+}
+
+/* Kayıtlı bilgi chip'i: uzun metin tek satırda kısalır. */
 .memChip {
   display: inline-block;
   max-width: 100%;
@@ -190,7 +237,70 @@
   color: var(--ink);
 }
 
-/* Bellek türü etiketi */
+/* --- Kayıtlı bilgiler paneli: liste ve satır içi düzenleme ---------------------
+   Kayıtlar tek listede, ince çizgiyle ayrılır (kutu kutu değil). Satırın metin bölümü düğmedir (dokununca düzenleme
+   açılır); silme düğmesi yanında ayrı kalır. Düzenleyici ikinci bir tint katmanı açmaz: yalnız ince nötr kenar, alan
+   kendi tint yüzeyini taşır. */
+.memItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  border-top: 1px solid var(--line);
+}
+
+.memItem:first-child,
+.memEditor + .memItem {
+  border-top-color: transparent;
+}
+
+.memEdit {
+  flex: 1 1 auto;
+  align-self: stretch;
+  display: block;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 0 10px 2px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.memEditor {
+  margin: 6px 0;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 16px;
+}
+
+@media (min-width: 1024px) {
+  .memEdit {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0 6px 2px;
+  }
+
+  .memEditor {
+    padding: 12px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .memEdit:hover > span:last-child {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--ink) 35%, transparent);
+    text-underline-offset: 3px;
+  }
+}
+
+/* Bellek türü etiketi (durum etiketi: hap biçimi). */
 .tag {
   display: inline-block;
   flex: none;
@@ -208,7 +318,8 @@
   }
 }
 
-/* --- Tercih seçeneği (P2 optCard <1024, P3 .lm-opt ≥1024) ------------------ */
+/* --- Tercih seçeneği ------------------------------------------------------
+   Seçim nötrdür: seçili seçenek kalkık yüzey (--raised + --raised-shadow) ve dolu mürekkep tik; mor kenar ve ışıma yok. */
 .opt {
   position: relative;
   display: flex;
@@ -218,8 +329,8 @@
   min-height: 56px;
   box-sizing: border-box;
   padding: 10px 12px 10px 16px;
-  border: 1px solid var(--glass-border);
-  border-radius: 18px;
+  border: 1px solid transparent;
+  border-radius: 14px;
   background: var(--tint);
   color: var(--ink);
   text-align: left;
@@ -233,9 +344,9 @@
 }
 
 .opt[aria-pressed="true"] {
-  border-color: var(--pri);
-  background: color-mix(in srgb, var(--pri) 13%, transparent);
-  box-shadow: 0 12px 26px -16px rgba(109, 74, 255, 0.85);
+  border-color: var(--line);
+  background: var(--raised);
+  box-shadow: var(--raised-shadow);
   transform: scale(1.015);
 }
 
@@ -256,23 +367,23 @@
 }
 
 .tick {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   flex: none;
   box-sizing: border-box;
   border-radius: 999px;
   display: grid;
   place-items: center;
-  border: 1.5px solid var(--ink2);
-  color: var(--on-pri);
+  border: 1.5px solid var(--ink3);
+  color: var(--bg1);
   transition:
     background-color 260ms ease,
     border-color 260ms ease;
 }
 
 .opt[aria-pressed="true"] .tick {
-  border-color: var(--pri);
-  background: var(--pri);
+  border-color: var(--ink);
+  background: var(--ink);
 }
 
 .tick > svg {
@@ -291,13 +402,9 @@
 @media (min-width: 1024px) {
   .opt {
     padding: 9px 14px 9px 16px;
-    border-width: 1.5px;
-    border-radius: 20px;
   }
 
   .opt[aria-pressed="true"] {
-    background: color-mix(in srgb, var(--pri) 12%, transparent);
-    box-shadow: 0 12px 26px -16px rgba(109, 74, 255, 0.8);
     transform: none;
     animation: optBoing 560ms var(--ease-spring);
   }
@@ -306,16 +413,12 @@
     font-size: 12px;
     line-height: 16px;
   }
-
-  .tick {
-    width: 24px;
-    height: 24px;
-  }
 }
 
 @media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
   .opt:hover:not([aria-pressed="true"]) {
-    border-color: color-mix(in srgb, var(--pri) 45%, transparent);
+    border-color: var(--line);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
   }
 }
 

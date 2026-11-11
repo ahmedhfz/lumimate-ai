@@ -5,41 +5,45 @@ import { SectionCaption } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import styles from "./settings.module.css";
 
-// Ayarlar ekranının küçük ortak parçaları: başlıklı cam grup, satır oku, Lumi küresi.
+// Ayarlar ekranının küçük ortak parçaları: başlıklı ayar grubu, satır oku, Lumi küresi.
 
 type SettingsSectionProps = {
   id: string;
   title: string;
-  /** lm-rise gecikmesi (ms); prototipteki sıralı giriş. */
+  /** lm-rise gecikmesi (ms); sıralı giriş. */
   delay?: number;
   className?: string;
-  /**
-   * Cam kartın iç boşluğu ve düzeni. Varsayılan boşluk yok: yoğunluk sınıfları (p-d-*) tailwind-merge'de birleşmez,
-   * çakışan iki sınıfın hangisinin kazanacağı belirsiz olur; her kullanım kendi boşluğunu verir.
-   */
+  /** Grup kartına ek sınıf (ör. ilk boyamada geçişleri kapatan .settling). */
   cardClassName?: string;
+  /** Grubun altındaki kısa açıklama (kartın dışında, bölüm başlığıyla aynı hizada). */
+  footer?: ReactNode;
   children: ReactNode;
 };
 
-/** Sakin bölüm başlığı (h2, cümle düzeni) + cam kart. P2: 24 px köşe; P3 (≥768): 26 px köşe. */
-export function SettingsSection({ id, title, delay = 0, className, cardClassName, children }: SettingsSectionProps) {
+/**
+ * Ayar grubu: sakin bölüm başlığı (h2, .lm-cap) + tek cam kart (20 px köşe). Satırlar kartın kenarına kadar uzanır ve
+ * ince çizgiyle ayrılır (settings.module.css .row / .item); kartın kendi iç boşluğu yoktur.
+ */
+export function SettingsSection({ id, title, delay = 0, className, cardClassName, footer, children }: SettingsSectionProps) {
   const rise: CSSProperties = { animationDelay: `${delay}ms` };
   return (
     <section aria-labelledby={id} className={cn("flex min-w-0 flex-col gap-d-8", className)}>
-      <SectionCaption as="h2" id={id} className="lm-rise pl-[6px] md:pl-[8px]" style={rise}>
+      <SectionCaption as="h2" id={id} className="lm-rise pl-[4px]" style={rise}>
         {title}
       </SectionCaption>
-      <div
-        className={cn("glass-card lm-rise rounded-[24px] md:rounded-[26px]", cardClassName)}
-        style={rise}
-      >
+      <div className={cn("glass-card lm-rise", styles.group, cardClassName)} style={rise}>
         {children}
       </div>
+      {footer ? (
+        <p className="lm-rise m-0 px-[4px] text-lm-footnote text-[var(--ink2)]" style={rise}>
+          {footer}
+        </p>
+      ) : null}
     </section>
   );
 }
 
-export function RowChevron({ size = 16 }: { size?: number }) {
+export function RowChevron({ size = 15 }: { size?: number }) {
   return <SolarIcon name="alt-arrow-right" size={size} className={styles.chevron} />;
 }
 

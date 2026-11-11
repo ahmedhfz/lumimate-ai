@@ -13,9 +13,9 @@ export type ButtonStyleOptions = {
 };
 
 const variantClass: Record<ButtonVariant, string> = {
-  // Birincil: dolu mor, 52px, 18px köşe (prototip .lm-btn).
+  // Birincil: dolu mor, 50px, 15px köşe (.lm-btn).
   primary: "lm-btn lm-hv",
-  // İkincil: kontrol camı hap (prototip .lm-btn2.lgC). Cam kartın içinde "tint" kullanın.
+  // İkincil: kontrol camı, 44px, 14px köşe (.lm-btn2). Cam kartın içinde "tint" kullanın.
   secondary: "lm-btn2 glass-control lm-hv",
   // Cam kart içindeki ikincil hap (prototip .lm-btn2.lgT).
   tint: "lm-btn2 glass-tint lm-hv",
@@ -27,10 +27,10 @@ const variantClass: Record<ButtonVariant, string> = {
 
 // Boyut yalnız yükseklik ve dolguyu değiştirir; yazı her boyutta aynıdır (lm-btn 15/600, lm-btn2 15/500).
 const sizeClass: Record<ButtonVariant, Record<ButtonSize, string>> = {
-  primary: { lg: "", md: "h-[44px] rounded-[16px] px-[16px]" },
-  danger: { lg: "", md: "h-[44px] rounded-[16px] px-[16px]" },
-  secondary: { md: "", lg: "h-[52px] px-[20px]" },
-  tint: { md: "", lg: "h-[52px] px-[20px]" },
+  primary: { lg: "", md: "h-[44px] rounded-[14px] px-[16px]" },
+  danger: { lg: "", md: "h-[44px] rounded-[14px] px-[16px]" },
+  secondary: { md: "", lg: "h-[50px] rounded-[15px] px-[20px]" },
+  tint: { md: "", lg: "h-[50px] rounded-[15px] px-[20px]" },
   ghost: { md: "", lg: "" },
 };
 

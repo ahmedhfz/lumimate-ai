@@ -78,7 +78,7 @@ export function TodayLumiCard({ todayKey, className }: { todayKey: string; class
   return (
     <section
       aria-label="Lumi ile son sohbet"
-      className={cn("glass-card lm-rise flex-[1_1_auto] flex-col gap-[12px] rounded-[30px] p-[calc(18px*var(--dS))]", className)}
+      className={cn("glass-card lm-rise flex-[1_1_auto] flex-col gap-[12px] rounded-[24px] p-d-20", className)}
       style={{ animationDelay: "180ms" }}
     >
       <div className="flex items-center gap-[10px]">
@@ -108,7 +108,6 @@ export function TodayLumiCard({ todayKey, className }: { todayKey: string; class
         ) : state.messages.length === 0 ? (
           <p
             className="glass-tint m-0 max-w-[94%] self-start rounded-[18px_18px_18px_6px] px-[13px] py-[10px] text-lm-body"
-            style={{ boxShadow: "inset 0 1px 0 var(--glass-hi)" }}
           >
             Bugün henüz konuşmadık.
           </p>
@@ -123,7 +122,6 @@ export function TodayLumiCard({ todayKey, className }: { todayKey: string; class
                   "m-0 line-clamp-3 max-w-[86%] flex-none self-end whitespace-pre-line break-words rounded-[18px_18px_6px_18px] bg-[var(--pri)] px-[13px] py-[10px] text-[var(--on-pri)]",
                   wideOnly,
                 ) + bubbleText}
-                style={{ boxShadow: "0 12px 24px -14px rgba(109, 74, 255, 0.8)" }}
               >
                 <span className="sr-only">Sen: </span>
                 {message.content}
@@ -135,8 +133,7 @@ export function TodayLumiCard({ todayKey, className }: { todayKey: string; class
                   "glass-tint m-0 line-clamp-6 max-w-[94%] flex-none self-start whitespace-pre-line break-words rounded-[18px_18px_18px_6px] px-[13px] py-[10px]",
                   wideOnly,
                 ) + bubbleText}
-                style={{ boxShadow: "inset 0 1px 0 var(--glass-hi)" }}
-              >
+                  >
                 <span className="sr-only">Lumi: </span>
                 {renderBold(message.content)}
               </p>
@@ -149,12 +146,12 @@ export function TodayLumiCard({ todayKey, className }: { todayKey: string; class
       <Link
         href={assistantHref}
         aria-label="Asistan'da Lumi'ye yaz"
-        className="glass-tint lm-hv flex h-[52px] items-center gap-[8px] rounded-full pl-[16px] pr-[4px] text-left"
+        className="glass-tint lm-hv flex h-[48px] items-center gap-[8px] rounded-[14px] pl-[14px] pr-[4px] text-left"
       >
         <span className="lm-mut min-w-0 flex-1 truncate text-lm-body">Lumi&apos;ye yaz…</span>
         <span
           aria-hidden="true"
-          className="grid h-[44px] w-[44px] flex-none place-items-center rounded-full bg-[var(--pri)] text-[var(--on-pri)]"
+          className="grid h-[40px] w-[40px] flex-none place-items-center rounded-[11px] bg-[var(--pri)] text-[var(--on-pri)]"
         >
           <SolarIcon name="plane" variant="bold" size={17} />
         </span>

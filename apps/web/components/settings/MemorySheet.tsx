@@ -9,8 +9,8 @@ import { defaultMemoryType, memoryMaxLength, memoryTypeOption, memoryTypeOptions
 import type { MemoryRow, useMemories } from "./use-settings-data";
 import styles from "./settings.module.css";
 
-// Kayıtlı bilgiler paneli: liste (tür etiketi), satıra dokununca satır içi düzenleme (içerik + tür), sil + geri al,
-// yeni bilgi ekle.
+// Kayıtlı bilgiler paneli: ince çizgiyle ayrılmış liste (tür etiketi), satıra dokununca satır içi düzenleme
+// (içerik + tür), sil + geri al, yeni bilgi ekle.
 // Geri alma: sunucu yumuşak siler ve geri yükleme ucu yok; aynı içerik ve türle yeniden kaydedilir (önem türden türetilir).
 // Düzenleme iyimser değildir: kayıt sunucu onaylayınca güncellenir; hata (geçersiz, hassas, silinmiş, aynısı var) alanın
 // altında gösterilir ve düzenleme açık kalır. Esc ve "Vazgeç" düzenlemeden çıkar (panel açık kalır).
@@ -163,7 +163,7 @@ function MemoryItem({
 }) {
   const type = memoryTypeOption(memory.type);
   return (
-    <li className="glass-tint flex items-center gap-[10px] rounded-[18px] pr-[4px] lg:min-h-[56px] lg:rounded-[16px] lg:pr-[6px]">
+    <li className={styles.memItem}>
       {/* Satırın metin bölümü düzenlemeyi açar (içerik + tür). */}
       <button
         type="button"
@@ -186,7 +186,7 @@ function MemoryItem({
         data-memory-delete=""
         aria-disabled={deleting || undefined}
         aria-busy={deleting || undefined}
-        className="text-[var(--rose-text)] lg:border lg:border-solid lg:border-[var(--glass-border)] lg:bg-[var(--light)]"
+        className="-mr-[8px] text-[var(--rose-text)]"
         onClick={onDelete}
       >
         {deleting ? <span aria-hidden="true" className="lm-spin !h-[16px] !w-[16px] !border-2" /> : <SolarIcon name="trash-bin-minimalistic" size={19} />}
@@ -301,7 +301,7 @@ function MemorySheetBody({
       {status === "ready" && memories.length === 0 ? <p className="lm-sub m-[4px]">Henüz kayıtlı bilgi yok.</p> : null}
 
       {memories.length > 0 ? (
-        <ul ref={listRef} aria-label="Kayıtlı bilgiler" className="m-0 flex list-none flex-col gap-[8px] p-0 lg:gap-[6px]">
+        <ul ref={listRef} aria-label="Kayıtlı bilgiler" className="m-0 flex list-none flex-col p-0">
           {memories.map((memory, index) =>
             editingId === memory.id ? (
               <MemoryEditor
@@ -374,7 +374,7 @@ function MemorySheetBody({
         </form>
       ) : null}
 
-      <Button variant="tint" fullWidth className="mt-[16px] h-[48px] rounded-[16px] lg:hidden" onClick={onClose}>
+      <Button variant="tint" size="lg" fullWidth className="mt-[16px] lg:hidden" onClick={onClose}>
         Tamam
       </Button>
     </>
@@ -406,7 +406,7 @@ export function MemorySheet({
       headerExtra={
         // Boş listede sayı yazılmaz; gövdedeki "Henüz kayıtlı bilgi yok." aynı durumu söyler.
         count ? (
-          <span className="glass-tint flex-none rounded-full px-[10px] py-[5px] text-lm-caption font-medium text-[var(--pri-text)]">
+          <span className="flex-none text-lm-caption font-medium text-[var(--ink2)]">
             {count} kayıt
           </span>
         ) : null

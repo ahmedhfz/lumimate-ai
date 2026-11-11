@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { SolarIcon } from "@/components/icons/solar";
-import { useLmReducedMotion } from "@/components/ui/glass";
+import { MacroVial, KcalRing, MiniWaterGlass } from "@/components/nutrition/vessels";
+import { LiquidTube, useLmReducedMotion } from "@/components/ui/glass";
 import {
   birthYearBounds,
   daysInMonth,
@@ -76,18 +77,22 @@ const CONFETTI: [string, number, number, number, number, number, number, number]
   ["#6D4AFF", 8, 12, 150, -23, 641, 1850, 360],
 ];
 
-// Boşta döngüler `var(--lm-loop, infinite)` tur oynar: dokunmatikte katman --lm-loop: 2 verir (onboarding.module.css),
-// döngü iki turda başlangıç pozunda durur.
+// Karşılama ve tanışma sonu: Lumi'nin küresi cam bir kürenin içinde durur (Asistan'ın boş sohbet karşılamasıyla aynı
+// kap). Boşta döngüler `var(--lm-loop, infinite)` tur oynar: dokunmatikte katman --lm-loop: 2 verir
+// (onboarding.module.css), döngü iki turda başlangıç pozunda durur.
 export function IntroOrb({ confetti }: { confetti: boolean }) {
   return (
     <div className={styles.orb} aria-hidden="true">
       <span className={styles.orbGlow} style={{ animation: "lmBreath 4.2s ease-in-out var(--lm-loop, infinite)" }} />
-      <span className={styles.orbBall} style={{ animation: "lmBreath 6s ease-in-out var(--lm-loop, infinite)" }}>
-        <span className={styles.orbSpin} style={{ animation: "lmSpin 9s linear var(--lm-loop, infinite)" }} />
-        <span className={styles.orbDrift} style={{ animation: "lmDriftB 7s ease-in-out var(--lm-loop, infinite) alternate" }} />
-        <span className={styles.orbShine} />
-        <span className={styles.orbRim} />
+      <span className={cn("lm-vessel", styles.orbGlobe)}>
+        <span className={styles.orbBall} style={{ animation: "lmBreath 6s ease-in-out var(--lm-loop, infinite)" }}>
+          <span className={styles.orbSpin} style={{ animation: "lmSpin 9s linear var(--lm-loop, infinite)" }} />
+          <span className={styles.orbDrift} style={{ animation: "lmDriftB 7s ease-in-out var(--lm-loop, infinite) alternate" }} />
+          <span className={styles.orbShine} />
+          <span className={styles.orbRim} />
+        </span>
       </span>
+      <span className={styles.orbFloor} />
       {confetti ? (
         <span className={styles.confetti}>
           {CONFETTI.map(([color, w, h, tx, ty, rot, duration, delay], index) => (
@@ -116,12 +121,31 @@ export function IntroOrb({ confetti }: { confetti: boolean }) {
 // Chromium'da, cam mercek geçişi sürerken başlayan işaretin bazen hiç boyanmadığı görüldü (768 px'te 3/18 çekim);
 // "backwards" ile 0/32.
 export function IntroSummaryTick() {
+  // Cam küre açılışta sıvıyla dolar ("her şey hazır"), işaret sıvı yükselirken belirir.
+  const [filled, setFilled] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setFilled(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   return (
     <div className={styles.summary} aria-hidden="true">
-      <span className={styles.summaryRipple} style={{ animation: "lmRipple 1800ms var(--ease-premium) 300ms 2 both" }} />
-      <span className={styles.summaryTick} style={{ animation: "lmTick 700ms 120ms var(--ease-spring) backwards" }}>
-        <SolarIcon name="check" size={56} />
+      <span className={cn("lm-vessel", styles.summaryGlobe)}>
+        <span className={cn("lm-liquid", styles.summaryLiquid)} style={{ height: filled ? "84%" : "0%" }}>
+          <svg
+            className={styles.summaryWave}
+            viewBox="0 0 256 12"
+            width="256"
+            height="12"
+            style={{ animation: "lmWaveS 2.6s linear var(--lm-loop, infinite)" }}
+          >
+            <path d="M0 6 Q 16 0 32 6 T 64 6 T 96 6 T 128 6 T 160 6 T 192 6 T 224 6 T 256 6 V 12 H 0 Z" />
+          </svg>
+        </span>
+        <span className={styles.summaryTick} style={{ animation: "lmTick 700ms 520ms var(--ease-spring) backwards" }}>
+          <SolarIcon name="check" size={56} />
+        </span>
       </span>
+      <span className={styles.orbFloor} />
     </div>
   );
 }
@@ -514,7 +538,10 @@ export function HeightRuler({ value, onChange }: { value: number; onChange: (val
           <HeightFigure />
         </span>
         <span aria-hidden="true" className={styles.readLine} style={{ top: readY }} />
-        <div aria-hidden="true" className={cn("glass-card", styles.hRuler)}>
+        {/* Cetvel bir cam tüptür: sıvı, figürün başıyla aynı hizadaki okuma çizgisine kadar dolar. */}
+        <div aria-hidden="true" className={styles.hRuler}>
+          <span className={cn("lm-liquid", styles.hLiquid)} data-tone="soft" style={{ top: readY }} />
+          <span className={styles.hShine} />
           <div className={styles.hRulerMask}>
             <div className={styles.hTicks} style={{ transform: `translateY(${heightRulerOffset(value, box)}px)` }}>
               {ticks}
@@ -635,7 +662,8 @@ export function WeightRuler({
       </p>
       <span className={cn("glass-tint", styles.bmi)}>VKİ {formatOneDecimal(bodyMassIndex(kg, heightCm))}</span>
       <div ref={boxRef} className={cn(styles.box350, styles.weightBox, dragging && styles.noAnim)}>
-        <div aria-hidden="true" className={cn("glass-card", styles.wRuler)}>
+        <div aria-hidden="true" className={styles.wRuler}>
+          <span className={styles.wShine} />
           <div className={styles.wRulerMask}>
             <div className={styles.wTicks} style={{ transform: `translateX(${weightRulerOffset(value, width)}px)` }}>
               {ticks}
@@ -703,7 +731,7 @@ export function ChoiceList({
         }}
       />
       <div className={styles.rows} style={{ gap }} role="group" aria-labelledby={labelledBy}>
-        {def.options.map((option) => {
+        {def.options.map((option, optionIndex) => {
           const on = option.value === value;
           return (
             <button
@@ -714,6 +742,16 @@ export function ChoiceList({
               style={{ height: on ? selectedHeight : rowHeight, color: on ? "var(--ink)" : "var(--ink2)" }}
               onClick={() => onChange(option.value)}
             >
+              {def.scale ? (
+                // Sıralı düzey (azdan çoğa): seviye, satırın solundaki küçük cam şişede.
+                <span className={styles.rowVial}>
+                  <LiquidTube
+                    value={((optionIndex + 1) / def.options.length) * 100}
+                    tone={on ? "pri" : "soft"}
+                    className="h-[28px] w-[10px]"
+                  />
+                </span>
+              ) : null}
               <span className={styles.rowLabel} style={{ fontWeight: on ? 600 : 500 }}>
                 {option.label}
               </span>
@@ -778,40 +816,42 @@ export function NutritionResultView({ targets, waterMl }: { targets: GoalTargets
   }, []);
   const total = Math.max(1, targets.kcal);
   const macros = [
-    { name: "Protein", value: protein, share: (targets.protein * 4) / total, color: "var(--pri)" },
-    { name: "Karbonhidrat", value: carbs, share: (targets.carbs * 4) / total, color: "var(--help)" },
-    { name: "Yağ", value: fat, share: (targets.fat * 9) / total, color: "var(--warn)" },
-  ];
+    { key: "protein", name: "Protein", value: protein, share: (targets.protein * 4) / total },
+    { key: "carbs", name: "Karb.", value: carbs, share: (targets.carbs * 4) / total },
+    { key: "fat", name: "Yağ", value: fat, share: (targets.fat * 9) / total },
+  ] as const;
 
+  // Beslenme ekranının kapları: kalori halkası (günlük hedef, dolu), üç makro şişesi (kalori payı kadar dolu) ve su
+  // bardağı. Kullanıcı hedeflerini, ekranda her gün dolduracağı kaplarda görür.
   return (
     <>
-      <p className={styles.bigValue}>
-        {formatInt(kcal)}
-        <span className={cn("lm-mut", styles.unit)}> kcal</span>
-      </p>
-      <div className={styles.macros}>
-        {macros.map((macro) => {
-          const percent = Math.round(macro.share * 100);
-          return (
-            <div key={macro.name} style={{ minWidth: 0 }}>
-              <span className={styles.macroName}>
-                <span aria-hidden="true" style={{ width: 8, height: 8, flex: "none", borderRadius: 999, background: macro.color }} />
-                <span className="lm-mut">{macro.name}</span>
-              </span>
-              <span className={styles.macroValue}>
-                {formatInt(macro.value)}
-                <span className={cn("lm-mut", styles.macroUnit)}> g</span>
-              </span>
-              {/* Kalori payı çubukla gösterilir; yüzde yalnız ekran okuyucuya (aynı bilgi iki biçimde görünmesin). */}
-              <span aria-hidden="true" className={styles.macroTrack}>
-                <span className={styles.macroFill} style={{ width: `${filled ? Math.min(100, percent) : 0}%`, background: macro.color }} />
-              </span>
-              <span className="sr-only">Kalori payı %{percent}</span>
-            </div>
-          );
-        })}
+      <div className={styles.goalHero}>
+        <KcalRing percent={filled ? 100 : 0}>
+          <span className="lm-num text-lm-title1">{formatInt(kcal)}</span>
+          <span className="lm-mut text-lm-footnote font-medium">kcal / gün</span>
+        </KcalRing>
+        <div className={styles.goalVials}>
+          {macros.map((macro) => {
+            const percent = Math.round(macro.share * 100);
+            return (
+              <div key={macro.key} className={styles.goalVialCol}>
+                <MacroVial tone={macro.key} percent={filled ? Math.min(100, percent) : 0} />
+                <span className={cn("lm-mut", styles.macroName)}>{macro.name}</span>
+                <span className={styles.macroValue}>
+                  {formatInt(macro.value)}
+                  <span className={cn("lm-mut", styles.macroUnit)}> g</span>
+                </span>
+                {/* Kalori payı şişedeki sıvı seviyesidir; yüzde yalnız ekran okuyucuya. */}
+                <span className="sr-only">Kalori payı %{percent}</span>
+              </div>
+            );
+          })}
+        </div>
       </div>
-      <p className={cn("lm-mut", styles.water)}>Su hedefi · {formatInt(water)} ml</p>
+      <p className={cn("lm-mut", styles.water)}>
+        <MiniWaterGlass percent={filled ? 100 : 0} className={styles.waterGlass} />
+        Su hedefi · {formatInt(water)} ml
+      </p>
     </>
   );
 }

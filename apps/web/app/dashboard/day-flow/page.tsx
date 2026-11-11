@@ -13,7 +13,7 @@ import { Button, ErrorNotice, useRetry } from "@/components/ui/glass";
 import { FlowSnake } from "@/components/dashboard/day-flow/FlowSnake";
 import { FlowTaskGrid } from "@/components/dashboard/day-flow/FlowTaskGrid";
 import { FlowWave, waveWindow } from "@/components/dashboard/day-flow/FlowWave";
-import { FlowLegend, FlowProgress } from "@/components/dashboard/day-flow/flow-visuals";
+import { FlowEmptyTube, FlowLegend, FlowProgress } from "@/components/dashboard/day-flow/flow-visuals";
 import { PlanPeriodNav } from "@/components/dashboard/plan/PlanPeriodNav";
 import {
   useIstanbulNowMinutes,
@@ -34,11 +34,13 @@ import { selectTasksForDate } from "@/lib/features/tasks/selectors";
 import { getTodayDateKey, type AppTask, type TaskFormValues } from "@/lib/task-data";
 import { useDashboardTaskRange, useDashboardTasks } from "@/lib/use-dashboard-data";
 
-// Gün Akışı (Bugün'ün alt görünümü). <768: P2 dikey yılan yol (bütün görevler). ≥768: P3 yatay dalga (en fazla 5 görev:
-// odak görevinin çevresi + günün hedefi, bkz. waveWindow) ve günün görevleri ızgarası. Düğüm tamamlar/geri alır,
-// kart görev detayını açar. Mavi vurgu Bugün'deki "Sıradaki" ile aynı görevdir (pickFocusTask: şu an süren, yoksa en
-// yakın gelecek görev); yalnız sürerken "Şu an" diye etiketlenir. Tarihin yanındaki ‹ › ve dokunmatikte yatay kaydırma
-// günü değiştirir; ay ızgarası yüklüdür, dışına çıkınca veri katmanı yeni ayı yükler (Plan ile aynı yol).
+// Gün Akışı (Bugün'ün alt görünümü). <768: dikey yılan yol (bütün görevler). ≥768: yatay dalga (en fazla 5 görev:
+// odak görevinin çevresi + günün hedefi, bkz. waveWindow) ve günün görevleri listesi. İmza görsel "akan tüp": yol,
+// içinden sıvı akan cam bir tüp (tamamlanan kısım dolu, kalanı boş cam), düğümler cam küreler; zeminde serbest durur
+// (kart yok, etiketler düz yazı). Kart yalnız görev listesi içindir. Düğüm tamamlar/geri alır, etiket görev detayını
+// açar. Mavi vurgu Bugün'deki "Sıradaki" ile aynı görevdir (pickFocusTask: şu an süren, yoksa en yakın gelecek görev);
+// yalnız sürerken "Şu an" diye etiketlenir. Tarihin yanındaki ‹ › ve dokunmatikte yatay kaydırma günü değiştirir; ay
+// ızgarası yüklüdür, dışına çıkınca veri katmanı yeni ayı yükler (Plan ile aynı yol).
 // "‹ Bugün" geri kontrolü 1024 altında kabuğun üst barında, üstünde sayfa başlığında.
 
 export default function DayFlowPage() {
@@ -125,8 +127,10 @@ export default function DayFlowPage() {
   };
 
   return (
-    <main aria-labelledby={titleId} className="md:flex md:flex-col md:gap-d-20">
-      <header className="lm-rise flex flex-col gap-d-14 md:flex-row md:flex-wrap md:items-end md:justify-between md:gap-x-[20px] md:gap-y-[16px]">
+    <main aria-labelledby={titleId} data-mood="today" className="lm-ambient md:flex md:flex-col md:gap-d-20">
+      {/* Telefonda "Planı düzenle" başlığın sağında (ayrı satır yok: tüp ilk ekrana sığsın); ≥768'de başlık solda,
+          eylemler sağda. */}
+      <header className="lm-rise relative md:flex md:flex-wrap md:items-end md:justify-between md:gap-x-[20px] md:gap-y-[16px]">
         <div className="min-w-0">
           <Link
             href="/dashboard/today"
@@ -136,7 +140,7 @@ export default function DayFlowPage() {
             <SolarIcon name="alt-arrow-left" size={17} />
             Bugün
           </Link>
-          <h1 id={titleId} className="lm-h1">
+          <h1 id={titleId} className="lm-h1 flex min-h-[44px] items-center pr-[156px] max-[359px]:pr-[52px] md:block md:min-h-0 md:pr-0">
             Gün Akışı
           </h1>
           {/* Bugün'deki tarih hapıyla aynı biçim ("Cuma, 30 Ekim"); yanında gün gezinmesi. */}
@@ -154,67 +158,72 @@ export default function DayFlowPage() {
             />
           </div>
         </div>
-        <div className="flex flex-wrap gap-[8px] md:gap-[10px]">
-          <button
-            type="button"
-            className="lm-btn2 glass-control lm-hv gap-[6px]"
-            onClick={() => setCreateOpen(true)}
-          >
-            <SolarIcon name="add-circle" size={16} />
-            Görev
-          </button>
+        <div className="absolute right-0 top-0 flex gap-[10px] md:static">
           <Link
             href={isToday ? "/dashboard/plan" : `/dashboard/plan?date=${encodeURIComponent(selectedDate)}`}
-            className="lm-btn lm-hv h-[44px] gap-[6px] rounded-full px-[16px] lg:px-[18px]"
+            aria-label="Planı düzenle"
+            className="lm-btn2 glass-control lm-hv gap-[6px] pl-[12px] pr-[14px] max-[359px]:w-[44px] max-[359px]:px-0"
           >
-            <SolarIcon name="pen" variant="bold" size={16} />
-            Planı düzenle
+            <SolarIcon name="pen" size={16} />
+            <span className="max-[359px]:hidden">Planı düzenle</span>
           </Link>
+          {/* "Görev" yalnız web kabuğunda (≥1024); altında üst bardaki "+" aynı işi görür (Plan ile aynı). */}
+          <button
+            type="button"
+            className="lm-btn lm-hv hidden h-[44px] gap-[6px] rounded-[14px] pl-[12px] pr-[16px] lg:inline-flex"
+            onClick={() => setCreateOpen(true)}
+          >
+            <SolarIcon name="add-circle" variant="bold" size={18} />
+            Görev
+          </button>
         </div>
       </header>
 
       <div
         ref={setContent}
         tabIndex={-1}
-        className="mt-d-18 touch-pan-y touch-pinch-zoom outline-none md:mt-0 md:flex md:flex-col md:gap-d-20"
+        className="mt-d-14 touch-pan-y touch-pinch-zoom outline-none md:mt-0 md:flex md:flex-col md:gap-d-20"
         {...swipeHandlers}
       >
         {showError || (retrying && !tasksReady) ? (
           // Veri katmanının ham hatası ("TypeError: Failed to fetch", RPC mesajı) kullanıcıya gösterilmez.
           <ErrorNotice title="Görevler yüklenemedi." onRetry={retry} retrying={retrying} />
         ) : !tasksReady ? (
-          <div role="status" className="glass-card rounded-[30px] p-[16px] md:rounded-[32px] md:p-[24px]">
+          // Akışın ilk üç durağı yerinde soluk düğüm ve etiket çubukları (zeminde, kart yok).
+          <div role="status">
             <span className="sr-only">Gün akışı yükleniyor…</span>
-            <div aria-hidden="true" className="flex flex-col gap-[16px]">
+            <div aria-hidden="true" className="flex flex-col gap-[60px] pt-[4px] motion-safe:animate-pulse">
               {[0, 1, 2].map((index) => (
-                <span key={index} className="h-[68px] rounded-[16px] bg-lm-track motion-safe:animate-pulse" />
+                <span key={index} className={`flex items-center gap-[10px] ${index % 2 ? "flex-row-reverse" : ""}`}>
+                  <span className="h-[48px] w-[48px] flex-none rounded-full bg-lm-track" />
+                  <span className={`flex flex-1 flex-col gap-[8px] ${index % 2 ? "items-end" : ""}`}>
+                    <span className="h-[12px] w-[52%] rounded-full bg-lm-track" />
+                    <span className="h-[10px] w-[34%] rounded-full bg-lm-track" />
+                  </span>
+                </span>
               ))}
             </div>
           </div>
         ) : dayTasks.length === 0 ? (
+          // Boş gün: içi boş bir cam tüp ve ilk durağı bekleyen boş bir küre; altında tek satır + tek eylem (zeminde).
           <section
             aria-label="Akış haritası"
-            className="glass-card lm-rise flex flex-col items-center rounded-[30px] px-[20px] py-[40px] text-center md:rounded-[32px] md:py-[56px]"
+            className="lm-rise flex flex-col items-center gap-[14px] pt-[20px] text-center md:pt-[40px]"
           >
-            <span
-              aria-hidden="true"
-              className="grid h-[52px] w-[52px] place-items-center rounded-[16px] bg-lm-pri-soft text-lm-pri-text"
-            >
-              <SolarIcon name="routing-2" size={24} />
-            </span>
-            <h2 className="lm-h2 mt-[14px]">{isToday ? "Bugünün akışı boş" : "Bu günün akışı boş"}</h2>
-            <Button className="mt-[16px]" size="md" onClick={() => setCreateOpen(true)}>
+            <FlowEmptyTube id={`${titleId.replace(/:/g, "")}-empty`} />
+            <div>
+              <h2 className="lm-h2">{isToday ? "Bugünün akışı boş" : "Bu günün akışı boş"}</h2>
+              <p className="lm-sub">İlk görevi ekle, tüp dolmaya başlasın.</p>
+            </div>
+            <Button size="md" onClick={() => setCreateOpen(true)}>
               Görev ekle
             </Button>
           </section>
         ) : (
           <>
-            {/* Mobil (P2) */}
-            <section
-              aria-label="Akış haritası"
-              className="glass-card lm-rise rounded-[30px] p-[16px] md:hidden"
-              style={{ animationDelay: "80ms" }}
-            >
+            {/* Telefon: üstte günün ilerlemesi (yatay cam tüp), altında yılan yol; ikisi de zeminde. Lejant en altta. */}
+            <section aria-label="Akış haritası" className="lm-rise md:hidden" style={{ animationDelay: "80ms" }}>
+              <FlowProgress done={doneCount} total={dayTasks.length} percent={percent} ready={ready} className="mb-d-20 px-[2px]" />
               <FlowSnake
                 tasks={dayTasks}
                 focusId={focusId}
@@ -223,18 +232,11 @@ export default function DayFlowPage() {
                 onOpenTask={openTask}
                 onToggleTask={toggle}
               />
-              <div className="mt-[14px] flex flex-col gap-[12px] border-t border-lm-track pt-[14px]">
-                <FlowLegend className="gap-x-[14px] gap-y-[6px]" currentLive={currentLive} />
-                <FlowProgress percent={percent} ready={ready} />
-              </div>
+              <FlowLegend className="mt-d-20 gap-x-[14px] gap-y-[6px] px-[2px]" currentLive={currentLive} />
             </section>
 
-            {/* ≥768 (P3) */}
-            <section
-              aria-label="Akış haritası"
-              className="glass-card lm-rise hidden rounded-[32px] px-[24px] pt-[20px] md:block"
-              style={{ animationDelay: "80ms" }}
-            >
+            {/* ≥768: yatay dalga zeminde; altında lejant ve ilerleme tek satırda. */}
+            <section aria-label="Akış haritası" className="lm-rise hidden md:block" style={{ animationDelay: "80ms" }}>
               <FlowWave
                 wave={wave}
                 focusId={focusId}
@@ -243,12 +245,14 @@ export default function DayFlowPage() {
                 onOpenTask={openTask}
                 onToggleTask={toggle}
               />
-              <div className="flex flex-wrap items-center justify-between gap-x-[20px] gap-y-[12px] border-t border-lm-track pb-[20px] pt-[16px]">
+              <div className="flex flex-wrap items-center justify-between gap-x-[20px] gap-y-[12px] px-[4px]">
                 <FlowLegend className="gap-x-[18px] gap-y-[8px]" currentLive={currentLive} />
                 <FlowProgress
+                  done={doneCount}
+                  total={dayTasks.length}
                   percent={percent}
                   ready={ready}
-                  className="min-w-[260px] px-[16px]"
+                  className="min-w-[300px]"
                   barClassName="min-w-[120px]"
                 />
               </div>

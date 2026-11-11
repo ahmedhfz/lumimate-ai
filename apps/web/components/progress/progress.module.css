@@ -1,12 +1,14 @@
-/* İlerleme ekranı (Liquid Glass). <1024: P2 mobil ölçüleri; ≥1024: P3 web ölçüleri; >1100: P3 .lm-prow iki kolon.
-   Boşluklar yoğunluğa göre ölçeklenir (--dS). Cam kurallar: kartlar glass-card, içteki yüzeyler glass-tint.
+/* İlerleme ekranı ("cam kap + sıvı"). İmza: cam kandilin üstünde yanan alev (yakıt = seri / rekor), son 10 günün cam
+   boncuk zinciri ve XP'nin aktığı yatay cam tüp; üçü de kartsız, zeminde. Kart yalnız gruplanan içerik içindir (Son 7
+   gün grafiği, İçgörüler, hata notu). ≤1100 tek kolon, >1100 iki kolon.
+   Boşluklar yoğunluğa göre ölçeklenir (--dS). Kart içinde kart yok: içerik ince çizgi (--line) ve boşlukla ayrılır.
    Punto ve harf aralığı tailwind.config.ts fontSize skalasıyla aynıdır (caption 12/16, footnote 13/18, body 15/21,
    headline 17/22, title3 20/26, title2 24/30, title1 32/38, display 44/48); kalınlık 400/500/600. */
 
 .page {
   display: flex;
   flex-direction: column;
-  gap: calc(18px * var(--dS));
+  gap: calc(14px * var(--dS));
 }
 
 .grid {
@@ -25,14 +27,20 @@
   outline: none;
 }
 
-/* Köşe ProgressCard'da satır içi var(--progress-card-radius) ile uygulanır (GlassCard'ın satır içi köşesini ezmek için). */
+/* Kart: köşeyi (24 px) ProgressCard verir. */
 .card {
-  --progress-card-radius: 30px;
   display: flex;
   flex-direction: column;
   min-width: 0;
   padding: calc(20px * var(--dS));
-  border-radius: var(--progress-card-radius);
+}
+
+/* Kartsız bölüm (seri, rank): yüzey yok. 4 px yan pay metni kartların kenar eğrisiyle optik olarak hizalar. */
+.bare {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 4px;
 }
 
 .rise1 {
@@ -71,7 +79,6 @@
   }
 
   .card {
-    --progress-card-radius: 32px;
     padding: calc(24px * var(--dS));
   }
 }
@@ -90,30 +97,63 @@
 }
 
 /* ---------- Seri ---------- */
+.streak {
+  padding-top: 2px;
+}
+
 .streakHead {
   display: flex;
   align-items: center;
   gap: 14px;
 }
 
-.flame {
+/* Kandil: alev (özgün 3D görsel) cam bir haznenin üstünde yanar. Haznedeki turuncu sıvı serinin yakıtıdır: seviye =
+   seri / rekor (rekoru yakalayınca hazne dolar). Alevin kaidesi haznenin ağzını örter. */
+.lamp {
+  position: relative;
   flex: none;
-  width: 76px;
-  height: 76px;
+  width: 84px;
+  padding-bottom: 20px;
+}
+
+.flame {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 84px;
+  height: 84px;
   object-fit: contain;
-  filter: drop-shadow(0 12px 18px rgba(109, 74, 255, 0.35));
+  filter: drop-shadow(0 4px 5px rgba(38, 24, 110, 0.14));
 }
 
 .flame[data-active="false"] {
-  filter: grayscale(0.85) drop-shadow(0 10px 14px rgba(23, 19, 58, 0.18));
+  filter: grayscale(0.85) drop-shadow(0 4px 5px rgba(23, 19, 58, 0.1));
   opacity: 0.72;
+}
+
+/* Hazne (LiquidTube'un gövdesi; tüp yerine bodur kavanoz biçimi). */
+.lampJar {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 54px;
+  height: 34px;
+  margin-left: -27px;
+  border-radius: 9px 9px 17px 17px;
+}
+
+.lampJar :global(.lm-tube-shine) {
+  left: 6px;
+  top: 12px;
+  width: 3px;
+  height: 12px;
 }
 
 .streakText {
   min-width: 0;
 }
 
-/* title2: kart başlığı sayfa başlığının (lm-h1) bir adım altında kalır. */
+/* title2: bölüm başlığı sayfa başlığının (lm-h1) bir adım altında kalır. */
 .streakTitle {
   margin: 0;
   font-size: 24px;
@@ -124,58 +164,89 @@
   overflow-wrap: anywhere;
 }
 
+/* Son 10 gün: cam boncuk zinciri. Görev tamamlanan gün sıvı dolu boncuk, kaçan gün boş cam; art arda iki dolu günün
+   arasındaki ince cam çubuktan sıvı akar (seri = kesintisiz zincir, kaçan gün zinciri koparır). */
 .dots {
-  margin: 16px 0 0;
+  --bead: 22px;
+  margin: 12px 0 0;
   padding: 0;
   list-style: none;
   display: grid;
   grid-template-columns: repeat(10, minmax(0, 1fr));
-  gap: 4px;
 }
 
 .dot {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
+  /* Bugünün halkası (boncuğun 4 px dışında) kırpılmasın. */
+  padding-top: 5px;
 }
 
-.dotMark {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  box-sizing: border-box;
+/* Bağlantı çubuğu: bu boncuğun sağ kenarından bir sonrakinin sol kenarına. */
+.dot:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: calc(5px + var(--bead) / 2 - 2px);
+  left: calc(50% + var(--bead) / 2 - 1px);
+  width: calc(100% - var(--bead) + 2px);
+  height: 4px;
   border-radius: 999px;
-  /* Tamamlanmayan gün: prototipte örneği yok. Açık temada beyaz tint camın üstünde kayboluyordu; iz rengi iki temada da
-     görünür ve "dolu" günden açıkça ayrılır. */
   background: var(--track);
-  border: 1px solid var(--track);
-  color: #ffffff;
 }
 
-.dotMark[data-state="done"] {
-  border: none;
-  background: linear-gradient(160deg, #8670ff, #5a31e6);
-  box-shadow: 0 6px 12px -6px rgba(109, 74, 255, 0.8);
+.dot[data-linked="true"]:not(:last-child)::before {
+  background: linear-gradient(180deg, #ffcb7d, #f6a23a);
 }
 
-.dotMark[data-state="done"][data-today="true"] {
+/* Boncuk: LiquidTube gövdesi (tam yuvarlak); sıvı girişte sırayla dolar. Küçük kapta gölge kısa tutulur. */
+.bead {
+  width: var(--bead);
+  height: var(--bead);
   box-shadow:
-    0 0 0 2px var(--glass-hi),
-    0 0 14px rgba(109, 74, 255, 0.8);
+    inset 0 0 0 1px rgba(23, 19, 58, 0.07),
+    inset 0 -4px 6px -4px rgba(23, 19, 58, 0.16),
+    0 4px 6px -4px rgba(38, 24, 110, 0.3);
 }
 
-.dotMark[data-state="pending"] {
-  border: 2px dashed var(--pri);
+:global(html[data-appearance="Karanlık"]) .bead {
+  box-shadow:
+    inset 0 -4px 6px -4px rgba(0, 0, 0, 0.4),
+    0 4px 6px -4px rgba(0, 0, 0, 0.6);
 }
 
+.bead :global(.lm-tube-fill) {
+  transition-delay: var(--bead-delay, 0ms);
+}
+
+/* Cam kürenin parlaması. */
+.bead::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 4px;
+  width: 7px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--vessel-shine);
+  transform: rotate(-24deg);
+}
+
+/* Bugün: boncuğun çevresinde ince halka (dolgu durumu yine boncuktan okunur). */
+.dot[data-today="true"] .bead {
+  outline: 1.5px solid var(--warn);
+  outline-offset: 2.5px;
+}
+
+/* Eksen etiketi (süs niteliğinde; günün tam adı ve durumu ekran okuyucu metninde). */
 .dotLabel {
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
-  color: var(--ink2);
+  color: var(--ink3);
   white-space: nowrap;
 }
 
@@ -184,67 +255,82 @@
   font-weight: 600;
 }
 
-/* Çok dar telefonlar (≤359): başlığa yer kalsın diye alev biraz küçülür. 10 gün sütunu ~20 px'e iner; nokta 20 px
-   olur ki komşular (ve bugünün 2 px halkası) birbirine değmesin. */
+/* Çok dar telefonlar (≤359): başlığa yer kalsın diye kandil ve boncuklar biraz küçülür. */
 @media (max-width: 359px) {
   .streakHead {
     gap: 12px;
   }
 
-  .dotMark {
-    width: 20px;
-    height: 20px;
-  }
-
-  .dotMark svg {
-    width: 12px;
-    height: 12px;
+  .lamp {
+    width: 70px;
+    padding-bottom: 17px;
   }
 
   .flame {
-    width: 64px;
-    height: 64px;
+    width: 70px;
+    height: 70px;
+  }
+
+  .lampJar {
+    width: 46px;
+    height: 29px;
+    margin-left: -23px;
+    border-radius: 8px 8px 15px 15px;
+  }
+
+  .dots {
+    --bead: 19px;
+  }
+
+  .bead::after {
+    left: 4px;
+    top: 3px;
+    width: 6px;
   }
 }
 
 @media (min-width: 1024px) {
-  .streak {
+  .streakHead {
     gap: 18px;
   }
 
-  .streakHead {
-    gap: 16px;
+  .lamp {
+    width: 96px;
+    padding-bottom: 23px;
   }
 
   .flame {
-    width: 92px;
-    height: 92px;
-    filter: drop-shadow(0 14px 20px rgba(109, 74, 255, 0.35));
+    width: 96px;
+    height: 96px;
+  }
+
+  .lampJar {
+    width: 62px;
+    height: 39px;
+    margin-left: -31px;
+    border-radius: 10px 10px 19px 19px;
   }
 
   .dots {
-    margin-top: auto;
+    --bead: 24px;
+    margin-top: 16px;
   }
 }
 
 /* ---------- Rank ve XP ---------- */
+/* Tek kolonda serinin altında; iki kolonda serinin sağında (ince dikey çizgiyle ayrılır). XP yatay cam tüpte akan
+   sıvıdır: tüpün sol ucu şimdiki rank, sağ ucu sıradaki. */
+.rank {
+  padding-top: calc(8px * var(--dS));
+  padding-bottom: 4px;
+}
+
 .rankTop {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 8px 10px;
-}
-
-.rankBadge {
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: var(--pri);
-  color: var(--on-pri);
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-  white-space: nowrap;
+  gap: 2px 12px;
 }
 
 .rankNext {
@@ -256,10 +342,9 @@
 
 /* Sayı title1 (≥1024 display); birim body (≥1024 headline). */
 .xpValue {
-  margin: 12px 0 0;
+  margin: 0;
   font-size: 32px;
   line-height: 38px;
-  font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--ink);
 }
@@ -272,30 +357,35 @@
 }
 
 .xpTrack {
-  position: relative;
   display: block;
-  margin-top: 12px;
-  height: 16px;
-  border-radius: 999px;
-  overflow: hidden;
+  margin-top: 10px;
 }
 
-.xpFill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #6d4aff, #8670ff 60%, #4e8df7);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
-  transition: width 1300ms var(--ease-premium);
+/* XP tüpü (LiquidTube, yatay). */
+.xpTube {
+  width: 100%;
+  height: 16px;
+}
+
+/* Tüpün uçları: solda şimdiki rank (mor metin), sağda sıradaki. */
+.rankEnds {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 7px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.rankNow {
+  font-weight: 600;
+  color: var(--pri-text);
 }
 
 @media (min-width: 1024px) {
-  /* İki kolonda kart seri kartının boyuna esner; çubuk alta yaslanır (margin-top: auto). Tek kolonda çubuk sayının
-     hemen altındadır (P3 ile aynı). */
   .xpValue {
-    margin: 18px 0 0;
     font-size: 44px;
     line-height: 48px;
     letter-spacing: -0.02em;
@@ -307,25 +397,58 @@
   }
 
   .xpTrack {
-    margin-top: auto;
+    margin-top: 14px;
+  }
+
+  .xpTube {
     height: 18px;
   }
 }
 
+/* İki kolon: rank serinin sağında, aradaki ince çizgi dikey. Bölüm seri bölümünün boyuna esner; tüp alta yaslanır ve
+   uç etiketleri son 10 günün etiket satırıyla aynı hizada biter. */
+@media (min-width: 1101px) {
+  .rank {
+    padding: 2px 4px 0 calc(24px * var(--dS));
+    border-left: 1px solid var(--line);
+  }
+
+  .xpTrack {
+    margin-top: auto;
+  }
+
+  /* Analitik yüklenemedi: rank hata kartının altında, sol kolonda kalır; ayraç çizgisine gerek yok. */
+  .grid[data-analytics-error] .rank {
+    padding-left: 4px;
+    border-left: none;
+  }
+
+  .grid[data-analytics-error] .xpTrack {
+    margin-top: 14px;
+  }
+}
+
 /* ---------- Son 7 gün ---------- */
+/* Üç istatistik: kutu değil, ince çizgiyle ayrılmış üç sütun. */
 .stats {
-  margin: 12px 0 0;
+  margin: 14px 0 0;
   padding: 0;
   list-style: none;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
 }
 
 .stat {
   min-width: 0;
-  padding: 10px;
-  border-radius: 16px;
+  padding: 0 12px;
+}
+
+.stat:first-child {
+  padding-left: 0;
+}
+
+.stat + .stat {
+  border-left: 1px solid var(--line);
 }
 
 .statValue {
@@ -346,13 +469,14 @@
   color: var(--ink2);
 }
 
-/* Hiç görev tamamlanmayan hafta: sayı kutuları yerine tek satır durum ve görev ekleme eylemi. */
+/* Hiç görev tamamlanmayan hafta: sayılar yerine tek satır durum ve görev ekleme eylemi. */
 .weekEmptyRow {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 6px;
 }
 
 .weekEmpty {
@@ -365,16 +489,16 @@
 
 .weekAdd {
   gap: 6px;
-  color: var(--pri-text);
 }
 
+/* Günlük çubuklar: her gün bir cam tüp, içindeki sıvı o gün tamamlanan görevler (Beslenme'deki haftalık grafikle aynı
+   dil). Bugünün ve açık günün sıvısı dolu mor, diğer günler soluk mor. */
 .bars {
   margin: 16px 0 0;
   padding: 0;
   list-style: none;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 8px;
   align-items: end;
 }
 
@@ -388,22 +512,25 @@
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 6px;
   min-width: 0;
   margin: 0;
-  padding: 0 0 2px;
+  padding: 6px 0 4px;
   border: 0;
   border-radius: 14px;
   background: transparent;
   color: inherit;
   font: inherit;
+  text-align: center;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition: background-color 200ms ease;
 }
 
-.bar[data-open] .barTrack {
-  box-shadow: 0 0 0 2px var(--pri);
+/* Açık gün: sütun hafif mürekkep yıkamasıyla işaretlenir (halka, ışıma yok). */
+.bar[data-open] {
+  background: var(--tint);
 }
 
 .bar[data-open] .barLabel {
@@ -412,17 +539,21 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .bar:hover .barTrack {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--pri) 45%, transparent);
-  }
-
-  .bar[data-open]:hover .barTrack {
-    box-shadow: 0 0 0 2px var(--pri);
+  .bar:hover {
+    background: var(--tint);
   }
 }
 
-/* Boş günde sayı yazılmaz; yükseklik sabit kalır ki izler hizalı dursun. */
+/* Çizim alanı: üstte o günün sayısı (yalnız görev tamamlanan günde), altında cam tüp. */
+.barPlot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
 .barValue {
+  flex: none;
   height: 16px;
   font-size: 12px;
   line-height: 16px;
@@ -430,27 +561,23 @@
   color: var(--ink);
 }
 
-.barTrack {
-  position: relative;
-  width: 26px;
-  height: 104px;
-  border-radius: 999px;
-  overflow: hidden;
+/* Cam tüp (LiquidTube). Sıvılar girişte soldan sağa sırayla dolar. */
+.barTube {
+  width: 22px;
+  height: 96px;
 }
 
-.barFill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border-radius: 999px;
-  background: linear-gradient(180deg, rgba(134, 112, 255, 0.85), rgba(90, 49, 230, 0.85));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
-  transition: height 1100ms var(--ease-premium);
+.barTube :global(.lm-tube-fill) {
+  transition-delay: var(--tube-delay, 0ms);
 }
 
-.barFill[data-today="true"] {
-  background: linear-gradient(180deg, #4e8df7, #6d4aff);
+/* Boş hafta: sayı satırı yok, tüpler kısa ve boş durur (dolmayı bekleyen cam). */
+.bars[data-empty] .barValue {
+  display: none;
+}
+
+.bars[data-empty] .barTube {
+  height: 44px;
 }
 
 .barLabel {
@@ -474,13 +601,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 0 12px;
-  margin-top: 12px;
-  padding: 10px 6px 10px 14px;
-  border-radius: 16px;
+  margin-top: 10px;
+  padding: 8px 6px 8px 14px;
+  border-radius: 14px;
 }
 
+/* Gövde daralabilir: sığmayan ayrıntı parçası alt satıra iner, bağlantı sağda kalır (tek başına alt satıra düşmez). */
 .daySummaryBody {
-  flex: 1 1 auto;
+  flex: 1 1 120px;
+  min-width: 0;
 }
 
 .daySummaryTitle {
@@ -531,37 +660,24 @@
   }
 }
 
-/* Dar telefonlar (<390): en uzun etiket ("tamamlanma") ortadaki kutuda; kısa "görev" kutusu daralır. */
+/* Dar telefonlar (<390): en uzun etiket ("tamamlanma") ortadaki sütunda; kısa "görev" sütunu daralır. */
 @media (max-width: 389px) {
   .stats {
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 1fr);
   }
-}
-
-/* Çok dar telefonlar (≤359): üç istatistik kutusu sığsın. */
-@media (max-width: 359px) {
-  .stats {
-    gap: 6px;
-  }
 
   .stat {
-    padding: 8px;
-  }
-
-  .bars {
-    gap: 6px;
+    padding: 0 10px;
   }
 }
 
 @media (min-width: 1024px) {
   .stats {
-    margin-top: 14px;
-    gap: 10px;
+    margin-top: 16px;
   }
 
   .stat {
-    padding: 12px 10px 12px 12px;
-    border-radius: 18px;
+    padding: 0 16px;
   }
 
   .statValue {
@@ -574,37 +690,28 @@
     margin-top: 20px;
   }
 
-  .barTrack {
+  .barTube {
     width: 30px;
-    height: 132px;
+    height: 156px;
+  }
+
+  .bars[data-empty] .barTube {
+    height: 52px;
   }
 }
 
-/* İki kolonda İçgörüler (içgörüler + bellek chip'leri) P3'tekinden uzundur. Son 7 gün kartı ona esnerse altında
-   140–190 px boş cam kalıyordu; izleri uzatmak da 1366x768'de dolguları ilk ekranın dışına itiyordu. Bu yüzden Son 7 gün
-   kendi boyunda kalır (izler P3'teki 132 px); İçgörüler daha kısaysa (ör. boş hesap) o Son 7 gün'e esner. Çubuk alanı
-   esnek kalır: kart yine de uzarsa izler en çok 180 px'e uzar (dolgu yüzdesi ize göre). */
+/* İki kolonda Son 7 gün kendi boyunda kalır (yanındaki İçgörüler'in boyuna esnemez): tüpler uzayıp incelmez, özet ile
+   grafik arasında boş bant açılmaz. */
 @media (min-width: 1101px) {
   .week {
     align-self: start;
   }
+}
 
-  .barsWrap {
-    flex: 1 1 auto;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .bars {
-    flex: 1 1 auto;
-    align-items: stretch;
-  }
-
-  .barTrack {
-    flex: 1 1 auto;
-    height: auto;
-    min-height: 132px;
-    max-height: 180px;
+/* Geniş kolonda (tablet ve masaüstü) boncuk zinciri fazla seyrelmesin. */
+@media (min-width: 768px) {
+  .dots {
+    max-width: 460px;
   }
 }
 
@@ -612,7 +719,19 @@
 .insHead {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+}
+
+/* Başlık ikonu: sıcak tonda yumuşak daire (fikir = ışık). */
+.insIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn-text);
 }
 
 .insList {
@@ -630,12 +749,7 @@
   line-height: 21px;
   font-weight: 400;
   color: var(--ink);
-  border-bottom: 1px solid var(--track);
-}
-
-.insRow:last-child {
-  padding-bottom: 4px;
-  border-bottom: none;
+  border-bottom: 1px solid var(--line);
 }
 
 .insRow strong {
@@ -677,9 +791,7 @@
 }
 
 .insEmpty {
-  margin-top: 10px;
-  padding-bottom: 4px;
-  border-bottom: none;
+  margin-top: 2px;
   color: var(--ink2);
 }
 
@@ -748,10 +860,10 @@
   line-height: 18px;
 }
 
+/* İkincil düğme (lm-btn2 + glass-tint): yuvarlatılmış dikdörtgen, nötr metin. */
 .memBtn {
   align-self: flex-start;
   margin-top: 14px;
-  color: var(--pri-text);
   text-decoration: none;
 }
 

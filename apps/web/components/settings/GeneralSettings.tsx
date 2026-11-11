@@ -3,16 +3,18 @@
 import { useEffect, useId, useState, type RefObject } from "react";
 import { SolarIcon } from "@/components/icons/solar";
 import { useAppSettings, writeAppSettings, type AppearanceMode, type DensityMode } from "@/components/layout/SettingsApplier";
-import { Button, formatInitials, SegmentedControl, Switch } from "@/components/ui/glass";
+import { buildRankView } from "@/components/progress/progress-model";
+import { useEntryReady } from "@/components/progress/use-entry-ready";
+import { Avatar, Button, LiquidTube, SegmentedControl, Switch } from "@/components/ui/glass";
 import { useDashboardAnalytics, useDashboardProfile } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
 import { RowChevron, SettingsSection } from "./settings-ui";
 import styles from "./settings.module.css";
 
-// Ayarlar → Genel: profil kartı, Deneyim (görünüm, yoğunluk, şeffaflık, hareket), Veri ve Gizlilik, Çıkış.
-// <768 P2: "Görünümü varsayılana döndür" (yalnız bu cihazdaki görünüm ayarları; hesap verisine dokunmaz) ve "Tanıtımları
-// yeniden göster" Deneyim kartının içinde; ≥768 P3: sağ kolonda
-// "Veri ve Gizlilik" grubunda. "Verilerimi indir" ve "Hesabı sil" backend'i olmadığı için gösterilmez (SPEC §8).
+// Ayarlar → Genel: profil satırı (kartsız, zeminde; rank ilerlemesi ince cam tüpte), Deneyim grubu (görünüm, yoğunluk, şeffaflık, hareket ve iki
+// görünüm eylemi) ve en sonda sakin "Çıkış yap". Her genişlikte aynı tek kolon. "Görünümü varsayılana döndür" yalnız bu
+// cihazdaki görünüm ayarlarını sıfırlar (hesap verisine dokunmaz). "Verilerimi indir" ve "Hesabı sil" backend'i
+// olmadığı için gösterilmez (SPEC §8).
 
 const appearanceOptions = [
   { value: "Aydınlık", label: "Aydınlık" },
@@ -36,10 +38,15 @@ type GeneralSettingsProps = {
   replayPending: boolean;
 };
 
+// Profil satırı: kart değil, doğrudan zeminde duran dokunulabilir satır (avatar, ad, rank · seri, ok). Altındaki ince cam
+// tüp rank aralığındaki XP'yi gösterir (İlerleme'deki XP tüpünün küçüğü; süs, değer yanındaki metinde).
 function ProfileCard({ onOpen, cardRef }: { onOpen: () => void; cardRef: RefObject<HTMLButtonElement | null> }) {
   const profile = useDashboardProfile();
   const { analytics } = useDashboardAnalytics();
+  const ready = useEntryReady();
   const streak = analytics?.streak.currentStreak ?? 0;
+  // profile.incomplete: XP ve rank okunamadı (varsayılan değerler); tüp ve XP gösterilmez.
+  const rank = profile && !profile.incomplete ? buildRankView(profile) : null;
   const meta = profile ? [profile.rankName, streak > 0 ? `${streak} günlük seri` : null].filter(Boolean).join(" · ") : "";
 
   return (
@@ -51,15 +58,19 @@ function ProfileCard({ onOpen, cardRef }: { onOpen: () => void; cardRef: RefObje
       aria-haspopup="dialog"
       aria-label={profile ? `${profile.displayName}, ${profile.email} · profili düzenle` : "Profil yükleniyor"}
       aria-busy={!profile || undefined}
-      className="glass-card lm-rise lm-press lm-hv mt-d-22 flex w-full items-center gap-d-14 rounded-[28px] pb-d-18 pl-d-18 pr-d-14 pt-d-18 text-left text-[var(--ink)] md:mt-0 md:gap-[16px] md:rounded-[30px] md:p-d-20"
+      className={cn("lm-rise lm-press", styles.profile)}
       style={{ animationDelay: "60ms" }}
     >
-      <span
-        aria-hidden="true"
-        className="grid size-[56px] flex-none place-items-center rounded-full bg-[var(--pri)] text-lm-headline font-semibold text-[var(--on-pri)] shadow-[0_12px_24px_-10px_rgba(109,74,255,0.8)] md:size-[64px] md:text-lm-title3 md:shadow-[0_12px_24px_-10px_rgba(109,74,255,0.8),inset_0_1px_0_rgba(255,255,255,0.4)]"
-      >
-        {profile ? formatInitials(profile.initials) : <SolarIcon name="user-rounded" size={22} />}
-      </span>
+      {profile ? (
+        <Avatar initials={profile.initials} size={56} />
+      ) : (
+        <span
+          aria-hidden="true"
+          className="grid size-[56px] flex-none place-items-center rounded-full bg-[var(--track)] text-[var(--ink2)]"
+        >
+          <SolarIcon name="user-rounded" size={22} />
+        </span>
+      )}
       <span className="block min-w-0 flex-1">
         {profile ? (
           <>
@@ -67,6 +78,19 @@ function ProfileCard({ onOpen, cardRef }: { onOpen: () => void; cardRef: RefObje
               {profile.displayName}
             </span>
             {meta ? <span className="lm-sub mt-[2px] block">{meta}</span> : null}
+            {rank ? (
+              <span className={styles.profileXp}>
+                <LiquidTube
+                  orientation="horizontal"
+                  value={ready ? rank.percent : 0}
+                  tone="pri"
+                  className={styles.profileTube}
+                />
+                <span className="lm-num flex-none text-lm-caption text-[var(--ink2)]">
+                  {profile.totalXp.toLocaleString("tr-TR")} XP
+                </span>
+              </span>
+            ) : null}
           </>
         ) : (
           <>
@@ -75,11 +99,6 @@ function ProfileCard({ onOpen, cardRef }: { onOpen: () => void; cardRef: RefObje
           </>
         )}
       </span>
-      {profile ? (
-        <span className="glass-tint hidden flex-none rounded-full px-[12px] py-[6px] text-lm-footnote font-medium min-[1101px]:inline-flex">
-          {profile.totalXp.toLocaleString("tr-TR")} XP
-        </span>
-      ) : null}
       <RowChevron size={18} />
     </button>
   );
@@ -88,7 +107,7 @@ function ProfileCard({ onOpen, cardRef }: { onOpen: () => void; cardRef: RefObje
 function SwitchRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (next: boolean) => void }) {
   const id = useId();
   return (
-    <div className="flex min-h-[48px] items-center gap-[12px] border-t border-[var(--track)] md:min-h-[52px]">
+    <div className={cn(styles.item, styles.switchRow)}>
       <span id={id} className="flex-1 text-lm-body font-medium">
         {label}
       </span>
@@ -120,109 +139,67 @@ export function GeneralSettings({
   }, []);
 
   return (
-    <div className="grid grid-cols-1 md:mt-d-20 md:grid-cols-2 md:items-start md:gap-x-d-20">
-      <div className="flex min-w-0 flex-col">
-        <ProfileCard onOpen={onOpenProfile} cardRef={profileCardRef} />
+    <div className="mt-d-16 flex min-w-0 flex-col gap-d-20">
+      <ProfileCard onOpen={onOpenProfile} cardRef={profileCardRef} />
 
-        <SettingsSection
-          id="settings-experience"
-          title="Deneyim"
-          delay={140}
-          className="mt-d-22 md:mt-[22px]"
-          cardClassName={cn(
-            "flex flex-col gap-d-12 px-d-16 py-d-12 md:gap-[12px] md:px-d-18 md:py-d-16",
-            !settled && styles.settling,
-          )}
-        >
-          <span className="text-lm-body font-medium">Görünüm</span>
+      <SettingsSection id="settings-experience" title="Deneyim" delay={120} cardClassName={cn(!settled && styles.settling)}>
+        <div className={cn(styles.item, styles.setting)}>
+          <span className={styles.settingLabel}>Görünüm</span>
           <SegmentedControl<AppearanceMode>
             label="Görünüm"
             options={appearanceOptions}
             value={settings.appearanceMode}
             onChange={(appearanceMode) => writeAppSettings({ appearanceMode })}
+            className={styles.settingControl}
           />
-          <span className="border-t border-[var(--track)] pt-[12px] text-lm-body font-medium md:mt-[4px] md:border-t-0 md:pt-0">
-            Yoğunluk
-          </span>
+        </div>
+        <div className={cn(styles.item, styles.setting)}>
+          <span className={styles.settingLabel}>Yoğunluk</span>
           <SegmentedControl<DensityMode>
             label="Yoğunluk"
             options={densityOptions}
             value={settings.density}
             onChange={(density) => writeAppSettings({ density })}
+            className={styles.settingControl}
           />
-          <SwitchRow
-            label="Şeffaflığı azalt"
-            checked={settings.reduceTransparency}
-            onChange={(reduceTransparency) => writeAppSettings({ reduceTransparency })}
-          />
-          <SwitchRow
-            label="Hareketi azalt"
-            checked={settings.reduceMotion}
-            onChange={(reduceMotion) => writeAppSettings({ reduceMotion })}
-          />
-          {/* P2: bu iki eylem Deneyim kartında; ≥768'de sağdaki "Veri ve Gizlilik" grubunda. */}
-          <div className="flex flex-col gap-d-12 md:hidden">
-            <button type="button" className={styles.row} data-size="sm" data-divider="true" onClick={onResetSettings}>
-              <SolarIcon name="refresh" size={20} color="var(--pri-text)" />
-              <span className={styles.rowLabel}>Görünümü varsayılana döndür</span>
-            </button>
-            <button
-              type="button"
-              className={styles.row}
-              data-size="sm"
-              data-divider="true"
-              onClick={onReplayIntros}
-              disabled={replayPending}
-              aria-busy={replayPending || undefined}
-            >
-              <SolarIcon name="restart" size={20} color="var(--pri-text)" />
-              <span className={styles.rowLabel}>Tanıtımları yeniden göster</span>
-            </button>
-          </div>
-        </SettingsSection>
-      </div>
-
-      <div className="flex min-w-0 flex-col">
-        <SettingsSection
-          id="settings-data"
-          title="Veri ve Gizlilik"
-          delay={140}
-          className="hidden md:flex"
-          cardClassName="px-d-8 py-d-4"
+        </div>
+        <SwitchRow
+          label="Şeffaflığı azalt"
+          checked={settings.reduceTransparency}
+          onChange={(reduceTransparency) => writeAppSettings({ reduceTransparency })}
+        />
+        <SwitchRow
+          label="Hareketi azalt"
+          checked={settings.reduceMotion}
+          onChange={(reduceMotion) => writeAppSettings({ reduceMotion })}
+        />
+        <button type="button" className={styles.row} onClick={onResetSettings}>
+          <SolarIcon name="refresh" size={20} className={styles.rowIcon} />
+          <span className={styles.rowLabel}>Görünümü varsayılana döndür</span>
+        </button>
+        <button
+          type="button"
+          className={styles.row}
+          onClick={onReplayIntros}
+          disabled={replayPending}
+          aria-busy={replayPending || undefined}
         >
-          <button type="button" className={styles.row} onClick={onResetSettings}>
-            <span className={styles.tile} aria-hidden="true">
-              <SolarIcon name="restart" size={18} />
-            </span>
-            <span className={styles.rowLabel}>Görünümü varsayılana döndür</span>
-          </button>
-          <button
-            type="button"
-            className={styles.row}
-            onClick={onReplayIntros}
-            disabled={replayPending}
-            aria-busy={replayPending || undefined}
-          >
-            <span className={styles.tile} aria-hidden="true">
-              <SolarIcon name="stars" size={18} />
-            </span>
-            <span className={styles.rowLabel}>Tanıtımları yeniden göster</span>
-          </button>
-        </SettingsSection>
+          <SolarIcon name="restart" size={20} className={styles.rowIcon} />
+          <span className={styles.rowLabel}>Tanıtımları yeniden göster</span>
+        </button>
+      </SettingsSection>
 
-        <Button
-          variant="secondary"
-          size="lg"
-          fullWidth
-          aria-haspopup="dialog"
-          className="lm-rise mt-d-18 md:mt-[20px]"
-          style={{ animationDelay: "220ms" }}
-          onClick={onOpenLogout}
-        >
-          <SolarIcon name="logout-2" size={20} />
-          Çıkış yap
-        </Button>
-      </div>
+      {/* Çıkış: listenin sonunda sakin ikincil düğme; yıkıcı ton yalnız yazıda. */}
+      <Button
+        variant="secondary"
+        aria-haspopup="dialog"
+        className="lm-rise self-start text-[var(--rose-text)]"
+        style={{ animationDelay: "200ms" }}
+        onClick={onOpenLogout}
+      >
+        <SolarIcon name="logout-2" size={20} />
+        Çıkış yap
+      </Button>
     </div>
   );
 }

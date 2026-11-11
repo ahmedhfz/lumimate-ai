@@ -1,7 +1,11 @@
 /* Bugün ve Gün Akışı ekranına özgü stiller (prototip P2/P3). Renk/malzeme token'ları globals.css'te. */
 
-/* ---------- Sıvı küre ---------- */
+/* ---------- Sıvı küre (ProgressOrb) ----------
+   Bugün'ün imza görseli: cam küre özgün hâliyle durur. Kenar ve parlama renkleri burada sabittir (--orb-*);
+   genel cam token'ları (ince mürekkep kenar) küreye uygulanmaz. */
 .orbSphere {
+  --orb-edge: rgba(255, 255, 255, 0.82);
+  --orb-hi: rgba(255, 255, 255, 0.95);
   position: relative;
   width: 176px;
   height: 176px;
@@ -13,15 +17,25 @@
     rgba(255, 255, 255, 0.14) 52%,
     rgba(255, 255, 255, 0.05) 72%
   );
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--orb-edge);
   box-shadow:
-    inset 0 2px 0 var(--glass-hi),
+    inset 0 2px 0 var(--orb-hi),
     inset 0 -16px 30px rgba(109, 74, 255, 0.16),
     inset 0 0 40px rgba(255, 255, 255, 0.22),
     0 34px 60px -22px rgba(65, 40, 130, 0.5);
 }
 
-/* Mobilde küre doğrudan arka planın üstünde: kendi camı var (P2). Webde cam kartın içinde olduğu için yok (cam içinde cam yok). */
+:global(html[data-appearance="Karanlık"]) .orbSphere {
+  --orb-edge: rgba(255, 255, 255, 0.14);
+  --orb-hi: rgba(255, 255, 255, 0.2);
+  box-shadow:
+    inset 0 2px 0 var(--orb-hi),
+    inset 0 -16px 30px rgba(109, 74, 255, 0.16),
+    inset 0 0 40px rgba(255, 255, 255, 0.22),
+    0 34px 60px -22px rgba(0, 0, 0, 0.75);
+}
+
+/* Küre doğrudan arka planın üstünde durur: kendi camı var. */
 .orbSphereGlass {
   -webkit-backdrop-filter: blur(6px) saturate(200%);
   backdrop-filter: blur(6px) saturate(200%);
@@ -37,6 +51,24 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+
+/* Yüzde etiketi: kürenin içindeki buzlu hap (özgün hâli: %64 beyaz, beyaz kenar). */
+.orbLabel {
+  background: rgba(255, 255, 255, 0.64);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 8px 20px -8px rgba(65, 40, 130, 0.35);
+}
+
+/* Koyu temada hap zemini koyulaşır ki yüzde sıvının en açık yerinde de okunur kalsın. */
+:global(html[data-appearance="Karanlık"]) .orbLabel {
+  background: rgba(14, 10, 38, 0.36);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 8px 20px -8px rgba(0, 0, 0, 0.5);
 }
 
 .orbBreath {
@@ -56,21 +88,6 @@
 .orbWaveFront {
   opacity: 0.88;
   animation: lmWave 4.6s linear infinite;
-}
-
-/* Gün Akışı'nda sürmekte olan görevin halkası (flow-visuals.tsx). */
-.flowRipple {
-  animation: lmRipple 2s ease-out infinite;
-}
-
-.flowRippleLate {
-  animation-delay: 1s;
-}
-
-/* Küre etiketi koyu temada: tint (%7 beyaz) sıvının açık morunu geçirir; hap zemini koyulaşır ki yüzde sıvının en
-   açık yerinde de okunur kalsın. Açık tema prototipteki gibi. */
-:global(html[data-appearance="Karanlık"]) .orbLabel {
-  background: rgba(14, 10, 38, 0.36);
 }
 
 .orbLiquid {
@@ -102,10 +119,7 @@
   transition:
     transform 220ms var(--ease-premium),
     background-color 400ms ease;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    inset 0 -3px 8px rgba(23, 19, 58, 0.2),
-    0 16px 30px -10px rgba(109, 74, 255, 0.6);
+  box-shadow: var(--pri-shadow);
 }
 
 .holdButton[aria-disabled="true"] {
@@ -154,39 +168,25 @@
   }
 }
 
-/* ---------- Sonra destesi ---------- */
-.deck {
-  position: relative;
-  transition: height 600ms var(--ease-premium);
-}
-
-.deckPlate {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 68px;
-  box-sizing: border-box;
-  border-radius: 22px;
-  transform-origin: 50% 0;
-  transition:
-    top 600ms var(--ease-premium),
-    transform 600ms var(--ease-premium),
-    opacity 400ms ease;
-}
-
 /* ---------- Gün Akışı ---------- */
+/* İmza görsel "akan tüp": yol, içinden sıvı akan cam bir tüptür; düğümler tüpün üstündeki cam kürelerdir (uygulamanın
+   "cam kap + sıvı" dili). Zeminde serbest durur (kart yok); etiketler düz yazıdır. */
+
+/* Dalga (≥768): kaydırma kutusu iki yanda 16 px kabuk boşluğuna taşar (≥640 kabuk payı 24 px, ≥1024 en az 16 px) ve
+   orada solar; alttaki 24 px alt sıradaki etiketlerin üstüne gelme yüzeyi kırpılmasın diye. */
 .flowScroll {
   overflow-x: auto;
   overflow-y: hidden;
-  margin: 0 -24px;
-  padding: 0 24px 6px;
+  margin: 0 -16px;
+  padding: 0 16px 24px;
   scrollbar-width: thin;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, black 24px, black calc(100% - 24px), transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0, black 24px, black calc(100% - 24px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, black 16px, black calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, black 16px, black calc(100% - 16px), transparent 100%);
 }
 
-/* Gün Akışı dalgası (FlowWave): kart genişliği. 1280 altında kartlar daralır ki dalga 768–1279 px'te (alan 656 px'e
-   iner) yatay kaydırma olmadan sığsın; en sıkışık çift olan yukarıdaki 3. ve 5. kart ancak ~610 px'te birbirine değer. */
+/* Gün Akışı dalgası (FlowWave): etiket genişliği. 1280 altında etiketler daralır ki dalga 768–1279 px'te (alan 656
+   px'e iner) yatay kaydırma olmadan sığsın; en sıkışık çift olan yukarıdaki 3. ve 5. etiket ancak ~610 px'te birbirine
+   değer. */
 .flowWave {
   --flow-card-w: 192px;
 }
@@ -202,20 +202,128 @@
   mask-image: linear-gradient(90deg, transparent 0, black 5%, black 95%, transparent 100%);
 }
 
+/* Cam tüp (FlowTube): yarı saydam gövde, ince kenar ve ışığın geldiği yanda parlama çizgisi. */
+.flowTubeGlass {
+  stroke: rgba(255, 255, 255, 0.7);
+}
+
+.flowTubeEdge {
+  stroke: rgba(23, 19, 58, 0.16);
+}
+
+.flowTubeShine {
+  stroke: rgba(255, 255, 255, 0.9);
+}
+
+:global(html[data-appearance="Karanlık"]) .flowTubeGlass {
+  stroke: rgba(255, 255, 255, 0.09);
+}
+
+:global(html[data-appearance="Karanlık"]) .flowTubeEdge {
+  stroke: rgba(255, 255, 255, 0.22);
+}
+
+:global(html[data-appearance="Karanlık"]) .flowTubeShine {
+  stroke: rgba(255, 255, 255, 0.3);
+}
+
+/* Düğüm: cam küre düğmesi (48 px). Gövde ve sıvı .flowNodeGlass içinde; halka dışına taşabilsin diye düğmenin kendisi
+   kırpmaz. */
 .flowNode {
+  --flow-ring: var(--help);
   position: absolute;
   z-index: 3;
   width: 48px;
   height: 48px;
+  border: none;
   border-radius: 999px;
   padding: 0;
+  background: transparent;
+  color: var(--ink2);
   cursor: pointer;
   display: grid;
   place-items: center;
-  transition:
-    background 500ms ease,
-    box-shadow 500ms ease,
-    transform 260ms var(--ease-spring);
+  transition: transform 260ms var(--ease-spring);
+}
+
+.flowNode[data-state="done"] {
+  color: #ffffff;
+}
+
+.flowNode[data-state="target"] {
+  --flow-ring: var(--warn);
+  color: var(--warn-text);
+}
+
+/* Cam küre: .lm-vessel gövdesi (kenar, iç gölge) + küresel ışık. Sıvı dipten yükselir; görev tamamlanınca dolar.
+   Camın altında sayfa zemini rengi var: arkasından geçen tüp boş kürenin içinden görünmez. */
+.flowNodeGlass {
+  --node-base: var(--bg1);
+  --node-shade: rgba(23, 19, 58, 0.22);
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--vessel-bg), var(--node-base);
+}
+
+/* Koyu temada boş küre zeminden bir adım açık: siyah bir top gibi değil, cam gibi dursun. */
+:global(html[data-appearance="Karanlık"]) .flowNodeGlass {
+  --node-base: #2a2e58;
+  --node-shade: rgba(4, 6, 20, 0.34);
+}
+
+.flowNodeGlass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 44%),
+    radial-gradient(circle at 64% 112%, var(--node-shade) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+/* Günün hedefi: amber cam (boşken de turuncu görünür; sıvı yalnız odaktayken gelir). */
+.flowNodeGlass[data-state="target"] {
+  background: linear-gradient(180deg, rgba(255, 213, 150, 0.78), rgba(246, 162, 58, 0.5)), var(--node-base);
+}
+
+.flowNodeLiquid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transition: height 900ms var(--ease-premium);
+}
+
+.flowNodeShine {
+  position: absolute;
+  z-index: 1;
+  left: 9px;
+  top: 6px;
+  width: 15px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--vessel-shine);
+  transform: rotate(-25deg);
+}
+
+/* Lejanttaki küçük küre: düğümün küçük karşılığı (parlama ve dalga bu boyutta çizilmez). */
+.flowKey {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.flowKey .flowNodeShine,
+.flowKey svg {
+  display: none;
+}
+
+.flowKey .flowNodeGlass {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -228,8 +336,23 @@
   transform: scale(0.96);
 }
 
+/* Odaktaki görevin halkası (mavi; hedef odaktaysa amber). */
+.flowRipple {
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--flow-ring);
+  border-radius: 999px;
+  animation: lmRipple 2s ease-out infinite;
+}
+
+.flowRippleLate {
+  animation-delay: 1s;
+}
+
+/* Sıvının içinde akan kabarcıklar: yuvarlak uçlu sıfıra yakın çizgiler nokta olur, aralıkları 34 px. */
 .flowDash {
-  animation: lmFlow 1.6s linear infinite;
+  stroke-dasharray: 0.1 34;
+  animation: lmFlow 1.8s linear infinite;
 }
 
 .flowPathProgress {
@@ -257,7 +380,7 @@
     animation-fill-mode: forwards;
   }
 
-  /* Gün Akışı'nın kesikli yol akışı üç tur sürer; ofset desenin bir periyodu olduğu için duruşta sıçrama olmaz. */
+  /* Gün Akışı tüpündeki kabarcıklar üç tur akar; ofset desenin bir periyodu olduğu için duruşta sıçrama olmaz. */
   .flowDash {
     animation-iteration-count: 3;
   }
@@ -277,7 +400,7 @@
 
 @keyframes lmFlow {
   to {
-    stroke-dashoffset: -0.12;
+    stroke-dashoffset: -34.1;
   }
 }
 
