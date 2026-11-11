@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { SolarIcon } from "@/components/icons/solar";
 import { useOpenSession } from "@/components/tasks/task-hooks";
 import { Button, Sheet } from "@/components/ui/glass";
+import { disablePushOnThisDevice } from "@/lib/push/client";
 import { createClient } from "@/lib/supabase/client";
 
 // Çıkış onayı. Akış eski ekranla aynı: signOut → /login (replace) → refresh. Hata olursa panel açık kalır.
@@ -19,7 +20,14 @@ function LogoutSheetBody({ onClose }: { onClose: () => void }) {
     if (pending) return;
     setPending(true);
     setError("");
-    const { error: signOutError } = await createClient().auth.signOut();
+    const supabase = createClient();
+    // Bu cihazın bildirim aboneliği oturum kapanmadan silinir (paylaşılan cihazda hesabın hatırlatmaları gelmesin).
+    // Çıkışı bekletmez: en çok 2 sn, hata yok sayılır.
+    await Promise.race([
+      disablePushOnThisDevice(supabase).catch(() => undefined),
+      new Promise((resolve) => window.setTimeout(resolve, 2000)),
+    ]);
+    const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) {
       setPending(false);
       setError("Çıkış yapılamadı. Bağlantını kontrol edip tekrar dene.");

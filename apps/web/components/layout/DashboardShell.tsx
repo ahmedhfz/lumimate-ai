@@ -1,4 +1,5 @@
 import { DashboardDataProvider } from "@/components/layout/DashboardDataProvider";
+import { PushDeviceSync } from "@/components/layout/PushDeviceSync";
 import { SettingsApplier } from "@/components/layout/SettingsApplier";
 import { ShellLayout } from "@/components/layout/ShellLayout";
 import { OnboardingDraftSubmitter } from "@/components/onboarding/OnboardingDraftSubmitter";
@@ -13,6 +14,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <div className={cn("lm-root", styles.root)}>
       <SettingsApplier />
+      <PushDeviceSync />
       <AppBackground />
       <DashboardDataProvider>
         <OnboardingDraftSubmitter />
