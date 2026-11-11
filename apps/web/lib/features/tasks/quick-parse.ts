@@ -14,6 +14,9 @@ import { addDaysToDateKey, isTaskDateKey, parseTaskDateKey, type TaskDateKey } f
 // - Gün bölümü (sabah 09:00, öğle 13:00, öğleden sonra 15:00, akşam 19:00, gece 22:00) tek başına yalnız bir tarih
 //   ifadesinin hemen ardından ("yarın akşam") ya da "bu" ile ("bu akşam") saat sayılır; "akşam yemeği",
 //   "sabah yürüyüşü" görev adının parçası kalır.
+// - Bağlantıların (http(s):// ya da www. ile başlayıp boşluğa kadar) içi aranmaz: paylaşılan başlıktaki
+//   "…/2026/11/05/haber?t=14:30" tarih/saat sayılmaz ve ifade çıkarılırken bağlantı bozulmaz. Bağlantı dışındaki metin
+//   eskisi gibi ayrıştırılır.
 
 export type QuickToken = {
   /** Özgün metindeki aralık [start, end). */
@@ -57,6 +60,20 @@ export function normalizeQuickText(text: string): string {
     out += FOLD[single] ?? single;
   }
   return out;
+}
+
+// Bağlantı (normalize metinde): şema ya da "www." ile başlar, boşluğa kadar sürer. Her karakteri, hiçbir kalıbın
+// eşleşmediği ve kelime sınırı sayılan bir ayraçla değiştirilir; uzunluk korunduğu için aralıklar özgün metne aynen
+// uygulanır. Ayraç boşluk değildir: bağlantı, tarih ile gün bölümü arasında kalırsa ("yarın <bağlantı> akşam") onları
+// bitiştirmez.
+const URL_PATTERN = /(?:https?:\/\/|www\.)[^\s<>"]+/g;
+const URL_MASK = "\u0000";
+
+function maskUrls(normalized: string): string {
+  return normalized.replace(URL_PATTERN, (url: string, offset: number) =>
+    // Kelimenin ortasındaki "www." ya da "http://" (ör. "awww.") bağlantı başı değildir.
+    offset > 0 && /[a-z0-9]/.test(normalized[offset - 1]) ? url : URL_MASK.repeat(url.length),
+  );
 }
 
 // Kelime sınırı: lookbehind yok (eski Safari'de sözdizimi hatası); önceki karakter ilk grupta yakalanır.
@@ -341,7 +358,8 @@ function overlaps(a: { start: number; end: number }, b: { start: number; end: nu
 /** Metindeki ilk tarih ve ilk saat ifadesi (yoksa null). `todayKey` Europe/Istanbul bugünüdür. */
 export function parseQuickTask(text: string, todayKey: string): QuickParse {
   if (!isTaskDateKey(todayKey) || !text.trim()) return { date: null, time: null };
-  const normalized = normalizeQuickText(text);
+  // Bağlantıların içi aranmaz (dosya başındaki kurallar).
+  const normalized = maskUrls(normalizeQuickText(text));
 
   // Öncelik sırasıyla kabul: tarihler önce (5.11.2026 içindeki "5.11" saat sayılmasın), sonra saat kalıpları
   // listedeki sırayla; çakışan aday elenir.
