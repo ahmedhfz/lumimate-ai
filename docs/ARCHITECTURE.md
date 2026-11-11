@@ -56,7 +56,7 @@ Public beta aktif route'ları:
 - `/dashboard/companion`: Asistan (AI sohbeti).
 - `/dashboard/nutrition`: Beslenme; `?add=meal` öğün ekleme panelini, `&method=camera` ile kamerayı açar.
 - `/dashboard/progress`: İlerleme (seri, rank/XP, son 7 gün, içgörüler, bellek).
-- `/dashboard/settings`: Ayarlar, Genel ve AI sekmeleri. `?tab=ai-memory` AI sekmesini açar; diğer eski `?tab=` değerleri Genel'e düşer.
+- `/dashboard/settings`: Ayarlar, Genel ve AI sekmeleri. `?tab=ai-memory` (ya da `ai`) AI sekmesini açar; diğer eski `?tab=` değerleri Genel'e düşer. `&calendar=<sonuç>` Google Takvim bağlanma dönüşünü bir kez toast olarak gösterir ve adresten silinir.
 
 `/dashboard/streak`, `/dashboard/reports` ve `/dashboard/suggestions` eski bağlantılar için korunur ve `/dashboard/progress`'e yönlenir.
 
@@ -95,6 +95,7 @@ Tasarım sistemi ve UI kuralları `DESIGN_SYSTEM.md` içindedir.
 
 ## Auth
 
+- Aynı-köken denetimi (CSRF): çerezli oturumla durum değiştiren route'lar isteğin `Origin` başlığını ister (`lib/security/same-origin.ts`; yoksa ya da farklıysa 403): `/api/ai/actions/[id]`, `/api/integrations/google-calendar` (DELETE) ve `.../connect` (POST; ikisi env'deki dönüş adresinin kökenini de kabul eder). Bildirim eylemi kendi denetimini kullanır (`lib/push/request-guard.ts`). `/api/ai/chat` bu denetimi yapmaz.
 - Supabase server/browser client'ları `apps/web/lib/supabase/server.ts` ve `apps/web/lib/supabase/client.ts` içindedir.
 - Mobile Supabase React Native client `apps/mobile/src/lib/supabase.ts` içindedir.
 - `apps/web/proxy.ts` Supabase auth cookie refresh akışını yönetir; `getClaims()` süresi dolmuş token'ı yeniler ve ES256 access token'ı önbellekteki JWKS ile yerelde doğrular.
@@ -159,6 +160,8 @@ Web, açık sekmede bağlantı koparsa ya da zayıfken son verileri gösterir ve
 - `task_recurrences`: tekrarlayan görev kuralı ve şablonu; `tasks.recurrence_id` + `occurrence_date` örnek bağıdır. authenticated yalnız kendi kurallarını select eder, yazma yalnız RPC'lerle.
 - `ranks`, `xp_events`, `streaks`
 - `ai_threads`, `ai_messages`
+- `ai_tool_calls`: asistanın eylemleri (onay bekleyen, uygulanan, geri alınan); sohbet ve kullanıcı mesajıyla cascade silinir. authenticated yalnız kendi satırlarını select eder; yazma yalnız RPC'lerle, durum makinesine göre (`AI_TOOL_CALLING_PLAN.md`).
+- `app_private.google_calendar_connections`: kullanıcı başına Google Takvim bağlantısı (şifreli refresh token, `key_id`, durum). Data API rollerine kapalı; erişim oturum sahibinin kendi satırına dokunan security definer RPC'lerle (`GOOGLE_CALENDAR_INTEGRATION.md`).
 - `user_memories`
 - `ai_logs`
 - `ai_usage_daily`
@@ -179,6 +182,8 @@ Web, açık sekmede bağlantı koparsa ya da zayıfken son verileri gösterir ve
 - Çevrimdışı kuyruğun idempotent yazmaları: `create_task_with_id`, `add_water_log_with_id` (kimliği istemci verir; aynı kullanıcı aynı kimlikle yeniden çağırırsa mevcut kayıt döner, başka kullanıcının kimliği `23505` ile reddedilir; aynı desen). Eski `create_task_with_label` ve `add_water_log` mobil ve AI araçları için değişmeden kalır.
 - `get_task_dashboard_analytics`
 - `consume_ai_daily_usage`
+- Asistan eylemleri: `ai_record_tool_call`, `ai_claim_tool_call`, `ai_finish_tool_call`, `ai_link_tool_calls` (`app_private` security definer gövde + public security invoker wrapper).
+- Google Takvim bağlantısı: `get_google_calendar_status`, `get_google_calendar_credentials`, `save_google_calendar_connection`, `replace_google_calendar_token`, `mark_google_calendar_needs_reauth`, `delete_google_calendar_connection` (aynı desen).
 - Beslenme yazma: `upsert_nutrition_profile`, `add_meal_entries`, `update_meal_entry`, `delete_meal_entry`, `upsert_food`, `delete_food`, `add_water_log`, `delete_water_log`, `upsert_weight_log`, `delete_weight_log` (`app_private` security definer gövde + public security invoker wrapper).
 - Beslenme okuma: `get_nutrition_day` (günlük özet jsonb), `get_nutrition_week` (7 günlük satırlar); security invoker, RLS altında çalışır.
 - `refund_ai_daily_usage` legacy/private function olarak kalabilir ama authenticated kullanıcıya execute açık değildir.
@@ -192,11 +197,13 @@ Kurallar:
 
 ## AI / LLM
 
-- Ana route: `apps/web/app/api/ai/chat/route.ts`. İstek `Accept: text/event-stream` taşırsa yanıt SSE'dir (`start → delta… → done | error`), taşımazsa tek JSON. Sohbet (thread) ilk mesajla açılır; boş sohbet kaydı oluşmaz. `GET /api/ai/usage` günlük AI hakkını kotayı tüketmeden okur: `{ usage: { limit, used, remaining, resetsAt } }`. Ayrıntılı sözleşme ve hata durumları: `docs/AI_OBSERVABILITY.md` (Route Davranışı).
-- Provider: Anthropic Claude API (`@anthropic-ai/sdk`); chat modeli `ANTHROPIC_MODEL` env'inden okunur, varsayılan `claude-sonnet-5-5`. Safety classifier reddi için server-side fallback (`fallbacks: "default"`) açıktır.
+- Ana route: `apps/web/app/api/ai/chat/route.ts`. İstek `Accept: text/event-stream` taşırsa yanıt SSE'dir (`start → delta… / tool_start / action → done | error`), taşımazsa tek JSON. Sohbet (thread) ilk mesajla açılır; boş sohbet kaydı oluşmaz. `GET /api/ai/usage` günlük AI hakkını kotayı tüketmeden okur: `{ usage: { limit, used, remaining, resetsAt } }`. Ayrıntılı sözleşme ve hata durumları: `docs/AI_OBSERVABILITY.md` (Route Davranışı).
+- Provider: Anthropic Claude API (`@anthropic-ai/sdk`); chat modeli `ANTHROPIC_MODEL` env'inden okunur, varsayılan `claude-haiku-5-5`. Safety classifier reddi için server-side fallback (`fallbacks: "default"`) destekleyen modellerde açıktır; Haiku ailesine gönderilmez.
+- Asistan araçları (`apps/web/lib/ai/tools/`, kanonik belge `AI_TOOL_CALLING_PLAN.md`): sohbet route'u en çok 4 model isteklik araç döngüsü çalıştırır; araçlar görev, beslenme ve Google Takvim verisini okur ve yazar. Küçük yazmalar hemen uygulanır ve geri alınabilir, silme/toplu taşıma/takvim yazması onay kartı ister. Eylemler `ai_tool_calls`'a kaydedilir ve kullanıcı mesajı + parmak iziyle tekrar uygulanmaz. Kart düğmeleri `POST /api/ai/actions/[id]` (`{ op: "approve" | "reject" | "undo" }`; oturum + aynı köken; model çağırmaz, kota tüketmez; `maxDuration` 120 sn).
+- Google Takvim (`apps/web/lib/integrations/google-calendar/`, kanonik belge `GOOGLE_CALENDAR_INTEGRATION.md`): `GET` / `DELETE /api/integrations/google-calendar` (durum / bağlantıyı kes), `POST .../connect` (Google yetki adresi + şifreli durum çerezi), `GET .../callback` (Google dönüşü; sonuç `/dashboard/settings?tab=ai&calendar=…`). Girişteki Google OAuth'tan ayrı client; düz `fetch` ile REST v3, harici kütüphane yok. Özellik dört env birlikte tanımlıyken açıktır; değilse durum okuması `enabled: false` döner (veritabanına gidilmez), diğer route'lar 404 döner, araçlar sunulmaz.
 - GET/POST auth gerektirir.
 - Yeni kullanıcı mesajı en çok 1200 karaktere kesilir (`lib/ai/today-assistant.ts` `MAX_USER_MESSAGE_LENGTH`). Thread geçmişi modele sınırlı gider: kullanıcı satırı 1200, asistan satırı 4000, toplam 16000 karakter; en yeni satırdan geriye doldurulur. Veritabanı da `ai_messages.content` uzunluğunu sınırlar (kullanıcı 1200, asistan 64000) ve authenticated yalnız route'un yazdığı kolonlara insert edebilir.
-- Beslenme ayrıştırma route'u: `apps/web/app/api/nutrition/parse/route.ts` (POST, auth zorunlu). Öğün metnini (`kind: "meal"`), tabak fotoğrafını (`kind: "plate"`) veya paket besin tablosu fotoğrafını (`kind: "label"`) structured output (JSON schema) ile ayrıştırır, çıktıyı `lib/ai/nutrition/` validator'larıyla ayrıca doğrular ve yalnız sonucu döner; kayıt yapmaz. Model `ANTHROPIC_NUTRITION_MODEL` env'inden okunur, varsayılan `claude-opus-5-5`, effort `medium`, server-side fallback açık. Chat ile aynı günlük AI kotasını tüketir. İstek gövdesinde yalnız metin (veya görsel) gelir; öğün isteği ayrıca isteğe bağlı `day` (Beslenme'de seçili gün, `YYYY-MM-DD`) taşır. Gün yoksa bugün kullanılır, ileri tarih bugüne, 30 günden eskisi 30 gün öncesine sınırlanır; biçimi bozuk gün 400 `invalid_meal_day` döner. Öğün bağlamı (seçili günün kayıtları ve en fazla 50 kütüphane kalemi) route'ta oturum sahibinin verisinden `get_nutrition_day` ve `foods` ile okunur (`lib/ai/nutrition/context.ts`), okunamazsa kota tüketilmeden 500 döner. Öğün ve tabak ayrıştırmasına ayrıca kullanıcının son 90 günlük `meal_entries` kayıtlarından kişisel porsiyonlar eklenir; bu okuma başarısız olursa ayrıştırma bağlamsız sürer. Öğün ve tabak kalemlerinin değerleri sunucuda besin referansına bağlanır (`lib/ai/nutrition/grounding.ts`): eşleşen kalemin kcal ve makroları referansın 100 g değerinden gramla hesaplanır, eşleşmeyen kalem AI tahmini olarak işaretli döner.
+- Beslenme ayrıştırma route'u: `apps/web/app/api/nutrition/parse/route.ts` (POST, auth zorunlu). Öğün metnini (`kind: "meal"`), tabak fotoğrafını (`kind: "plate"`) veya paket besin tablosu fotoğrafını (`kind: "label"`) structured output (JSON schema) ile ayrıştırır, çıktıyı `lib/ai/nutrition/` validator'larıyla ayrıca doğrular ve yalnız sonucu döner; kayıt yapmaz. Model `ANTHROPIC_NUTRITION_MODEL` env'inden okunur, varsayılan `claude-opus-5-5`, effort `medium`, server-side fallback açık. Chat ile aynı günlük AI kotasını tüketir. İstek gövdesinde yalnız metin (veya görsel) gelir; öğün isteği ayrıca isteğe bağlı `day` (Beslenme'de seçili gün, `YYYY-MM-DD`) taşır. Gün yoksa bugün kullanılır, ileri tarih bugüne, 30 günden eskisi 30 gün öncesine sınırlanır; biçimi bozuk gün 400 `invalid_meal_day` döner. Öğün bağlamı (seçili günün kayıtları ve en fazla 50 kütüphane kalemi) route'ta oturum sahibinin verisinden `get_nutrition_day` ve `foods` ile okunur (`lib/ai/nutrition/meal-estimate.ts`; asistanın `add_meal` aracı aynı okuyucuları ve hesaplayıcıyı kullanır), okunamazsa kota tüketilmeden 500 döner. Öğün ve tabak ayrıştırmasına ayrıca kullanıcının son 90 günlük `meal_entries` kayıtlarından kişisel porsiyonlar eklenir; bu okuma başarısız olursa ayrıştırma bağlamsız sürer. Öğün ve tabak kalemlerinin değerleri sunucuda besin referansına bağlanır (`lib/ai/nutrition/grounding.ts`): eşleşen kalemin kcal ve makroları referansın 100 g değerinden gramla hesaplanır, eşleşmeyen kalem AI tahmini olarak işaretli döner.
 - Besin referansı: `apps/web/lib/nutrition-reference/` (USDA FoodData Central, Türkçe adlarla). Veri `foods.json` dosyasındadır, `scripts/food-reference/build.mjs` ile üretilir ve yalnız sunucuda yüklenir; veritabanında tablo yoktur. `GET /api/nutrition/search?q=` (auth zorunlu, AI çağırmaz) oturum sahibinin `foods` kütüphanesini ve referansı Türkçe arar. `GET /api/nutrition/barcode?code=` (auth zorunlu, AI çağırmaz) barkodu önce `foods`'ta, sonra Open Food Facts'te arar.
 - Beslenme UI akışı (`/dashboard/nutrition`, `components/nutrition/MealAddSheet`, mantık `lib/features/nutrition/meal-compose.ts`):
   - Öğün seçilir; tek kutu kısa yazıda arar (`/api/nutrition/search`), cümlede "Lumi ile ayrıştır" (`kind: "meal"`) önerir. Ses tarayıcının Web Speech API'siyle metne çevrilir; ses kaydı sunucuya gitmez.
@@ -209,7 +216,7 @@ Kurallar:
 - Normal chat ve explicit memory akışları persist edilir.
 - Chat title ilk kullanıcı mesajından deterministic türetilir.
 - Explicit Memory v1 açık komutlarla çalışır; implicit extraction yoktur.
-- AI task/plan mutate etmez.
+- AI veriyi yalnız araçlarla, kullanıcının oturumuyla (RLS) ve mevcut RPC'lerle değiştirir; model gerçek kimlik görmez (tur içi takma adlar). Eylem kartı olan cevap "Yeniden yanıtla" ile yeniden üretilemez.
 - Günlük AI limitleri server-side RPC ile uygulanır:
   - `user`: 5/gün
   - `tester`: 20/gün
@@ -302,6 +309,7 @@ Kurallar:
 
 - Secret değerleri markdown'a yazılmaz.
 - `NEXT_PUBLIC_*` dışındaki secret'lar browser'a expose edilmez.
+- Google Takvim env'leri (`GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, `GOOGLE_CALENDAR_REDIRECT_URI`, `INTEGRATION_TOKEN_KEY`, isteğe bağlı `INTEGRATION_TOKEN_KEY_PREVIOUS`) yalnız sunucudadır; `NEXT_PUBLIC_`/`EXPO_PUBLIC_` adlarıyla yasaktır. Dördü birlikte ve geçerliyse özellik açıktır; aynı kuralı çalışma anında `lib/integrations/google-calendar/config.ts`, `env:check:*` komutlarında `scripts/validate-env.mjs` uygular.
 - Mobile için yalnızca `EXPO_PUBLIC_SUPABASE_URL` ve `EXPO_PUBLIC_SUPABASE_ANON_KEY` public env olarak kullanılır.
 - Supabase Auth SMTP/OAuth ve redirect ayarları dashboard üzerinden doğrulanır.
 

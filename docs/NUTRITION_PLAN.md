@@ -1,6 +1,6 @@
 # Beslenme (Kalori) Takibi Planı
 
-Son güncelleme: 2026-11-03
+Son güncelleme: 2026-11-11
 
 Durum: **Faz 3 tamamlandı (2026-10-30): tek kutu + kamera, USDA referansı, barkod, tabak fotoğrafı, kişisel porsiyon.** Faz 1-2 main'de; Faz 3 `feat/besin-referansi` dalında, PR bekliyor.
 
@@ -21,7 +21,7 @@ Durum: **Faz 3 tamamlandı (2026-10-30): tek kutu + kamera, USDA referansı, bar
 
 | Konu | Karar | Not |
 | --- | --- | --- |
-| AI sağlayıcı | Claude API; öğün, tabak ve etiket ayrıştırma `claude-opus-5-5` | Genel AI chat `claude-sonnet-5-5` kullanır (2026-10-19 kararı); kalori ayrıştırması doğruluk için Opus'ta kalır |
+| AI sağlayıcı | Claude API; öğün, tabak ve etiket ayrıştırma `claude-opus-5-5` | Genel AI chat varsayılanı 2026-10-19'da `claude-sonnet-5-5`, 2026-11-11'de `claude-haiku-5-5` oldu (`DECISIONS.md`); kalori ayrıştırması doğruluk için Opus'ta kalır |
 | AI çıktısı | Structured output (JSON schema) | Serbest metin parse edilmez |
 | Besin değerleri kaynağı | USDA FoodData Central (SR Legacy, Foundation, FNDDS), uygulamaya gömülü referans | AI kalemi ayırır ve USDA üslubunda tarif verir; kcal ve makrolar referanstan gramla hesaplanır. Karşılığı yoksa AI tahmini kalır ve işaretlenir. TürKomp (Bakanlığın Türk gıda veritabanı) API ya da toplu indirme sunmuyor ve 2026-10-29'da bu makineden erişilemedi; yemek tarifleri de içermiyor |
 | Maliyet | Kişi başı ~$1–3/ay (günde ~6 metin kaydı) | Metin kaydı ~2,6k giriş / ~0,3k çıkış token (2026-10-30 ölçümü); tabak ve etiket fotoğrafı görsel token'ı nedeniyle daha pahalıdır. Prompt caching yok: istekler saatler arayla gelir, cache 5 dakikada düşer. Anthropic Console'da aylık harcama limiti tanımlanır |
@@ -67,7 +67,8 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
 - Kütüphanede ad veya takma adla eşleşen kalemde kütüphane değerleri öncelikli kullanılır ve `library_food_id` döner; bağlamdaki kütüphanede olmayan id'ler `null`'a düşürülür. Kütüphane oturum sahibinin `foods` satırlarından okunur; sahiplik yazma tarafında da (`meal_entries` `(food_id, user_id)` foreign key'i) doğrulanır.
 - Barkod fazında paket besin tablosu fotoğrafı `{ kind: "label", image: { media_type, data }, productName? }` ile aynı route'a gelir; `parseNutritionLabel` (`lib/ai/nutrition/label-parser.ts`) 100 g veya 100 ml başına (`per_100` + `per_100_unit: "g" | "ml"`) ve porsiyon başına (`per_serving`) kcal/makro ile porsiyon gramını döner, okunamayan alanlar `null` kalır.
 - İstek sınırları: metin en fazla 1000 karakter; görsel base64 en fazla 4.000.000 karakter (~3 MB, Vercel'in 4,5 MB gövde sınırı altında) ve JPEG/PNG/WebP/GIF. Gövde doğrulaması `lib/ai/nutrition/request-body.ts` içindedir.
-- Bugünkü kayıtlar ve kütüphane route'ta sunucudan okunur (`lib/ai/nutrition/context.ts`); gövdedeki eski `todaySummary`/`library` alanları yok sayılır. Okuma hatasında kota tüketilmeden 500 döner.
+- Bugünkü kayıtlar ve kütüphane route'ta sunucudan okunur (okuyucular `lib/ai/nutrition/meal-estimate.ts`, dönüşümler `lib/ai/nutrition/context.ts`); gövdedeki eski `todaySummary`/`library` alanları yok sayılır. Okuma hatasında kota tüketilmeden 500 döner.
+- 2026-11-11: Asistanın `add_meal` aracı aynı hesaplayıcıyı (aynı bağlam, istem, model, besin referansı) çağırır ve kalemleri onay kartının dönüşümüyle (`fromParsedItem` → `toComposeEntries`) doğrudan yazar; sohbet modeli değer tahmin etmez, ek günlük hak düşülmez, log `route = 'ai-tool/add_meal'`. Asistanın beslenme araçları `AI_TOOL_CALLING_PLAN.md` > Araçlar.
 - Kişisel porsiyonlar (`toPortionHistory`): öğün ve tabak ayrıştırmasında kullanıcının son 90 günlük `meal_entries` kayıtlarından (en çok 400 satır) Türkçe katlanmış ada göre en az iki kez yenen en sık 30 yiyeceğin medyan gramı verilir; kayıtların çoğu adetliyse 1 adetin gramı. Model miktar söylenmeyen kalemde bunu kullanır, söylenen miktar her zaman önceliklidir; fotoğrafta görünen miktar belirgin farklıysa ona göre ayarlar. Okunamazsa ayrıştırma boş listeyle sürer. Tartılmış 10 tabakla (Nutrition5k) ölçümde gram hatası ~%21'den ~%15'e, kalori hatası ~%35'ten ~%27'ye indi (2026-10-30).
 - Tabak fotoğrafı `{ kind: "plate", image }` ile aynı route'a gelir. `parsePlatePhoto` (`lib/ai/nutrition/plate-parser.ts`) öğün şemasını döner ve aynı bağlamadan geçer. `ai_logs`'a `nutrition_parse` route tipi ve `nutrition-plate-v1` prompt sürümüyle yazılır.
 

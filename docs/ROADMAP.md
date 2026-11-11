@@ -67,12 +67,12 @@ Kapsam:
 - `ai_logs` ve Sentry ayrımı.
 - AI cost guard.
 - Read-only insight davranışları.
-- Tool calling planı.
+- Araç çağırma: görev, beslenme ve Google Takvim araçları 2026-11-11'de kodda hazır (`feat/agentik-asistan`, yayında değil; `CURRENT_STATUS.md`). Sonraki adımlar: tekrar kuralı kuran araç, WhatsApp taslağı, Notion/Todoist.
 
 Kural:
 
-- Kullanıcı onayı, backend validation, RLS ve ownership kontrolü olmadan AI data mutation yapmaz.
-- Tool calling detayları `AI_TOOL_CALLING_PLAN.md` içinde kalır.
+- AI veriyi yalnız kullanıcı istediğinde, backend validation, RLS ve ownership kontrolüyle değiştirir; küçük işler geri alınabilir, silme/toplu değişiklik/takvim yazması onay kartı ister.
+- Araç çağırma detayları `AI_TOOL_CALLING_PLAN.md` içinde kalır.
 
 ## Phase 4: Agentic Life Assistant
 
@@ -97,4 +97,4 @@ Olası alanlar:
 - Marketplace/reward sistemi.
 - Complex automation.
 - Yeni büyük visual redesign (2026-10 liquid glass redesign'ı yapıldı).
-- Kullanıcı onayı olmadan data mutate eden AI action.
+- Kullanıcı istemeden data mutate eden AI action; silme, toplu değişiklik ya da takvim yazmasının onaysız yapılması.
