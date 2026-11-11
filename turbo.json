@@ -8,6 +8,8 @@
         "ANTHROPIC_API_KEY",
         "ANTHROPIC_MODEL",
         "ANTHROPIC_NUTRITION_MODEL",
+        "LUMIMATE_BUILD_ID",
+        "NEXT_PUBLIC_OFFLINE_DISABLED",
         "NEXT_PUBLIC_PUSH_DISABLED",
         "NEXT_PUBLIC_SENTRY_DSN",
         "NEXT_PUBLIC_SUPABASE_ANON_KEY",
@@ -19,7 +21,8 @@
         "SENTRY_PROJECT",
         "VAPID_PRIVATE_KEY",
         "VAPID_SUBJECT",
-        "VERCEL_ENV"
+        "VERCEL_ENV",
+        "VERCEL_GIT_COMMIT_SHA"
       ]
     },
     "lint": {

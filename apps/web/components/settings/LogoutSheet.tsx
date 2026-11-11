@@ -6,16 +6,21 @@ import { SolarIcon } from "@/components/icons/solar";
 import { useOpenSession } from "@/components/tasks/task-hooks";
 import { Button, Sheet } from "@/components/ui/glass";
 import { clearOfflineData } from "@/lib/offline/runtime";
+import { useOutboxSnapshot } from "@/lib/offline/use-offline";
 import { disablePushOnThisDevice } from "@/lib/push/client";
 import { createClient } from "@/lib/supabase/client";
+import { forgetShellOnThisDevice } from "@/lib/sw/client";
 
 // Çıkış onayı. Akış eski ekranla aynı: signOut → /login (replace) → refresh. Hata olursa panel açık kalır.
-// Sade onay: soru panel başlığında, altında tek satır açıklama ve iki düğme (süs ikon kutusu yok).
+// Sade onay: soru panel başlığında, altında tek satır açıklama ve iki düğme (süs ikon kutusu yok). Cihazda gönderilmemiş
+// değişiklik (bekleyen ya da gönderilemeyen) varsa çıkışın onları sileceği ayrıca söylenir.
 
 function LogoutSheetBody({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const outbox = useOutboxSnapshot();
+  const unsent = outbox.pending.length + outbox.failed.length;
 
   const handleLogout = async () => {
     if (pending) return;
@@ -34,9 +39,9 @@ function LogoutSheetBody({ onClose }: { onClose: () => void }) {
       setError("Çıkış yapılamadı. Bağlantını kontrol edip tekrar dene.");
       return;
     }
-    // Cihazdaki çevrimdışı veri (okuma önbelleği, bekleyen yazmalar) oturum kapandıktan sonra silinir: ağ istemez, çıkış
-    // başarısız olursa veri kaybolmaz; aynı cihazdaki başka hesap görmez.
-    await clearOfflineData();
+    // Cihazdaki çevrimdışı veri (okuma önbelleği, bekleyen yazmalar) ve service worker'daki uygulama kabukları oturum
+    // kapandıktan sonra silinir: ağ istemez, çıkış başarısız olursa veri kaybolmaz; aynı cihazdaki başka hesap görmez.
+    await Promise.all([clearOfflineData(), forgetShellOnThisDevice().catch(() => undefined)]);
     router.replace("/login");
     router.refresh();
   };
@@ -44,6 +49,12 @@ function LogoutSheetBody({ onClose }: { onClose: () => void }) {
   return (
     <>
       <p className="lm-sub -mt-[6px]">Görevlerin ve ayarların hesabında kalır.</p>
+      {unsent > 0 ? (
+        <p className="mt-[10px] flex items-start gap-[8px] text-lm-footnote font-medium text-lm-ink">
+          <SolarIcon name="danger-triangle" size={16} className="mt-[1px] flex-none text-lm-warn-text" />
+          {`Gönderilmemiş ${unsent} değişiklik bu cihazdan silinecek.`}
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="lm-err">
           {error}
