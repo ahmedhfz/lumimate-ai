@@ -42,6 +42,7 @@ function createTaskStore() {
   const rpcLog = [];
   const failRpc = new Map();
   const failReads = new Set();
+  const ensureHook = { current: null };
   let sequence = 0;
   let clock = Date.parse("2026-11-11T08:00:00.000Z");
 
@@ -81,7 +82,17 @@ function createTaskStore() {
     return first ? labels.get(first.label_id) : undefined;
   }
 
-  function addTask({ title, date = TODAY, start = null, end = null, status = "todo", priority = "medium", category = "İş", description = null }) {
+  function addTask({
+    title,
+    date = TODAY,
+    start = null,
+    end = null,
+    status = "todo",
+    priority = "medium",
+    category = "İş",
+    description = null,
+    recurrenceId = null,
+  }) {
     const id = newId("a");
     tasks.set(id, {
       id,
@@ -97,6 +108,9 @@ function createTaskStore() {
       created_at: stamp(),
       updated_at: stamp(),
       xp_reward: 10,
+      // Tekrarlı örnek (migration 20261111120000): kural kimliği ve kuraldaki günü.
+      recurrence_id: recurrenceId,
+      occurrence_date: recurrenceId ? date : null,
     });
     link(id, (findLabel(category) ?? addLabel(category, "purple")).id);
     return id;
@@ -192,11 +206,25 @@ function createTaskStore() {
         .slice(0, args.p_limit)
         .map((task) => {
           const label = labelOf(task.id);
-          // RPC'nin döndürdüğü sütunlar (user_id ve updated_at yok).
+          // RPC'nin döndürdüğü sütunlar (user_id ve updated_at yok; tekrar sütunları sonda).
           const columns = ["id", "title", "description", "status", "priority", "due_date", "start_time", "end_time", "completed_at", "created_at", "xp_reward"];
-          return { ...Object.fromEntries(columns.map((column) => [column, task[column]])), category: label?.name ?? "İş", color: label?.color ?? null };
+          return {
+            ...Object.fromEntries(columns.map((column) => [column, task[column]])),
+            category: label?.name ?? "İş",
+            color: label?.color ?? null,
+            recurrence_id: task.recurrence_id ?? null,
+            occurrence_date: task.occurrence_date ?? null,
+          };
         });
       return { data: rows, error: null };
+    },
+    /** Tekrar örneklerini üretir: testin verdiği üretici (`onEnsure`) aralığa örnek ekleyebilir; eklenen sayıyı döner. */
+    ensure_recurring_tasks(args) {
+      const span = (Date.parse(args.p_to) - Date.parse(args.p_from)) / 86_400_000;
+      if (!args.p_from || !args.p_to || span < 0 || span > 62) {
+        return { data: null, error: { code: "22023", message: "Recurrence range must be between 1 and 63 days" } };
+      }
+      return { data: ensureHook.current ? ensureHook.current(args) : 0, error: null };
     },
   };
 
@@ -253,6 +281,7 @@ function createTaskStore() {
     rpcLog,
     failRpc,
     failReads,
+    ensureHook,
     addLabel,
     addTask,
     touch,
@@ -470,6 +499,67 @@ test("find_tasks: geçersiz aralık ve alanlar reddedilir; 63 gün sınırı", a
   assertError(await t.run("find_tasks", { from: "12.11.2026" }), "invalid_input", /YYYY-MM-DD/);
   assertError(await t.run("find_tasks", { from: TODAY, status: "pending" }), "invalid_input", /open, done, all/);
   assertError(await t.run("find_tasks", { from: TODAY, limit: 5 }), "invalid_input", /bilinmeyen alan: limit/);
+});
+
+test("tekrarlayan görevler: find_tasks önce örnekleri üretir ve işaretler; düzenleme, taşıma ve silme yalnız o örneği etkiler", async () => {
+  const env = setup();
+  const RULE = "cccccccc-0000-4000-8000-000000000001";
+  env.store.addTask({ title: "Normal iş" });
+  const today = env.store.addTask({ title: "Spor", start: "07:00", category: "Sağlık", recurrenceId: RULE });
+  // Uygulamanın listesi gibi: aralığın örnekleri okumadan önce üretilir (yarınki örnek henüz yok).
+  let tomorrow = null;
+  env.store.ensureHook.current = ({ p_from, p_to }) => {
+    if (tomorrow || !(p_from <= TOMORROW && TOMORROW <= p_to)) return 0;
+    tomorrow = env.store.addTask({ title: "Spor", date: TOMORROW, start: "07:00", category: "Sağlık", recurrenceId: RULE });
+    return 1;
+  };
+
+  const t = env.turn();
+  const found = await t.find({ from: TODAY, to: TOMORROW });
+  assert.deepEqual(env.store.calls("ensure_recurring_tasks"), [{ p_from: TODAY, p_to: TOMORROW }]);
+  assert.deepEqual(
+    found.tasks.map((task) => [task.id, task.title, task.date, task.recurring ?? false]),
+    [
+      ["t1", "Spor", TODAY, true],
+      ["t2", "Normal iş", TODAY, false],
+      ["t3", "Spor", TOMORROW, true],
+    ],
+  );
+
+  // Geçmiş aralıkta üretim istenmez; üretim hatası aramayı engellemez.
+  await t.find({ from: "2026-11-01", to: "2026-11-10" });
+  assert.equal(env.store.calls("ensure_recurring_tasks").length, 1);
+  env.store.failRpc.set("ensure_recurring_tasks", () => ({ code: "08006", message: "down" }));
+  assert.equal((await t.find({ from: TODAY })).total, 2);
+  env.store.failRpc.delete("ensure_recurring_tasks");
+
+  // Düzenleme yalnız bugünkü örneği değiştirir; kart "yalnız bu görev" der.
+  const edited = await t.run("update_task", { task: "t1", start_time: "08:00" });
+  assertApplied(edited);
+  assert.deepEqual(edited.action.lines, ["Yalnız bu görev değişir; tekrarın diğer günleri aynı kalır."]);
+  assert.equal(clockFromTimestamp(env.store.tasks.get(today).start_time), "08:00");
+  assert.equal(clockFromTimestamp(env.store.tasks.get(tomorrow).start_time), "07:00");
+  assert.equal(env.store.tasks.get(today).recurrence_id, RULE, "örnek kurala bağlı kalır");
+
+  // Silme yalnız yarınki örneği arşivler; kural ve diğer örnek kalır.
+  const pending = await t.run("delete_task", { task: "t3" });
+  assert.deepEqual(pending.action.lines, ["Yarın 07:00", "Kategori: Sağlık", "Yalnız bu günkü görev silinir; tekrar sürer."]);
+  assert.equal((await approveAction(pending.action.id, env.actionCtx(at(1)), env.options)).ok, true);
+  assert.equal(env.store.tasks.get(tomorrow).status, "archived");
+  assert.equal(env.store.tasks.get(today).status, "todo");
+
+  // Toplu taşımada kart tekrar notunu taşır; yalnız seçilen örnekler taşınır.
+  const normal = [...env.store.tasks.values()].find((task) => task.title === "Normal iş").id;
+  const move = await t.run("move_tasks", { tasks: ["t1", "t2"], date: FRIDAY });
+  assert.deepEqual(move.action.lines, [
+    "Spor · Bugün 08:00",
+    "Normal iş · Bugün",
+    "Tekrarlayan görevlerde yalnız o günkü görev taşınır; tekrar sürer.",
+  ]);
+  assert.equal((await approveAction(move.action.id, env.actionCtx(at(2)), env.options)).ok, true);
+  assert.equal(env.store.tasks.get(today).due_date, FRIDAY);
+  assert.equal(env.store.tasks.get(today).occurrence_date, TODAY, "kuraldaki günü değişmez (ertelenmiş örnek)");
+  assert.equal(env.store.tasks.get(normal).due_date, FRIDAY);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -29,6 +29,13 @@
 //
 // KART ÖZETİ: `move_tasks` uygulandıktan sonra kart, kaç görevin taşındığını ve atlananları gösterir (kısmi sonuç);
 // diğer araçların önizlemesi uygulanan sonucun aynısıdır.
+//
+// TEKRARLAYAN GÖREVLER (migration 20261111120000): örnekler gerçek `tasks` satırıdır (`recurrence_id` +
+// `occurrence_date`). Araçlar uygulamanın "yalnız bu görev" davranışını izler: tamamlama, düzenleme, taşıma ve silme
+// mevcut görev RPC'leriyle yalnız o satırı değiştirir; düzenlenen ya da taşınan örnek kural güncellemesinde ezilmez,
+// silinen (arşivlenen) örnek o gün için yeniden üretilmez. Kuralı kuran ya da değiştiren araç yoktur. `find_tasks`
+// uygulamanın listeleri gibi aralığın örneklerini önce `ensure_recurring_tasks` ile üretir (idempotent; hata aramayı
+// engellemez) ve tekrarlı örneği `recurring: true` ile işaretler; kartlar "yalnız bu gün" notunu gösterir.
 
 import {
   DEFAULT_TASK_CATEGORY,
@@ -106,6 +113,10 @@ const utf8Length = (text: string) => new TextEncoder().encode(text).length;
 const STALE_MESSAGE = "Bu görev sonradan değişti; geri alınmadı.";
 const GONE_MESSAGE = "Bu görev sonradan silindi; geri alınmadı.";
 const NOT_FOUND_MESSAGE = "Görev bulunamadı; silinmiş olabilir.";
+/** Tekrarlı örnekte kart notu (uygulamanın "yalnız bu görev" metniyle aynı anlam). */
+const SINGLE_OCCURRENCE_LINE = "Yalnız bu görev değişir; tekrarın diğer günleri aynı kalır.";
+const SINGLE_OCCURRENCE_DELETE_LINE = "Yalnız bu günkü görev silinir; tekrar sürer.";
+const SINGLE_OCCURRENCE_MOVE_LINE = "Tekrarlayan görevlerde yalnız o günkü görev taşınır; tekrar sürer.";
 
 const OPEN_STATUSES = new Set(["todo", "in_progress"]);
 
@@ -127,6 +138,8 @@ type TaskState = {
   end: string | null;
   updatedAt: string;
   category: string;
+  /** Tekrarlayan görevin örneği (`recurrence_id` dolu). */
+  recurring: boolean;
 };
 
 /** `update_task_with_label`'a giden bütün alanlar (renk hariç). */
@@ -178,7 +191,7 @@ async function loadTasks(ctx: ToolCallContext, ids: readonly string[]): Promise<
   const [taskRead, linkRead, labelRead] = await Promise.all([
     ctx.db
       .from("tasks")
-      .select("id, title, description, status, priority, due_date, start_time, end_time, updated_at")
+      .select("id, title, description, status, priority, due_date, start_time, end_time, updated_at, recurrence_id")
       .eq("user_id", ctx.userId)
       .in("id", unique)
       .abortSignal(ctx.signal),
@@ -223,6 +236,7 @@ async function loadTasks(ctx: ToolCallContext, ids: readonly string[]): Promise<
       end: clockFromTimestamp(row.end_time),
       updatedAt: row.updated_at,
       category: normalizeTaskCategory(label?.name ?? DEFAULT_TASK_CATEGORY),
+      recurring: Boolean(row.recurrence_id),
     });
   }
 
@@ -367,7 +381,19 @@ type ListRow = {
   start_time: string | null;
   end_time: string | null;
   category: string;
+  /** Tekrarlı örnekte kuralın kimliği (20261111120000 ile eklenen dönüş sütunu; eski sürümde yok). */
+  recurrence_id?: string | null;
 };
+
+/**
+ * Aralığın tekrar örneklerini üretir (uygulamanın görev listeleriyle aynı: idempotent, bugünden önceye ve bugün + 92
+ * günden sonraya üretmez). Hata aramayı engellemez; var olan örneklerle devam edilir.
+ */
+async function ensureRecurringTasks(ctx: ToolCallContext, from: string, to: string) {
+  if (to < today(ctx)) return;
+  const { error } = await ctx.db.rpc("ensure_recurring_tasks", { p_from: from, p_to: to }).abortSignal(ctx.signal);
+  if (error) logDbProblem("ensure_recurring", error);
+}
 
 const findTasks: ReadToolDefinition<FindParams> = {
   name: "find_tasks",
@@ -380,7 +406,8 @@ const findTasks: ReadToolDefinition<FindParams> = {
     "Bir görevi tamamlamadan, düzenlemeden, silmeden ya da taşımadan önce takma adını almak için önce bunu çağır. " +
     'Tarihler YYYY-MM-DD; "yarın", "bu hafta" gibi ifadeleri bağlamdaki bugünün tarihinden hesapla. Aralık en fazla ' +
     "63 gün. query başlık, not ve kategoride geçen kelimeleri arar (büyük/küçük harf ve Türkçe karakter fark etmez). " +
-    "truncated: true ise aralığı ya da aramayı daralt.",
+    "truncated: true ise aralığı ya da aramayı daralt. recurring: true tekrarlayan bir görevin o günkü örneğidir; " +
+    "araçlar yalnız o günü değiştirir, tekrarın kendisini değiştiremez.",
   inputSchema: findInput.schema,
   validate(raw) {
     const parsed = findInput.parse(raw);
@@ -397,6 +424,8 @@ const findTasks: ReadToolDefinition<FindParams> = {
     const matches: ListRow[] = [];
     let cursor: { date: string; id: string } | null = null;
     let complete = false;
+
+    await ensureRecurringTasks(ctx, params.from, to);
 
     for (let page = 0; page < LIST_MAX_PAGES; page += 1) {
       const { data, error } = await ctx.db
@@ -453,6 +482,7 @@ const findTasks: ReadToolDefinition<FindParams> = {
       status: row.status,
       priority: cleanPriority(row.priority),
       category: normalizeTaskCategory(row.category),
+      ...(row.recurrence_id ? { recurring: true } : {}),
     }));
 
     const truncated = matches.length > FIND_TASKS_LIMIT || !complete;
@@ -517,7 +547,8 @@ const createTask: WriteToolDefinition<CreateParams, CreateArgs> = {
     "görev eklemeyi istediğinde kullan. Gün söylenmediyse bugünün tarihini ver; göreli günleri bağlamdaki bugünden " +
     "hesapla. Saati yalnız kullanıcı söylediyse ver; bitiş saati başlangıçsız verilemez. Birden çok görev için her " +
     "birini ayrı çağrıyla ve kendi başlığıyla ekle (aynı mesajda aynı bilgilerle ikinci çağrı yeni görev açmaz). " +
-    "Ne ekleneceği belirsizse önce kullanıcıya sor.",
+    "Tekrarlayan (her gün, her hafta) görev kuramazsın: günleri tek tek ekleme; bir kez ekle ve tekrarın uygulamadaki " +
+    "görev formundan kurulabileceğini söyle. Ne ekleneceği belirsizse önce kullanıcıya sor.",
   inputSchema: createInput.schema,
   validate(raw) {
     const parsed = createInput.parse(raw);
@@ -910,7 +941,7 @@ const updateTask: WriteToolDefinition<UpdateParams, UpdateArgs> = {
       args,
       preview: {
         title: `Görevi düzenle: ${task.title}`,
-        lines: [],
+        lines: task.recurring ? [SINGLE_OCCURRENCE_LINE] : [],
         diff: diffRows(current, merged.value, keys, today(ctx)),
         warnings: undoable ? [] : ["Eski not çok uzun olduğu için bu değişiklik geri alınamaz."],
         undoable,
@@ -1012,6 +1043,7 @@ const deleteTask: WriteToolDefinition<DeleteParams, DeleteArgs> = {
           whenLabel(task.date, task.start, task.end, today(ctx)),
           `Kategori: ${task.category}`,
           ...(done ? ["Durum: tamamlandı"] : []),
+          ...(task.recurring ? [SINGLE_OCCURRENCE_DELETE_LINE] : []),
         ],
         warnings: done ? ["Tamamlanmış bir görev; silinince kazandırdığı XP de düşer."] : [],
         undoable: true,
@@ -1123,13 +1155,15 @@ const moveTasks: WriteToolDefinition<MoveParams, MoveArgs> = {
     if (toMove.length === 0) return noop("Görevlerin hepsi zaten o günde; değişiklik yapılmadı.");
 
     const alreadyLine = already.length > 0 ? clip(`Zaten o günde: ${already.map((task) => task.title).join(", ")}`, 140) : null;
-    const budget = MOVE_PREVIEW_LINES - (alreadyLine ? 1 : 0);
+    const recurringLine = toMove.some((task) => task.recurring) ? SINGLE_OCCURRENCE_MOVE_LINE : null;
+    const budget = MOVE_PREVIEW_LINES - (alreadyLine ? 1 : 0) - (recurringLine ? 1 : 0);
     const shown = toMove.length <= budget ? toMove : toMove.slice(0, budget - 1);
     const rest = toMove.slice(shown.length);
     const lines = [
       ...shown.map((task) => `${clip(task.title, 70)} · ${whenLabel(task.date, task.start, task.end, todayKey)}`),
       ...(rest.length > 0 ? [clip(`ve ${rest.length} görev daha: ${rest.map((task) => task.title).join(", ")}`, 140)] : []),
       ...(alreadyLine ? [alreadyLine] : []),
+      ...(recurringLine ? [recurringLine] : []),
     ];
 
     return ok({
