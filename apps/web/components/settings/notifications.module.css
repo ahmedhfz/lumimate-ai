@@ -1,0 +1,155 @@
+/* Ayarlar > Genel > Bildirimler. Grup kartı ve satır kalıpları settings.module.css'tedir (.item, .row); burada yalnız
+   bu bölüme özgü parçalar var: açıklamalı anahtar satırı, saat çipi ve saat aralığı, yardım notu. Punto skalası
+   aynıdır (footnote 13/18, body 15/21); dokunma hedefleri en az 44 px. */
+
+/* Anahtar + iki satırlık metin (etiket ve kısa açıklama). Açıklama uzarsa anahtar ortada kalır. */
+.pref {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.prefHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.prefText {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.prefLabel {
+  display: block;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.prefHint {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--ink2);
+}
+
+/* Saat satırı: solda kısa etiket, sağda saat çipi (anahtarla aynı sağ kenar). */
+.timeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.timeLabel {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink2);
+}
+
+/* Saat çipi: görünen değer üstte, saydam yerel saat seçici altta dokunmayı alır (görev formundaki saat alanıyla aynı
+   yaklaşım). Odak halkası çipe çizilir. */
+.timeChip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 76px;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border-radius: 14px;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.timeChip:has(:focus-visible) {
+  outline: 2px solid var(--pri);
+  outline-offset: 2px;
+}
+
+.timeChip[data-disabled] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.timeInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.timeInput:disabled {
+  cursor: default;
+}
+
+/* Seçilen saat sessiz aralığa düşüyorsa kısa uyarı (metin token'ı; iki temada 4.5:1). */
+.warn {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--warn-text);
+}
+
+/* İzin reddedilmiş: nasıl açılacağı. */
+.help {
+  padding-top: 12px;
+  padding-bottom: 14px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink2);
+}
+
+.help p {
+  margin: 0;
+}
+
+.help ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  list-style: decimal;
+}
+
+.help li + li {
+  margin-top: 4px;
+}
+
+/* Tercihler yüklenirken satır yer tutucusu. */
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 16px;
+  padding-bottom: 18px;
+}
+
+.placeholderLine {
+  display: block;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--track);
+}

@@ -1,4 +1,5 @@
 import { DashboardDataProvider } from "@/components/layout/DashboardDataProvider";
+import { PushDeviceSync } from "@/components/layout/PushDeviceSync";
 import { SettingsApplier } from "@/components/layout/SettingsApplier";
 import { ShellLayout } from "@/components/layout/ShellLayout";
 import { OnboardingDraftSubmitter } from "@/components/onboarding/OnboardingDraftSubmitter";
@@ -15,6 +16,7 @@ export function DashboardShell({ userId, children }: { userId: string; children:
   return (
     <div className={cn("lm-root", styles.root)}>
       <SettingsApplier />
+      <PushDeviceSync />
       <AppBackground />
       <OfflineProvider key={userId} userId={userId}>
         <DashboardDataProvider>
