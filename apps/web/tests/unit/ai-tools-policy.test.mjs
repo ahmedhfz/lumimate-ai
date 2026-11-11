@@ -42,7 +42,9 @@ test("araç çağrısı bütçesi turda 8", () => {
   assert.deepEqual(results, [true, true, true, true, true, true, true, true, false]);
 });
 
-test("geçmişte harici içerik varsa tur kirli başlatılabilir", () => {
+test("geçmişte harici içerik varsa tur kirli başlatılabilir; devralınan kirlilik 'bu turda okundu' sayılmaz", () => {
   assert.equal(createTurnState().tainted, false);
+  assert.equal(createTurnState().externalRead, false);
   assert.equal(createTurnState({ tainted: true }).tainted, true);
+  assert.equal(createTurnState({ tainted: true }).externalRead, false);
 });

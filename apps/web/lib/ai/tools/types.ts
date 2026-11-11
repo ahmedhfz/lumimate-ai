@@ -5,7 +5,7 @@
 //      `inputSchema: input.schema` ve `validate: (raw) => input.parse(raw)` aynı tanımdan gelir (şema ile doğrulama
 //      kaymaz). Model kayda takma kimlikle (`t1`) başvurur: alan `ref("task")`, çözüm `prepare` içinde `resolveRef`.
 //   2. Okuma aracı: `kind: "read"` + `run(params, ctx)`. Harici/güvenilmeyen içerik döndüren okuma `source: "external"`
-//      taşır; yürütücü sonucu güvenilmez zarfa alır ve turu kirli (`tainted`) işaretler.
+//      taşır; yürütücü sonucu güvenilmez zarfa alır ve turu kirli (`tainted`, `externalRead`) işaretler.
 //   3. Yazma aracı: `kind: "write"`, `risk`, `prepare` (takma kimlikleri çöz, mevcut kaydı oku, `args` + `preview` üret;
 //      yapılacak bir şey yoksa `noop("Görev zaten tamamlanmış.")`), `parseArgs` (DB'de saklanan args'ın doğrulayıcısı;
 //      onayda yeniden geçer), `execute` (yaz, `undo` yükü ve gerekirse uygulanan sonucun kart özeti `card` üret) ve ya
@@ -80,8 +80,18 @@ export type TurnState = {
   modelRequests: number;
   toolCalls: number;
   directWrites: number;
-  /** Bu turda güvenilmeyen harici içerik modele verildi: sonraki bütün yazmalar onaya düşer. */
+  /**
+   * Yazma politikasının kirlilik bayrağı: güvenilmeyen harici içerik bu turda modele verildi ya da sohbet geçmişi
+   * penceresindeki işaretli bir cevaptan devralındı (`createTurnState({ tainted: true })`). Sonraki bütün yazmalar onaya
+   * düşer.
+   */
   tainted: boolean;
+  /**
+   * Bu turda güvenilmeyen harici içerik modele GERÇEKTEN verildi (devralınan kirlilik sayılmaz). Turun cevabı yalnız buna
+   * göre işaretlenir (`metadata.untrustedContext`): işaret zincirlenmez, işaretli cevap geçmiş penceresinden çıkınca
+   * etkisi biter.
+   */
+  externalRead: boolean;
   /** Tur içi takma kimlikler (`t1` → gerçek UUID). Yalnız sunucuda yaşar. */
   refs: RefTable;
   /**

@@ -198,11 +198,18 @@ function chatSupabase({
 /** Şu andan `secondsAgo` önce (cevabı hâlâ üretiliyor olabilecek kadar yeni). */
 const recent = (secondsAgo = 5) => new Date(Date.now() - secondsAgo * 1000).toISOString();
 
-function post(body, { stream = true } = {}) {
+/** Uygulamanın kendi kökeninden gelen istek (tarayıcı fetch'i Origin gönderir); `origin: null` başlığı hiç göndermez. */
+const ORIGIN = "http://localhost";
+
+function post(body, { stream = true, origin = ORIGIN } = {}) {
   return chatRoute.POST(
     new Request("http://localhost/api/ai/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(stream ? { Accept: "text/event-stream" } : {}) },
+      headers: {
+        "Content-Type": "application/json",
+        ...(stream ? { Accept: "text/event-stream" } : {}),
+        ...(origin ? { Origin: origin } : {}),
+      },
       body: JSON.stringify(body),
     }),
   );
@@ -243,6 +250,34 @@ test("chat: oturum yoksa 401, boş mesaj 400; kota ve sağlayıcıya gidilmez", 
   assert.deepEqual(await response.json(), { error: "Mesaj boş olamaz." });
   assert.deepEqual(rpcNames(calls), []);
   assert.equal(requests.length, 0);
+});
+
+test("chat POST: köken doğrulanamazsa 403 (başka site, Origin yok, 'null'); kota, kayıt ve sağlayıcıya gidilmez", async () => {
+  for (const origin of ["https://evil.example", "http://localhost:3000", null, "null"]) {
+    for (const body of [
+      { message: "Su iç diye görev ekle", threadId: THREAD_ID },
+      { message: "Yeni sohbet" },
+      { message: "Bunu hatırla: kısa cevap seviyorum", threadId: THREAD_ID },
+      { message: "Planımı yap", threadId: THREAD_ID, mode: "retry" },
+      { threadId: THREAD_ID, mode: "regenerate" },
+    ]) {
+      const calls = chatSupabase({ history: [{ id: "u-1", role: "user", content: "Planımı yap", created_at: "2026-11-02T08:05:00.000Z" }] });
+      const requests = claude({ deltas: ["x"] });
+      const response = await post(body, { origin });
+      const label = `${origin} ${JSON.stringify(body)}`;
+
+      assert.equal(response.status, 403, label);
+      assert.deepEqual(await response.json(), { error: "İstek kaynağı doğrulanamadı." }, label);
+      assert.equal(response.headers.get("cache-control"), "no-store", label);
+      // Oturum okunur (401 önce gelir); başka hiçbir tabloya, RPC'ye (kota dahil) ve sağlayıcıya gidilmez.
+      assert.deepEqual(calls, [], label);
+      assert.equal(requests.length, 0, label);
+    }
+  }
+
+  // Oturum denetimi önce gelir (/api/ai/actions ile aynı sıra): oturumsuz başka site isteği 401 alır.
+  chatSupabase({ user: null });
+  assert.equal((await post({ message: "Merhaba" }, { origin: "https://evil.example" })).status, 401);
 });
 
 test("chat: akış start → delta → done sırasıyla gelir; mesajlar ve log bir kez yazılır, kota bir kez tüketilir", async () => {
@@ -1075,26 +1110,107 @@ test("'Yeniden yanıtla' eylem içeren cevapta reddedilir; kota tüketilmez, sa�
   assert.equal(requests.length, 0);
 });
 
-test("geçmişte güvenilmeyen içerik okunduysa bu turun doğrudan yazması onaya düşer; harici okuma cevabı işaretler", async () => {
-  let world = createToolWorld();
-  let calls = chatSupabase({ store: world.store });
-  claude({ steps: [toolStep(block.toolUse("toolu_1", "read_calendar")), textStep("Yarın 10:00'da toplantın var.")] });
-  await readEvents(await post({ message: "Takvimime bak", threadId: THREAD_ID }));
-  const assistant = inserts(calls, "ai_messages").find((row) => row.role === "assistant");
-  assert.equal(assistant.metadata.untrustedContext, true);
+/**
+ * Sohbeti tur tur oynatır: route'un her turda kaydettiği kullanıcı ve asistan satırı (metadata dahil) sonraki turun
+ * geçmişine eklenir (yeniden eskiye). Route geçmişi en yeni 10 mesajla okur; bu pencere sahtede `limit` ile uygulanır.
+ * Her tur yeni sahte araç dünyasıyla çalışır (kirlilik yalnız mesaj metadata'sından gelir).
+ */
+function createConversation() {
+  const rows = [];
+  return {
+    rows,
+    async turn(message, steps) {
+      const world = createToolWorld();
+      const calls = chatSupabase({ store: world.store, history: rows });
+      claude({ steps });
+      const events = await readEvents(await post({ message, threadId: THREAD_ID }));
+      const saved = inserts(calls, "ai_messages");
+      for (const row of saved) {
+        const index = rows.length + 1;
+        const created_at = new Date(Date.UTC(2026, 10, 2, 8, index)).toISOString();
+        rows.unshift({ id: `m-${index}`, role: row.role, content: row.content, created_at, metadata: row.metadata });
+      }
+      const assistant = saved.find((row) => row.role === "assistant");
+      assert.ok(assistant, `"${message}" cevabı kaydedilmedi`);
+      return { world, done: events.at(-1).data, marked: assistant.metadata.untrustedContext === true };
+    },
+  };
+}
 
-  world = createToolWorld();
-  calls = chatSupabase({
-    store: world.store,
-    history: [
-      { id: "a-1", role: "assistant", content: "Yarın 10:00'da toplantın var.", created_at: "2026-11-02T08:06:00.000Z", metadata: { untrustedContext: true } },
-      { id: "u-1", role: "user", content: "Takvimime bak", created_at: "2026-11-02T08:05:00.000Z" },
-    ],
-  });
-  claude({ steps: [toolStep(block.toolUse("toolu_1", "add_task", { title: "Toplantıya hazırlan" })), textStep("Onayına sundum.")] });
-  const events = await readEvents(await post({ message: "Toplantıya hazırlan diye görev ekle", threadId: THREAD_ID }));
-  assert.deepEqual(world.executed, []);
-  assert.equal(events.at(-1).data.actions[0].status, "pending");
+const UNTRUSTED_NOTE = "Bu sohbette yakın zamanda takvim gibi harici bir kaynaktan içerik okunduğu için değişiklikler onayla yapılır.";
+const readCalendarSteps = () => [toolStep(block.toolUse("toolu_r", "read_calendar")), textStep("Yarın 10:00'da toplantın var.")];
+const addTaskSteps = (title) => [toolStep(block.toolUse("toolu_w", "add_task", { title })), textStep("Tamam.")];
+const chatSteps = () => [textStep("Rica ederim.")];
+
+/** Yazma turu: kart onay bekliyorsa (yazma yapılmadı) "pending", doğrudan uygulandıysa "applied". */
+async function writeTurn(conversation, title) {
+  const { world, done, marked } = await conversation.turn(`${title} diye görev ekle`, addTaskSteps(title));
+  const [action] = done.actions;
+  assert.equal(world.executed.length, action.status === "applied" ? 1 : 0, title);
+  return { status: action.status, warnings: action.warnings, marked };
+}
+
+test("takvim okunan tur işaretlenir; sonraki turlar kirliliği devralır ama işaretlemez, etki 10 mesajlık pencerede biter", async () => {
+  const conversation = createConversation();
+
+  const read = await conversation.turn("Takvimime bak", readCalendarSteps());
+  assert.equal(read.marked, true, "harici içerik okunan turun cevabı işaretlenir");
+
+  // Sonraki tur (harici okuma yok): küçük iş onaya düşer, uyarı "bu sohbette yakın zamanda" der; cevap işaretlenmez.
+  const inherited = await writeTurn(conversation, "Toplantıya hazırlan");
+  assert.equal(inherited.status, "pending");
+  assert.deepEqual(inherited.warnings, [UNTRUSTED_NOTE]);
+  assert.equal(inherited.marked, false, "devralınan kirlilik cevabı yeniden işaretlemez");
+
+  for (const message of ["Teşekkürler", "Başka?", "Tamam"]) {
+    assert.equal((await conversation.turn(message, chatSteps())).marked, false, message);
+  }
+
+  // 6. tur: işaretli cevap hâlâ son 10 mesajın içinde (sondan 9.).
+  assert.equal(conversation.rows.slice(0, 10).filter((row) => row.metadata?.untrustedContext === true).length, 1);
+  const lastInWindow = await writeTurn(conversation, "Su iç");
+  assert.equal(lastInWindow.status, "pending");
+  assert.equal(lastInWindow.marked, false);
+
+  // 7. tur: işaretli cevap pencereden çıktı; yazma yeniden doğrudan uygulanır, uyarı yok.
+  assert.equal(conversation.rows.slice(0, 10).some((row) => row.metadata?.untrustedContext === true), false);
+  const clean = await writeTurn(conversation, "Kitap oku");
+  assert.equal(clean.status, "applied");
+  assert.deepEqual(clean.warnings, []);
+  assert.equal(clean.marked, false);
+  assert.equal(conversation.rows.filter((row) => row.metadata?.untrustedContext === true).length, 1, "yalnız okuma turu işaretli");
+});
+
+test("iki ardışık harici okuma: ikisi de işaretlenir, etki en yeni işaretli cevaptan sayılır", async () => {
+  const conversation = createConversation();
+
+  assert.equal((await conversation.turn("Takvimime bak", readCalendarSteps())).marked, true);
+
+  // İkinci tur kirli başlar ve yine okur: okuduğu için işaretlenir; aynı turdaki yazma da onaya düşer.
+  const second = await conversation.turn("Yarına da bak ve hazırlık görevi ekle", [
+    toolStep(block.toolUse("toolu_r", "read_calendar")),
+    toolStep(block.toolUse("toolu_w", "add_task", { title: "Hazırlan" })),
+    textStep("Onayına sundum."),
+  ]);
+  assert.equal(second.marked, true);
+  assert.equal(second.done.actions[0].status, "pending");
+  assert.deepEqual(second.world.executed, []);
+
+  for (const message of ["Teşekkürler", "Başka?", "Tamam", "Peki"]) {
+    assert.equal((await conversation.turn(message, chatSteps())).marked, false, message);
+  }
+
+  // 7. tur: ilk işaretli cevap pencereden çıktı ama ikincisi içeride: yazma hâlâ onaya düşer.
+  const markedInWindow = conversation.rows.slice(0, 10).filter((row) => row.metadata?.untrustedContext === true);
+  assert.deepEqual(markedInWindow.map((row) => row.id), ["m-4"]);
+  const stillTainted = await writeTurn(conversation, "Su iç");
+  assert.equal(stillTainted.status, "pending");
+  assert.equal(stillTainted.marked, false);
+
+  // 8. tur: ikisi de pencere dışında; yazma doğrudan.
+  const clean = await writeTurn(conversation, "Kitap oku");
+  assert.equal(clean.status, "applied");
+  assert.equal(conversation.rows.filter((row) => row.metadata?.untrustedContext === true).length, 2);
 });
 
 test("bağlamdaki eylem defteri ACTION_LEDGER olarak modele gider", async () => {

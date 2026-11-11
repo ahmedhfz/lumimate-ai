@@ -21,16 +21,27 @@ import {
   type AIChatLogRow,
 } from "./helpers/ai-logs";
 
-test("unauthenticated /api/ai/chat POST returns 401", async ({ request }) => {
+/**
+ * `POST /api/ai/chat` aynı köken ister (tarayıcı fetch'i `Origin` gönderir; Playwright `request` göndermez). Oturum
+ * denetimi önce geldiği için oturumsuz istek başlıksız da 401 alır; başlık, testin köken reddine takılmadan oturum
+ * denetimini ölçtüğünü garanti eder.
+ */
+function sameOriginHeaders(baseURL: string | undefined) {
+  return { Origin: new URL(baseURL ?? "http://localhost:3000").origin };
+}
+
+test("unauthenticated /api/ai/chat POST returns 401", async ({ request, baseURL }) => {
   const response = await request.post("/api/ai/chat", {
+    headers: sameOriginHeaders(baseURL),
     data: { message: "Bugün ne yapayım?" },
   });
 
   expect(response.status()).toBe(401);
 });
 
-test("unauthenticated explicit memory POST returns 401", async ({ request }) => {
+test("unauthenticated explicit memory POST returns 401", async ({ request, baseURL }) => {
   const response = await request.post("/api/ai/chat", {
+    headers: sameOriginHeaders(baseURL),
     data: { message: "Bunu hatırla: kısa ve direkt cevap seviyorum." },
   });
 
@@ -119,6 +130,17 @@ test.describe("authenticated AI chat QA", () => {
     }
   });
 
+  test("cross-origin chat POST with a valid session is rejected before quota and storage", async ({ page }) => {
+    // `page.request` tarayıcı bağlamının oturum çerezlerini taşır: geçerli oturumla başka siteden gelen istek 403 alır.
+    const response = await page.request.post("/api/ai/chat", {
+      headers: { Origin: "https://evil.example" },
+      data: { message: "Bugün ne yapayım?" },
+    });
+
+    expect(response.status()).toBe(403);
+    expect(await response.json()).toEqual({ error: "İstek kaynağı doğrulanamadı." });
+  });
+
   test("chat history sidebar creates titled threads and toggles same-day group", async ({ page }) => {
     // "Yeni sohbet" boş kayıt açmaz; sohbet ilk mesajla sunucuda oluşur ve listeye o zaman girer.
     await startNewChatFromUI(page);
@@ -181,7 +203,8 @@ test.describe("authenticated AI chat QA", () => {
   });
 
   test("task add shows an undoable card; undo removes it; delete waits for approval and changes nothing until approved", async ({ page }) => {
-    // Gerçek sağlayıcı ve araçlarla koşar; veri kalıcı kirlenmez: eklenen görev "Geri al" ile, kalırsa `finally` ile silinir.
+    // Gerçek sağlayıcı ve araçlarla koşar; veri kalıcı kirlenmez: eklenen görev "Geri al" ile, kalırsa `finally` ile
+    // uygulamanın silme RPC'siyle arşivlenir.
     test.skip(!hasTaskTestEnv, "Supabase test env'i olmadan görev eylemi E2E testi skip edilir.");
     const title = `E2E görev ${createMemoryMarker()}`;
 
@@ -212,7 +235,12 @@ test.describe("authenticated AI chat QA", () => {
       await undoButton.click();
       await expect.poll(() => countTasksByTitle(title)).toBe(0);
     } finally {
-      await deleteTasksByTitle(title);
+      // Temizlik hatası yutulmaz ama testin asıl hatasını da gölgelemez: yumuşak denetim testi başarısız sayar.
+      const cleanupError = await archiveTasksByTitle(title).then(
+        () => null,
+        (error: unknown) => (error instanceof Error ? error.message : JSON.stringify(error)),
+      );
+      expect.soft(cleanupError, `"${title}" görevi temizlenemedi; elle silinmeli`).toBeNull();
     }
   });
 
@@ -495,11 +523,26 @@ async function countTasksByTitle(title: string) {
   return (data ?? []).length;
 }
 
-/** Güvenlik ağı: test yarıda kalsa da eklenen görev kalmaz. */
-async function deleteTasksByTitle(title: string) {
+/**
+ * Güvenlik ağı: test yarıda kalsa da eklenen görev kalmaz. Uygulamanın kendi silme yolu kullanılır: görev listesindeki
+ * "Sil" ile aynı RPC (`archive_task_with_progress`; arşivler, ilerlemeyi yeniden hesaplar). Giriş yapmış kullanıcının
+ * `tasks` tablosunda doğrudan silme yetkisi yoktur. Hata fırlatılır; çağıran yutmaz.
+ */
+async function archiveTasksByTitle(title: string) {
   if (!hasTaskTestEnv) return;
   const { supabase, userId } = await createE2ETaskClient();
-  await supabase.from("tasks").delete().eq("user_id", userId).eq("title", title);
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("title", title)
+    .neq("status", "archived");
+  if (error) throw error;
+
+  for (const { id } of (data ?? []) as { id: string }[]) {
+    const { error: archiveError } = await supabase.rpc("archive_task_with_progress", { p_task_id: id });
+    if (archiveError) throw archiveError;
+  }
 }
 
 async function sendChatMessage(page: Page, message: string): Promise<ChatResult> {

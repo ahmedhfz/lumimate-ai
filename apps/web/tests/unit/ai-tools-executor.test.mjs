@@ -446,12 +446,34 @@ test("harici okuma güvenilmez zarfla döner ve turu kirletir; sonraki doğrudan
   assert.equal(payload.trust, "untrusted_external");
   assert.match(payload.data[0].title, /Toplantı/);
   assert.equal(ctx.turn.tainted, true);
+  assert.equal(ctx.turn.externalRead, true, "bu turda okundu: cevap işaretlenecek");
 
   const write = await run("add_task", { title: "Toplantıya hazırlan" });
   assert.equal(body(write).status, "awaiting_user_approval");
   assert.equal(body(write).reason, "untrusted_context");
-  assert.ok(write.action.warnings.some((line) => /Harici bir kaynaktan/.test(line)));
+  assert.deepEqual(write.action.warnings, [
+    "Bu sohbette yakın zamanda takvim gibi harici bir kaynaktan içerik okunduğu için değişiklikler onayla yapılır.",
+  ]);
   assert.equal(world.executed.length, 0);
+});
+
+test("geçmişten devralınan kirlilik: yazma aynı uyarıyla onaya düşer ama tur 'bu turda okundu' sayılmaz", async () => {
+  const { run, world, ctx } = setup({ ctx: { turn: createTurnState({ tainted: true }) } });
+
+  const internalRead = await run("list_tasks", {});
+  assert.equal(body(internalRead).status, "ok");
+  const write = await run("add_task", { title: "Su iç" });
+  assert.equal(body(write).status, "awaiting_user_approval");
+  assert.equal(body(write).reason, "untrusted_context");
+  assert.deepEqual(write.action.warnings, [
+    "Bu sohbette yakın zamanda takvim gibi harici bir kaynaktan içerik okunduğu için değişiklikler onayla yapılır.",
+  ]);
+  assert.equal(world.executed.length, 0);
+  assert.equal(ctx.turn.externalRead, false, "iç okuma ve devralınan kirlilik cevabı işaretlemez");
+
+  // Aynı turda harici okuma yapılırsa artık bu turda okunmuştur.
+  await run("read_calendar", {});
+  assert.equal(ctx.turn.externalRead, true);
 });
 
 test("turda 8 araç çağrısından fazlası çalıştırılmaz", async () => {

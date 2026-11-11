@@ -51,6 +51,7 @@ import {
 import { createTurnState } from "@/lib/ai/tools/policy";
 import { toAnthropicTools, toolRegistry } from "@/lib/ai/tools/registry";
 import type { ToolContext } from "@/lib/ai/tools/types";
+import { rejectCrossOriginRequest } from "@/lib/security/same-origin";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/supabase/session-user";
 import {
@@ -300,8 +301,10 @@ function groupActionsByAssistantMessage(messages: ChatHistoryMessageRow[], rows:
 }
 
 /**
- * Önceki bir cevap güvenilmeyen harici içerik (takvim metni) okuyarak üretildiyse o metin modele geçmiş olarak gider:
- * bu turun bütün yazmaları da onaya düşer (`createTurnState({ tainted: true })`).
+ * Geçmiş penceresindeki (son `MAX_CONTEXT_MESSAGES` mesaj) bir cevap güvenilmeyen harici içerik (takvim metni) okuyarak
+ * üretildiyse o metin modele geçmiş olarak gider: bu turun bütün yazmaları da onaya düşer
+ * (`createTurnState({ tainted: true })`). Devralınan kirlilik bu turun cevabını işaretlemez (zincir yok): işaretli cevap
+ * pencereden çıkınca etki biter.
  */
 function hasUntrustedHistory(rows: AiMessageRow[]) {
   return rows.some(
@@ -806,7 +809,8 @@ async function finalizeTurn(job: ReplyJob, prepared: PreparedTurn, loop: Assista
       memoryCount: contextSignals.memoryCount,
       ...(job.regenerated ? { regenerated: true } : {}),
       ...(loop.actions.length > 0 ? { toolActions: loop.actions.length } : {}),
-      ...(prepared.ctx.turn.tainted ? { untrustedContext: true } : {}),
+      // Yalnız bu turda harici içerik okunduysa (devralınan kirlilik işaretlemez; bkz. hasUntrustedHistory).
+      ...(prepared.ctx.turn.externalRead ? { untrustedContext: true } : {}),
       ...(failure ? { fallbackReply: failure.errorType } : {}),
     },
   });
@@ -1279,13 +1283,20 @@ async function regenerateReply({
 
 export async function POST(request: Request) {
   const startedAt = Date.now();
-  const body = await request.json().catch(() => null);
   const { supabase, user } = await getAuthenticatedUser();
 
   if (!user) {
     return errorResponse("Oturum bulunamadı.", 401);
   }
 
+  // Çerezli oturumla veri yazabilen uç nokta (asistan araçları): CSRF'e karşı istek uygulamanın kendi kökeninden gelmeli.
+  // Oturumdan sonra (/api/ai/actions ile aynı sıra), gövde, kota, mesaj kaydı ve sağlayıcıdan önce: 403 `{ error }`.
+  const crossOrigin = rejectCrossOriginRequest(request);
+  if (crossOrigin) {
+    return crossOrigin;
+  }
+
+  const body = await request.json().catch(() => null);
   const mode = readChatMode(body?.mode);
   const message = cleanUserMessage(body?.message);
   const requestedThreadId = cleanThreadId(body?.threadId);

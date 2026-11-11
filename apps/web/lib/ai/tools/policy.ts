@@ -3,7 +3,9 @@
 // Ürün kuralları:
 //   - Küçük işler (görev ekle/tamamla/düzenle, su/öğün/kilo yaz) doğrudan yapılır, "geri al" sunulur.
 //   - Silme, toplu değişiklik ve dışarı giden her şey (takvim yazmaları) onay kartı ister.
-//   - Güvenilmeyen harici içerik (takvim) bir turda bağlama girdiyse o turun sonraki bütün yazmaları onaya düşer.
+//   - Güvenilmeyen harici içerik (takvim) bir turda bağlama girdiyse o turun sonraki bütün yazmaları onaya düşer. Sohbet
+//     geçmişi penceresindeki (son 10 mesaj) bir cevap böyle bir turda üretildiyse yeni tur kirli başlar; kirlilik
+//     devralınınca cevap yeniden işaretlenmez (`externalRead`), etki işaretli cevap pencereden çıkınca biter.
 //   - Bir turda en fazla 4 model isteği, 8 araç çağrısı, 5 doğrudan yazma; fazla yazma onaya düşer.
 //   - Zamanlanmış işte (kullanıcı yok) her yazma onaya düşer.
 //
@@ -15,12 +17,14 @@ import { MAX_DIRECT_WRITES_PER_TURN, MAX_MODEL_REQUESTS_PER_TURN, MAX_TOOL_CALLS
 import { createRefTable } from "./refs.ts";
 import type { ApprovalReason, ToolEffect, ToolOrigin, ToolRisk, TurnState } from "./types.ts";
 
+/** `tainted`: kirlilik geçmişten devralındı (yazmalar onaya düşer ama `externalRead` false kalır: cevap işaretlenmez). */
 export function createTurnState(options: { tainted?: boolean } = {}): TurnState {
   return {
     modelRequests: 0,
     toolCalls: 0,
     directWrites: 0,
     tainted: options.tainted ?? false,
+    externalRead: false,
     refs: createRefTable(),
     writes: new Map(),
     availability: new Map(),
@@ -78,7 +82,8 @@ const APPROVAL_REASON_NOTES: Record<ApprovalReason, string> = {
   external_effect: "Uygulama dışına giden değişiklik onayla yapılır.",
   tool_risk: "Bu tür değişiklik onayla yapılır.",
   call_risk: "Toplu ya da geniş kapsamlı değişiklik onayla yapılır.",
-  untrusted_context: "Harici bir kaynaktan içerik okunduğu için bu turdaki değişiklikler onayla yapılır.",
+  // Kirlilik bu turdan da geçmişten de gelebilir: metin ikisinde de doğru kalır ("bu sohbette yakın zamanda").
+  untrusted_context: "Bu sohbette yakın zamanda takvim gibi harici bir kaynaktan içerik okunduğu için değişiklikler onayla yapılır.",
   direct_write_limit: "Bu mesajda çok sayıda değişiklik yapıldığı için kalanlar onayla yapılır.",
 };
 

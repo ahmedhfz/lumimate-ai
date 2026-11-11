@@ -537,8 +537,12 @@ async function runRead(tool: ReadToolDefinition, params: unknown, ctx: ToolConte
     });
   }
 
-  // Güvenilmeyen içerik ancak modele gerçekten verildiğinde tur kirlenir; sonraki bütün yazmalar onaya düşer.
-  if (external) ctx.turn.tainted = true;
+  // Güvenilmeyen içerik ancak modele gerçekten verildiğinde tur kirlenir; sonraki bütün yazmalar onaya düşer ve turun
+  // cevabı işaretlenir (`externalRead`; devralınan kirlilik cevabı işaretlemez).
+  if (external) {
+    ctx.turn.tainted = true;
+    ctx.turn.externalRead = true;
+  }
 
   return { content, isError: false, action: null, telemetry: telemetry(tool.name, "read", "ok") };
 }
