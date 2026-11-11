@@ -154,7 +154,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Onaydan sonra çalışan şey kartta gösterilenin aynısıdır (saklanan args); model araya girmez. Onay, ret ve geri al günlük AI hakkı harcamaz ve sohbet modelini çağırmaz.
   - Öğün değerlerini sohbet modeli tahmin etmez: asistan aracı mevcut öğün hesaplayıcısını çağırır, ek günlük hak düşülmez.
   - Model gerçek kimlik görmez; kayıtlar tur içi takma adlarla anılır.
-  - Takvim metni güvenilmeyen harici içeriktir: temizlenmiş ve işaretli olarak modele gider; okunduğu turda ve o sohbetin sonraki turlarında bütün yazmalar onaya düşer.
+  - Takvim metni güvenilmeyen harici içeriktir: temizlenmiş ve işaretli olarak modele gider; okunduğu turda ve okunduğu cevap sohbet geçmişi penceresinde (son 10 mesaj) kaldıkça bütün yazmalar onaya düşer. İşaret zincirlenmez (kalıcı zincir istenmedi): cevap pencereden çıkınca küçük işler yeniden doğrudan yapılır.
   - Kendi araçlarımız yazıldı; hazır entegrasyon katmanı ya da yeni bağımlılık eklenmedi.
   - Hedef ve alışkanlık araçları yok (yazma RPC'leri yok). Tekrar kuralı kuran araç, WhatsApp taslağı ve Notion/Todoist sonraki adımdır. Yürütücü zamanlanmış kaynaktan çağrılmaya hazırdır (o kaynakta her yazma onaya düşer) ama bağlanmadı.
 - 2026-11-11 Google Takvim (ayrıntı `GOOGLE_CALENDAR_INTEGRATION.md`):

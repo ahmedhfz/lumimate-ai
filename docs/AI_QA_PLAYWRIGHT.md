@@ -8,7 +8,7 @@ Bu dosya AI chat, explicit memory, asistan eylemleri, auth guard ve observabilit
 
 Playwright smoke seti şunları yakalamak için var:
 
-- Unauthenticated API ve route guard'ları: chat, thread oluştur / yeniden adlandır / sil, `GET /api/ai/usage`, memory listele / ekle / düzenle / sil.
+- Unauthenticated API ve route guard'ları: chat, thread oluştur / yeniden adlandır / sil, `GET /api/ai/usage`, memory listele / ekle / düzenle / sil. Chat isteği `Origin` başlığıyla gider (route aynı köken ister); geçerli oturumla başka kökenden gelen chat isteği `403` alır.
 - Authenticated AI chat'in cevap döndürmesi.
 - Raw context/prompt/memory sızıntısı.
 - Asistanın eylem kartları: küçük iş hemen uygulanır ve geri alınabilir, silme onay kartı ister (aşağıda).
@@ -67,7 +67,7 @@ Doğrulama E2E kullanıcısının oturumlu anon Supabase istemcisiyle (RLS altı
 
 Durum (2026-11-11): senaryo yazıldı, HENÜZ KOŞULMADI (bu çalışma ortamında E2E kimlik bilgisi yoktu). İlk koşu hosted migration'lar ve deploy'dan sonra yapılmalı.
 
-Bilinen sorun: `finally` içindeki güvenlik ağı görevi `tasks` tablosundan doğrudan silmeyi dener; authenticated rolün `tasks` üzerinde delete yetkisi olmadığı için bu silme çalışmaz ve hata denetlenmediği için sessiz kalır. Test yarıda kalırsa E2E kullanıcısında "E2E görev …" başlıklı görev kalabilir; elle silinir.
+Güvenlik ağı: test yarıda kalırsa `finally` kalan "E2E görev …" görevini uygulamanın kendi silme yoluyla (`archive_task_with_progress`, görev listesindeki "Sil" ile aynı RPC) arşivler; authenticated rolün `tasks` üzerinde doğrudan delete yetkisi yoktur. Temizlik hatası yutulmaz: yumuşak denetim (`expect.soft`) testi başarısız sayar, testin asıl hatasını gölgelemez. Arşivlenen görev, uygulamadaki silmede olduğu gibi veritabanında `archived` durumunda kalır.
 
 ## Elle Doğrulama (asistan ve Google Takvim)
 
@@ -86,7 +86,7 @@ Google Takvim:
 3. Oluşturma: tek etkinlik onay kartıyla eklenir, "Geri al" siler; tekrarlı (ör. "her pazartesi 10:00") onayla eklenir, kart geri alınamayacağını söyler. Etkinlik Google Takvim'de görünür, kimseye davet gitmez.
 4. Değiştirme: zaman/başlık değişikliği onaylanır, "Geri al" eski hâle döndürür; not değişikliği geri alınamaz uyarısı taşır; katılımcılı etkinlikte katılımcı uyarısı çıkar.
 5. Silme: onay kartı "Geri alınamaz" der; tekrarlıda yalnız o tekrar silinir.
-6. Takvim okunduktan sonra aynı sohbette görev ekleme de onay kartına düşer (beklenen davranış).
+6. Takvim okunduktan sonra aynı sohbette görev ekleme de onay kartına düşer; kart "Bu sohbette yakın zamanda takvim gibi harici bir kaynaktan içerik okunduğu için…" der. Takvim yeniden okunmazsa yaklaşık beş mesajlaşma sonra küçük işler yeniden doğrudan yapılır (beklenen davranış).
 7. Bağlantıyı kesme: satır "Bağla"ya döner; Google hesap izinlerinde uygulama kalkmış olmalı.
 8. Kestikten sonra çıkış yapıp "Google ile giriş": giriş çalışmalı (giriş client'ına dokunulmadı).
 9. Android PWA (kurulu WebAPK, Xiaomi/HyperOS): bağlanma Google'a gidip Ayarlar'a geri dönmeli; dönüşün uygulama penceresine mi Chrome sekmesine mi düştüğü ve oturumun korunduğu kontrol edilir.

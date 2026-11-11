@@ -95,7 +95,7 @@ Tasarım sistemi ve UI kuralları `DESIGN_SYSTEM.md` içindedir.
 
 ## Auth
 
-- Aynı-köken denetimi (CSRF): çerezli oturumla durum değiştiren route'lar isteğin `Origin` başlığını ister (`lib/security/same-origin.ts`; yoksa ya da farklıysa 403): `/api/ai/actions/[id]`, `/api/integrations/google-calendar` (DELETE) ve `.../connect` (POST; ikisi env'deki dönüş adresinin kökenini de kabul eder). Bildirim eylemi kendi denetimini kullanır (`lib/push/request-guard.ts`). `/api/ai/chat` bu denetimi yapmaz.
+- Aynı-köken denetimi (CSRF): şu route'lar isteğin `Origin` başlığını ister (`lib/security/same-origin.ts`; yoksa ya da farklıysa 403): `POST /api/ai/chat` (oturumdan sonra, kota ve kayıttan önce), `/api/ai/actions/[id]`, `/api/integrations/google-calendar` (DELETE) ve `.../connect` (POST; ikisi env'deki dönüş adresinin kökenini de kabul eder). Bildirim eylemi kendi denetimini kullanır (`lib/push/request-guard.ts`). Çerezli oturumla durum değiştiren diğer route'lar bu denetimi henüz yapmaz: `/api/ai/chat/threads` (POST/PATCH/DELETE), `/api/ai/memories` (POST/PATCH/DELETE), `/api/user-preferences` (PATCH), `/api/nutrition/parse` (POST), `/api/onboarding/complete` (POST), `/api/product-events` (POST).
 - Supabase server/browser client'ları `apps/web/lib/supabase/server.ts` ve `apps/web/lib/supabase/client.ts` içindedir.
 - Mobile Supabase React Native client `apps/mobile/src/lib/supabase.ts` içindedir.
 - `apps/web/proxy.ts` Supabase auth cookie refresh akışını yönetir; `getClaims()` süresi dolmuş token'ı yeniler ve ES256 access token'ı önbellekteki JWKS ile yerelde doğrular.

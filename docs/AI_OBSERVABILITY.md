@@ -98,7 +98,7 @@ RLS:
 
 Normal chat:
 
-1. Auth kontrol edilir.
+1. Auth kontrol edilir (401), ardından aynı köken (`Origin` yoksa ya da farklıysa 403 `{ error }`); ikisi de kota ve kayıttan önce.
 2. Thread ve kısa history okunur. `threadId` yoksa thread bu ilk mesajla oluşturulur; web'deki "Yeni sohbet" boş kayıt açmaz. Yeni sohbette kota thread açılmadan tüketilir: limit doluysa boş thread kaydı kalmaz.
 3. Günlük AI kullanım limiti RPC ile kontrol edilir.
 4. User message persist edilir. Bundan sonraki JSON hataları `threadId` ve `thread` da taşır; "Tekrar dene" aynı thread'e gider.
@@ -106,7 +106,7 @@ Normal chat:
 6. Context/memory, eylem defteri (`ACTION_LEDGER`) ve kullanılabilir araç listesi hazırlanır.
 7. Araç döngüsü (`lib/ai/tools/loop.ts`) Anthropic `beta.messages.stream` ile en çok 4 model isteği yapar; model araç isterse araçlar çalışır ve sonuçlarıyla yeni istek yapılır (`AI_TOOL_CALLING_PLAN.md`). Yalnız text block'lar akar (adımlar arasında boş satır); thinking istemciye gitmez. Bağlantı ve HTTP hataları SSE'de `error` olayıdır (`status: 502`), JSON'da HTTP `502`. API anahtarı yoksa aynı yoldan `500` döner.
 8. Her adımda `stop_reason` kontrol edilir. `refusal` / `max_tokens` / boş cevapta `error` olayı (`422` / `502`) gelir; turda yan etki yoksa cevap persist edilmez (yan etki varsa yukarıdaki kısa özet kaydedilir).
-9. Assistant message tur sonunda tek seferde persist edilir (bütün adımların metni); turun eylemleri bu mesaja bağlanır (`ai_link_tool_calls`) ve `normal_chat` log yazılır. `done` olayı ve JSON cevap `actions` (kartların DB'deki güncel hâli) ve `changed` (verisi değişen ekranlar: `tasks`, `nutrition`, `calendar`) taşır; eylem yoksa alanlar gelmez. Asistan mesajı metadata'sı eylem sayısını (`toolActions`) ve tur güvenilmeyen içerikle kirlendiyse `untrustedContext: true` taşır.
+9. Assistant message tur sonunda tek seferde persist edilir (bütün adımların metni); turun eylemleri bu mesaja bağlanır (`ai_link_tool_calls`) ve `normal_chat` log yazılır. `done` olayı ve JSON cevap `actions` (kartların DB'deki güncel hâli) ve `changed` (verisi değişen ekranlar: `tasks`, `nutrition`, `calendar`) taşır; eylem yoksa alanlar gelmez. Asistan mesajı metadata'sı eylem sayısını (`toolActions`) ve bu turda güvenilmeyen harici içerik okunduysa `untrustedContext: true` taşır (geçmişten devralınan kirlilik işaretlemez).
 10. İstemci akıştan ayrılsa da (sayfa değişti, bağlantı koptu, "Durdur") cevap ve araçlar tamamlanır, persist edilir ve loglanır. Next `after` fonksiyonu iş bitene kadar ayakta tutar; route `maxDuration` 300 sn'dir (döngü bütçesi 230 sn). Web istemcisi dönüşte son mesaj cevapsız ve yeniyse geçmişi kısa aralıkla yeniden okur.
 11. Cevabı hâlâ üretilen mesaj varken aynı thread'e gelen yeni istek (`send`, `retry`, `regenerate`, bellek komutu) `409` ve `code: "reply_in_progress"` alır. Bu durumun koşulları: son satır cevapsız kullanıcı mesajı, 300 sn'den yeni (route `maxDuration` ile aynı; araç döngüsü sürenin tamamını kullanabilir) ve ardından başarısız `ai_logs` kaydı yok. Kota tüketilmez, mesaj yazılmaz; istemci cevabı geçmişten bekler. Böylece iki cevap ve iki hak harcanmaz, sıra da bozulmaz.
 

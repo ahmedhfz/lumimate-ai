@@ -41,7 +41,7 @@ LumiMate AI, generic chatbot değil; kullanıcının gününü sadeleştiren, co
 - Context builder hatası route'u tamamen düşürmemeli.
 - Conversation history sınırsız gönderilmez.
 - Habit/goal schema var diye görünür flow varmış gibi davranılmaz.
-- Takvim metni güvenilmeyen harici içeriktir; temizlenmiş ve işaretli gider, okunduğu turda (ve zincirleme olarak o sohbetin sonraki turlarında) bütün yazmalar onaya düşer.
+- Takvim metni güvenilmeyen harici içeriktir; temizlenmiş ve işaretli gider, okunduğu turda ve okunduğu cevap sohbet geçmişi penceresinde (son 10 mesaj) kaldıkça bütün yazmalar onaya düşer (zincir yok).
 
 ## Memory Kuralları
 

@@ -20,7 +20,7 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
 - Hosted'a uygulanmadı: `20261111160000_create_ai_tool_calls` ve `20261111160100_add_google_calendar_connections` hosted'da yok; web deploy'undan önce uygulanmalı (`ENVIRONMENT_STATUS.md`).
 - Google tarafı kurulmadı: ayrı GCP projesi ve OAuth client'ı yok, Vercel'de takvim env'leri tanımlı değil; production'da özellik kapalı olacak.
 - Denenmedi: gerçek modelle (varsayılan `claude-haiku-5-5`) ve gerçek Google hesabıyla hiç çalıştırılmadı. Araçlı Playwright senaryosu yazıldı ama koşulmadı; elle doğrulama listesi `AI_QA_PLAYWRIGHT.md`.
-- Bilinen açıklar: takvim okunan sohbette sonraki yazmalar sohbet boyunca onaya düşer; E2E senaryosunun temizlik adımı çalışmıyor; `/api/ai/chat` aynı köken denetimi yapmıyor (ayrıntı ilgili belgelerde).
+- Kapanan açıklar: takvim okunduktan sonraki onay kuralı artık sohbet boyunca zincirlenmiyor (son 10 mesajlık pencere), E2E senaryosunun temizliği uygulamanın silme RPC'sine geçti, `POST /api/ai/chat` aynı köken istiyor (ayrıntı `AI_TOOL_CALLING_PLAN.md`, `ARCHITECTURE.md` > Auth). Çerezli oturumla durum değiştiren diğer bazı route'larda köken denetimi henüz yok (liste `ARCHITECTURE.md` > Auth).
 
 ## Liquid Glass Redesign (2026-10-22)
 

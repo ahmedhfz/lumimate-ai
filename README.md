@@ -20,7 +20,7 @@ Repo gerçekliğine göre mevcut MVP:
 - AI destekli beslenme (kalori) takibi.
 - Task CRUD, completion, undo ve progress etkileri.
 - XP/rank/streak ve task-derived reports/suggestions.
-- Server-side Anthropic Claude destekli AI chat (resmi `@anthropic-ai/sdk`, varsayılan model `claude-sonnet-5-5`).
+- Server-side Anthropic Claude destekli AI chat (resmi `@anthropic-ai/sdk`, varsayılan model `claude-haiku-5-5`). Asistan araçlarla görev, beslenme ve Google Takvim verisini okur ve değiştirir; küçük işler doğrudan yapılır ve geri alınabilir, silme, toplu değişiklik ve takvim yazmaları onay ister (`docs/AI_TOOL_CALLING_PLAN.md`, `docs/GOOGLE_CALENDAR_INTEGRATION.md`).
 - AI thread/message persistence.
 - Explicit Memory v1.
 - `ai_logs` ile güvenli AI observability.
@@ -59,7 +59,7 @@ Temel env key'leri:
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 ANTHROPIC_API_KEY=
-ANTHROPIC_MODEL=claude-sonnet-5-5
+ANTHROPIC_MODEL=
 NEXT_PUBLIC_SENTRY_DSN=
 SENTRY_AUTH_TOKEN=
 SENTRY_ORG=
@@ -138,6 +138,6 @@ Açıkça istenmedikçe yapılmaz:
 - Mobile auth/API/deep link/design entegrasyonunu tek PR'da karıştırmak.
 - Payment/subscription.
 - Finance integration ve beslenme takibi dışındaki health integration. Beslenme takibi sahip ve partneri için kapsamdadır (`docs/DECISIONS.md`, `docs/NUTRITION_PLAN.md`).
-- Kullanıcı onayı olmadan data mutate eden AI action.
+- Asistanın onay kuralını gevşetmek: silme, toplu değişiklik ve takvim yazması onaysız yapılmaz (kurallar `docs/AI_TOOL_CALLING_PLAN.md`).
 
 Mobile M8 auth ve task data foundation vardır; manual device smoke ve production-grade secure token storage ayrı hardening alanıdır. Domain logic UI katmanından ayrı tutulmalıdır.
