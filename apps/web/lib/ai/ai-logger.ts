@@ -14,7 +14,7 @@ export type AIChatRouteType =
   | "ai_action";
 
 /**
- * Araç döngüsü sayaçları (migration 20261111130000). Yalnız sayı; araç adı, argüman ya da sonuç loglanmaz.
+ * Araç döngüsü sayaçları (migration 20261111160000). Yalnız sayı; araç adı, argüman ya da sonuç loglanmaz.
  * - toolCalls: çalıştırılan araç çağrısı, toolWrites: uygulanan yazma, toolFailures: hata dönen çağrı,
  *   iterations: yapılan model isteği.
  */

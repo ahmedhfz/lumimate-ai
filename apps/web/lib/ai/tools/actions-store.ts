@@ -1,6 +1,6 @@
 // `ai_tool_calls` eylem deposu: RPC sarmalayıcıları, okuma sorguları ve satır → `ActionView` dönüşümü (sunucu tarafı).
 //
-// Durum geçişleri yalnız RPC'lerle yapılır (migration `20261111130000_create_ai_tool_calls.sql`):
+// Durum geçişleri yalnız RPC'lerle yapılır (migration `20261111160000_create_ai_tool_calls.sql`):
 //   ai_record_tool_call  : yeni satır (`pending` onay kartı ya da `running` doğrudan yazma). Sohbet ve kullanıcı mesajı
 //                          zorunludur. Aynı mesaj + parmak izi için etkin satır varsa 23505. Her çağrıda çağıranın
 //                          bitmiş satırlarındaki `args`/`undo` silinir, süresi geçmiş kart `expired` olarak yazılır.

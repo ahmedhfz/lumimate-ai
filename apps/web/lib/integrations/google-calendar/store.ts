@@ -1,5 +1,5 @@
 /**
- * Google Calendar bağlantı deposu: `20261111130100_add_google_calendar_connections.sql` RPC'lerinin sarmalayıcıları.
+ * Google Calendar bağlantı deposu: `20261111160100_add_google_calendar_connections.sql` RPC'lerinin sarmalayıcıları.
  * Hepsi kullanıcının çerezli oturumuyla çağrılır (RPC'ler `auth.uid()` ile yalnız oturum sahibinin satırına dokunur;
  * service-role yok). Şifreli metin yalnız `readGoogleCalendarCredentials` ile döner; durum okuması onu hiç taşımaz.
  *

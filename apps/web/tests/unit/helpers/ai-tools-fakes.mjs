@@ -1,4 +1,4 @@
-// Araç çağırma testleri için bellek içi `ai_tool_calls` sahtesi. `supabase/migrations/20261111130000_create_ai_tool_calls.sql`
+// Araç çağırma testleri için bellek içi `ai_tool_calls` sahtesi. `supabase/migrations/20261111160000_create_ai_tool_calls.sql`
 // RPC sözleşmesini taklit eder (ai_record_tool_call, ai_claim_tool_call, ai_finish_tool_call, ai_link_tool_calls) ve
 // tabloya `select` zinciri sunar:
 // - kayıt sohbet + kullanıcı mesajı ister; aynı mesaj + parmak izi için etkin (failed/rejected/expired dışı) satır varsa
