@@ -83,6 +83,20 @@ export async function writeCache<T>(name: string, data: T, savedAt: number = Dat
   }
 }
 
+/**
+ * Oturumdaki kullanıcının adı `prefix` ile başlayan girdilerini siler: veri başka bir yoldan değişti ve onu gösteren
+ * ekran açık değil (ör. asistan su yazdı); ekran açılınca önbellekteki eski hâl yerine ağdan okunur. Hata yutulur.
+ */
+export async function invalidateCache(prefix: string): Promise<void> {
+  const userId = cacheUser;
+  if (!userId) return;
+  try {
+    await backend.deleteWhere((entry) => entry.userId === userId && entry.name.startsWith(prefix));
+  } catch {
+    // Silinemezse ekran önce eski hâli gösterir, ağdan okuyunca tazeler.
+  }
+}
+
 /** Açılışta: başka hesapların, eski sürümün ve süresi geçmiş girdiler silinir. */
 export async function pruneCache(userId: string): Promise<void> {
   const prefix = `${userId}|${VERSION}|`;

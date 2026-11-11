@@ -169,6 +169,15 @@ export function eventsForDomains(domains: readonly ToolDomain[]): string[] {
   return events;
 }
 
+/**
+ * Değişen ekran → silinecek okuma önbelleği önekleri (lib/offline/read-cache.ts). Asistan ekranı açıkken beslenme
+ * ekranları kapalıdır: önbellekte asistandan önceki gün kalır ve ekran açılınca ağ cevabından önce o gösterilirdi.
+ * Görevlerin önbelleği silinmez: kabuktaki veri katmanı profil olayıyla listeyi yeniden okuyup önbelleği yazar.
+ */
+export function cachePrefixesForDomains(domains: readonly ToolDomain[]): string[] {
+  return domains.includes("nutrition") ? ["nutrition:"] : [];
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Kart modeli
 

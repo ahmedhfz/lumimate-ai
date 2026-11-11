@@ -9,6 +9,7 @@ const {
   actionCardModel,
   actionsSummary,
   appliedDomains,
+  cachePrefixesForDomains,
   displayActionStatus,
   domainsAfterOp,
   eventsForDomains,
@@ -391,6 +392,9 @@ test("changed → gönderilecek olaylar: görevler profil olayı, beslenme kendi
   assert.deepEqual(eventsForDomains(["calendar"]), []);
   assert.deepEqual(eventsForDomains([]), []);
   assert.notEqual(NUTRITION_CHANGED_EVENT, PROFILE_CHANGED_EVENT);
+  // Kapalı beslenme ekranının cihaz önbelleği silinir; görev önbelleğini kabuk yeniden okuyup yazar.
+  assert.deepEqual(cachePrefixesForDomains(["nutrition", "tasks"]), ["nutrition:"]);
+  assert.deepEqual(cachePrefixesForDomains(["tasks", "calendar"]), []);
 
   assert.deepEqual(parseChangedDomains(["nutrition", "x", "tasks", "tasks"]), ["tasks", "nutrition"]);
   assert.deepEqual(parseChangedDomains("tasks"), []);

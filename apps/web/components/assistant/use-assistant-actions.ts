@@ -3,16 +3,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ui/glass";
 import { actionStatusLabel, type ActionView, type ToolDomain } from "@/lib/ai/tools/action-view";
-import { eventsForDomains, readActionOpResponse, type ActionOp, type ActionOpOutcome } from "./action-model";
+import { invalidateCache } from "@/lib/offline/read-cache";
+import {
+  cachePrefixesForDomains,
+  eventsForDomains,
+  readActionOpResponse,
+  type ActionOp,
+  type ActionOpOutcome,
+} from "./action-model";
 
 // Eylem kartlarının kararları: POST /api/ai/actions/{id} gövde { op: "approve" | "reject" | "undo" }. Cevaptaki kart
 // sohbetteki karta yazılır; veri değiştiyse ilgili ekranlara olay gönderilir. Aynı kartta istek sürerken ikinci istek
 // atılmaz (çift dokunuş). Sonuç: "Geri al" tek toast ("Geri alındı"); onay/ret kartın kendisinde ve ekran okuyucu
 // duyurusunda; hata kartta kısa not ve toast (bağlantı/sunucu hatasında "Tekrar dene").
 
-/** Asistanın değiştirdiği veriyi gösteren ekranlara haber verir (görevler: profil olayı, beslenme: kendi olayı). */
+/**
+ * Asistanın değiştirdiği veriyi gösteren ekranlara haber verir (görevler: profil olayı, beslenme: kendi olayı). Açık
+ * olmayan ekranın cihazdaki okuma önbelleği önce silinir: ekran açılınca asistandan önceki hâl gösterilmez.
+ */
 export function notifyDataChanged(domains: readonly ToolDomain[]) {
   if (typeof window === "undefined") return;
+  for (const prefix of cachePrefixesForDomains(domains)) void invalidateCache(prefix);
   for (const name of eventsForDomains(domains)) window.dispatchEvent(new Event(name));
 }
 
