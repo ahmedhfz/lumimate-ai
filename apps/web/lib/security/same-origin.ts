@@ -20,7 +20,25 @@ export function isSameOriginRequest(request: Request, allowedOrigins: readonly s
   }
 
   if (requestOrigin && origin === requestOrigin) return true;
-  return allowedOrigins.some((allowed) => allowed === origin);
+  if (allowedOrigins.some((allowed) => allowed === origin)) return true;
+
+  // Kendi sunucumuzda (`next dev` / `next start`) `request.url` Host başlığından bağımsız olarak hep
+  // `http://localhost:<port>` olur; siteye 127.0.0.1 ya da yerel ağ IP'siyle girilince köken URL ile eşleşmez.
+  // Bu yüzden Origin'in host'u, tarayıcının gönderdiği Host (vekil arkasında X-Forwarded-Host) ile de karşılaştırılır.
+  // Karşı site kurbanın isteğinde bu başlıkları değiştiremez (özel başlık CORS ön denetimine takılır, form gönderimi
+  // başlık ekleyemez); `lib/push/request-guard.ts` aynı kuralı kullanır.
+  let originHost: string;
+  try {
+    originHost = new URL(origin).host.toLowerCase();
+  } catch {
+    return false;
+  }
+  const requestHost = firstHeaderValue(request.headers.get("x-forwarded-host")) ?? firstHeaderValue(request.headers.get("host"));
+  return requestHost !== null && originHost === requestHost.toLowerCase();
+}
+
+function firstHeaderValue(value: string | null): string | null {
+  return value?.split(",")[0]?.trim() || null;
 }
 
 /** Köken doğrulanamazsa 403 yanıtı, doğrulanırsa null. */
