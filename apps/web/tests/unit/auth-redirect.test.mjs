@@ -101,6 +101,29 @@ test("proxy istek yolunu başlıkla iletir; istemcinin gönderdiği aynı adlı 
   }
 });
 
+test("proxy girişsiz sayfaları (gizlilik politikası) yönlendirmeden geçirir", async () => {
+  const saved = [process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY];
+  // Çerezsiz istekte oturum aranmaz; adres ağa gidilmeyecek yerel bir uçtur.
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:54321";
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test-anon-key";
+  try {
+    for (const path of ["/gizlilik", "/login"]) {
+      const response = await proxy(new NextRequest(`http://localhost${path}`));
+      assert.equal(response.status, 200, path);
+      assert.equal(response.headers.get("location"), null, path);
+      assert.equal(response.headers.get("x-middleware-next"), "1", path);
+    }
+  } finally {
+    for (const [key, value] of [
+      ["NEXT_PUBLIC_SUPABASE_URL", saved[0]],
+      ["NEXT_PUBLIC_SUPABASE_ANON_KEY", saved[1]],
+    ]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 function callbackSupabase(error = null) {
   const codes = [];
   globalThis.__callbackSupabase = () => ({

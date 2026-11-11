@@ -138,7 +138,7 @@ Hosted migration history içinde bilinen son migration'lar (2026-11-02 `supabase
 
 Bekleyen: `20261111140000_add_push_notifications` (hatırlatma bildirimleri; kod yayından önce uygulanır, aşağıya bakın).
 
-Asistan eylemleri ve Google Takvim (2026-11-11): iki migration hosted'a HENÜZ UYGULANMADI:
+Asistan eylemleri ve Google Takvim: iki migration hosted'a uygulandı (2026-11-12 kullanıcı bildirimi; `supabase migration list` çıktısı bu belgeye henüz işlenmedi):
 
 ```txt
 20261111160000_create_ai_tool_calls                (ai_tool_calls, eylem RPC'leri; ai_logs'a araç sayaçları ve "ai_action" route_type)
@@ -177,7 +177,7 @@ Repo env dosyasında tutulmayan ama public beta için kontrol edilmesi gerekenle
 - Google OAuth Client ID/Secret (giriş).
 - Production Site URL.
 - Auth redirect URLs.
-- Google Takvim için ayrı GCP projesi, onay ekranı ("In production") ve "Web application" OAuth client'ı (2026-11-11 itibarıyla kurulmadı; `GOOGLE_CALENDAR_INTEGRATION.md` > Kurulum). Girişin Google OAuth ayarlarından bağımsızdır.
+- Google Takvim için ayrı GCP projesi, onay ekranı ("In production") ve "Web application" OAuth client'ı (2026-11-12: proje `lumimate-takvim` açıldı; onay ekranının Branding'i (ana sayfa, `https://app.lumimateai.com/gizlilik` gizlilik adresi, yetkili alan adı `lumimateai.com`) ve yayına alınması bekliyor; `GOOGLE_CALENDAR_INTEGRATION.md` > Kurulum). Girişin Google OAuth ayarlarından bağımsızdır.
 
 Leaked password protection notu:
 

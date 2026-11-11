@@ -47,6 +47,7 @@ Public beta aktif route'ları:
 - `/`: yalnız yönlendirir (auth-first). Session yoksa `/login`, varsa `/dashboard/today`.
 - `/login`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`: auth ekranları (`components/auth/AuthShell`). `/login?next=` girişten sonra dönülecek adresi taşır (bkz. Auth).
 - `/auth/callback`: OAuth ve e-posta bağlantısı dönüşü; güvenli relatif `next`.
+- `/gizlilik`: gizlilik politikası; girişsiz ve statik (Supabase okumaz). Google Takvim OAuth onay ekranının gizlilik adresidir; `/privacy` buraya kalıcı (308) yönlenir (`next.config.ts`).
 - `/onboarding`: yalnız yönlendirir. Oturumluyu `/dashboard/today`'e (tanışma orada açılır), oturumsuzu `/signup`'a gönderir.
 - `/share`: paylaş menüsü hedefi (manifest `share_target`, GET). Veri okumaz/yazmaz; `title`/`text`/`url`'den görev başlığı üretir ve `/dashboard/today?add=task&title=` adresine yönlendirir (bkz. PWA).
 - `/dashboard/today`: Bugün.

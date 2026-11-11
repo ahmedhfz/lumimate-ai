@@ -575,6 +575,32 @@
   margin-top: 0;
 }
 
+/* Kolonun dibindeki "Gizlilik politikası": sakin dipnot (footnote 13/18, ink2); görsel küçük, vuruş alanı 44 px. */
+.legal {
+  margin: 12px 0 0;
+  display: flex;
+  justify-content: center;
+}
+
+.legalLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .legalLink:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
 /* ---------- Web (≥1024): P3 iki kolon ---------- */
 @media (min-width: 1024px) {
   /* P3 .lm-auth: içerik üstten 56 px; iki kolon birbirine göre dikeyde ortalı. */

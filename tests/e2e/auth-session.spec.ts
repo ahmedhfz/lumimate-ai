@@ -9,6 +9,31 @@ test.describe("auth session routing", () => {
     await expect(page.getByRole("button", { name: /^Giriş Yap$/ })).toBeVisible();
   });
 
+  // Google OAuth onay ekranındaki gizlilik bağlantısı: oturumsuz ve yönlendirmesiz açılmalı.
+  test("oturumsuz kullanici gizlilik politikasini yonlendirmesiz acar", async ({ page, request }) => {
+    const response = await request.get("/gizlilik", { maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+
+    await page.goto("/gizlilik");
+    await expect(page).toHaveURL(/\/gizlilik$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Gizlilik politikası" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Google Takvim" })).toBeVisible();
+  });
+
+  test("/privacy kalici olarak /gizlilik adresine yonlenir", async ({ request }) => {
+    const response = await request.get("/privacy", { maxRedirects: 0 });
+
+    expect(response.status()).toBe(308);
+    expect(new URL(response.headers().location ?? "", "http://localhost").pathname).toBe("/gizlilik");
+  });
+
+  test("giris ekrani gizlilik politikasina baglanir", async ({ page }) => {
+    await page.goto("/login");
+
+    await page.getByRole("link", { name: "Gizlilik politikası" }).click();
+    await expect(page).toHaveURL(/\/gizlilik$/);
+  });
+
   test.describe("authenticated session redirects", () => {
     test.skip(
       !hasE2ECredentials,

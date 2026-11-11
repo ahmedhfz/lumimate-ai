@@ -1,10 +1,10 @@
 # Google Takvim Entegrasyonu
 
-Son güncelleme: 2026-11-11
+Son güncelleme: 2026-11-12
 
-Asistanın Google Takvim bağlantısının kanonik belgesi: akış, kapsamlar, token saklama, hata durumları, güvenlik ve kurulum. Araç sisteminin genel kuralları `AI_TOOL_CALLING_PLAN.md`, kararların gerekçesi `DECISIONS.md` > AI, env ve hosted durumu `ENVIRONMENT_STATUS.md`, elle doğrulama listesi `AI_QA_PLAYWRIGHT.md` içindedir.
+Asistanın Google Takvim bağlantısının kanonik belgesi: akış, kapsamlar, token saklama, hata durumları, güvenlik ve kurulum. Araç sisteminin genel kuralları `AI_TOOL_CALLING_PLAN.md`, kararların gerekçesi `DECISIONS.md` > AI, env ve hosted durumu `ENVIRONMENT_STATUS.md`, elle doğrulama listesi `AI_QA_PLAYWRIGHT.md` içindedir. Kullanıcıya gösterilen gizlilik metni `apps/web/app/gizlilik/page.tsx` (`https://app.lumimateai.com/gizlilik`); kapsam, saklama ya da sağlayıcı değişirse o sayfa da güncellenir.
 
-Durum (2026-11-11): kod `feat/agentik-asistan` dalında. GCP projesi ve OAuth client'ı kurulmadı, Vercel env'leri tanımlanmadı, migration hosted'a uygulanmadı; gerçek Google hesabıyla hiç denenmedi.
+Durum (2026-11-12): kod `main`'de (#71). İki migration (`20261111160000_create_ai_tool_calls`, `20261111160100_add_google_calendar_connections`) hosted'a uygulandı. GCP projesi `lumimate-takvim` açıldı. Bekleyenler: onay ekranının Branding'i ve yayına alınması ("In production"; gizlilik sayfası bunun için eklendi), Vercel env'leri ve deploy. Gerçek Google hesabıyla doğrulama env'ler tanımlandıktan sonra yapılacak.
 
 Kod: `apps/web/lib/integrations/google-calendar/` (OAuth, şifreleme, REST istemcisi, temizleme), `apps/web/app/api/integrations/google-calendar/` (route'lar), `apps/web/lib/ai/tools/calendar.ts` (asistan araçları), `apps/web/components/settings/Calendar*` (Ayarlar arayüzü). Migration `20261111160100_add_google_calendar_connections`.
 
@@ -101,10 +101,10 @@ Sıra: hosted migration'lar → GCP → Vercel → deploy → kontrol (migration
 
 GCP konsolu:
 
-1. Yeni bir proje açın (girişteki Google OAuth client'ının projesi değil). Faturalandırma hesabı bağlamayın.
+1. Yeni bir proje açın (girişteki Google OAuth client'ının projesi değil; bu kurulumda `lumimate-takvim`). Faturalandırma hesabı bağlamayın.
 2. APIs & Services > Library > "Google Calendar API" > Enable.
 3. OAuth onay ekranı (Google Auth Platform):
-   - Branding: uygulama adı ve destek e-postası; yetkili alan adı `lumimateai.com`.
+   - Branding: uygulama adı ve destek e-postası; "App domain" altında ana sayfa `https://app.lumimateai.com`, gizlilik politikası `https://app.lumimateai.com/gizlilik`; yetkili alan adı (Authorized domains) `lumimateai.com`. Bu üçü olmadan uygulama yayına ("In production") alınamaz. Gizlilik sayfası girişsiz açılır (`apps/web/app/gizlilik`; `/privacy` oraya 308 ile yönlenir); ana sayfa oturumsuz kullanıcıyı giriş ekranına götürür ve giriş ekranının dibinde gizlilik bağlantısı vardır.
    - Audience: User type "External". Yayın durumu "In production" olmalı ("Publish app"). "Testing"de refresh token 7 günde düşer. Google doğrulaması yapılmaz (kişisel kullanım, 100 kullanıcıdan az): bağlanırken "Google bu uygulamayı doğrulamadı" uyarısı çıkar, "Gelişmiş" > devam edilir.
    - Data Access (kapsamlar): `openid`, `.../auth/userinfo.email`, `.../auth/calendar.events`, `.../auth/calendar.calendarlist.readonly`.
 4. Clients > Create client > "Web application". Authorized redirect URIs (birebir):

@@ -212,7 +212,7 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
   - ≥1024 sağ altta, kapat butonuyla durur.
   - En fazla bir düğme taşır: "Geri al" (`onUndo`) ya da "Tekrar dene" (`onRetry`). Düğmeli toast 10 sn, düğmesiz 5 sn, kısa onay (`short`, ör. "Görev geri yüklendi") 3 sn görünür; üzerine gelince ya da odaktayken süre durur. Canlı bölge düğmeyi ve ne yaptığını da duyurur (`toast-model.ts`).
   - Türler: `done`, `delete`, `calendar`, `info` ve `error` (gül renkli uyarı ikonu). Görev yazması başarısız olunca hata gizlenmez: `kind: "error"`, metin `taskFailureToastText(...)` (`lib/features/tasks/feedback.ts`; ör. "Görev tamamlanamadı", çevrimdışıyken "Bağlantı yok · …") ve "Tekrar dene". Bugün, Gün Akışı, Plan, görev detayı ve Lumi eylemleri aynı metni kullanır.
-- Doğrulama: `tests/e2e/responsive.spec.ts`, 12 route (5 auth + 7 dashboard) × 11 viewport (320–1920) için yatay taşmayı ve viewport dışında kırpılan metin/kontrolleri assert eder.
+- Doğrulama: `tests/e2e/responsive.spec.ts`, 13 route (5 auth + gizlilik + 7 dashboard) × 11 viewport (320–1920) için yatay taşmayı ve viewport dışında kırpılan metin/kontrolleri assert eder.
   - `/`, `/onboarding` ve İlerleme'ye yönlenen eski route'lar yalnız yönlendirdiği için matriste yoktur.
   - Varsayılan `test:e2e`'de skip edilir; `RESPONSIVE_E2E=1` ile açılır (dashboard route'ları `E2E_USER_*` ister).
   - Filtreler `RESPONSIVE_ROUTES` / `RESPONSIVE_VIEWPORTS`. `RESPONSIVE_OUTPUT_DIR` ekran görüntüsü ve ölçüm JSON'u yazar; `RESPONSIVE_AUTH_STATE` oturum dosyasını yeniden kullanır (repo dışında tutulur).
@@ -229,7 +229,7 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
 - `SettingsApplier` ayarları `html` özniteliklerine yazar: `data-appearance`, `data-density`, `data-reduce-transparency`, `data-reduce-motion`. "Sistem" seçiliyse `prefers-color-scheme`'i izler.
   - Sistem tercihleri `prefers-reduced-transparency` ve `prefers-reduced-motion` uygulama ayarından bağımsız olarak da uygulanır.
 - İlk kare: `app/layout.tsx` ilk boyama betiği aynı ayarları (kayıtlı tercih yokken Sistem dahil) temalı route'larda boyamadan önce yazar. `theme-color`'u da uygulamanın geçerli temasına göre ekler ve günceller. Betik ve `SettingsApplier` birlikte güncellenir.
-- Tema kapsamı: `SettingsApplier`'ı bağlayan iki kabuk, `DashboardShell` (`/dashboard/*`) ve `AuthShell` (`/login`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`).
+- Tema kapsamı: `SettingsApplier`'ı bağlayan iki kabuk, `DashboardShell` (`/dashboard/*`) ve `AuthShell` (`/login`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`), ayrıca girişsiz gizlilik sayfası (`/gizlilik`).
   - Liste `layout.tsx` içindeki `themedPathPrefixes`'tir; yeni bir kabuk `SettingsApplier` bağlarsa öneki buraya eklenir.
   - `/` ve `/onboarding` yalnız yönlendirir. Temalı kabuktan çıkınca öznitelikler kaldırılır.
 - Odak halkası: `button`, `a`, `input`, `select`, `textarea` için global `:focus-visible` 2px `--pri` outline'dır (offset 3px); yerel stil kaldırmaz. `overflow: hidden` halkayı kırpıyorsa halka köke taşınır (ör. Lumi adası).
@@ -302,7 +302,8 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
 
 ## Formlar ve Auth UI
 
-- Auth ekranları `components/auth/AuthShell` kabuğunu kullanır: <1024 telefon düzeni; ≥1024 iki kolon (solda küre, başlık ve üç madde; sağda cam form kartı).
+- Auth ekranları `components/auth/AuthShell` kabuğunu kullanır: <1024 telefon düzeni; ≥1024 iki kolon (solda küre, başlık ve üç madde; sağda cam form kartı). Kolonun dibinde sakin bir "Gizlilik politikası" dipnot bağlantısı durur (13 px, `--ink2`, vuruş alanı 44 px); Google OAuth onay ekranı ana sayfanın gizlilik politikasına bağlanmasını ister.
+- Gizlilik politikası (`app/gizlilik`, girişsiz, statik): üstte "‹ LumiMate" cam hapı (uygulamaya döner; iOS ana ekran uygulamasında tek geri yolu), zeminde başlık ve kısa giriş, metin en fazla 720 px genişlikte tek cam kartta; bölümler ince çizgiyle ayrılır. `/privacy` buraya kalıcı yönlenir. İçerik koddan doğrulanır; veri akışı değişince sayfa ve tarihi birlikte güncellenir.
 - Login ve signup şifre göster/gizle destekler. Kayıtta 3 çizgili şifre gücü ve eşleşme kontrolü vardır.
 - E-posta doğrulama 6 kutulu OTP ve 30 sn sonra "Kodu tekrar gönder" kullanır. Altıncı hane girilince kod kendiliğinden doğrulanır; hata gelirse alan seçili kalır (yeniden yazmak için). Kod satırının altında "Gelmediyse spam klasörüne bak." yazar. Şifremi unuttum 3 adımdır (E-posta / Kod / Şifre).
 - Verify, forgot ve reset akışları mevcut Supabase Auth akışını korur. Validation mesajları sadedir; raw provider error gösterilmez.
