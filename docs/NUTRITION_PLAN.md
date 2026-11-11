@@ -33,7 +33,7 @@ Durum: **Faz 3 tamamlandı (2026-10-30): tek kutu + kamera, USDA referansı, bar
 | Hedefler | Profilden Mifflin-St Jeor ile hesaplanır, elle düzenlenebilir | Elle düzenlendiyse profil değişince yeniden hesaplanmaz |
 | Ek takip | Kilo, su, haftalık özet | Haftalık özet ayrı tabloda tutulmaz, sorguyla hesaplanır |
 | Ürün kapsamı | Sahip ve partneri için kapsamda | Sağlık verisi yalnız sahibine RLS ile açık; başka kullanıcılara açılırsa açık rıza gerekir (`DECISIONS.md`) |
-| Platform | Web PWA; native mobilde yok (2026-10-30 kararı) | Manifest ve ikonlar eklendi (`apps/web/app/manifest.ts`, service worker yok). Kurulum adımları ve Xiaomi HyperOS izni: `ENVIRONMENT_STATUS.md` > PWA Kurulumu. Telefonda ana ekrana eklenen web uygulaması kullanılır |
+| Platform | Web PWA; native mobilde yok (2026-10-30 kararı) | Manifest ve ikonlar eklendi (`apps/web/app/manifest.ts`; service worker yalnız bildirimler için, önbellek yok). Kurulum adımları ve Xiaomi HyperOS izni: `ENVIRONMENT_STATUS.md` > PWA Kurulumu. Telefonda ana ekrana eklenen web uygulaması kullanılır |
 
 ## Arayüz kararları
 
@@ -148,7 +148,7 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
 - Native mobil: beslenme yalnız web/PWA'dadır, `apps/mobile`'da yoktur. Parite gerekirse Bearer-token API (route'lar cookie oturumu kullanır), native kamera ve `lib/features/nutrition` mantığının (`meal-compose`, `view-model`, `calculations`) `packages/shared`'e taşınması gerekir.
 - Erişim ve KVKK: kişisel proje; erişim iki hesapla kısıtlanmaz, açık rıza metni şimdilik yok (`DECISIONS.md`). Ürün dışa açılırsa yeniden ele alınır.
 - XP/streak bağlantısı: kapsam dışı (XP task kaynaklıdır; kaloriyi oyunlaştırmak istenmiyor).
-- Bildirim/hatırlatma: ertelendi; Web Push service worker ister ve service worker bilinçli olarak yok.
+- Bildirim/hatırlatma: beslenmeye özel hatırlatma (ör. akşam öğün) yok. Genel hatırlatma bildirimleri (görev saati, seri, sabah özeti) 2026-11-11'de eklendi; bkz. `ARCHITECTURE.md` > Bildirimler.
 - Hedef kilo: ertelendi; `goal` (lose/maintain/gain) ve sabit kalori farkı iki kişi için yeterli.
 - Asistan (chat) beslenme verisini okumaz (veri minimizasyonu).
 - Veri dışa aktarma ve hesap silme: backend'i olmadığı için gösterilmez.

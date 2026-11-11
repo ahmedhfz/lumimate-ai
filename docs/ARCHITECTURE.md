@@ -250,7 +250,32 @@ Kurallar:
 - `theme-color`'un açık/koyu media sorgulu çifti JS'siz yedektir. Geçerli rengi ilk boyama betiğinin head başına eklediği etiket verir; `html[data-appearance]` değiştikçe güncellenir. Etiketteki büyük harf hex bilinçlidir: React Next'in etiketlerini sahiplenirken bu etiketi kaldırmasın.
 - Mevcut iOS kurulumları ana ekran meta'larını ekleme anında saklar; renk değişikliği için uygulamanın ana ekrana yeniden eklenmesi gerekebilir.
 - `proxy.ts` matcher'ı `.webmanifest` ve görsel uzantılarını hariç tutar; manifest ve ikonlar oturum yenilemesi yapılmadan public sunulur. Dashboard auth guard'ı bundan etkilenmez. CSP `manifest-src 'self'` ve `img-src 'self'` ile bunlara izin verir.
-- Service worker ve offline önbellek yoktur: AI ve veri akışları zaten ağ gerektirir. Chrome menüden kurulum ("Uygulamayı yükle") için service worker istemez; otomatik kurulum istemi gelmeyebilir, kurulum menüden yapılır.
+- Offline önbellek yoktur: AI ve veri akışları zaten ağ gerektirir. Chrome menüden kurulum ("Uygulamayı yükle") için service worker istemez; otomatik kurulum istemi gelmeyebilir, kurulum menüden yapılır. Service worker yalnız bildirimler içindir (bkz. Bildirimler).
+
+## Bildirimler (Web Push)
+
+Hatırlatmalar: görev başlangıç saatinde (Tamamla / Yarına ertele düğmeleriyle), seri uyarısı (varsayılan 21:00; o gün tamamlanan görev yokken ve dün tamamlanan varken) ve sabah özeti (varsayılan 08:00; o günün açık görev sayısı ve ilk işi, açık görev yoksa gönderilmez). Sessiz saatler (varsayılan 23:00–07:00) açıkken o aralığa düşen bildirim üretilmez. Saatler `Europe/Istanbul`.
+
+```txt
+Tarayıcı ──upsert_push_subscription──▶ public.push_subscriptions (+ notification_preferences)
+pg_cron (dakikada) ─▶ app_private.push_tick()
+   ├─ push_enqueue_due(now) ─▶ app_private.push_deliveries (abonelik başına satır, unique (subscription_id, dedupe_key))
+   └─ gönderilecek iş + Vault'ta adres/sır varsa ─▶ pg_net POST /api/push/dispatch (Authorization: Bearer <sır>)
+/api/push/dispatch ─▶ claim_push_deliveries(sır) ─▶ web-push ─▶ push servisi (FCM…) ─▶ report_push_deliveries(sır)
+Service worker ─ push ─▶ showNotification;  notificationclick ─▶ /api/push/action (çerezli) ya da uygulamayı açar
+```
+
+- Veritabanı (`20261111140000_add_push_notifications`): `public.push_subscriptions` ve `public.notification_preferences` RLS'li, kullanıcı yalnız kendi satırını okur; yazmalar RPC'lerden (`upsert_push_subscription`, `delete_push_subscription`, `get_notification_preferences`, `update_notification_preferences`, `enqueue_test_push`). Endpoint yalnız bilinen push servislerinden kabul edilir (FCM, Mozilla, Apple, WNS); aynı endpoint başka hesaba kayıtlıysa (aynı tarayıcıda hesap değişti) eski kayıt silinir; kullanıcı başına en çok 10 abonelik.
+- Kuyruk: tick her dakika vadesi gelenleri idempotent ekler. Görev hatırlatması başlangıçtan 30 dk, seri ve özet tercih saatinden 60 dk sonrasına kadar üretilir; daha geç kalan atlanır (pg_cron "best effort"tur, kaçan tick sonrakinde uzlaşır). Görev başlangıçtan sonra oluşturulduysa hatırlatılmaz; saat değişirse yeni saat için yeniden hatırlatılır (anahtar başlangıç anını içerir). Gönderim anında yeniden doğrulanır: görev kapandıysa ya da saati değiştiyse, tür kapatıldıysa, seri o gün korunduysa satır atlanır.
+- Gönderici kapısı: `claim_push_deliveries` / `report_push_deliveries` anon'a açıktır ve her çağrıda Vault'taki `lumimate_push_dispatch_secret` ile karşılaştırır (özetler üzerinden); gövdeler API'ye açık olmayan `app_push` şemasındadır. Claim `for update skip locked` + 2 dk kira ile alır, yalnız gönderim için gereken alanları döner. Sonuçlar: 2xx gönderildi; 404/410 abonelik ve kuyruğu silinir; 429/5xx/ağ hatası 1, 2, 4 dk sonra yeniden (en çok 4 deneme, süre dolmadan); diğer 4xx kalıcı hata, aboneliğin ardışık 5 hatasında abonelik silinir.
+- Vault'ta `lumimate_push_dispatch_url` ve `lumimate_push_dispatch_secret` yoksa (yerel, CI) tick istek atmaz. Migration Vault'a sır yazmaz.
+- Gönderim seçenekleri (`lib/push/delivery.ts`): TTL kuyruktaki son geçerlilik anına kadar; görev, seri ve deneme `urgency: high`, sabah özeti `normal`; seri ve özet `Topic` ile birbirinin yerine geçer. Bildirim metni route'ta olgulardan üretilir (`lib/push/payload.ts`); `tag` aynı bildirimin tekrarını üst üste bindirir.
+- Service worker (`lib/push/service-worker.ts`): Next derlemesi `navigator.serviceWorker.register(new URL("./service-worker.ts", import.meta.url), { scope: "/", updateViaCache: "none" })` çağrısından ayrı paket üretir (`/_next/static/service-worker/sw.js`) ve `Service-Worker-Allowed: /` ekler. Yalnız `push` ve `notificationclick`; `fetch` dinleyicisi ve önbellek yok. Bozuk yükte de görünür bir bildirim gösterilir (`userVisibleOnly`). Eylemler aynı origin'e çerezli fetch'tir; oturum yoksa ya da işlem başarısızsa uygulama ilgili görevle açılır. CSP `worker-src 'self' blob:` ile uyumludur.
+- Bildirim eylemi (`/api/push/action`): Origin aynı origin olmalı (Sec-Fetch-Site varsa same-origin), gövde JSON; oturum yoksa 401. Tamamla `set_task_completion`, Yarına ertele görev detayındaki Ertele menüsünün ilk seçeneği (`lib/features/tasks/postpone.ts`) ile `update_task_with_label`.
+- İstemci (`lib/push/client.ts`): izin bir düğme tıklamasından istenir; reddedilirse uygulama yeniden soramaz (Ayarlar nasıl açılacağını söyler). `pushsubscriptionchange` güvenilir olmadığı için her açılışta (`components/layout/PushDeviceSync.tsx`) abonelik sunucuya yeniden yazılır; VAPID anahtarı değiştiyse abonelik yenilenir. "Bu cihazda açık" kararı `localStorage` (`lumimate:push-device`) bayrağındadır. Çıkışta bu cihazın aboneliği silinir.
+- Ayarlar > Genel > Bildirimler: ana anahtar (bu cihaz), tür anahtarları, seri/özet saatleri, sessiz saatler, deneme bildirimi (`/api/push/test`: kuyruğa ekler ve tick'i beklemeden gönderir; 10 dk'da en çok 5).
+- Gece işleri (pg_cron, UTC): `lumimate-recurring-tasks` 21:05 UTC (00:05 İstanbul) `generate_recurring_tasks_for_all_users(7)`; `lumimate-push-cleanup` 00:20 UTC eski kuyruk satırlarını (14 gün) ve bu işlerin cron geçmişini (3 gün) siler.
+- Android/HyperOS: pil kısıtları bildirimi geciktirebilir; Chrome için otomatik başlatma açık ve pil kısıtlaması yok olmalı (Ayarlar'da not).
 
 ## Env
 

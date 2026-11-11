@@ -18,7 +18,8 @@ function shortcutIcons(name: string): ShortcutIcons {
 }
 
 // PWA manifest'i: /manifest.webmanifest olarak sunulur, <link rel="manifest"> Next tarafından eklenir.
-// Service worker bilinçli olarak yok; kurulabilirlik yalnız manifest + ikonlarla sağlanır.
+// Kurulabilirlik manifest + ikonlarla sağlanır. Service worker yalnız bildirimler içindir (lib/push/service-worker.ts);
+// fetch/önbellek yok, uygulama çevrimdışı açılmaz.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     // Kurulu uygulamanın kimliği; start_url ileride değişirse kurulum ayrı uygulamaya dönüşmesin.
@@ -52,7 +53,7 @@ export default function manifest(): MetadataRoute.Manifest {
       },
     ],
     // Paylaş menüsü: başka uygulamadan paylaşılan metin/bağlantı görev ekleme panelini başlığı dolu açar (app/share).
-    // Service worker olmadığı için yalnız GET (metin ve bağlantı); dosya/fotoğraf paylaşımı POST ve service worker ister.
+    // Yalnız GET (metin ve bağlantı); dosya/fotoğraf paylaşımı POST ve fetch işleyen service worker ister (bizimki işlemez).
     share_target: {
       action: quickEntryUrls.share,
       method: "GET",

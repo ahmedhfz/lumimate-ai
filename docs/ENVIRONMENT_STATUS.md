@@ -49,7 +49,7 @@ Bu smoke mailbox link takibi, gerçek şifre reset tamamlama ve gerçek Google h
 
 ## PWA Kurulumu
 
-Kurulum HTTPS ister (`app.lumimateai.com`); manifest ve ikonlar girişsiz erişilebilir. Kökten (`lumimateai.com`) eklenmiş eski kısayol yönlendirmeyle açılır ama çerez ve `localStorage` adrese bağlı olduğu için bir kez yeniden giriş ister ve görünüm ayarları varsayılana döner; kısayolu `app.` adresinden yeniden eklemek önerilir. Service worker olmadığı için kurulu uygulama çevrimdışı açılmaz.
+Kurulum HTTPS ister (`app.lumimateai.com`); manifest ve ikonlar girişsiz erişilebilir. Kökten (`lumimateai.com`) eklenmiş eski kısayol yönlendirmeyle açılır ama çerez ve `localStorage` adrese bağlı olduğu için bir kez yeniden giriş ister ve görünüm ayarları varsayılana döner; kısayolu `app.` adresinden yeniden eklemek önerilir. Service worker yalnız bildirimler içindir (önbellek yok); kurulu uygulama çevrimdışı açılmaz.
 
 - Android: Chrome'da site açılır, menüden "Uygulamayı yükle" / "Ana ekrana ekle" seçilir. Chrome WebAPK oluşturur; launcher ikonu maskable varyanttır.
 - Xiaomi HyperOS/MIUI: Chrome'un uygulama bilgisi > Diğer izinler > "Ana ekran kısayolları" izni açık olmalıdır. İzin kapalıysa kurulum hata vermeden başarısız olur ve ikon ana ekranda görünmez.
@@ -71,7 +71,14 @@ NEXT_PUBLIC_SENTRY_DSN
 SENTRY_AUTH_TOKEN
 SENTRY_ORG
 SENTRY_PROJECT
+NEXT_PUBLIC_VAPID_PUBLIC_KEY
+VAPID_PRIVATE_KEY
+VAPID_SUBJECT
+PUSH_DISPATCH_SECRET
+NEXT_PUBLIC_PUSH_DISABLED
 ```
+
+Bildirim notu: dört push anahtarı (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `PUSH_DISPATCH_SECRET`) opsiyoneldir; hiçbiri yoksa bildirimler kullanılamaz görünür, biri tanımlıysa `env:check:*` hepsini ister. `VAPID_PRIVATE_KEY` ve `PUSH_DISPATCH_SECRET` yalnız sunucudadır (`NEXT_PUBLIC_`/`EXPO_PUBLIC_` adlarıyla yasak). `VAPID_SUBJECT` `mailto:` ya da `https://` ile başlar ve repoya yazılmaz. `PUSH_DISPATCH_SECRET` Vault'taki `lumimate_push_dispatch_secret` ile aynı olmalı (en az 32 karakter). `NEXT_PUBLIC_PUSH_DISABLED=1` kapatma yoludur: yayından sonra istemciler service worker kaydını siler. Public anahtar derlemede gömülür; değişince yeniden yayın gerekir (istemciler açılışta yeni anahtarla yeniden abone olur). Yayın kurulumu: aşağıda "Bildirimler (hosted kurulum)".
 
 Claude geçişi notu: `ANTHROPIC_API_KEY` Vercel production'da tanımlı (2026-10-19). Preview'da tanımlı değil; preview deploy'larında chat `missing_provider_config` ile `500` döner. Release smoke için GitHub Actions secret'ı `ANTHROPIC_API_KEY` eklenene kadar `env:check:release` fail eder. `ANTHROPIC_MODEL` opsiyoneldir (Vercel env / GitHub `vars`); boşsa chat için `claude-sonnet-5-5` kullanılır. `ANTHROPIC_NUTRITION_MODEL` da opsiyoneldir; boşsa öğün, tabak ve etiket ayrıştırma `claude-opus-5-5` kullanır. Eski Gemini key'leri artık okunmaz.
 
@@ -109,11 +116,25 @@ Project ref:
 rvxruspxuqgcdtsqfigh
 ```
 
-Hosted migration history içinde bilinen son migration (2026-11-02 `supabase migration list` ile doğrulandı):
+Hosted migration history içinde bilinen son migration'lar (2026-11-02 `supabase migration list` ile doğrulandı; sonrakiler yayın notuna göre):
 
 ```txt
 20261102120000_ai_usage_read_and_thread_management
+20261111120000_add_recurring_tasks              (2026-11-11, tekrarlayan görevlerle yayına girdi)
 ```
+
+Bekleyen: `20261111140000_add_push_notifications` (hatırlatma bildirimleri; kod yayından önce uygulanır, aşağıya bakın).
+
+### Bildirimler (hosted kurulum)
+
+Migration `pg_cron` (pg_catalog), `pg_net` (extensions) ve `supabase_vault` uzantılarını `if not exists` ile açar ve üç cron işi kurar: `lumimate-push-tick` (her dakika), `lumimate-recurring-tasks` (21:05 UTC = 00:05 İstanbul, `generate_recurring_tasks_for_all_users(7)`), `lumimate-push-cleanup` (00:20 UTC). Vault'a sır yazmaz; sırlar yokken tick hiçbir istek atmaz. Gönderimi açmak için iki Vault sırrı gerekir (değerler yazılmaz):
+
+```txt
+lumimate_push_dispatch_url      https://app.lumimateai.com/api/push/dispatch
+lumimate_push_dispatch_secret   Vercel PUSH_DISPATCH_SECRET ile aynı değer
+```
+
+Kontrol: `select jobname, schedule from cron.job;`, `select status, count(*) from app_private.push_deliveries group by 1;`, `select status_code, count(*) from net._http_response group by 1;` (pg_net yanıtları 6 saat tutulur). Service worker adresi `https://app.lumimateai.com/_next/static/service-worker/sw.js` `Service-Worker-Allowed: /` başlığıyla dönmelidir; dönmüyorsa kapsam `/` kaydı reddedilir.
 
 Tarihsel not: `20260714173000_harden_task_integrity_and_queries` 2026-10-19'da PR #33 merge'ünden önce Supabase MCP `apply_migration` ile hosted ortama uygulandı; MCP'nin atadığı version history'de repo version'ına (`20260714173000`) eşitlendi. Post-apply kontrol: legacy `Is` label kalmadı, orphan link yok, task sayısı korundu, yeni RPC'ler yalnız `authenticated` için açık, security advisor'da yeni bulgu yok.
 
