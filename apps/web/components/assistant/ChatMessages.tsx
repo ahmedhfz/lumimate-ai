@@ -5,8 +5,11 @@ import Link from "next/link";
 import { SolarIcon } from "@/components/icons/solar";
 import { ErrorNotice, useLmReducedMotion } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
+import { ActionCards } from "./ActionCard";
 import styles from "./assistant.module.css";
-import type { ChatMemoryAction, ChatMessage, ChatPendingPhase } from "./types";
+import { canRegenerateReply } from "./chat-format";
+import type { ChatMemoryAction, ChatMessage, ChatPending, ChatPendingPhase } from "./types";
+import type { AssistantActionsState } from "./use-assistant-actions";
 
 export const memorySettingsHref = "/dashboard/settings?tab=ai-memory";
 
@@ -164,8 +167,19 @@ function LumiBubble({ children, className }: { children: ReactNode; className?: 
   );
 }
 
-/** Cevap beklenirken: üç nokta ve ne olduğunu söyleyen etiket; uzun beklemede metin değişir. */
-function TypingIndicator({ phase, startedAt }: { phase: ChatPendingPhase; startedAt: number }) {
+/**
+ * Cevap beklenirken: üç nokta ve ne olduğunu söyleyen etiket; uzun beklemede metin değişir. Lumi bir araç
+ * çalıştırırken etiket aracın durumudur ("Görevlere bakıyor…").
+ */
+function TypingIndicator({
+  phase,
+  startedAt,
+  toolLabel,
+}: {
+  phase: ChatPendingPhase;
+  startedAt: number;
+  toolLabel?: string;
+}) {
   const [slow, setSlow] = useState(false);
 
   useEffect(() => {
@@ -174,7 +188,9 @@ function TypingIndicator({ phase, startedAt }: { phase: ChatPendingPhase; starte
     return () => window.clearTimeout(timer);
   }, [phase, startedAt]);
 
-  const label = phase === "remote" ? "Lumi hâlâ yanıtlıyor…" : slow ? "Biraz uzun sürdü, hâlâ çalışıyorum…" : "Lumi düşünüyor…";
+  const label =
+    toolLabel ??
+    (phase === "remote" ? "Lumi hâlâ yanıtlıyor…" : slow ? "Biraz uzun sürdü, hâlâ çalışıyorum…" : "Lumi düşünüyor…");
 
   return (
     <div className="lm-rise relative flex items-center gap-[10px] self-start rounded-[20px_20px_20px_6px] px-d-16 py-d-12 lg:px-[16px] lg:py-[12px]">
@@ -331,8 +347,11 @@ type ChatMessageListProps = {
   greeting: string | null;
   /** Geçmiş ilk kez yüklenirken. */
   initialLoading: boolean;
-  /** Cevap bekleniyor (düşünüyor / başka yerde üretiliyor); akış başlayınca gösterge balona dönüşür. */
-  pending: { phase: ChatPendingPhase; startedAt: number } | null;
+  /**
+   * Cevap bekleniyor (düşünüyor / araç çalışıyor / başka yerde üretiliyor); akış başlayınca gösterge balona dönüşür,
+   * metin akarken araç çalışırsa akan cevabın altında yeniden görünür.
+   */
+  pending: ChatPending | null;
   error: string;
   /** Geçmiş okunamadıysa: ortak hata notu (ErrorNotice) ve "Tekrar dene". Yoksa hata (gönderim) sohbet içi nottur. */
   onRetry?: () => void;
@@ -349,6 +368,8 @@ type ChatMessageListProps = {
   onTick: () => void;
   /** Son mesajın bellek notu açılınca sohbetin sonuna kaydırır. */
   onRevealEnd: () => void;
+  /** Eylem kartlarının süren istekleri, notları ve kararları (onayla / vazgeç / geri al). */
+  actionState: AssistantActionsState;
 };
 
 // Mesaj akışı. Ekran okuyucu duyuruları (yeni cevap, düşünüyor, hata) ekrandaki ayrı canlı bölgeden yapılır; akan
@@ -368,10 +389,12 @@ export const ChatMessageList = memo(function ChatMessageList({
   actionsDisabled,
   onTick,
   onRevealEnd,
+  actionState,
 }: ChatMessageListProps) {
   const last = messages[messages.length - 1];
   const historyFailed = Boolean(onRetry) && (Boolean(error) || retrying);
-  const streaming = messages.some((message) => message.streaming);
+  // Metni akan cevap: gösterge balona dönüşür. Kart metinden önce gelirse cevap boş metinle açılır; gösterge kalır.
+  const streaming = messages.some((message) => message.streaming && message.content.length > 0);
 
   return (
     <div className="flex flex-col gap-[12px]">
@@ -406,20 +429,30 @@ export const ChatMessageList = memo(function ChatMessageList({
           );
         }
 
-        const showActions = !message.streaming && message.content.trim().length > 0;
+        const hasText = message.content.trim().length > 0;
+        const showActions = !message.streaming && hasText;
+        const cards = message.actions?.length ? message.actions : null;
+        // Eylem kartlı cevap yeniden yanıtlanmaz (yapılan iş ikinci kez yapılmasın); Kopyala kalır.
         const regenerate =
-          isLast && onRegenerate && !message.memoryReply
+          isLast && onRegenerate && canRegenerateReply(message)
             ? { onConfirm: onRegenerate, disabled: actionsDisabled, remaining }
             : undefined;
 
         return (
           <div
             key={message.id}
-            className={cn(styles.reply, "lm-rise flex max-w-[88%] flex-col items-start gap-d-8 self-start lg:max-w-[78%] lg:gap-[8px]")}
+            className={cn(
+              styles.reply,
+              "lm-rise flex flex-col items-start gap-d-8 self-start lg:max-w-[78%] lg:gap-[8px]",
+              // Kartlı cevapta sütun genişler: kartlar telefonda tam genişlik, balon yine %88.
+              cards ? "w-full" : "max-w-[88%]",
+            )}
           >
-            <LumiBubble>
-              {message.streaming ? <StreamingText content={message.content} onTick={onTick} /> : <MessageText content={message.content} />}
-            </LumiBubble>
+            {hasText ? (
+              <LumiBubble className={cards ? "max-w-[88%] lg:max-w-none" : undefined}>
+                {message.streaming ? <StreamingText content={message.content} onTick={onTick} /> : <MessageText content={message.content} />}
+              </LumiBubble>
+            ) : null}
             {message.stopped ? (
               <span className="inline-flex items-center gap-[6px] text-lm-footnote font-medium text-[var(--ink2)]">
                 <SolarIcon name="info-circle" size={15} />
@@ -432,6 +465,9 @@ export const ChatMessageList = memo(function ChatMessageList({
                 onRevealEnd={isLast && !pending ? onRevealEnd : undefined}
               />
             ) : null}
+            {cards ? (
+              <ActionCards actions={cards} state={actionState} animateInitial={Boolean(message.streaming) && hasText} />
+            ) : null}
             {showActions ? (
               // Eski cevaplarda eylemler fareli cihazda üzerine gelince/odakta görünür; son cevapta hep görünür.
               <div className={cn("-ml-[6px] -mt-[6px]", !isLast && styles.hoverActions)}>
@@ -442,8 +478,13 @@ export const ChatMessageList = memo(function ChatMessageList({
         );
       })}
 
-      {pending && !streaming ? (
-        <TypingIndicator key={`${pending.phase}-${pending.startedAt}`} phase={pending.phase} startedAt={pending.startedAt} />
+      {pending && (!streaming || pending.toolLabel) ? (
+        <TypingIndicator
+          key={`${pending.phase}-${pending.startedAt}`}
+          phase={pending.phase}
+          startedAt={pending.startedAt}
+          toolLabel={pending.toolLabel}
+        />
       ) : null}
 
       {historyFailed && onRetry ? (

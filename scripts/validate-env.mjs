@@ -43,9 +43,15 @@ const forbiddenPublicKeys = [
   "NEXT_PUBLIC_ANTHROPIC_API_KEY",
   "NEXT_PUBLIC_SENTRY_AUTH_TOKEN",
   "NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY",
+  "NEXT_PUBLIC_GOOGLE_CALENDAR_CLIENT_SECRET",
+  "NEXT_PUBLIC_INTEGRATION_TOKEN_KEY",
+  "NEXT_PUBLIC_INTEGRATION_TOKEN_KEY_PREVIOUS",
   "EXPO_PUBLIC_ANTHROPIC_API_KEY",
   "EXPO_PUBLIC_SENTRY_AUTH_TOKEN",
   "EXPO_PUBLIC_SUPABASE_SERVICE_ROLE_KEY",
+  "EXPO_PUBLIC_GOOGLE_CALENDAR_CLIENT_SECRET",
+  "EXPO_PUBLIC_INTEGRATION_TOKEN_KEY",
+  "EXPO_PUBLIC_INTEGRATION_TOKEN_KEY_PREVIOUS",
 ];
 
 for (const key of forbiddenPublicKeys) {
@@ -59,6 +65,45 @@ for (const key of ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SENTRY_DSN", "E2E_BA
 
   if (value && !isHttpUrl(value)) {
     problems.push(`Geçersiz URL environment key: ${key}`);
+  }
+}
+
+// Google Calendar entegrasyonu hiçbir modda zorunlu değil; biri tanımlıysa dördü de tanımlı ve geçerli olmalı.
+// Aynı kurallar çalışma anında apps/web/lib/integrations/google-calendar/config.ts içinde uygulanır.
+const GOOGLE_CALENDAR_KEYS = [
+  "GOOGLE_CALENDAR_CLIENT_ID",
+  "GOOGLE_CALENDAR_CLIENT_SECRET",
+  "GOOGLE_CALENDAR_REDIRECT_URI",
+  "INTEGRATION_TOKEN_KEY",
+];
+const GOOGLE_CALENDAR_CALLBACK_PATH = "/api/integrations/google-calendar/callback";
+const definedCalendarKeys = GOOGLE_CALENDAR_KEYS.filter((key) => process.env[key]?.trim());
+const previousTokenKey = process.env.INTEGRATION_TOKEN_KEY_PREVIOUS?.trim();
+
+if (definedCalendarKeys.length > 0 && definedCalendarKeys.length < GOOGLE_CALENDAR_KEYS.length) {
+  const missing = GOOGLE_CALENDAR_KEYS.filter((key) => !definedCalendarKeys.includes(key));
+  problems.push(`Google Calendar env'i eksik (dördü birlikte tanımlanmalı): ${missing.join(", ")}`);
+}
+
+if (previousTokenKey && definedCalendarKeys.length === 0) {
+  problems.push("INTEGRATION_TOKEN_KEY_PREVIOUS yalnız Google Calendar env'iyle birlikte tanımlanabilir");
+}
+
+for (const key of ["INTEGRATION_TOKEN_KEY", "INTEGRATION_TOKEN_KEY_PREVIOUS"]) {
+  const value = process.env[key]?.trim();
+
+  if (value && !isValidIntegrationKey(value)) {
+    problems.push(`${key} base64 çözülünce tam 32 bayt olmalıdır`);
+  }
+}
+
+const calendarRedirectUri = process.env.GOOGLE_CALENDAR_REDIRECT_URI?.trim();
+
+if (calendarRedirectUri) {
+  const redirectProblem = describeCalendarRedirectUriProblem(calendarRedirectUri);
+
+  if (redirectProblem) {
+    problems.push(`Geçersiz GOOGLE_CALENDAR_REDIRECT_URI: ${redirectProblem}`);
   }
 }
 
@@ -87,4 +132,38 @@ function isHttpUrl(value) {
   } catch {
     return false;
   }
+}
+
+function isValidIntegrationKey(value) {
+  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(value)) {
+    return false;
+  }
+
+  return Buffer.from(value.replace(/-/g, "+").replace(/_/g, "/"), "base64").length === 32;
+}
+
+function describeCalendarRedirectUriProblem(value) {
+  let url;
+
+  try {
+    url = new URL(value);
+  } catch {
+    return "URL değil";
+  }
+
+  const isLocalhost = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocalhost)) {
+    return "https olmalı (http yalnız localhost'ta)";
+  }
+
+  if (url.search || url.hash || url.username || url.password) {
+    return "sorgu, parça ya da kullanıcı bilgisi içeremez";
+  }
+
+  if (url.pathname !== GOOGLE_CALENDAR_CALLBACK_PATH) {
+    return `yol ${GOOGLE_CALENDAR_CALLBACK_PATH} olmalı`;
+  }
+
+  return null;
 }

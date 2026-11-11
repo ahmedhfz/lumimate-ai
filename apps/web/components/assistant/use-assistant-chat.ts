@@ -3,16 +3,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CHAT_SSE_CONTENT_TYPE, createSseParser, type ChatThreadPayload } from "@/lib/ai/chat-sse";
 import { isExplicitMemoryCommand } from "@/lib/ai/memory-service";
+import type { ActionView, ToolDomain } from "@/lib/ai/tools/action-view";
 import { getTodayDateKey } from "@/lib/task-data";
-import { CHAT_MESSAGE_MAX_LENGTH, threadLabel, toMemoryAction, upsertThreadInOrder } from "./chat-format";
-import type {
-  ChatFailure,
-  ChatMessage,
-  ChatPendingPhase,
-  ChatThread,
-  ChatUsageSummary,
-  GreetingKind,
-} from "./types";
+import {
+  appliedDomains,
+  mergeDomains,
+  parseActionView,
+  parseActionViews,
+  parseChangedDomains,
+  parseToolLabel,
+  replyAnnouncement,
+  shouldAnnounceTool,
+  upsertActions,
+  withMessageActions,
+  withUpdatedAction,
+} from "./action-model";
+import { CHAT_MESSAGE_MAX_LENGTH, canRegenerateReply, threadLabel, toMemoryAction, upsertThreadInOrder } from "./chat-format";
+import type { ChatFailure, ChatMessage, ChatPending, ChatThread, ChatUsageSummary, GreetingKind } from "./types";
+import { notifyDataChanged } from "./use-assistant-actions";
 
 // Lumi sohbetinin durumu ve API çağrıları:
 // GET /api/ai/chat?date&threadId (geçmiş + sohbet listesi), POST /api/ai/chat (mesaj; cevap SSE akışıyla gelir),
@@ -21,6 +29,11 @@ import type {
 // Sohbet ilk mesajda açılır: "Yeni sohbet" yalnız istemcide boş bir sohbet başlatır, sunucu sohbeti ilk mesajla oluşturur.
 // Sunucu cevabı istemci ayrılsa da tamamlayıp kaydeder; sayfaya dönülünce son mesaj cevapsızsa ve yeniyse geçmiş kısa
 // aralıkla yeniden okunur ("Lumi hâlâ yanıtlıyor").
+//
+// Eylemler: Lumi araç çalıştırırken akışta `tool_start` (yazıyor göstergesinin metni) ve `action` (cevabın altındaki
+// kart; id ile tekilleşir) gelir; `done` kartların son durumunu ve değişen ekranları (`changed`) taşır. Uygulanan
+// eylemin ekranına olay gönderilir (görev listesi, beslenme). Kart kararları (onayla/vazgeç/geri al)
+// use-assistant-actions.ts'tedir; sonucu `updateAction` ile buradaki karta yazılır.
 
 type ChatMemoryActionResponse = {
   routeType?: string;
@@ -35,6 +48,8 @@ type HistoryMessageResponse = {
   createdAt?: string;
   memoryAction?: ChatMemoryActionResponse | null;
   memoryReply?: boolean;
+  /** Bu cevabın eylem kartları (ActionView[]); ayrıştırılarak okunur. */
+  actions?: unknown;
 };
 
 type ChatHistoryResponse = {
@@ -57,6 +72,9 @@ type ChatJsonResponse = {
   memoryReply?: boolean;
   memoryAction?: ChatMemoryActionResponse;
   usage?: ChatUsageSummary;
+  /** Akışsız cevabın eylem kartları ve verisi değişen ekranlar (akıştaki `done` ile aynı). */
+  actions?: unknown;
+  changed?: unknown;
   error?: string;
 };
 
@@ -69,10 +87,10 @@ const REPLY_FAILED_MESSAGE = "Yanıt alınamadı.";
 const STOPPED_MESSAGE = "Durduruldu.";
 
 /**
- * Sayfaya dönüldüğünde cevapsız son mesaj bu kadar yeniyse cevap hâlâ üretiliyor olabilir. Sağlayıcı isteği 60 sn zaman
- * aşımı ve bir yeniden denemeyle sürebilir; pay bunun üstündedir.
+ * Sayfaya dönüldüğünde cevapsız son mesaj bu kadar yeniyse cevap hâlâ üretiliyor olabilir. Araçlı tur (birkaç model
+ * isteği ve araç çağrısı) sunucuda 300 sn'ye kadar sürebilir.
  */
-const REMOTE_PENDING_WINDOW_MS = 150_000;
+const REMOTE_PENDING_WINDOW_MS = 300_000;
 /** Gönderimden hemen sonraki dokunuş "Durdur"u tetiklemesin (çift dokunuşta aynı yerdeki düğme Durdur'a dönüşür). */
 const STOP_GUARD_MS = 600;
 const REMOTE_POLL_MS = 2_500;
@@ -112,6 +130,7 @@ function toChatMessages(history: HistoryMessageResponse[]): ChatMessage[] {
       createdAt: message.createdAt,
       memoryAction: toMemoryAction(message.memoryAction ?? undefined),
       memoryReply: message.memoryReply === true || undefined,
+      actions: message.role === "assistant" ? parseActionViews(message.actions) : undefined,
     }));
 }
 
@@ -158,6 +177,12 @@ type RemoteWait = {
   controller: AbortController | null;
 };
 
+/** "Durdur"dan sonra sunucunun arka planda bitirdiği turun kartlarını sessizce okuma (bekleme göstergesi yok). */
+type ActionReconcile = {
+  timer: number;
+  controller: AbortController | null;
+};
+
 export type ThreadActionResult = { ok: true } | { ok: false; error: string };
 
 export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChatOptions = {}) {
@@ -175,7 +200,7 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
   // Son geçmiş okuması başarısızsa true ("Tekrar dene" ve listede "yüklenemedi" metni için).
   const [historyFailed, setHistoryFailed] = useState(false);
   // Cevap bekleniyor: düşünüyor / akıyor / başka yerde üretiliyor.
-  const [pending, setPending] = useState<{ phase: ChatPendingPhase; startedAt: number } | null>(null);
+  const [pending, setPending] = useState<ChatPending | null>(null);
   const [usage, setUsage] = useState<ChatUsageSummary | null>(null);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState("");
@@ -185,6 +210,9 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
   // Kullanıcı "Durdur"a bastı (unmount ya da sayfa değişiminden ayrılır).
   const stopRequestedRef = useRef(false);
   const remoteRef = useRef<RemoteWait | null>(null);
+  const reconcileRef = useRef<ActionReconcile | null>(null);
+  // Araç durum metninin son duyurusu (arka arkaya araçlarda ekran okuyucu her birini okumasın).
+  const toolAnnounceRef = useRef<{ label: string; at: number } | null>(null);
   // "Tekrar dene" son DENENEN okumayı tekrarlar (başarısız sohbet geçişinde hedef sohbet, ilk yüklemede bugün).
   const lastRequestRef = useRef<HistoryRequest>({ date: todayKey });
   // Sohbet listesi sunucudan en az bir kez tam okundu mu (okunmadıysa yeni sohbet/mesaj sonrası tamamlanır).
@@ -293,8 +321,10 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
                 threadsCompleteRef.current = true;
               }
               setPending(null);
-              announceText(`Lumi: ${last.content}`);
+              announceText(replyAnnouncement(last.content, last.actions, new Date()));
               if (last.memoryAction) callbacksRef.current.onMemoryChanged?.();
+              // Cevap bu sayfanın dışında tamamlandı: uyguladığı eylemlerin ekranları yenilenir.
+              notifyDataChanged(appliedDomains(last.actions));
               return;
             }
           }
@@ -317,6 +347,83 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
   );
 
   // ---------------------------------------------------------------------------------------------------------------
+  // "Durdur"dan sonra kartların tutarlılığı: sunucu turu arka planda tamamlar ve bu arada başka eylemler uygulayabilir
+  // (ör. üç görevden kalan ikisi). Cevap kaydedilene kadar geçmiş sessizce okunur; kayıtlı cevabın kartları durdurulan
+  // cevaba eklenir (metne dokunulmaz). Durdurulan cevabın balonu yoksa ve kayıtlı cevapta kart varsa geçmiş olduğu gibi
+  // yazılır ("Tekrar dene"nin göstereceği cevapla aynı). Kartsız cevapta bir şey değişmez.
+
+  const stopActionReconcile = useCallback(() => {
+    const reconcile = reconcileRef.current;
+    if (!reconcile) return;
+    window.clearTimeout(reconcile.timer);
+    reconcile.controller?.abort();
+    reconcileRef.current = null;
+  }, []);
+
+  const startActionReconcile = useCallback(
+    ({
+      threadId,
+      date,
+      draftId,
+      staleAssistantId,
+    }: {
+      threadId: string;
+      date: string;
+      draftId: string;
+      staleAssistantId: string | null;
+    }) => {
+      stopActionReconcile();
+      const state: ActionReconcile = { timer: 0, controller: null };
+      reconcileRef.current = state;
+      const deadline = Date.now() + REMOTE_PENDING_WINDOW_MS;
+
+      const poll = async () => {
+        if (reconcileRef.current !== state) return;
+        const controller = new AbortController();
+        state.controller = controller;
+
+        try {
+          const params = new URLSearchParams({ date, threadId });
+          const response = await fetch(`/api/ai/chat?${params.toString()}`, { signal: controller.signal });
+          const data = (await response.json().catch(() => ({}))) as ChatHistoryResponse;
+          if (reconcileRef.current !== state) return;
+
+          if (response.ok) {
+            const history = toChatMessages(data.messages ?? []);
+            const last = history.at(-1);
+            const finished = last?.role === "assistant" && last.id !== staleAssistantId;
+            if (finished || data.replyFailure) {
+              reconcileRef.current = null;
+              const serverActions = finished ? last.actions : undefined;
+              if (!serverActions?.length) return;
+              setMessages((items) =>
+                items.some((message) => message.id === draftId)
+                  ? withMessageActions(items, draftId, serverActions)
+                  : history,
+              );
+              notifyDataChanged(appliedDomains(serverActions));
+              return;
+            }
+          }
+        } catch (pollError) {
+          if (isAbortError(pollError)) return;
+          // Ağ hatası: bir sonraki turda yeniden denenir.
+        }
+
+        if (reconcileRef.current !== state) return;
+        if (Date.now() >= deadline) {
+          reconcileRef.current = null;
+          return;
+        }
+        state.timer = window.setTimeout(poll, REMOTE_POLL_MS);
+      };
+
+      state.timer = window.setTimeout(poll, REMOTE_POLL_MS);
+    },
+    [stopActionReconcile],
+  );
+
+  // ---------------------------------------------------------------------------------------------------------------
   // Geçmiş
 
   const loadChatHistory = useCallback(
@@ -326,6 +433,7 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
       historyAbortRef.current?.abort();
       threadsAbortRef.current?.abort();
       stopRemoteWait();
+      stopActionReconcile();
       const controller = new AbortController();
       historyAbortRef.current = controller;
       lastRequestRef.current = request;
@@ -404,7 +512,7 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
         }
       }
     },
-    [announceText, startRemoteWait, stopRemoteWait],
+    [announceText, startRemoteWait, stopActionReconcile, stopRemoteWait],
   );
 
   /**
@@ -452,9 +560,10 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
       stopRequestedRef.current = false;
       sendAbortRef.current?.abort();
       stopRemoteWait();
+      stopActionReconcile();
       endStream();
     };
-  }, [endStream, loadChatHistory, refreshUsage, stopRemoteWait, todayKey]);
+  }, [endStream, loadChatHistory, refreshUsage, stopActionReconcile, stopRemoteWait, todayKey]);
 
   // Hak bittiyse sıfırlanma anında yeniden okunur (gece yarısı sayfa açık kaldıysa).
   useEffect(() => {
@@ -523,6 +632,7 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
     historyAbortRef.current?.abort();
     threadsAbortRef.current?.abort();
     stopRemoteWait();
+    stopActionReconcile();
     setPending(null);
     setActiveThreadId(null);
     setSelectedDate(todayKey);
@@ -534,7 +644,7 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
     setHistoryLoaded(true);
     setHistoryFailed(false);
     return true;
-  }, [sending, stopRemoteWait, todayKey]);
+  }, [sending, stopActionReconcile, stopRemoteWait, todayKey]);
 
   // ---------------------------------------------------------------------------------------------------------------
   // Gönderim
@@ -547,11 +657,13 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
       stopRequestedRef.current = false;
       threadsAbortRef.current?.abort();
       stopRemoteWait();
+      stopActionReconcile();
       setError("");
       const requestedAt = Date.now();
       sendStartedAtRef.current = requestedAt;
       setPending({ phase: "waiting", startedAt: requestedAt });
       announceText("Lumi düşünüyor");
+      toolAnnounceRef.current = null;
 
       const assistantId = `assistant-${Date.now()}`;
       const requestThreadId = activeThreadId;
@@ -560,9 +672,27 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
       let accepted = false;
       let streamedText = "";
       let serverThreadId = requestThreadId;
+      // Bu turun kartları (akıştan) ve uygulanan eylemlerin ekranları. Tur yarıda kalsa da (durdur, hata, kopma) yapılan
+      // iş geri alınmadı: kartlar sohbette kalır, ekranlar yenilenir.
+      let turnActions: ActionView[] = [];
+      const turnDomains = new Set<ToolDomain>();
+      let domainsNotified = false;
+      // Yazıyor göstergesinde araç metni var (metin akınca kalkar).
+      let toolLabelShown = false;
 
       const fail = (failure: ChatFailure) => {
         endStream();
+        if (turnActions.length) {
+          // Taslak cevap kartlarıyla kalır (iş yapıldı ya da onay bekliyor); not sohbetin sonunda genel nottur.
+          setMessages((items) =>
+            items.map((message) =>
+              message.id === assistantId ? { ...message, content: streamedText, streaming: false } : message,
+            ),
+          );
+          setError(failure.message);
+          announceText(failure.message);
+          return;
+        }
         setMessages((items) => {
           const withoutDraft = items.filter((message) => message.id !== assistantId);
           if (replaced) {
@@ -629,6 +759,7 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
           accepted = true;
           const memoryAction = toMemoryAction(data.memoryAction);
           const reply = data.reply;
+          const actions = parseActionViews(data.actions);
           setMessages((items) => [
             ...items,
             {
@@ -638,11 +769,14 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
               content: reply,
               memoryAction,
               memoryReply: data.memoryReply || undefined,
+              actions,
             },
           ]);
           setPending(null);
-          announceText(`Lumi: ${reply}`);
+          announceText(replyAnnouncement(reply, actions, new Date()));
           if (memoryAction) callbacksRef.current.onMemoryChanged?.();
+          domainsNotified = true;
+          notifyDataChanged(mergeDomains(parseChangedDomains(data.changed), appliedDomains(actions)));
           return;
         }
 
@@ -660,24 +794,75 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
             case "delta":
               streamedText += event.data.text;
               pushStreamText(assistantId, streamedText);
+              if (toolLabelShown) {
+                toolLabelShown = false;
+                setPending((current) => (current ? { ...current, toolLabel: undefined } : current));
+              }
               break;
+            case "tool_start": {
+              // Lumi bir araç çalıştırıyor: yazıyor göstergesi ne yaptığını söyler ("Görevlere bakıyor…").
+              const label = parseToolLabel(event.data.label);
+              if (!label) break;
+              toolLabelShown = true;
+              setPending((current) => (current ? { ...current, toolLabel: label } : current));
+              const at = Date.now();
+              if (shouldAnnounceTool(toolAnnounceRef.current, label, at)) {
+                toolAnnounceRef.current = { label, at };
+                announceText(label);
+              }
+              break;
+            }
+            case "action": {
+              // Kart eklendi ya da güncellendi (aynı id birden çok kez gelir; son gelen kazanır). Metinden önce gelirse
+              // cevap boş metinli olarak açılır, kart hemen görünür.
+              const view = parseActionView(event.data.action);
+              if (!view) break;
+              turnActions = upsertActions(turnActions, [view]);
+              if (view.status === "applied") turnDomains.add(view.domain);
+              setMessages((items) => withMessageActions(items, assistantId, [view], { create: true }));
+              break;
+            }
             case "done": {
               finished = true;
               endStream();
               const reply = event.data.reply;
               // Balonun anahtarı (id) akış boyunca aynı kalır; kaydın id'si ayrıca tutulur.
               const serverId = event.data.messageId ?? undefined;
+              // Kartların son durumu akıştakilerle birleşir (id ile; `done` daha yenidir).
+              const doneActions = parseActionViews(event.data.actions) ?? [];
+              turnActions = upsertActions(turnActions, doneActions);
               applyServerThread(event.data.thread, event.data.threadId, requestedAt);
               if (event.data.usage) setUsage(event.data.usage);
               setMessages((items) =>
                 items.some((message) => message.id === assistantId)
                   ? items.map((message) =>
-                      message.id === assistantId ? { ...message, content: reply, streaming: false, serverId } : message,
+                      message.id === assistantId
+                        ? {
+                            ...message,
+                            content: reply,
+                            streaming: false,
+                            serverId,
+                            ...(doneActions.length ? { actions: upsertActions(message.actions, doneActions) } : {}),
+                          }
+                        : message,
                     )
-                  : [...items, { id: assistantId, serverId, role: "assistant", content: reply }],
+                  : [
+                      ...items,
+                      {
+                        id: assistantId,
+                        serverId,
+                        role: "assistant",
+                        content: reply,
+                        actions: doneActions.length ? doneActions : undefined,
+                      },
+                    ],
               );
               setPending(null);
-              announceText(`Lumi: ${reply}`);
+              announceText(replyAnnouncement(reply, turnActions, new Date()));
+              domainsNotified = true;
+              notifyDataChanged(
+                mergeDomains(parseChangedDomains(event.data.changed), [...turnDomains], appliedDomains(doneActions)),
+              );
               break;
             }
             case "error":
@@ -709,7 +894,8 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
           if (!stopRequestedRef.current) return;
           endStream();
           setPending(null);
-          if (streamedText.trim()) {
+          if (streamedText.trim() || turnActions.length) {
+            // Kısmi metin ve gelen kartlar "Durduruldu" notuyla kalır (kartsız ve metinsiz taslak kaldırılır).
             setMessages((items) =>
               items.map((message) =>
                 message.id === assistantId ? { ...message, content: streamedText, streaming: false, stopped: true } : message,
@@ -737,6 +923,15 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
             });
           }
           announceText("Yanıt durduruldu");
+          // Sunucu turu arka planda bitirir ve başka eylem de uygulayabilir: kayıtlı cevabın kartları sessizce okunur.
+          if (accepted && serverThreadId) {
+            startActionReconcile({
+              threadId: serverThreadId,
+              date: requestDate,
+              draftId: assistantId,
+              staleAssistantId: mode === "regenerate" && replaced && !replaced.stopped ? (replaced.serverId ?? replaced.id) : null,
+            });
+          }
           return;
         }
 
@@ -752,8 +947,15 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
 
         if (accepted && serverThreadId) {
           // Akış koptu ama istek kabul edilmişti: cevap sunucuda tamamlanıp kaydedilir, geçmiş kısa aralıkla okunur.
+          // Gelen kartlar bekleme süresince yerinde kalır (cevap gelince geçmiş onları da günceller).
           endStream();
-          setMessages((items) => items.filter((message) => message.id !== assistantId));
+          setMessages((items) =>
+            turnActions.length
+              ? items.map((message) =>
+                  message.id === assistantId ? { ...message, content: streamedText, streaming: false } : message,
+                )
+              : items.filter((message) => message.id !== assistantId),
+          );
           startRemoteWait({
             threadId: serverThreadId,
             date: requestDate,
@@ -767,10 +969,28 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
         fail({ kind: "send", message: SEND_FAILED_MESSAGE, retryable: true, mode: "retry" });
       } finally {
         if (sendAbortRef.current === controller) sendAbortRef.current = null;
+        // Tur `done` olmadan bitti (durdur, hata, kopma, sayfadan çıkış): akışta uygulanan eylemlerin ekranları yenilenir.
+        if (!domainsNotified && turnDomains.size) notifyDataChanged([...turnDomains]);
       }
     },
-    [activeThreadId, announceText, applyServerThread, endStream, pushStreamText, selectedDate, startRemoteWait, stopRemoteWait],
+    [
+      activeThreadId,
+      announceText,
+      applyServerThread,
+      endStream,
+      pushStreamText,
+      selectedDate,
+      startActionReconcile,
+      startRemoteWait,
+      stopActionReconcile,
+      stopRemoteWait,
+    ],
   );
+
+  /** Uç noktadan dönen güncel kart (onaylandı, vazgeçildi, geri alındı…) onu taşıyan cevaba yazılır. */
+  const updateAction = useCallback((view: ActionView) => {
+    setMessages((items) => withUpdatedAction(items, view));
+  }, []);
 
   const limitReached = usage !== null && usage.remaining <= 0;
 
@@ -819,12 +1039,12 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
     [canSendText, historyLoading, messages, pending, runChat],
   );
 
-  /** "Yeniden yanıtla": son cevabın yerine yenisi (bir AI hakkı kullanır). */
+  /** "Yeniden yanıtla": son cevabın yerine yenisi (bir AI hakkı kullanır). Eylem kartlı cevap yeniden üretilmez. */
   const regenerateReply = useCallback(async () => {
     if (pending || historyLoading || limitReached || !activeThreadId) return;
     const last = messages.at(-1);
     const previousUser = messages.findLast((message) => message.role === "user");
-    if (!last || last.role !== "assistant" || last.memoryReply || last.streaming || !previousUser) return;
+    if (!last || !canRegenerateReply(last) || !previousUser) return;
 
     setMessages((items) => items.filter((message) => message.id !== last.id));
     await runChat({ mode: "regenerate", text: previousUser.content, userMessageId: previousUser.id, replaced: last });
@@ -945,5 +1165,6 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
     stopReply,
     renameThread,
     deleteThread,
+    updateAction,
   };
 }

@@ -4,8 +4,13 @@ import test from "node:test";
 import Anthropic from "@anthropic-ai/sdk";
 
 import {
+  DEFAULT_CHAT_MODEL,
   MAX_USER_MESSAGE_LENGTH,
+  TODAY_ASSISTANT_PROMPT_VERSION,
+  TODAY_ASSISTANT_SYSTEM_INSTRUCTION,
+  buildActionLedgerMessage,
   buildTodayAssistantRequest,
+  supportsServerSideFallback,
   createClaudeClient,
   describeProviderError,
   describeReplyFailure,
@@ -252,23 +257,73 @@ test("toTokenUsage fallback olduğunda iterations'daki tüm denemeleri toplar", 
   );
 });
 
-test("buildTodayAssistantRequest Opus 5.5 sözleşmesine uygun istek üretir", () => {
-  const request = buildTodayAssistantRequest("claude-opus-5-5", toClaudeMessages([], "Selam", USER_CONTEXT));
+test("buildTodayAssistantRequest Opus 5.5 / Sonnet 5.5 sözleşmesine uygun istek üretir (fallback açık)", () => {
+  for (const model of ["claude-opus-5-5", "claude-sonnet-5-5"]) {
+    const request = buildTodayAssistantRequest(model, toClaudeMessages([], "Selam", USER_CONTEXT));
 
-  assert.equal(request.model, "claude-opus-5-5");
-  assert.equal(request.max_tokens, 16000);
-  assert.deepEqual(request.output_config, { effort: "low" });
-  // "default" fallback formu yalnız -2026-07-01 beta header'ıyla geçerlidir; array formu -2026-06-01 ister.
-  assert.deepEqual(request.betas, ["server-side-fallback-2026-07-01"]);
-  assert.equal(request.fallbacks, "default");
-  assert.equal(typeof request.system, "string");
-  assert.match(request.system, /Her zaman Türkçe cevap ver/);
-  assert.equal(request.messages[0].role, "user");
-  assert.equal(request.messages.at(-1).role, "user");
+    assert.equal(request.model, model);
+    assert.equal(request.max_tokens, 16000);
+    assert.deepEqual(request.output_config, { effort: "low" });
+    assert.deepEqual(request.thinking, { type: "adaptive" });
+    // "default" fallback formu yalnız -2026-07-01 beta header'ıyla geçerlidir; array formu -2026-06-01 ister.
+    assert.deepEqual(request.betas, ["server-side-fallback-2026-07-01"]);
+    assert.equal(request.fallbacks, "default");
+    assert.equal(request.messages[0].role, "user");
+    assert.equal(request.messages.at(-1).role, "user");
 
-  for (const key of ["thinking", "temperature", "top_p", "top_k", "tool_choice", "tools", "stream"]) {
-    assert.equal(key in request, false, `${key} gönderilmemeli`);
+    for (const key of ["temperature", "top_p", "top_k", "tool_choice", "tools", "stream"]) {
+      assert.equal(key in request, false, `${key} gönderilmemeli`);
+    }
   }
+});
+
+test("buildTodayAssistantRequest Haiku 5.5'te fallback alanlarını göndermez; system tek önbellekli blok", () => {
+  assert.equal(DEFAULT_CHAT_MODEL, "claude-haiku-5-5");
+  assert.equal(supportsServerSideFallback("claude-haiku-5-5"), false);
+  assert.equal(supportsServerSideFallback("claude-sonnet-5-5"), true);
+
+  const request = buildTodayAssistantRequest("claude-haiku-5-5", toClaudeMessages([], "Selam", USER_CONTEXT));
+  assert.equal("betas" in request, false);
+  assert.equal("fallbacks" in request, false);
+  assert.deepEqual(request.thinking, { type: "adaptive" });
+  assert.deepEqual(request.output_config, { effort: "low" });
+
+  // Önbellek öneki: talimat bayt bayt sabit tek blok, kesme noktası onda; tarih/bağlam mesajlardadır.
+  assert.equal(request.system.length, 1);
+  assert.deepEqual(request.system[0].cache_control, { type: "ephemeral" });
+  assert.equal(request.system[0].text, TODAY_ASSISTANT_SYSTEM_INSTRUCTION);
+  assert.equal(JSON.stringify(buildTodayAssistantRequest("claude-haiku-5-5", []).system), JSON.stringify(request.system));
+  assert.doesNotMatch(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /\d{4}-\d{2}-\d{2}/);
+});
+
+test("buildTodayAssistantRequest araçları yalnız varken, tool_choice'u yalnız verildiğinde gönderir", () => {
+  const tools = [{ name: "list_tasks", description: "x", input_schema: { type: "object", properties: {}, additionalProperties: false } }];
+  const withTools = buildTodayAssistantRequest("claude-haiku-5-5", [], { tools });
+  assert.deepEqual(withTools.tools, tools);
+  assert.equal("tool_choice" in withTools, false);
+
+  const lastStep = buildTodayAssistantRequest("claude-haiku-5-5", [], { tools, toolChoice: { type: "none" } });
+  assert.deepEqual(lastStep.tool_choice, { type: "none" });
+
+  const noTools = buildTodayAssistantRequest("claude-haiku-5-5", [], { tools: [], toolChoice: { type: "none" } });
+  assert.equal("tools" in noTools, false);
+  assert.equal("tool_choice" in noTools, false);
+});
+
+test("sistem talimatı v4.0: eylem politikası var, read-only sınırı kalktı", () => {
+  assert.equal(TODAY_ASSISTANT_PROMPT_VERSION, "today-assistant-v4.0");
+  assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /Her zaman Türkçe cevap ver/);
+  assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /Eylem politikası/);
+  assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /awaiting_user_approval/);
+  // "Yapacak bir şey yok" hata değildir: model bunu kısaca söyler.
+  assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /status "no_change" ise yapılacak bir şey yoktu/);
+  assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /untrusted_external/);
+  assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /ACTION_LEDGER/);
+  assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /clock/);
+  assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /"Ne yapayım\?"/);
+  assert.doesNotMatch(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /read-only/i);
+  assert.doesNotMatch(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /uygulayamam/);
+  assert.equal(buildActionLedgerMessage([{ tool: "add_task", title: "Görev ekle: A", status: "uygulandı" }]), 'ACTION_LEDGER:\n[{"tool":"add_task","title":"Görev ekle: A","status":"uygulandı"}]');
 });
 
 test("createClaudeClient timeout/retry sınırlar ve içerik loglamayı env'e karşı kapalı tutar", () => {

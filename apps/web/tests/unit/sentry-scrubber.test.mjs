@@ -117,6 +117,37 @@ test("breadcrumb tek başına da header ve URL metadata'sını temizler", () => 
   });
 });
 
+test("Google Takvim OAuth dönüşündeki code ve state değerleri hiçbir alanda Sentry'ye gitmez", () => {
+  const code = "4/0AeanS-oauth-code-value";
+  const state = "oauth-state-value-123";
+  const callback = `https://app.lumimateai.com/api/integrations/google-calendar/callback?code=${code}&state=${state}&scope=openid`;
+  const event = sanitizeSentryEvent({
+    request: { method: "GET", url: callback, query_string: `code=${code}&state=${state}` },
+    transaction: "GET /api/integrations/google-calendar/callback",
+    exception: { values: [{ type: "TypeError", value: `fetch failed for ${callback}` }] },
+    spans: [
+      {
+        description: "GET /api/integrations/google-calendar/callback",
+        data: {
+          "url.query": `?code=${code}&state=${state}`,
+          "http.target": `/api/integrations/google-calendar/callback?code=${code}&state=${state}`,
+          "url.full": callback,
+        },
+      },
+    ],
+    breadcrumbs: [{ category: "navigation", message: `to ${callback}`, data: { from: `/x#state=${state}` } }],
+    extra: { error: { code: "23505" }, note: "error code=23505" },
+  });
+  const serialized = JSON.stringify(event);
+
+  assert.equal(serialized.includes(code), false, "yetki kodu sızdı");
+  assert.equal(serialized.includes(state), false, "state sızdı");
+  assert.equal(event.request.url, "https://app.lumimateai.com/api/integrations/google-calendar/callback");
+  assert.equal(event.spans[0].data["url.query"], "?code=[Filtered]&state=[Filtered]");
+  // Düz metindeki ve anahtar olarak "code" (ör. Postgres hata kodu) korunur.
+  assert.deepEqual(event.extra, { error: { code: "23505" }, note: "error code=23505" });
+});
+
 test("üç Sentry.init de transaction event'lerini temizler ve URL query toplamaz", () => {
   for (const file of ["instrumentation-client.ts", "sentry.server.config.ts", "sentry.edge.config.ts"]) {
     const source = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");

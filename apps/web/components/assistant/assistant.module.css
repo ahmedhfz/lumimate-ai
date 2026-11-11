@@ -9,6 +9,13 @@
   color: color-mix(in srgb, var(--rose-text) 85%, var(--ink));
 }
 
+/* Onay bekleyen eylem kartı (ActionCard): cam yüzeyin üstünde yumuşak lila yıkama ve ince lila kenar. Dikkat çeker ama
+   ışımaz; karar verilince yavaşça söner (kart aynı yerde, sakin yüzeyle kalır). */
+.actionHighlight {
+  background: var(--pri-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pri) 30%, transparent);
+}
+
 /* Kullanıcı balonunun altındaki gönderim notu ("Gönderilemedi"): zemin yok, metin gül tonu (koyulaştırılmış). */
 .failureText {
   color: var(--rose-text);

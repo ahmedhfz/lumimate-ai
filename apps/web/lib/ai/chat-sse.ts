@@ -1,12 +1,19 @@
 // Lumi sohbetinin akış (SSE) sözleşmesi: /api/ai/chat cevabı `Accept: text/event-stream` isteyen istemciye olay olay
 // gelir. Sunucu (route) olayları yazar, istemci (components/assistant) okur; ikisi de bu saf modülü kullanır.
 //
+// Eski istemciler bilinmeyen olay adlarını yok sayar; yeni olay eklemek geriye uyumludur.
 // Olaylar:
 // - start: istek kabul edildi (kota tüketildi, kullanıcı mesajı kaydedildi); sohbet ve kalan hak.
 // - delta: cevabın yeni metin parçası (yalnız text block'ları; thinking gelmez).
+// - tool_start: asistan bir araç çalıştırmaya başladı; `label` kullanıcıya gösterilecek kısa Türkçe durum
+//   ("Görevlere bakıyor…"). Yalnız bilgi amaçlıdır.
+// - action: bir eylem kartı eklendi ya da güncellendi (uygulandı / onay bekliyor / başarısız). Aynı `action.id`
+//   birden çok kez gelebilir; istemci id ile tekilleştirir.
 // - done:  cevap kaydedildi; tam metin ve kaydın id'si. Akış bununla biter.
 // - error: cevap üretilemedi ya da kaydedilemedi; kullanıcıya gösterilecek Türkçe metin ve HTTP karşılığı.
 // Akış başlamadan önceki hatalar (401, 400, 429, 500, 502) JSON döner; akış yalnız sağlayıcı bağlandıktan sonra açılır.
+
+import type { ActionView, ToolDomain } from "./tools/action-view.ts";
 
 export const CHAT_SSE_CONTENT_TYPE = "text/event-stream";
 
@@ -29,12 +36,18 @@ export type ChatThreadPayload = {
 export type ChatStreamEventMap = {
   start: { threadId: string; thread: ChatThreadPayload; usage: ChatUsageSummary | null };
   delta: { text: string };
+  tool_start: { id: string; label: string };
+  action: { action: ActionView };
   done: {
     reply: string;
     threadId: string;
     thread: ChatThreadPayload;
     messageId: string | null;
     usage: ChatUsageSummary | null;
+    /** Bu cevabın eylem kartları (son durumlarıyla). Eylem yoksa alan gelmez. */
+    actions?: ActionView[];
+    /** Bu turda verisi değişen ekranlar; istemci ilgili veriyi yeniler. */
+    changed?: ToolDomain[];
   };
   error: { error: string; status: number };
 };
@@ -53,7 +66,7 @@ export function encodeSseEvent<Name extends ChatStreamEventName>(event: Name, da
 /** Bağlantıyı canlı tutan yorum satırı (uzun düşünme süresinde ara katmanlar boşta bağlantıyı kesmesin). */
 export const SSE_KEEPALIVE = ": ping\n\n";
 
-const EVENT_NAMES = new Set<string>(["start", "delta", "done", "error"]);
+const EVENT_NAMES = new Set<string>(["start", "delta", "tool_start", "action", "done", "error"]);
 
 function toEvent(block: string): ChatStreamEvent | null {
   let name = "";

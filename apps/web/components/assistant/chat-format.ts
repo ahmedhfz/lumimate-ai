@@ -1,5 +1,12 @@
 import type { AiTone } from "@lumimate/shared";
-import type { ChatMemoryAction, ChatThread, ChatUsageSummary, GreetingKind, ThreadDateGroup } from "./types";
+import type {
+  ChatMemoryAction,
+  ChatMessage,
+  ChatThread,
+  ChatUsageSummary,
+  GreetingKind,
+  ThreadDateGroup,
+} from "./types";
 
 // Asistan ekranının saf yardımcıları (React yok): thread gruplama, etiketler, bellek eylemi ve tona göre karşılama.
 
@@ -114,20 +121,21 @@ export function usageDescription(usage: ChatUsageSummary) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Hızlı komutlar: yalnız boş sohbette görünür, dokununca metni yazma alanına doldurur (göndermez; hak harcanmaz).
-// Lumi read-only'dir: eylem vaat eden (başlat, ekle, tamamla) metin yazılmaz.
+// Lumi'nin yapabildiklerini gösterir: günü planlamak ya da sadeleştirmek, görev eklemek, su yazmak. Örnek metin
+// kullanıcı göndermeden önce düzenlenebilir; veriyi değiştiren istekler kartla yapılır (geri alınabilir ya da onaylı).
 
 export type QuickPrompt = { label: string; text: string };
 
 export function buildQuickPrompts({ openTasks }: { openTasks: number | null }): QuickPrompt[] {
-  const focus: QuickPrompt =
+  const plan: QuickPrompt =
     openTasks === 0
       ? { label: "Günü planla", text: "Bugün için kısa bir plan yapalım." }
-      : { label: "1 görev seç", text: "Bugün sadece 1 görev seç." };
+      : { label: "Günü sadeleştir", text: "Bugünümü sadeleştir." };
 
   return [
-    { label: "Günü sadeleştir", text: "Bugünümü sadeleştir." },
-    focus,
-    { label: "Nefes egzersizi", text: "Bana kısa bir nefes egzersizi anlat." },
+    plan,
+    { label: "Görev ekle", text: "Yarın 10'a diş randevusu ekle." },
+    { label: "Su yaz", text: "2 bardak su yaz." },
   ];
 }
 
@@ -136,6 +144,14 @@ type MemoryActionResponse = {
   status?: string;
   content?: string | null;
 };
+
+/**
+ * "Yeniden yanıtla" bu cevapta sunulabilir mi. Bellek komutunun cevabı ve eylem kartı taşıyan cevap yeniden üretilmez:
+ * yeni cevap aynı işi (görev ekleme, su yazma…) ikinci kez yapabilirdi. Akan cevap da bitmeden yeniden üretilmez.
+ */
+export function canRegenerateReply(message: Pick<ChatMessage, "role" | "memoryReply" | "streaming" | "actions">) {
+  return message.role === "assistant" && !message.memoryReply && !message.streaming && !message.actions?.length;
+}
 
 /** Sunucunun bellek eylemi (yalnız tamamlanmış hatırla/unut) → "Bellek güncellendi" notu. */
 export function toMemoryAction(memoryAction: MemoryActionResponse | undefined): ChatMemoryAction | undefined {

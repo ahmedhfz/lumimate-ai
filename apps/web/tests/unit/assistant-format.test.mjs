@@ -5,6 +5,7 @@ import {
   CHAT_MESSAGE_MAX_LENGTH,
   DEFAULT_THREAD_LABEL,
   buildGreeting,
+  canRegenerateReply,
   formatThreadTime,
   groupThreadsByDate,
   threadLabel,
@@ -121,6 +122,19 @@ test("toMemoryAction: yalnız tamamlanmış hatırla/unut ve boş olmayan içeri
   assert.equal(toMemoryAction(undefined), undefined);
 });
 
+test("canRegenerateReply: eylem kartlı, bellek ve akan cevapta 'Yeniden yanıtla' yok", () => {
+  const reply = { id: "m1", role: "assistant", content: "Tamam." };
+  assert.equal(canRegenerateReply(reply), true);
+  assert.equal(canRegenerateReply({ ...reply, actions: [] }), true);
+  assert.equal(
+    canRegenerateReply({ ...reply, actions: [{ id: "a1", status: "applied", title: "Görev ekle: Raporu bitir" }] }),
+    false,
+  );
+  assert.equal(canRegenerateReply({ ...reply, memoryReply: true }), false);
+  assert.equal(canRegenerateReply({ ...reply, streaming: true }), false);
+  assert.equal(canRegenerateReply({ ...reply, role: "user" }), false);
+});
+
 test("groupThreadsByDate: sunucu sırası (yeniden eskiye) grup ve grup içi korunur", () => {
   const threads = [
     { id: "a", title: "A", threadDate: "2026-10-22", createdAt: "", updatedAt: "" },
@@ -216,11 +230,18 @@ test("günlük hak göstergesi: sakin, az kaldı ve bitti", () => {
   assert.equal(usageLabel({ limit: 5, used: 5, remaining: 0, resetsAt }), "Bugünkü AI hakkın doldu · 00:00'da yenilenir");
 });
 
-test("hızlı komutlar eylem vaat etmez; görev yoksa plan önerir", () => {
+test("hızlı komutlar Lumi'nin yapabildiklerini gösterir; görev yoksa sadeleştirme yerine plan önerir", () => {
   const withTasks = buildQuickPrompts({ openTasks: 3 });
-  assert.deepEqual(withTasks.map((prompt) => prompt.label), ["Günü sadeleştir", "1 görev seç", "Nefes egzersizi"]);
-  assert.equal(buildQuickPrompts({ openTasks: 0 })[1].label, "Günü planla");
-  for (const prompt of withTasks) assert.doesNotMatch(prompt.text, /başlat|ekle|tamamla|kaydet/i);
+  assert.deepEqual(withTasks, [
+    { label: "Günü sadeleştir", text: "Bugünümü sadeleştir." },
+    { label: "Görev ekle", text: "Yarın 10'a diş randevusu ekle." },
+    { label: "Su yaz", text: "2 bardak su yaz." },
+  ]);
+  assert.deepEqual(buildQuickPrompts({ openTasks: 0 })[0], { label: "Günü planla", text: "Bugün için kısa bir plan yapalım." });
+  // Görevler henüz okunmadıysa da (null) sadeleştirme önerilir.
+  assert.equal(buildQuickPrompts({ openTasks: null })[0].label, "Günü sadeleştir");
+  // Asistanın eylem yapamadığını söyleyen eski metin kalmadı.
+  for (const prompt of withTasks) assert.doesNotMatch(`${prompt.label} ${prompt.text}`, /read-only|salt okunur|yapamam/i);
 });
 
 test("upsertThreadInOrder: istek başladıktan sonra yeniden adlandırılan sohbetin adı cevaptaki eski adla ezilmez", () => {

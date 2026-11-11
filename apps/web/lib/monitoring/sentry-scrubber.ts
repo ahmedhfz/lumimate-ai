@@ -7,6 +7,10 @@ const HIGH_RISK_TEXT_PATTERN =
 const CREDENTIAL_TEXT_PATTERN =
   /(api\s*key|x-api-key|anthropic_api_key|sentry_auth_token|authorization|bearer|cookie|set-cookie|token|password|passphrase|secret|private\s*key|service\s*role|jwt|şifre|sifre|parola)/i;
 const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+// OAuth dönüşündeki tek kullanımlık yetki kodu ve state (Google Takvim bağlama): metnin ortasındaki bir URL'de ya da
+// ayrı bir sorgu alanında (ör. span verisindeki `url.query`: "?code=…&state=…") geçebilir. Yalnız sorgu bağlamında
+// eşleşir ("error code=23505" gibi düz metne dokunmaz).
+const OAUTH_QUERY_PARAM_PATTERN = /(^|[?&#;])(code|state|code_verifier|code_challenge)=[^&#\s]*/gi;
 
 const SENSITIVE_KEY_PATTERN =
   /^(authorization|cookie|cookies|set-cookie|password|passphrase|secret|token|(x-)?api[_-]?key|anthropic[_-]api[_-]key|private[_-]?key|service[_-]?role|jwt|prompt|raw[_-]?(prompt|context)|user[_-]?message|recovery[_-]?(code|token)|email|e-mail)$/i;
@@ -80,9 +84,10 @@ function sanitizeString(value: string | undefined, key = "") {
     return value;
   }
 
-  const withoutUrlMetadata = isUrlKey(key) || looksLikeUrl(value)
+  const withoutUrlMetadata = (isUrlKey(key) || looksLikeUrl(value)
     ? stripUrlQueryAndHash(value)
-    : value;
+    : value
+  ).replace(OAUTH_QUERY_PARAM_PATTERN, `$1$2=${FILTERED}`);
 
   if (
     HIGH_RISK_TEXT_PATTERN.test(withoutUrlMetadata) ||

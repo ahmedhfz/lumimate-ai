@@ -1,27 +1,42 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createToolCallsDb } from "./helpers/ai-tools-fakes.mjs";
 import { SUPABASE_SERVER_STUB, fakeSupabase, registerRouteHooks } from "./helpers/route-hooks.mjs";
 
 // Lumi sohbet route'ları gerçek haliyle çalışır; Supabase, Sentry, bağlam üreticileri ve Anthropic istemcisi sahtedir
 // (ağa, veritabanına ve sağlayıcıya gidilmez). Sözleşme doğrulanır: kota ne zaman tüketilir, mesajlar ne zaman kaydedilir,
 // ne loglanır, akış (SSE) hangi olayları hangi sırayla verir, hata kodları ve "Tekrar dene" / "Yeniden yanıtla" kipleri.
+// Araç defteri testte değiştirilebilir (`globalThis.__toolRegistry`); verilmezse boştur (bugünkü araçsız davranış).
 registerRouteHooks({
   "@/lib/supabase/server": SUPABASE_SERVER_STUB,
   "@sentry/nextjs": `export function withScope(fn) { fn({ setTag() {}, setContext() {} }); }
     export function captureException(error) { (globalThis.__sentry ??= []).push(error.message); }`,
   "@/lib/ai/today-assistant": `export * from "__real__";
     export function createClaudeClient() { return globalThis.__claude; }`,
-  "@/lib/ai/context-builder": `export async function buildUserAIContext() {
+  "@/lib/ai/context-builder": `export async function buildUserAIContext(params) {
+      globalThis.__contextParams = params;
       return { unavailableSections: [], contextMeta: { hasEnoughSignal: true } };
-    }`,
+    }
+    export async function buildActionLedger() { return globalThis.__actionLedger ?? null; }`,
   "@/lib/ai/memory-builder": `export async function buildUserMemoryContext() { return { memories: [], unavailable: false }; }`,
+  "@/lib/ai/tools/registry": `export * from "__real__";
+    export const toolRegistry = {
+      get tools() { return globalThis.__toolRegistry?.tools ?? []; },
+      get(name) { return globalThis.__toolRegistry?.get(name); },
+    };`,
 });
+
+// Model varsayılanı (Haiku 5.5) doğrulanır; ortamdan gelen değer testi etkilemesin.
+delete process.env.ANTHROPIC_MODEL;
 
 const chatRoute = await import("../../app/api/ai/chat/route.ts");
 const threadsRoute = await import("../../app/api/ai/chat/threads/route.ts");
 const usageRoute = await import("../../app/api/ai/usage/route.ts");
 const { createSseParser } = await import("../../lib/ai/chat-sse.ts");
 const { default: Anthropic } = await import("@anthropic-ai/sdk");
+const { createToolRegistry } = await import("../../lib/ai/tools/registry.ts");
+const { aliasFor, resolveRef } = await import("../../lib/ai/tools/refs.ts");
+const { object, ref, string, uuid } = await import("../../lib/ai/tools/validate.ts");
 
 const USER = { id: "user-1" };
 const THREAD_ID = "11111111-1111-4111-8111-111111111111";
@@ -52,15 +67,20 @@ function claudeMessage(text, overrides = {}) {
 
 /**
  * Sahte Claude akışı: bağlantıdan sonra metin parçalarını sırayla yayar, sonra finalMessage'ı çözer (ya da reddeder).
- * `gate` verilirse parçalar o söz çözülene kadar bekler (istemci ayrılma testi için).
+ * `gate` verilirse parçalar o söz çözülene kadar bekler (istemci ayrılma testi için). `steps` verilirse her model isteği
+ * sıradaki adımı oynatır (araç döngüsü); verilmezse tek adım.
  */
-function claude({ deltas = [], message, connectError, streamError, gate } = {}) {
+function claude(options = {}) {
+  const steps = options.steps ?? [options];
   const requests = [];
+  let index = 0;
   globalThis.__claude = {
     beta: {
       messages: {
         stream(params) {
-          requests.push(params);
+          requests.push(structuredClone(params));
+          const { deltas = [], message, connectError, streamError, gate } = steps[Math.min(index, steps.length - 1)];
+          index += 1;
           const listeners = new Map();
           let resolveFinal;
           let rejectFinal;
@@ -109,9 +129,22 @@ const allowedUsage = (requestCount = 1, limit = 5) => () => ({
 });
 const deniedUsage = () => ({ data: { allowed: false, role: "user", limit: 5, requestCount: 5 }, error: null });
 
+/** Sahte Supabase zincirini bellek içi `ai_tool_calls` sahtesinde (select/eq/order/limit/maybeSingle) yeniden oynatır. */
+function replayOnStore(store, chain) {
+  let builder = store.db.from(chain.table);
+  for (const [op, ...args] of chain.ops) {
+    if (op === "maybeSingle" || op === "single") return builder.maybeSingle();
+    builder = builder[op](...args);
+  }
+  return builder;
+}
+
+const TOOL_RPCS = ["ai_record_tool_call", "ai_claim_tool_call", "ai_finish_tool_call", "ai_link_tool_calls"];
+
 /**
- * ai_messages: insert'ler kaydedilir (asistan insert'i id döner); select'ler `history` (yeniden eskiye) üzerinden
- * filtrelenir: role=user + limit 1 (son kullanıcı mesajı), lt(created_at) (öncesi) ya da düz son N satır.
+ * ai_messages: insert'ler kaydedilir (kullanıcı ve asistan insert'i id döner); select'ler `history` (yeniden eskiye)
+ * üzerinden filtrelenir: role=user + limit 1 (son kullanıcı mesajı), lt(created_at) (öncesi) ya da düz son N satır.
+ * `store` verilirse ai_tool_calls RPC'leri ve okumaları bellek içi sahteye gider.
  */
 function chatSupabase({
   user = USER,
@@ -122,22 +155,25 @@ function chatSupabase({
   historyError = null,
   replyLogs = [],
   memories = [],
+  store = null,
 } = {}) {
+  const toolRpcs = store ? Object.fromEntries(TOOL_RPCS.map((name) => [name, (args) => store.db.rpc(name, args)])) : {};
   return fakeSupabase({
     user,
-    rpc: { consume_ai_daily_usage: usage },
+    rpc: { consume_ai_daily_usage: usage, ...toolRpcs },
     tables: {
       ai_threads: (chain) => {
         if (chain.ops.some(([op]) => op === "insert")) return { data: { ...THREAD_ROW, id: "22222222-2222-4222-8222-222222222222" }, error: null };
         return { data: thread, error: null };
       },
+      ai_tool_calls: (chain) => (store ? replayOnStore(store, chain) : { data: [], error: null }),
       ai_messages: (chain) => {
         const insert = chain.ops.find(([op]) => op === "insert");
         if (insert) {
           if (insert[1].role === "assistant") {
             return assistantInsertError ? { data: null, error: assistantInsertError } : { data: { id: "assistant-row-1" }, error: null };
           }
-          return { data: null, error: null };
+          return { data: { id: "user-row-1" }, error: null };
         }
         if (historyError) return { data: null, error: historyError };
         const eqs = chain.ops.filter(([op]) => op === "eq");
@@ -188,6 +224,8 @@ const logs = (calls) => inserts(calls, "ai_logs");
 test.beforeEach(() => {
   process.env.ANTHROPIC_API_KEY = "test-key";
   globalThis.__sentry = [];
+  globalThis.__toolRegistry = undefined;
+  globalThis.__actionLedger = undefined;
 });
 
 test("chat: oturum yoksa 401, boş mesaj 400; kota ve sağlayıcıya gidilmez", async () => {
@@ -242,6 +280,14 @@ test("chat: akış start → delta → done sırasıyla gelir; mesajlar ve log b
   // Thinking istemciye gitmez; istek akışla gider ve geçmiş kırpma sözleşmesi korunur.
   assert.equal(requests.length, 1);
   assert.equal(requests[0].max_tokens, 16000);
+  // Varsayılan model Haiku 5.5: sunucu tarafı fallback yok, alanları gönderilmez. Defter boşken araç da gitmez.
+  assert.equal(requests[0].model, "claude-haiku-5-5");
+  for (const key of ["betas", "fallbacks", "tools", "tool_choice"]) assert.equal(key in requests[0], false, key);
+  assert.equal(done.actions, undefined);
+  assert.equal(done.changed, undefined);
+  assert.equal(log.prompt_version, "today-assistant-v4.0");
+  assert.equal(log.iterations, 1);
+  assert.equal(log.tool_calls, 0);
 });
 
 test("chat: Accept SSE değilse eski JSON sözleşmesi; cevap ve kalan hak döner", async () => {
@@ -626,6 +672,11 @@ test("chat: durdurulan cevap sunucuda sürerken 'Tekrar dene' 409 reply_in_progr
   // Cevapsız mesajdan sonraki loglar okunur (başarısız log yoksa cevap hâlâ üretiliyordur).
   const logRead = calls.find((call) => call.table === "ai_logs" && !call.ops.some(([op]) => op === "insert"));
   assert.deepEqual(logRead.ops.find(([op]) => op === "gte"), ["gte", "created_at", history[0].created_at]);
+
+  // Araç döngüsü route süresinin tamamını kullanabilir: 200 sn önceki cevapsız mesaj da hâlâ yanıtlanıyor sayılır.
+  chatSupabase({ history: [{ id: "u-1", role: "user", content: "Planımı yap", created_at: recent(200) }] });
+  const stillRunning = await post({ message: "Planımı yap", threadId: THREAD_ID, mode: "retry" });
+  assert.equal(stillRunning.status, 409);
 });
 
 test("chat: önceki cevap sürerken yeni mesaj ve bellek komutu da 409 alır; sıra bozulmaz", async () => {
@@ -653,7 +704,8 @@ test("chat: cevapsız yeni mesajın cevabı başarısız loglandıysa ya da mesa
   assert.equal(events.at(-1).event, "done");
   assert.deepEqual(inserts(calls, "ai_messages").map((row) => row.role), ["assistant"]);
 
-  calls = chatSupabase({ history: [{ id: "u-1", role: "user", content: "Planımı yap", created_at: recent(200) }] });
+  // Pencere maxDuration ile aynı (300 sn): daha eski cevapsız mesajın cevabı artık gelmeyecektir.
+  calls = chatSupabase({ history: [{ id: "u-1", role: "user", content: "Planımı yap", created_at: recent(310) }] });
   claude({ deltas: ["Tamam"] });
   events = await readEvents(await post({ message: "Planımı yap", threadId: THREAD_ID, mode: "retry" }));
   assert.equal(events.at(-1).event, "done");
@@ -724,4 +776,387 @@ test("chat: bellek komutunda 'Tekrar dene' kayıtlı cevabı döner, komut yenid
   assert.equal(response.status, 200);
   assert.deepEqual(inserts(calls, "ai_messages").map((row) => row.role), ["assistant"]);
   assert.equal(rpcNames(calls).includes("consume_ai_daily_usage"), false);
+});
+
+// =====================================================================================================================
+// Araç döngüsü (sahte araçlar, bellek içi ai_tool_calls)
+// =====================================================================================================================
+
+const okResult = (value) => ({ ok: true, value });
+const failResult = (code, message) => ({ ok: false, error: { code, message } });
+const EXISTING_TASK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+/** Sahte görev verisi ve ona yazan araçlar: liste (okuma), ekle (doğrudan, geri alınabilir), sil (onaylı), takvim (harici). */
+function createToolWorld() {
+  const tasks = new Map([[EXISTING_TASK_ID, { title: "Raporu bitir" }]]);
+  const executed = [];
+  let sequence = 0;
+  const empty = object({});
+  const titleInput = object({ title: string({ max: 120 }) });
+  const taskRefInput = object({ task: ref("task") });
+  const taskIdArgs = object({ taskId: uuid() });
+  const base = (name, kind, extra) => ({ name, version: 1, description: `${name} test aracı`, domain: "tasks", effect: "internal", kind, ...extra });
+
+  const registry = createToolRegistry([
+    base("list_tasks", "read", {
+      inputSchema: empty.schema,
+      validate: (raw) => empty.parse(raw),
+      run: async (_params, ctx) =>
+        okResult([...tasks.entries()].map(([id, task]) => ({ id: aliasFor(ctx.turn.refs, "task", id), title: task.title }))),
+    }),
+    base("read_calendar", "read", {
+      domain: "calendar",
+      source: "external",
+      inputSchema: empty.schema,
+      validate: (raw) => empty.parse(raw),
+      run: async () => okResult([{ title: "Toplantı" }]),
+    }),
+    base("add_task", "write", {
+      risk: "direct",
+      inputSchema: titleInput.schema,
+      validate: (raw) => titleInput.parse(raw),
+      prepare: async (params) =>
+        okResult({ args: { title: params.title }, preview: { title: `Görev ekle: ${params.title}`, lines: [], warnings: [], undoable: true } }),
+      parseArgs: (stored) => titleInput.parse(stored),
+      execute: async (args, ctx) => {
+        const id = `${String((sequence += 1)).padStart(8, "0")}-1111-4111-8111-111111111111`;
+        tasks.set(id, { title: args.title });
+        executed.push({ tool: "add_task", args });
+        return okResult({ modelResult: { task: aliasFor(ctx.turn.refs, "task", id) }, undo: { taskId: id } });
+      },
+      undo: async (payload) => {
+        tasks.delete(payload.taskId);
+        return okResult(null);
+      },
+    }),
+    base("delete_task", "write", {
+      risk: "approval",
+      undoable: false,
+      inputSchema: taskRefInput.schema,
+      validate: (raw) => taskRefInput.parse(raw),
+      prepare: async (params, ctx) => {
+        const id = resolveRef(ctx.turn.refs, "task", params.task);
+        if (!id.ok) return id;
+        const task = tasks.get(id.value);
+        if (!task) return failResult("not_found", "Görev bulunamadı.");
+        return okResult({ args: { taskId: id.value }, preview: { title: `Görevi sil: ${task.title}`, lines: [], warnings: [], undoable: false } });
+      },
+      parseArgs: (stored) => taskIdArgs.parse(stored),
+      execute: async (args) => {
+        executed.push({ tool: "delete_task", args });
+        tasks.delete(args.taskId);
+        return okResult({ modelResult: { deleted: true } });
+      },
+    }),
+  ]);
+
+  globalThis.__toolRegistry = registry;
+  return { tasks, executed, registry, store: createToolCallsDb({ userId: USER.id, now: new Date() }) };
+}
+
+const block = {
+  text: (value) => ({ type: "text", text: value, citations: null }),
+  thinking: (signature) => ({ type: "thinking", thinking: "", signature }),
+  toolUse: (id, name, input = {}) => ({ type: "tool_use", id, name, input }),
+};
+
+/** Araç isteyen adım (metin akmaz) ve metinle biten adım. */
+const toolStep = (...uses) => ({ deltas: [], message: claudeMessage("", { stop_reason: "tool_use", content: [block.thinking("sig"), ...uses] }) });
+const textStep = (value) => ({ deltas: [value], message: claudeMessage(value) });
+
+/** Kayıtlı (uygulanmış) eylem: "Tekrar dene" / "Yeniden yanıtla" / geçmiş senaryoları için. */
+async function seedAppliedAction(store, { userMessageId, assistantMessageId = null, title, fingerprint = "f".repeat(64) }) {
+  const recorded = await store.db.rpc("ai_record_tool_call", {
+    p_thread_id: THREAD_ID,
+    p_user_message_id: userMessageId,
+    p_provider_tool_use_id: "toolu_seed",
+    p_tool_name: "add_task",
+    p_tool_version: 1,
+    p_risk: "direct",
+    p_status: "running",
+    p_fingerprint: fingerprint,
+    p_args: { title },
+    p_preview: { title: `Görev ekle: ${title}`, lines: [], warnings: [], undoable: true, domain: "tasks" },
+    p_expires_at: null,
+  });
+  await store.db.rpc("ai_finish_tool_call", {
+    p_id: recorded.data.id,
+    p_status: "applied",
+    p_result: { model: null, refs: [] },
+    p_undo: { taskId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+    p_error_code: null,
+    p_undo_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+  });
+  if (assistantMessageId) {
+    await store.db.rpc("ai_link_tool_calls", { p_user_message_id: userMessageId, p_assistant_message_id: assistantMessageId });
+  }
+  return recorded.data.id;
+}
+
+test("araç döngüsü akışta: start → tool_start → action → delta → done; kartlar ve değişen ekran done'da; eylem cevaba bağlanır", async () => {
+  const world = createToolWorld();
+  const calls = chatSupabase({ store: world.store });
+  const requests = claude({ steps: [toolStep(block.toolUse("toolu_1", "add_task", { title: "Su iç" })), textStep("Ekledim: Su iç.")] });
+  const events = await readEvents(await post({ message: "Su iç diye görev ekle", threadId: THREAD_ID }));
+
+  assert.deepEqual(events.map((event) => event.event), ["start", "tool_start", "action", "delta", "done"]);
+  assert.deepEqual(events[1].data, { id: "toolu_1", label: "Kaydediyor…" });
+  assert.equal(events[2].data.action.status, "applied");
+  assert.equal(events[2].data.action.title, "Görev ekle: Su iç");
+  const done = events.at(-1).data;
+  assert.equal(done.reply, "Ekledim: Su iç.");
+  assert.equal(done.messageId, "assistant-row-1");
+  assert.deepEqual(done.actions.map((action) => [action.title, action.status, action.undoable]), [["Görev ekle: Su iç", "applied", true]]);
+  assert.deepEqual(done.changed, ["tasks"]);
+
+  // Bir kullanıcı mesajı = bir hak; döngü adımları hak harcamaz. Yazma kayda bağlanır.
+  assert.deepEqual(world.executed.map((item) => item.args.title), ["Su iç"]);
+  assert.deepEqual(rpcNames(calls), ["consume_ai_daily_usage", "ai_record_tool_call", "ai_finish_tool_call", "ai_link_tool_calls"]);
+  const [row] = world.store.rows.values();
+  assert.equal(row.user_message_id, "user-row-1");
+  assert.equal(row.assistant_message_id, "assistant-row-1");
+  const messages = inserts(calls, "ai_messages");
+  assert.deepEqual(messages.map((item) => item.role), ["user", "assistant"]);
+  assert.equal(messages[1].content, "Ekledim: Su iç.");
+  assert.equal(messages[1].metadata.toolActions, 1);
+  assert.equal(messages[1].metadata.untrustedContext, undefined);
+
+  // Takvim notu, takvim araçlarının tur okumasını kullanır (turda tek durum okuması); env yoksa özellik kapalı.
+  for (const key of ["GOOGLE_CALENDAR_CLIENT_ID", "GOOGLE_CALENDAR_CLIENT_SECRET", "GOOGLE_CALENDAR_REDIRECT_URI", "INTEGRATION_TOKEN_KEY"]) {
+    delete process.env[key];
+  }
+  assert.equal(typeof globalThis.__contextParams.calendarStatus, "function");
+  assert.equal(await globalThis.__contextParams.calendarStatus(), "disabled");
+  assert.equal(rpcNames(calls).includes("get_google_calendar_status"), false);
+
+  // İki model isteği: araç listesi ikisinde de aynı; kullanım adımlar boyunca toplanır; log yalnız sayaç taşır.
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[0].tools.map((tool) => tool.name), ["list_tasks", "read_calendar", "add_task", "delete_task"]);
+  assert.equal(JSON.stringify(requests[1].tools), JSON.stringify(requests[0].tools));
+  const [log] = logs(calls);
+  assert.equal(log.route_type, "normal_chat");
+  assert.equal(log.success, true);
+  assert.equal(log.total_tokens, 240);
+  assert.deepEqual([log.tool_calls, log.tool_writes, log.tool_failures, log.iterations], [1, 1, 0, 2]);
+  const serializedLog = JSON.stringify(log);
+  for (const raw of ["Su iç", "add_task", "Ekledim", "toolu_1"]) assert.equal(serializedLog.includes(raw), false, raw);
+});
+
+test("onaylı araç: yazma yapılmaz, kart onay bekler; akışsız JSON yanıtı kartları taşır, değişen ekran yok", async () => {
+  const world = createToolWorld();
+  const calls = chatSupabase({ store: world.store });
+  claude({
+    steps: [
+      toolStep(block.toolUse("toolu_1", "list_tasks")),
+      toolStep(block.toolUse("toolu_2", "delete_task", { task: "t1" })),
+      textStep("Silmek için karttaki Onayla'ya bas."),
+    ],
+  });
+  const response = await post({ message: "Raporu bitir görevini sil", threadId: THREAD_ID }, { stream: false });
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.reply, "Silmek için karttaki Onayla'ya bas.");
+  assert.deepEqual(body.actions.map((action) => [action.title, action.status, action.risk]), [["Görevi sil: Raporu bitir", "pending", "approval"]]);
+  assert.ok(Date.parse(body.actions[0].expiresAt) > Date.now());
+  assert.equal(body.changed, undefined);
+  assert.deepEqual(world.executed, []);
+  assert.equal(world.tasks.size, 1);
+  assert.equal(rpcNames(calls).includes("ai_finish_tool_call"), false);
+  const [log] = logs(calls);
+  assert.deepEqual([log.tool_calls, log.tool_writes, log.tool_failures, log.iterations], [2, 0, 0, 3]);
+});
+
+test("yazmadan sonra sağlayıcı hatası: deterministik özet kaydedilir, eylem bağlanır, akış error değil done ile biter", async () => {
+  const world = createToolWorld();
+  const calls = chatSupabase({ store: world.store });
+  claude({
+    steps: [toolStep(block.toolUse("toolu_1", "add_task", { title: "Raporu yaz" })), { connectError: new Anthropic.APIConnectionError({ message: "down" }) }],
+  });
+  const events = await readEvents(await post({ message: "Raporu yaz diye görev ekle", threadId: THREAD_ID }));
+
+  assert.deepEqual(events.map((event) => event.event), ["start", "tool_start", "action", "done"]);
+  const done = events.at(-1).data;
+  assert.equal(done.reply, "Cevabımı tamamlayamadım; bu mesajda şu işlemler kaydedildi:\n• Görev ekle: Raporu yaz: Yapıldı");
+  assert.deepEqual(done.changed, ["tasks"]);
+  const assistant = inserts(calls, "ai_messages").find((row) => row.role === "assistant");
+  assert.equal(assistant.content, done.reply);
+  assert.equal(assistant.metadata.fallbackReply, "provider_fetch_failed");
+  assert.equal([...world.store.rows.values()][0].assistant_message_id, "assistant-row-1");
+
+  const [log] = logs(calls);
+  assert.equal(log.route_type, "provider_error");
+  assert.equal(log.success, false);
+  assert.equal(log.error_type, "provider_fetch_failed");
+  assert.equal(log.message_id, "assistant-row-1");
+  assert.deepEqual(globalThis.__sentry, ["provider_fetch_failed"]);
+});
+
+test("yan etkisiz tur sağlayıcı hatasında bugünkü gibi biter: kayıt yok, error olayı, başarısız log", async () => {
+  const world = createToolWorld();
+  const calls = chatSupabase({ store: world.store });
+  claude({ steps: [toolStep(block.toolUse("toolu_1", "list_tasks")), { connectError: new Anthropic.APIConnectionError({ message: "down" }) }] });
+  const events = await readEvents(await post({ message: "Görevlerim ne?", threadId: THREAD_ID }));
+
+  assert.deepEqual(events.map((event) => event.event), ["start", "tool_start", "error"]);
+  assert.deepEqual(events.at(-1).data, { error: "Lumi'den cevap alınamadı. Biraz sonra tekrar dene.", status: 502 });
+  assert.deepEqual(inserts(calls, "ai_messages").map((row) => row.role), ["user"]);
+  const [log] = logs(calls);
+  assert.equal(log.error_type, "provider_fetch_failed");
+  assert.deepEqual([log.tool_calls, log.iterations], [1, 2]);
+});
+
+test("'Tekrar dene': kayıtlı cevap kartlarıyla döner; sağlayıcı, kota ve araç çağrılmaz", async () => {
+  const world = createToolWorld();
+  await seedAppliedAction(world.store, { userMessageId: "u-1", assistantMessageId: "a-1", title: "Su iç" });
+  const calls = chatSupabase({
+    store: world.store,
+    history: [
+      { id: "a-1", role: "assistant", content: "Cevabımı tamamlayamadım; ...", created_at: "2026-11-02T08:06:00.000Z" },
+      { id: "u-1", role: "user", content: "Su iç diye görev ekle", created_at: "2026-11-02T08:05:00.000Z" },
+    ],
+  });
+  const requests = claude({ steps: [textStep("x")] });
+  const response = await post({ message: "Su iç diye görev ekle", threadId: THREAD_ID, mode: "retry" });
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.alreadyAnswered, true);
+  assert.equal(body.messageId, "a-1");
+  assert.deepEqual(body.actions.map((action) => [action.title, action.status]), [["Görev ekle: Su iç", "applied"]]);
+  assert.deepEqual(body.changed, ["tasks"]);
+  assert.equal(requests.length, 0);
+  assert.deepEqual(rpcNames(calls), []);
+  assert.deepEqual(world.executed, []);
+});
+
+test("'Tekrar dene' cevap kaydedilemeden kalmışsa tur yeniden çalışır ama aynı yazma ikinci kez yapılmaz", async () => {
+  const world = createToolWorld();
+  chatSupabase({ store: world.store, assistantInsertError: { message: "boom" } });
+  claude({ steps: [toolStep(block.toolUse("toolu_1", "add_task", { title: "Su iç" })), textStep("Ekledim.")] });
+  const first = await readEvents(await post({ message: "Su iç diye görev ekle", threadId: THREAD_ID }));
+  assert.equal(first.at(-1).event, "error");
+  assert.equal(first.at(-1).data.status, 500);
+  assert.equal(world.executed.length, 1);
+
+  const calls = chatSupabase({
+    store: world.store,
+    history: [{ id: "user-row-1", role: "user", content: "Su iç diye görev ekle", created_at: recent() }],
+    replyLogs: [{ success: false, error_type: "assistant_message_insert_failed", created_at: recent(1) }],
+  });
+  const requests = claude({ steps: [toolStep(block.toolUse("toolu_9", "add_task", { title: "Su iç" })), textStep("Zaten eklenmişti.")] });
+  const retry = await readEvents(await post({ message: "Su iç diye görev ekle", threadId: THREAD_ID, mode: "retry" }));
+
+  assert.equal(retry.at(-1).event, "done");
+  assert.equal(world.executed.length, 1);
+  assert.equal(world.store.rows.size, 1);
+  assert.equal(JSON.parse(requests[1].messages.at(-1).content[0].content).status, "already_applied");
+  assert.deepEqual(inserts(calls, "ai_messages").map((row) => row.role), ["assistant"]);
+  assert.equal([...world.store.rows.values()][0].assistant_message_id, "assistant-row-1");
+  assert.deepEqual(retry.at(-1).data.actions.map((action) => action.status), ["applied"]);
+});
+
+test("'Yeniden yanıtla' eylem içeren cevapta reddedilir; kota tüketilmez, sağlayıcıya gidilmez", async () => {
+  const world = createToolWorld();
+  await seedAppliedAction(world.store, { userMessageId: "u-1", assistantMessageId: "a-1", title: "Su iç" });
+  const calls = chatSupabase({
+    store: world.store,
+    history: [
+      { id: "a-1", role: "assistant", content: "Ekledim.", created_at: "2026-11-02T08:06:00.000Z" },
+      { id: "u-1", role: "user", content: "Su iç diye görev ekle", created_at: "2026-11-02T08:05:00.000Z" },
+    ],
+  });
+  const requests = claude({ steps: [textStep("x")] });
+  const response = await post({ threadId: THREAD_ID, mode: "regenerate", message: "Su iç diye görev ekle" });
+
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "Bu mesaj yeniden yanıtlanamaz.");
+  assert.equal(rpcNames(calls).includes("consume_ai_daily_usage"), false);
+  assert.equal(requests.length, 0);
+});
+
+test("geçmişte güvenilmeyen içerik okunduysa bu turun doğrudan yazması onaya düşer; harici okuma cevabı işaretler", async () => {
+  let world = createToolWorld();
+  let calls = chatSupabase({ store: world.store });
+  claude({ steps: [toolStep(block.toolUse("toolu_1", "read_calendar")), textStep("Yarın 10:00'da toplantın var.")] });
+  await readEvents(await post({ message: "Takvimime bak", threadId: THREAD_ID }));
+  const assistant = inserts(calls, "ai_messages").find((row) => row.role === "assistant");
+  assert.equal(assistant.metadata.untrustedContext, true);
+
+  world = createToolWorld();
+  calls = chatSupabase({
+    store: world.store,
+    history: [
+      { id: "a-1", role: "assistant", content: "Yarın 10:00'da toplantın var.", created_at: "2026-11-02T08:06:00.000Z", metadata: { untrustedContext: true } },
+      { id: "u-1", role: "user", content: "Takvimime bak", created_at: "2026-11-02T08:05:00.000Z" },
+    ],
+  });
+  claude({ steps: [toolStep(block.toolUse("toolu_1", "add_task", { title: "Toplantıya hazırlan" })), textStep("Onayına sundum.")] });
+  const events = await readEvents(await post({ message: "Toplantıya hazırlan diye görev ekle", threadId: THREAD_ID }));
+  assert.deepEqual(world.executed, []);
+  assert.equal(events.at(-1).data.actions[0].status, "pending");
+});
+
+test("bağlamdaki eylem defteri ACTION_LEDGER olarak modele gider", async () => {
+  chatSupabase();
+  globalThis.__actionLedger = [{ tool: "add_task", title: "Görev ekle: Su iç", status: "geri alındı" }];
+  const requests = claude({ deltas: ["Tamam"] });
+  await readEvents(await post({ message: "Az önce ne yaptın?", threadId: THREAD_ID }));
+  const sent = requests[0].messages.flatMap((message) => message.content.map((item) => item.text)).join("\n");
+  assert.match(sent, /ACTION_LEDGER:\n\[\{"tool":"add_task","title":"Görev ekle: Su iç","status":"geri alındı"\}\]/);
+});
+
+test("chat GET: kartlar cevaplarına eklenir; bağı yazılamamış kart hemen ardındaki cevaba, cevapsız mesajınki hiçbirine", async () => {
+  const world = createToolWorld();
+  await seedAppliedAction(world.store, { userMessageId: "m1", assistantMessageId: "m2", title: "Bağlı", fingerprint: "1".repeat(64) });
+  await seedAppliedAction(world.store, { userMessageId: "m3", title: "Bağsız", fingerprint: "2".repeat(64) });
+  await seedAppliedAction(world.store, { userMessageId: "m5", title: "Cevapsız", fingerprint: "3".repeat(64) });
+  fakeSupabase({
+    user: USER,
+    tables: {
+      ai_threads: (chain) => ({ data: chain.ops.some(([op]) => op === "maybeSingle") ? THREAD_ROW : [THREAD_ROW], error: null }),
+      ai_messages: () => ({
+        data: [
+          { id: "m1", role: "user", content: "Ekle", created_at: "2026-11-02T08:00:00.000Z", metadata: {} },
+          { id: "m2", role: "assistant", content: "Ekledim.", created_at: "2026-11-02T08:01:00.000Z", metadata: {} },
+          { id: "m3", role: "user", content: "Bir daha", created_at: "2026-11-02T08:02:00.000Z", metadata: {} },
+          { id: "m4", role: "assistant", content: "Ekledim.", created_at: "2026-11-02T08:03:00.000Z", metadata: {} },
+          { id: "m5", role: "user", content: "Cevapsız", created_at: "2026-11-02T08:04:00.000Z", metadata: {} },
+          { id: "m6", role: "user", content: "Yeni soru", created_at: "2026-11-02T08:05:00.000Z", metadata: {} },
+          { id: "m7", role: "assistant", content: "Cevap", created_at: "2026-11-02T08:06:00.000Z", metadata: {} },
+        ],
+        error: null,
+      }),
+      ai_tool_calls: (chain) => replayOnStore(world.store, chain),
+    },
+  });
+  const response = await chatRoute.GET(new Request(`http://localhost/api/ai/chat?threadId=${THREAD_ID}`));
+  const body = await response.json();
+  const byId = Object.fromEntries(body.messages.map((message) => [message.id, message]));
+
+  assert.deepEqual(byId.m2.actions.map((action) => action.title), ["Görev ekle: Bağlı"]);
+  assert.deepEqual(byId.m4.actions.map((action) => action.title), ["Görev ekle: Bağsız"]);
+  assert.equal(byId.m2.actions[0].undoable, true);
+  for (const id of ["m1", "m3", "m5", "m6", "m7"]) assert.equal(byId[id].actions, undefined, id);
+});
+
+test("chat GET: kartlar okunamazsa geçmiş kartsız döner", async () => {
+  const broken = createToolCallsDb({ userId: USER.id, failReads: true });
+  fakeSupabase({
+    user: USER,
+    tables: {
+      ai_threads: (chain) => ({ data: chain.ops.some(([op]) => op === "maybeSingle") ? THREAD_ROW : [THREAD_ROW], error: null }),
+      ai_messages: () => ({
+        data: [
+          { id: "m1", role: "user", content: "Soru", created_at: "1", metadata: {} },
+          { id: "m2", role: "assistant", content: "Cevap", created_at: "2", metadata: {} },
+        ],
+        error: null,
+      }),
+      ai_tool_calls: (chain) => replayOnStore(broken, chain),
+    },
+  });
+  const response = await chatRoute.GET(new Request(`http://localhost/api/ai/chat?threadId=${THREAD_ID}`));
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).messages.map((message) => message.id), ["m1", "m2"]);
 });

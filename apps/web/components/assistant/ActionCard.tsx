@@ -1,0 +1,411 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { SolarIcon } from "@/components/icons/solar";
+import { Button } from "@/components/ui/glass";
+import type { ActionView } from "@/lib/ai/tools/action-view";
+import { cn } from "@/lib/utils";
+import styles from "./assistant.module.css";
+import {
+  actionCardModel,
+  groupActionRuns,
+  nextActionChangeAt,
+  type ActionButtonModel,
+  type ActionCardModel,
+  type ActionGlyph,
+  type ActionOp,
+  type ActionTone,
+} from "./action-model";
+import type { AssistantActionsState } from "./use-assistant-actions";
+
+// Lumi cevabının altındaki eylem kartları (görev ekledi, su yazdı, onayını bekliyor…). Art arda doğrudan uygulanan
+// eylemler tek kartta ince çizgili satırlardır; onay isteyen her eylem kendi kartındadır ve beklerken yumuşak lila
+// yıkamayla ayrılır. Kart yüzeyi Lumi balonuyla aynı katmandır: mobilde cam kart, ≥1024 sohbet kartının içinde tint
+// (cam içinde cam yok). Durum ve metinler action-model.ts'te (saf); istekler use-assistant-actions.ts'te.
+
+const MAX_TIMER_MS = 2_147_000_000;
+const readClock = () => Date.now();
+
+/** Kartın saati: onay süresi ya da geri alma penceresi bitince (ve sekmeye dönünce) kart yeniden çizilir. */
+function useActionClock(view: ActionView) {
+  const [now, setNow] = useState(readClock);
+
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const at = nextActionChangeAt(view, new Date(now));
+    const timer = at === null ? 0 : window.setTimeout(tick, Math.min(Math.max(0, at - Date.now()) + 200, MAX_TIMER_MS));
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [view, now]);
+
+  return now;
+}
+
+const TONE_CLASS: Record<ActionTone, string> = {
+  ok: "bg-lm-ok-soft text-lm-ok-text",
+  pri: "bg-lm-pri-soft text-lm-pri-text",
+  rose: "bg-lm-rose-soft text-lm-rose-text",
+  muted: "bg-lm-track text-lm-ink2",
+};
+
+const GLYPH_ICON = {
+  check: "check",
+  clock: "clock-circle",
+  alert: "danger-triangle",
+  close: "close",
+  undo: "undo-left-round",
+} as const;
+
+function Glyph({ glyph, tone }: { glyph: ActionGlyph; tone: ActionTone }) {
+  return (
+    <span aria-hidden="true" className={cn("relative grid size-[28px] place-items-center rounded-full", TONE_CLASS[tone])}>
+      {glyph === "spinner" ? (
+        <span className="lm-spin size-[14px] border-2" />
+      ) : (
+        <SolarIcon name={GLYPH_ICON[glyph]} size={glyph === "close" ? 14 : 16} />
+      )}
+    </span>
+  );
+}
+
+function Spinner() {
+  return <span aria-hidden="true" className="lm-spin size-[14px] border-2" />;
+}
+
+/** Yapıldı satırının sağındaki "Geri al" (metin düğme; 44 px vuruş alanı satırı büyütmesin diye negatif pay). */
+function UndoButton({ button, onPress }: { button: ActionButtonModel; onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={button.name}
+      aria-busy={button.busy || undefined}
+      aria-disabled={button.disabled || undefined}
+      onClick={() => {
+        if (!button.busy && !button.disabled) onPress();
+      }}
+      className="lm-link -my-[8px] -mr-[6px] min-h-[44px] gap-[5px] self-start px-[6px] text-lm-footnote aria-disabled:cursor-default aria-disabled:text-[var(--ink2)]"
+    >
+      {button.busy ? <Spinner /> : <SolarIcon name="undo-left-round" size={16} />}
+      {button.label}
+    </button>
+  );
+}
+
+function DecisionButtons({
+  buttons,
+  onPress,
+}: {
+  buttons: ActionButtonModel[];
+  onPress: (op: ActionOp) => void;
+}) {
+  const approve = buttons.find((button) => button.op === "approve");
+  const reject = buttons.find((button) => button.op === "reject");
+  const press = (button: ActionButtonModel) => () => {
+    if (!button.busy && !button.disabled) onPress(button.op);
+  };
+
+  return (
+    <div className="mt-[12px] flex flex-wrap items-center gap-[4px]">
+      {approve ? (
+        <Button
+          size="md"
+          loading={approve.busy}
+          aria-label={approve.name}
+          aria-disabled={approve.disabled || undefined}
+          onClick={press(approve)}
+          className="gap-[8px] aria-disabled:cursor-default aria-disabled:opacity-50"
+        >
+          {approve.label}
+        </Button>
+      ) : null}
+      {reject ? (
+        <Button
+          variant="ghost"
+          loading={reject.busy}
+          aria-label={reject.name}
+          aria-disabled={reject.disabled || undefined}
+          onClick={press(reject)}
+          className="gap-[8px] px-[12px] text-[var(--ink2)] aria-disabled:cursor-default aria-disabled:opacity-50"
+        >
+          {reject.label}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function Title({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <p id={id} className="m-0 flex min-h-[28px] items-center text-lm-body font-medium text-[var(--ink)] [overflow-wrap:anywhere]">
+      <span className="min-w-0">{children}</span>
+    </p>
+  );
+}
+
+function Reason({ text }: { text: string | null }) {
+  if (!text) return null;
+  return <p className={cn(styles.failureText, "m-0 mt-[2px] text-lm-footnote font-medium [overflow-wrap:anywhere]")}>{text}</p>;
+}
+
+/** Ayrıntı satırları: liste (her biri ayrı satır) ya da tek satırda "·" ile birleşik. */
+function Lines({ lines, asList }: { lines: string[]; asList: boolean }) {
+  if (!lines.length) return null;
+  if (!asList) return <p className="m-0 text-lm-footnote text-[var(--ink2)] [overflow-wrap:anywhere]">{lines.join(" · ")}</p>;
+  return (
+    <>
+      {lines.map((line, index) => (
+        <p key={index} className="m-0 text-lm-footnote text-[var(--ink2)] [overflow-wrap:anywhere]">
+          {line}
+        </p>
+      ))}
+    </>
+  );
+}
+
+function Warnings({ warnings }: { warnings: string[] }) {
+  if (!warnings.length) return null;
+  return (
+    <ul className="m-0 mt-[8px] flex list-none flex-col gap-[4px] p-0">
+      {warnings.map((warning, index) => (
+        <li
+          key={index}
+          className="flex items-start gap-[6px] text-lm-footnote font-medium text-[var(--warn-text)] [overflow-wrap:anywhere]"
+        >
+          <SolarIcon name="danger-triangle" size={15} className="mt-[1.5px]" />
+          <span className="min-w-0">{warning}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CardBody({
+  model,
+  titleId,
+  onPress,
+}: {
+  model: ActionCardModel;
+  titleId: string;
+  onPress: (op: ActionOp) => void;
+}) {
+  if (model.kind === "quiet") {
+    // Vazgeçildi / Süresi doldu / Geri alındı: sessiz, tek satır.
+    return (
+      <p className="m-0 flex min-h-[28px] min-w-0 items-center text-lm-footnote text-[var(--ink2)] [overflow-wrap:anywhere]">
+        <span className="min-w-0">
+          <span id={titleId}>{model.title}</span>
+          <span aria-hidden="true"> · {model.statusLabel}</span>
+        </span>
+      </p>
+    );
+  }
+
+  if (model.kind === "pending") {
+    return (
+      <div className="min-w-0">
+        <p className="m-0 flex min-h-[28px] items-center text-lm-footnote font-medium text-[var(--pri-text)]" aria-hidden="true">
+          {model.statusLabel}
+        </p>
+        <p id={titleId} className="m-0 text-lm-body font-medium text-[var(--ink)] [overflow-wrap:anywhere]">
+          {model.title}
+        </p>
+        <Lines lines={model.lines} asList={model.linesAsList} />
+        {model.diff.length ? (
+          <ul className="m-0 mt-[6px] flex list-none flex-col gap-[2px] p-0">
+            {model.diff.map((row, index) => (
+              <li key={index} className="text-lm-footnote text-[var(--ink2)] [overflow-wrap:anywhere]">
+                <span aria-hidden="true">
+                  {row.label}: {row.before ?? "—"} → <span className="font-medium text-[var(--ink)]">{row.after ?? "—"}</span>
+                </span>
+                <span className="sr-only">{`${row.label}: ${row.before ?? "boş"}, yeni: ${row.after ?? "boş"}`}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <Warnings warnings={model.warnings} />
+        <Reason text={model.reason} />
+        {model.buttons.length ? <DecisionButtons buttons={model.buttons} onPress={onPress} /> : null}
+      </div>
+    );
+  }
+
+  if (model.kind === "working") {
+    return (
+      <div className="min-w-0">
+        <Title id={titleId}>{model.title}</Title>
+        <p className="m-0 text-lm-footnote text-[var(--ink2)]" aria-hidden="true">
+          {model.statusLabel}…
+        </p>
+      </div>
+    );
+  }
+
+  if (model.kind === "failed") {
+    return (
+      <div className="min-w-0">
+        <Title id={titleId}>{model.title}</Title>
+        <Reason text={model.reason} />
+      </div>
+    );
+  }
+
+  // Yapıldı (ya da geri alma başarısız): başlık, ayrıntılar (uygulanan sonucun özetiyse liste ve uyarılar) ve süre
+  // içindeyse sağda "Geri al".
+  const undo = model.buttons.find((button) => button.op === "undo");
+  return (
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-[8px]">
+      <div className="min-w-0">
+        <Title id={titleId}>{model.title}</Title>
+        <Lines lines={model.lines} asList={model.linesAsList} />
+        <Warnings warnings={model.warnings} />
+        <Reason text={model.reason} />
+      </div>
+      {undo ? <UndoButton button={undo} onPress={() => onPress("undo")} /> : null}
+    </div>
+  );
+}
+
+function ActionRow({
+  view,
+  state,
+  approvalSurface,
+  rise,
+}: {
+  view: ActionView;
+  state: AssistantActionsState;
+  /** Onaylı eylemin kendi kartı: beklerken lila yıkama. */
+  approvalSurface: boolean;
+  /** Kart sohbet açıldıktan sonra geldi (akışta): yumuşakça yükselir. */
+  rise: boolean;
+}) {
+  const now = useActionClock(view);
+  const model = actionCardModel(view, {
+    now: new Date(now),
+    op: state.ops.get(view.id) ?? null,
+    note: state.notes.get(view.id) ?? null,
+  });
+  const titleId = useId();
+  const descriptionId = useId();
+  const groupRef = useRef<HTMLDivElement>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
+
+  // Odaktaki düğme kaybolursa (onaylandı, geri alındı, süre doldu) odak body'ye düşmez: kartın kalan düğmesine (ör.
+  // onaydan sonra "Geri al"), yoksa kartın kendisine gider. Kullanıcı bu arada başka yere geçtiyse dokunulmaz.
+  useEffect(() => {
+    const last = lastFocusedRef.current;
+    if (!last || last.isConnected) return;
+    lastFocusedRef.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const group = groupRef.current;
+    if (!group) return;
+    const target = group.querySelector<HTMLElement>("button:not([aria-disabled='true'])") ?? group;
+    target.focus({ preventScroll: true });
+  });
+
+  const press = (op: ActionOp) => state.run(view, op);
+
+  return (
+    <>
+      {approvalSurface ? (
+        <span
+          aria-hidden="true"
+          className={cn(
+            styles.actionHighlight,
+            "pointer-events-none absolute inset-0 rounded-[20px] transition-opacity duration-300",
+            model.kind === "pending" ? "opacity-100" : "opacity-0",
+          )}
+        />
+      ) : null}
+      <div
+        ref={groupRef}
+        role="group"
+        tabIndex={-1}
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        data-action-id={view.id}
+        data-action-status={model.status}
+        onFocus={(event) => {
+          lastFocusedRef.current = event.target instanceof HTMLElement ? event.target : null;
+        }}
+        className={cn(
+          "relative grid grid-cols-[28px_minmax(0,1fr)] items-start gap-x-[10px] rounded-[18px] px-[14px] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-lm-pri",
+          model.kind === "quiet" ? "py-[8px]" : "py-[12px]",
+          rise && "lm-rise",
+        )}
+      >
+        <Glyph glyph={model.glyph} tone={model.tone} />
+        <CardBody model={model} titleId={titleId} onPress={press} />
+        <span id={descriptionId} className="sr-only">
+          {model.description}
+        </span>
+      </div>
+    </>
+  );
+}
+
+/** Kart yüzeyi: Lumi balonuyla aynı katman (mobilde cam kart, ≥1024 sohbet kartı içinde tint). */
+function ActionSurface({ rise, children }: { rise: boolean; children: ReactNode }) {
+  return (
+    <div className={cn("relative w-full rounded-[20px]", rise && "lm-rise")}>
+      <span aria-hidden="true" className="glass-card pointer-events-none absolute inset-0 rounded-[inherit] lg:hidden" />
+      <span
+        aria-hidden="true"
+        className="glass-tint pointer-events-none absolute inset-0 hidden rounded-[inherit] shadow-[inset_0_1px_0_var(--glass-hi)] lg:block"
+      />
+      <ul className="relative m-0 list-none p-0">{children}</ul>
+    </div>
+  );
+}
+
+export function ActionCards({
+  actions,
+  state,
+  animateInitial = false,
+}: {
+  actions: ActionView[];
+  state: AssistantActionsState;
+  /**
+   * İlk kartlar da yükselsin mi: cevap balonu kartlardan önce vardıysa (metin önce aktı). Geçmişte ve kartla açılan
+   * cevapta yükselmeyi cevabın sütunu yapar. Karar ilk çizimde dondurulur (sınıf sonradan eklenirse animasyon yeniden
+   * başlardı).
+   */
+  animateInitial?: boolean;
+}) {
+  const [initial] = useState(() => ({ ids: new Set(actions.map((view) => view.id)), animate: animateInitial }));
+  const rises = (id: string) => (initial.ids.has(id) ? initial.animate : true);
+  const runs = groupActionRuns(actions);
+
+  return (
+    <div className="flex w-full flex-col gap-[8px]">
+      {runs.map((run) => (
+        // Yeni yüzey bütün olarak yükselir; var olan yüzeye eklenen satır kendisi yükselir.
+        <ActionSurface key={run.actions[0].id} rise={rises(run.actions[0].id)}>
+          {run.actions.map((view, index) => (
+            <li
+              key={view.id}
+              className={cn(
+                "relative",
+                index > 0 &&
+                  "before:absolute before:inset-x-[14px] before:top-0 before:h-px before:bg-[var(--line)] before:content-['']",
+              )}
+            >
+              <ActionRow
+                view={view}
+                state={state}
+                approvalSurface={run.risk === "approval"}
+                rise={index > 0 && rises(view.id)}
+              />
+            </li>
+          ))}
+        </ActionSurface>
+      ))}
+    </div>
+  );
+}

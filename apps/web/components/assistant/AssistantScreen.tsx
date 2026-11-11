@@ -38,6 +38,7 @@ import {
   type GreetingTasks,
 } from "./chat-format";
 import type { ChatThread, ChatUsageSummary } from "./types";
+import { useAssistantActions } from "./use-assistant-actions";
 import { useAssistantChat } from "./use-assistant-chat";
 import { useAssistantContext } from "./use-assistant-context";
 import { useIsDesktop } from "./use-is-desktop";
@@ -112,7 +113,17 @@ export function AssistantScreen() {
     renameThread,
     deleteThread,
     setDraft,
+    updateAction,
   } = chat;
+  // Eylem kartlarının kararları (onayla / vazgeç / geri al); sonuç sohbetteki karta yazılır.
+  const { ops: actionOps, notes: actionNotes, run: runAction } = useAssistantActions({
+    onAction: updateAction,
+    announce: setAnnouncement,
+  });
+  const actionState = useMemo(
+    () => ({ ops: actionOps, notes: actionNotes, run: runAction }),
+    [actionNotes, actionOps, runAction],
+  );
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyQuery, setHistoryQuery] = useState("");
   const [expandedDates, setExpandedDates] = useState<Record<string, boolean>>({});
@@ -208,6 +219,16 @@ export function AssistantScreen() {
 
   const followStream = useCallback(() => scrollToBottom("follow"), [scrollToBottom]);
   const revealEnd = useCallback(() => scrollToBottom("smooth"), [scrollToBottom]);
+
+  // Akışta eylem kartı eklenince ya da araç durumu görününce sohbet (kullanıcı sondaysa) aşağı izlenir.
+  const actionCount = useMemo(
+    () => chat.messages.reduce((count, message) => count + (message.actions?.length ?? 0), 0),
+    [chat.messages],
+  );
+  const toolLabel = chat.pending?.toolLabel ?? null;
+  useEffect(() => {
+    if (actionCount || toolLabel) followStream();
+  }, [actionCount, followStream, toolLabel]);
 
   // Sohbet satırı geçmiş okunurken kapanır (disabled) ve odak body'ye düşer. Okuma bitince odak tetikleyen kontrole
   // döner; kullanıcı bu arada başka bir yere geçtiyse dokunulmaz. Panel kapanışında odağı Sheet yönetir.
@@ -541,6 +562,7 @@ export function AssistantScreen() {
                 actionsDisabled={busy || replying}
                 onTick={followStream}
                 onRevealEnd={revealEnd}
+                actionState={actionState}
               />
             </div>
           </div>
