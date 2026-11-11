@@ -8,7 +8,7 @@ import { Button, Sheet } from "@/components/ui/glass";
 import { createClient } from "@/lib/supabase/client";
 
 // Çıkış onayı. Akış eski ekranla aynı: signOut → /login (replace) → refresh. Hata olursa panel açık kalır.
-// <1024 P2: ortalı ikon + başlık; ≥1024 P3: başlık panel satırında, ikonlu "Çıkış yap".
+// Sade onay: soru panel başlığında, altında tek satır açıklama ve iki düğme (süs ikon kutusu yok).
 
 function LogoutSheetBody({ onClose }: { onClose: () => void }) {
   const router = useRouter();
@@ -31,28 +31,18 @@ function LogoutSheetBody({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <div aria-hidden="true" className="-mt-[14px] flex flex-col items-center text-center lg:hidden">
-        <span className="glass-tint grid size-[56px] place-items-center rounded-full text-[var(--pri-text)]">
-          <SolarIcon name="logout-2" size={26} />
-        </span>
-        <span className="mt-[14px] text-lm-title3 font-semibold">Çıkış yapılsın mı?</span>
-      </div>
-      <p className="lm-sub mx-auto mt-[6px] max-w-[300px] text-center lg:mx-0 lg:-mt-[6px] lg:max-w-none lg:text-left">
-        Görevlerin ve ayarların hesabında kalır.
-      </p>
+      <p className="lm-sub -mt-[6px]">Görevlerin ve ayarların hesabında kalır.</p>
       {error ? (
-        <p role="alert" className="lm-err text-center lg:text-left">
+        <p role="alert" className="lm-err">
           {error}
         </p>
       ) : null}
       <div className="mt-[18px] flex gap-[8px] lg:mt-[20px] lg:gap-[10px]">
-        <Button variant="tint" size="lg" className="flex-1 rounded-[18px] lg:flex-[1_1_auto]" onClick={onClose}>
+        <Button variant="tint" size="lg" className="flex-1 lg:flex-[1_1_auto]" onClick={onClose}>
           Vazgeç
         </Button>
         <Button className="flex-1 lg:flex-[2_1_auto]" loading={pending} onClick={() => void handleLogout()}>
-          <span className="hidden lg:contents">
-            <SolarIcon name="logout-2" size={18} />
-          </span>
+          <SolarIcon name="logout-2" size={18} />
           Çıkış yap
         </Button>
       </div>
@@ -64,7 +54,7 @@ export function LogoutSheet({ open, onClose }: { open: boolean; onClose: () => v
   // Her açılış taze başlar (kapanış animasyonu sürerken yeniden açılsa da eski hata metni kalmaz).
   const session = useOpenSession(open);
   return (
-    <Sheet open={open} onClose={onClose} title={<span className="max-lg:sr-only">Çıkış yapılsın mı?</span>}>
+    <Sheet open={open} onClose={onClose} title="Çıkış yapılsın mı?">
       <LogoutSheetBody key={session} onClose={onClose} />
     </Sheet>
   );

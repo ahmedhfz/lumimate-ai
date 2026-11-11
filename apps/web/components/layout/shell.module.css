@@ -1,5 +1,5 @@
-/* Uygulama kabuğu (Liquid Glass). Mobil (<1024): P2 üst bar + gooey alt nav; web (≥1024): P3 kenar çubuğu + içerik.
-   Sayfalar kabuğun içine tek <main> render eder; yan boşluk, üst/alt pay ve web'de en fazla 1200 px genişlik kabuktan gelir.
+/* Uygulama kabuğu. Mobil (<1024): üst bar + gooey alt nav; web (≥1024): kenar rayı + içerik.
+   Sayfalar kabuğun içine tek <main> render eder; yan boşluk, üst/alt pay ve web'de en fazla 1120 px genişlik kabuktan gelir.
    Sayfaların kullanabileceği değişkenler: --lm-gutter (yan boşluk), --lm-top-chrome / --lm-bottom-chrome (mobil bar payları),
    --lm-page-chrome-y (≥1024: sayfanın üstünde ve altında kabuğun kapladığı toplam dikey pay). */
 
@@ -41,9 +41,8 @@
   .root {
     --lm-top-chrome: 0px;
     --lm-bottom-chrome: 0px;
-    /* Pencereye sığan sayfalar (Asistan) için: .frame dolgusu (üst + alt 20), .top (44 arama + 8 alt boşluk) ve .page
-       dolgusu (4 + 28). Bu değerlerden biri değişirse burası da değişir. */
-    --lm-page-chrome-y: calc(20px + 44px + 8px + 4px + 28px + 20px);
+    /* Pencereye sığan sayfalar (Asistan) için: .page dolgusu (üst 28 + alt 28). Bu değer değişirse burası da değişir. */
+    --lm-page-chrome-y: calc(28px + 28px);
   }
 }
 
@@ -88,62 +87,54 @@
   padding: var(--lm-top-chrome) var(--lm-gutter) var(--lm-bottom-chrome);
 }
 
-.top {
-  display: none;
-}
-
 @media (min-width: 1024px) {
-  /* P3 .lm-shell: kenar çubuğu + içerik (flex-wrap; ≥1024'te sarmaz). */
+  /* Kenar rayı + içerik. Ray zeminle bütünleşir (kart değildir); tek yüzeyler içerik kartlarıdır. */
   .frame {
     box-sizing: border-box;
-    max-width: 1520px;
+    max-width: 1480px;
     margin: 0 auto;
-    padding: 20px;
+    padding: 0 28px 0 16px;
     display: flex;
-    flex-wrap: wrap;
     align-items: flex-start;
-    gap: 24px;
+    gap: 28px;
   }
 
   .content {
-    flex: 999 1 560px;
+    flex: 1 1 0;
     padding: 0;
   }
 
-  .top {
-    display: flex;
-    justify-content: flex-end;
-    max-width: 1200px;
-    margin: 0 auto 8px;
-  }
-
   .page {
-    max-width: 1200px;
+    max-width: 1120px;
     margin: 0 auto;
-    padding: 4px 0 28px;
+    padding: 28px 0;
   }
 }
 
-/* ---------- Kenar çubuğu (P3 .lm-side) ---------- */
+/* ---------- Kenar rayı (≥1024) ---------- */
 .side {
   display: none;
 }
 
 @media (min-width: 1024px) {
-  /* Genişlik içerikten gelmez: profil adı kendi kutusunda kesilir (Sidebar, contain), üst sınır da güvence verir.
-     Aksi halde uzun ad kenar çubuğunu büyütüyor, 1024'te içeriği alta sarıyordu. */
+  /* Genişlik sabittir: profil adı kendi kutusunda kesilir (Sidebar, contain). Ray pencere boyunca uzanır ve
+     yapışkandır; profil satırı dipte durur. Kısa pencerede (ray sığmazken) normal akışa döner. */
   .side {
     display: flex;
-    flex: 1 1 248px;
-    max-width: 280px;
+    flex: none;
+    width: 232px;
     flex-direction: column;
-    gap: 18px;
+    gap: 14px;
     box-sizing: border-box;
-    padding: 16px 14px 14px;
-    border-radius: 32px;
-    /* Uzun sayfalarda gezinme elde kalsın; kısa pencerede (kenar çubuğu sığmazken) normal akışa döner. */
+    padding: 24px 0 18px;
     position: sticky;
-    top: 20px;
+    top: 0;
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .sideFoot {
+    margin-top: auto;
   }
 }
 
@@ -151,6 +142,7 @@
   .side {
     position: relative;
     top: auto;
+    height: auto;
   }
 }
 
@@ -160,10 +152,10 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  height: 48px;
+  height: 44px;
   box-sizing: border-box;
-  padding: 0 14px;
-  border-radius: 16px;
+  padding: 0 12px;
+  border-radius: 14px;
   background: transparent;
   font-size: 15px;
   line-height: 21px;
@@ -191,7 +183,6 @@
   top: 0;
   pointer-events: none;
   background: var(--tint);
-  box-shadow: inset 0 0 0 1px var(--glass-border);
   opacity: 0;
 }
 
@@ -208,11 +199,10 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 62px;
-  margin-top: 6px;
+  min-height: 56px;
   box-sizing: border-box;
-  padding: 8px 12px 8px 8px;
-  border-radius: 20px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 16px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--ink);
@@ -220,11 +210,7 @@
 }
 
 .profile[aria-current="page"] {
-  border-color: var(--glass-border);
   background: var(--tint);
-  box-shadow:
-    inset 0 1px 0 var(--glass-hi),
-    0 10px 24px -14px rgba(109, 74, 255, 0.6);
 }
 
 /* ---------- Arama butonu (P3 .lm-search) ---------- */
@@ -232,12 +218,13 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  width: 300px;
-  max-width: 100%;
-  height: 44px;
+  width: 100%;
+  height: 40px;
   box-sizing: border-box;
-  padding: 0 8px 0 14px;
-  border-radius: 999px;
+  padding: 0 8px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--tint);
   color: var(--ink2);
   font-size: 15px;
   line-height: 21px;
@@ -309,16 +296,14 @@
   font-weight: 600;
 }
 
-/* Ayarlar'dayken dolu birincil (P2 avatarBg). Bu durumda glass-control sınıfı verilmez (Topbar): "Şeffaflığı azalt"
-   cam zeminini !important ile --bg2 yapar ve --on-pri metin okunmaz olurdu. Kenar ve gölge camla aynı kalır. */
+/* Ayarlar'dayken yumuşak lila zemin + mor harf (Avatar'ın profil tonu; Ayarlar'daki profil satırıyla aynı). Bu durumda
+   glass-control sınıfı verilmez (Topbar): "Şeffaflığı azalt" cam zeminini !important ile --bg2 yapar. Zemin opaktır
+   (--bg1 üstüne lila) ki altından kayan içerik sızmasın. */
 .avatarLink[aria-current="page"] {
-  border: 1px solid var(--glass-border);
-  background: var(--pri);
-  color: var(--on-pri);
-  box-shadow:
-    inset 0 1px 0 var(--glass-hi),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.18),
-    var(--glass-shadow);
+  border: 1px solid color-mix(in srgb, var(--pri) 22%, transparent);
+  background: color-mix(in srgb, var(--pri) 12%, var(--bg1));
+  color: var(--pri-text);
+  box-shadow: var(--glass-shadow);
 }
 
 /* Yazı lm-btn2'den gelir (15/500). */
@@ -481,8 +466,7 @@
   backdrop-filter: blur(28px) saturate(170%);
   box-shadow:
     inset 0 1px 0 var(--glass-hi),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.18),
-    0 34px 70px -26px rgba(65, 40, 130, 0.6),
+    0 28px 60px -28px rgba(38, 24, 110, 0.45),
     var(--glass-shadow);
 }
 
@@ -600,7 +584,7 @@
   max-height: 76vh;
   display: flex;
   flex-direction: column;
-  border-radius: 28px;
+  border-radius: 22px;
   overflow: hidden;
   opacity: 0;
   visibility: hidden;
@@ -685,26 +669,24 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 54px;
+  min-height: 52px;
   box-sizing: border-box;
   padding: 6px 10px;
   border: 1px solid transparent;
-  border-radius: 16px;
+  border-radius: 12px;
   color: var(--ink);
   cursor: pointer;
 }
 
 .paletteItem[aria-selected="true"] {
   background: var(--tint);
-  border-color: var(--glass-border);
-  box-shadow: inset 0 1px 0 var(--glass-hi);
 }
 
 .paletteIcon {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   flex: none;
-  border-radius: 12px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
   background: var(--pri-soft);

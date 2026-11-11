@@ -6,12 +6,22 @@ import { SolarIcon } from "@/components/icons/solar";
 import { firstNameOf, useDayGreeting } from "@/components/layout/LumiIsland";
 import { useOnboarding } from "@/components/onboarding/OnboardingContext";
 import { relativeDayLabel, shortDateLabel } from "@/components/tasks/task-visuals";
-import { Button, Chip, IconButton, Sheet, TextField, buttonClassName, useLmReducedMotion } from "@/components/ui/glass";
+import {
+  Button,
+  Chip,
+  IconButton,
+  LiquidTube,
+  Sheet,
+  TextField,
+  buttonClassName,
+  useLmReducedMotion,
+} from "@/components/ui/glass";
 import { selectTasksForDate } from "@/lib/features/tasks/selectors";
 import { defaultUserPreferences } from "@/lib/onboarding/preferences";
 import { useDashboardProfile, useDashboardTasks } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
 import { AssistantOrb } from "./AssistantOrb";
+import { AssistantWelcome } from "./AssistantWelcome";
 import { ChatComposer, MobileComposerDock } from "./ChatComposer";
 import { ChatMessageList, memorySettingsHref } from "./ChatMessages";
 import { ThreadList } from "./ThreadList";
@@ -34,7 +44,8 @@ import { useIsDesktop } from "./use-is-desktop";
 
 // Asistan ("Gün Arkadaşım"): Lumi ile sohbet. Mobil (<1024) P2: üstte yapışık başlık (sohbet adı, yeni sohbet, geçmiş),
 // mesajlar sayfada akar, yazma alanı alt nav'ın üstünde sabit, geçmiş alttan panel. Web (≥1024) P3: "Sohbetler" kartı +
-// cam sohbet kartı. Cevap akışla gelir; yazma alanının yanında günlük AI hakkı.
+// cam sohbet kartı. Cevap akışla gelir; yazma alanının yanında günlük AI hakkı (küçük cam tüp).
+// Boş sohbette imza görsel: cam kürenin içindeki Lumi küresi, karşılama ve hızlı komutlar (AssistantWelcome).
 
 const desktopQuery = "(min-width: 1024px)";
 // Mobil yazma alanının tek satırdaki yüksekliği; çok satıra büyüyünce aradaki fark sayfanın alt payına eklenir.
@@ -42,23 +53,36 @@ const COMPOSER_BASE_HEIGHT = 56;
 
 type ScrollMode = "jump" | "smooth" | "follow";
 
-/** Günlük AI hakkı: sakin "Bugün 3/5 kaldı"; az kalınca uyarı tonu, bitince sıfırlanma saatiyle. */
+/**
+ * Günlük AI hakkı: küçük yatay cam tüp (sıvı = kalan hak) ve sakin "Bugün 3/5 kaldı"; az kalınca sıvı ve metin uyarı
+ * tonuna döner, bitince tüp yerine sıfırlanma saatiyle uyarı hapı. Tüp süstür; değeri metin söyler.
+ */
 function UsageNote({ usage, id, className }: { usage: ChatUsageSummary | null; id: string; className?: string }) {
   if (!usage) return null;
   const level = usageLevel(usage);
+  const percent = usage.limit > 0 ? (usage.remaining / usage.limit) * 100 : 0;
 
   return (
     <p
       id={id}
       className={cn(
-        "m-0 inline-flex items-center gap-[6px] text-lm-footnote font-medium tabular-nums",
+        "m-0 inline-flex items-center gap-[8px] text-lm-footnote font-medium tabular-nums",
         level === "calm" && "text-[var(--ink2)]",
         level === "low" && "text-[var(--warn-text)]",
         level === "out" && "rounded-full bg-[var(--warn-soft)] px-[12px] py-[6px] text-[var(--warn-text)]",
         className,
       )}
     >
-      {level === "calm" ? null : <SolarIcon name={level === "out" ? "clock-circle" : "info-circle"} size={15} />}
+      {level === "out" ? (
+        <SolarIcon name="clock-circle" size={15} />
+      ) : (
+        <LiquidTube
+          orientation="horizontal"
+          value={percent}
+          tone={level === "low" ? "warn" : "pri"}
+          className={styles.usageTube}
+        />
+      )}
       <span aria-hidden="true">{usageLabel(usage)}</span>
       <span className="sr-only">{usageDescription(usage)}</span>
     </p>
@@ -140,8 +164,8 @@ export function AssistantScreen() {
     () => buildQuickPrompts({ openTasks: greetingTasks ? greetingTasks.total - greetingTasks.done : null }),
     [greetingTasks],
   );
-  // Hızlı komutlar yalnız boş sohbette: konuşma başlayınca yer kaplamaz.
-  const showPrompts = chat.historyLoaded && chat.messages.length === 0 && !replying;
+  // Karşılama (cam küre + hızlı komutlar) yalnız boş sohbette: konuşma başlayınca yerini mesaj akışına bırakır.
+  const showWelcome = chat.historyLoaded && chat.messages.length === 0 && !replying;
 
   // Mesaj alanının sonuna kaydırma: webde sohbet kartının içi, mobilde sayfa. "follow" (akış) yalnız kullanıcı zaten
   // sondaysa kaydırır; yukarı okurken akış onu aşağı çekmez.
@@ -173,8 +197,14 @@ export function AssistantScreen() {
     if (!hasConversation) return;
     const threadChanged = lastThreadRef.current !== chat.activeThreadId;
     lastThreadRef.current = chat.activeThreadId;
+    // Boş sohbette izlenecek mesaj yok: sona inilmez, mobilde sayfa başa döner (kısa telefonda karşılama küresi yapışık
+    // başlığın altında kalmasın).
+    if (showWelcome && !chat.error) {
+      if (!window.matchMedia(desktopQuery).matches) window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
     scrollToBottom(threadChanged ? "jump" : "smooth");
-  }, [chat.activeThreadId, hasConversation, chat.messages.length, pendingPhase, chat.error, scrollToBottom]);
+  }, [chat.activeThreadId, hasConversation, chat.messages.length, pendingPhase, chat.error, scrollToBottom, showWelcome]);
 
   const followStream = useCallback(() => scrollToBottom("follow"), [scrollToBottom]);
   const revealEnd = useCallback(() => scrollToBottom("smooth"), [scrollToBottom]);
@@ -343,7 +373,8 @@ export function AssistantScreen() {
   return (
     <main
       aria-label="Asistan"
-      className="flex flex-col lg:h-[max(560px,calc(100dvh_-_var(--lm-page-chrome-y)))] lg:gap-d-20 lg:!pb-0"
+      data-mood="assistant"
+      className="lm-ambient flex flex-col lg:h-[max(560px,calc(100dvh_-_var(--lm-page-chrome-y)))] lg:gap-d-20 lg:!pb-0"
       style={{ paddingBottom: 44 + composerExtra }}
     >
       <p className="sr-only" role="status">
@@ -355,8 +386,10 @@ export function AssistantScreen() {
       <div className={styles.stickyHeader}>
         <span aria-hidden="true" className={styles.stickyBand} />
         <header className="lm-rise relative flex min-h-[44px] items-center gap-d-14">
-          {/* <360 px'te dekoratif küre gizlenir: sohbet adına yer kalır (320'de 114 → 172 px). */}
-          <AssistantOrb className="max-[359px]:hidden" />
+          {/* Küre başlıkta yalnız konuşma varken durur: boş sohbette hemen altındaki büyük cam küre zaten Lumi'dir (iki
+              küre üst üste durmaz), mesajlar gelince küre başlığa "taşınır". <360 px'te gizlenir: sohbet adına yer kalır
+              (320'de 114 → 172 px). */}
+          {chat.messages.length > 0 ? <AssistantOrb className="max-[359px]:hidden" /> : null}
           <div className="min-w-0 flex-1">
             {/* Sohbet adları ilk mesajdan 48 karaktere kadar üretilir; tek satırda telefonda okunmaz: en fazla iki satır
                 (P2'deki tek satır kısa örnek başlık içindi). */}
@@ -396,7 +429,7 @@ export function AssistantScreen() {
           data-chat-new-thread="primary"
           disabled={chat.sending}
           onClick={handleNewChat}
-          className="gap-[6px] rounded-full pl-[14px] pr-[18px]"
+          className="gap-[6px] pl-[14px] pr-[18px]"
         >
           <SolarIcon name="pen-new-square" size={18} />
           Yeni sohbet
@@ -477,18 +510,26 @@ export function AssistantScreen() {
             <h2 className="lm-h2 min-w-0 flex-1 truncate">{chatTitle ?? "Sohbet"}</h2>
           </div>
 
+          {showWelcome ? (
+            <AssistantWelcome greeting={greetingText} prompts={promptChips(isDesktop ? "tint" : "glass")} />
+          ) : null}
+
+          {/* Karşılama görünürken akış yalnız kendi içeriği kadar yer tutar (ör. sohbet düzeyi hata notu). */}
           <div
             ref={scrollRef}
             role="log"
             aria-live="off"
             aria-label="Mesajlar"
             aria-busy={chat.historyLoading || undefined}
-            className="relative flex flex-col lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:px-[22px] lg:py-[20px] lg:[scrollbar-width:thin]"
+            className={cn(
+              "relative flex flex-col lg:overflow-y-auto lg:overscroll-contain lg:px-[22px] lg:[scrollbar-width:thin]",
+              showWelcome ? "lg:max-h-[40%] lg:flex-none" : "lg:min-h-0 lg:flex-1 lg:py-[20px]",
+            )}
           >
             <div className="lg:mt-auto">
               <ChatMessageList
                 messages={chat.messages}
-                greeting={greetingText}
+                greeting={showWelcome ? null : greetingText}
                 initialLoading={chat.historyLoading && !chat.historyLoaded}
                 pending={chat.pending}
                 error={chat.error}
@@ -504,20 +545,16 @@ export function AssistantScreen() {
             </div>
           </div>
 
-          {/* Mobil: hızlı komutlar (boş sohbette) ve günlük hak, yazma alanının hemen üstünde (P2). */}
-          <div className="relative mt-[18px] flex flex-col gap-[12px] lg:hidden">
-            {showPrompts ? <div className="flex flex-wrap gap-[8px]">{promptChips("glass")}</div> : null}
-            {isDesktop ? null : <UsageNote usage={chat.usage} id={usageId} className="self-end" />}
+          {/* Mobil: günlük hak mesajların altında (boş sohbette karşılamanın altında, ortada). */}
+          <div className="relative mt-[18px] flex flex-col lg:hidden">
+            {isDesktop ? null : (
+              <UsageNote usage={chat.usage} id={usageId} className={showWelcome ? "self-center" : "self-end"} />
+            )}
           </div>
 
-          {/* Web: hızlı komutlar, günlük hak ve yazma alanı kartın alt şeridinde (P3). */}
+          {/* Web: günlük hak ve yazma alanı kartın alt şeridinde (P3). */}
           <div className="relative hidden flex-none flex-col gap-[12px] border-t border-[var(--track)] px-[18px] pb-[18px] pt-[14px] lg:flex">
-            {showPrompts || chat.usage ? (
-              <div className="flex flex-wrap items-center justify-between gap-[8px]">
-                {showPrompts ? <div className="flex flex-wrap gap-[8px]">{promptChips("tint")}</div> : <span />}
-                {isDesktop ? <UsageNote usage={chat.usage} id={usageId} className="ml-auto" /> : null}
-              </div>
-            ) : null}
+            {isDesktop ? <UsageNote usage={chat.usage} id={usageId} className="self-end" /> : null}
             {isDesktop ? composer : null}
           </div>
         </section>

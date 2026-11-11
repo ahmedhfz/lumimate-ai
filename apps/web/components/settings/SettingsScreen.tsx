@@ -15,7 +15,8 @@ import { aiTabQueryValue, normalizeSettingsTab, type PreferenceKey, type Setting
 import { useMemories, usePreferences } from "./use-settings-data";
 
 // Ayarlar ekranı: Genel | AI sekmeleri (URL ?tab=), paneller (profil, kayıtlı bilgiler, AI tercihi, çıkış).
-// Düzen: sayfa <768 P2 (mobil), ≥768 P3 (web, iki kolon); paneller Sheet'in kırılımında (<1024 alttan, ≥1024 diyalog).
+// Düzen: her genişlikte tek kolon; geniş ekranda içerik en fazla 720 px (ayar satırları uzayıp dağılmasın).
+// Paneller Sheet'in kırılımında (<1024 alttan, ≥1024 diyalog).
 
 type OpenSheet = "profile" | "memory" | "preference" | "logout" | null;
 
@@ -101,46 +102,49 @@ export function SettingsScreen() {
   return (
     // <1024: son satırlar (Çıkış yap) sayfa sonundayken toast'ın altında kalmasın. Toast alt nav'ın üstünde (98 px +
     // güvenli alan) ve ≈56–66 px yüksek; kabuğun alt payı 132 px. Ek 56 px ile en alttaki satır toast'ın üstüne çıkar.
-    <main aria-labelledby="settings-title" className="flex min-w-0 flex-col max-lg:pb-[56px]">
-      <header className="lm-rise flex flex-wrap items-end justify-between gap-x-[20px] gap-y-[12px]">
-        <h1 id="settings-title" className="lm-h1 min-w-0">
-          Ayarlar
-        </h1>
-        <SegmentedControl<SettingsTab>
-          label="Ayar bölümü"
-          surface="glass"
-          options={tabOptions}
-          value={tab}
-          onChange={changeTab}
-          className="w-[156px] flex-none md:w-[176px]"
-        />
-      </header>
+    // Ortam ışığı main'in tam genişliğine yayılır (720 px'lik kolonda sağ kenarda kesiliyordu); içerik kolonu içeridedir.
+    <main aria-labelledby="settings-title" data-mood="settings" className="lm-ambient w-full min-w-0 max-lg:pb-[56px]">
+      <div className="flex min-w-0 max-w-[720px] flex-col">
+        <header className="lm-rise flex flex-wrap items-end justify-between gap-x-[20px] gap-y-[12px]">
+          <h1 id="settings-title" className="lm-h1 min-w-0">
+            Ayarlar
+          </h1>
+          <SegmentedControl<SettingsTab>
+            label="Ayar bölümü"
+            surface="glass"
+            options={tabOptions}
+            value={tab}
+            onChange={changeTab}
+            className="w-[156px] flex-none md:w-[176px]"
+          />
+        </header>
 
-      {/* Sekme değişince içerik yeniden bağlanır; giriş animasyonu prototipteki gibi yeniden oynar. */}
-      <div key={tab} className="min-w-0">
-        {tab === "general" ? (
-          <GeneralSettings
-            onOpenProfile={() => setSheet("profile")}
-            profileCardRef={profileCardRef}
-            onOpenLogout={() => setSheet("logout")}
-            onResetSettings={handleResetSettings}
-            onReplayIntros={() => void handleReplayIntros()}
-            replayPending={replayPending}
-          />
-        ) : (
-          <AiSettings
-            memories={memories}
-            preferences={preferences}
-            onOpenMemory={(focusAdd = false) => {
-              setMemoryFocusAdd(focusAdd);
-              setSheet("memory");
-            }}
-            onOpenPreference={(key) => {
-              setPrefKey(key);
-              setSheet("preference");
-            }}
-          />
-        )}
+        {/* Sekme değişince içerik yeniden bağlanır; giriş animasyonu prototipteki gibi yeniden oynar. */}
+        <div key={tab} className="min-w-0">
+          {tab === "general" ? (
+            <GeneralSettings
+              onOpenProfile={() => setSheet("profile")}
+              profileCardRef={profileCardRef}
+              onOpenLogout={() => setSheet("logout")}
+              onResetSettings={handleResetSettings}
+              onReplayIntros={() => void handleReplayIntros()}
+              replayPending={replayPending}
+            />
+          ) : (
+            <AiSettings
+              memories={memories}
+              preferences={preferences}
+              onOpenMemory={(focusAdd = false) => {
+                setMemoryFocusAdd(focusAdd);
+                setSheet("memory");
+              }}
+              onOpenPreference={(key) => {
+                setPrefKey(key);
+                setSheet("preference");
+              }}
+            />
+          )}
+        </div>
       </div>
 
       <ProfileSheet open={sheet === "profile"} onClose={closeSheet} onEditPersonal={handleEditPersonal} />

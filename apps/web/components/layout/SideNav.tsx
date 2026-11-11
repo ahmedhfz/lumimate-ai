@@ -16,7 +16,7 @@ import styles from "./shell.module.css";
 
 const MARGIN = 32;
 const ICON = 20;
-const ROW_H = 48;
+const ROW_H = 44;
 const ROW_GAP = 4;
 
 type Geometry = { w: number; h: number; rects: GooRect[]; icons: { x: number; y: number }[] };
@@ -26,10 +26,10 @@ function defaultGeometry(): Geometry {
   const rects: GooRect[] = [];
   const icons: { x: number; y: number }[] = [];
   for (let i = 0; i < dashboardNavItems.length; i++) {
-    rects.push({ x: 0, y: i * (ROW_H + ROW_GAP), w: 225, h: ROW_H });
-    icons.push({ x: 14, y: i * (ROW_H + ROW_GAP) + (ROW_H - ICON) / 2 });
+    rects.push({ x: 0, y: i * (ROW_H + ROW_GAP), w: 232, h: ROW_H });
+    icons.push({ x: 12, y: i * (ROW_H + ROW_GAP) + (ROW_H - ICON) / 2 });
   }
-  return { w: 225, h: dashboardNavItems.length * (ROW_H + ROW_GAP) - ROW_GAP, rects, icons };
+  return { w: 232, h: dashboardNavItems.length * (ROW_H + ROW_GAP) - ROW_GAP, rects, icons };
 }
 
 const icons = dashboardNavItems.map((item) => item.icon);
@@ -117,7 +117,7 @@ export function SideNav({ activeIndex }: { activeIndex: number }) {
         const icon = row.firstElementChild as HTMLElement | null;
         rects.push({ x: row.offsetLeft, y: row.offsetTop, w: row.offsetWidth, h: row.offsetHeight });
         iconPositions.push({
-          x: row.offsetLeft + (icon ? icon.offsetLeft : 14),
+          x: row.offsetLeft + (icon ? icon.offsetLeft : 12),
           y: row.offsetTop + (icon ? icon.offsetTop : (row.offsetHeight - ICON) / 2),
         });
       });

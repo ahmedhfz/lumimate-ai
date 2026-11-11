@@ -90,18 +90,18 @@ function isApplePlatform() {
 // hidrasyon gecikince görünmesin).
 const getPlatformServerSnapshot = () => null;
 
-/** Web (≥1024) sağ üst "Ara ⌘K" (P3 .lm-search): komut paletini açar. Kısayol Apple'da ⌘K, diğerlerinde Ctrl K. */
+/** Web (≥1024) kenar rayındaki "Ara ⌘K": komut paletini açar. Kısayol Apple'da ⌘K, diğerlerinde Ctrl K. */
 export function SearchButton({ onOpen }: { onOpen: () => void }) {
   const apple = useSyncExternalStore<boolean | null>(noopSubscribe, isApplePlatform, getPlatformServerSnapshot);
   return (
     <button
       type="button"
-      className={cn("glass-control lm-hv", styles.search)}
+      className={styles.search}
       aria-haspopup="dialog"
       aria-keyshortcuts="Control+K Meta+K"
       onClick={onOpen}
     >
-      <SolarIcon name="magnifier" size={18} />
+      <SolarIcon name="magnifier" size={16} />
       <span className={styles.searchLabel}>Ara</span>
       {apple === null ? null : (
         <span className="lm-kbd" aria-hidden="true">

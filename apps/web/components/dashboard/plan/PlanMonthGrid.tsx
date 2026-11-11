@@ -22,33 +22,47 @@ type PlanMonthGridProps = {
   style?: CSSProperties;
 };
 
-// Ay takvimi. <768 P2: 44 px hücre, görev varsa tek nokta. ≥768 P3: 96 px hücre, görev renk noktaları ve
-// "N görev" / "Tamamlandı". Aynı DOM; görünüm CSS ile değişir.
+// Ay takvimi. <768: zeminde serbest ızgara, 48 px hücre; görevli günün altında küçük bir cam tüp (sıvı genişliği o günün
+// yükü, ayın en yoğun gününe oranla; koyu kısım tamamlananlar: hafta şişelerinin küçük karşılığı). ≥768: cam kartta ince
+// çizgili ızgara, 96 px hücre, görev renk noktaları ve "N görev" / "Tamamlandı". Aynı DOM; görünüm CSS ile değişir (kart
+// yüzeyi ayrı bir katmandır, telefonda gizli).
 export function PlanMonthGrid({ cells, selectedKey, todayKey, title, nav, onSelect, style }: PlanMonthGridProps) {
   const { containerRef, onKeyDown } = useDayRoving<HTMLDivElement>({ selectedKey, onSelect, mode: "month" });
+  // Tüp ölçeği: ayın en yoğun günü (en az 4 görev; tek görevli günler dolu tüp gibi görünmesin).
+  const busiest = Math.max(4, ...cells.map((day) => day?.tasks?.length ?? 0));
 
   return (
-    <section aria-label={`${title} takvimi`} className={cn("glass-card lm-rise", styles.month)} style={style}>
-      <div className={cn(styles.cardHead, styles.monthHead)}>
+    <section aria-label={`${title} takvimi`} className={cn("lm-rise", styles.month)} style={style}>
+      <div aria-hidden="true" className={cn("glass-card", styles.monthSurface)} />
+      <div className={cn(styles.cardHead, styles.monthHead, styles.monthBody)}>
         <h2 className="lm-h2" aria-live="polite">
           {title}
         </h2>
         {nav}
       </div>
-      <div aria-hidden="true" className={styles.monthWeekdays}>
+      <div aria-hidden="true" className={cn(styles.monthWeekdays, styles.monthBody)}>
         {monthWeekdayLabels.map((label) => (
           <span key={label} className={styles.monthWd}>
             {label}
           </span>
         ))}
       </div>
-      <div ref={containerRef} role="radiogroup" aria-label={title} onKeyDown={onKeyDown} className={styles.monthDays}>
+      <div
+        ref={containerRef}
+        role="radiogroup"
+        aria-label={title}
+        onKeyDown={onKeyDown}
+        className={cn(styles.monthDays, styles.monthBody)}
+      >
         {cells.map((day, index) => {
           if (!day) return <span key={`blank-${index}`} aria-hidden="true" />;
           const on = day.key === selectedKey;
           const today = day.key === todayKey;
           const tasks = day.tasks ?? [];
-          const allDone = tasks.length > 0 && tasks.every((task) => task.status === "done");
+          const doneCount = tasks.filter((task) => task.status === "done").length;
+          const allDone = tasks.length > 0 && doneCount === tasks.length;
+          // Tek görev de görünür kalsın diye en az %30.
+          const level = Math.max(30, Math.min(100, (tasks.length / busiest) * 100));
           return (
             <button
               key={day.key}
@@ -64,14 +78,22 @@ export function PlanMonthGrid({ cells, selectedKey, todayKey, title, nav, onSele
               <span className={styles.cellNum}>{dayNumber(day.key)}</span>
               {tasks.length > 0 ? (
                 <>
-                  <span aria-hidden="true" className={styles.cellDot} />
+                  <span aria-hidden="true" className={styles.cellTube}>
+                    <span className={cn("lm-liquid", styles.cellTubeFill)} data-tone="soft" style={{ width: `${level}%` }} />
+                    <span
+                      className={cn("lm-liquid", styles.cellTubeFill)}
+                      data-tone="pri"
+                      style={{ width: `${(level * doneCount) / tasks.length}%` }}
+                    />
+                  </span>
                   <span aria-hidden="true" className={styles.cellEvents}>
                     <span className={styles.cellColorDots}>
                       {tasks.slice(0, MAX_COLOR_DOTS).map((task) => (
                         <span
                           key={task.id}
                           className={styles.cellColorDot}
-                          style={{ background: dotColor(task.status === "done", on, taskHex(task)) }}
+                          // Tamamlanan görevin noktası sönük.
+                          style={{ background: task.status === "done" ? "var(--ink3)" : taskHex(task) }}
                         />
                       ))}
                     </span>
@@ -85,10 +107,4 @@ export function PlanMonthGrid({ cells, selectedKey, todayKey, title, nav, onSele
       </div>
     </section>
   );
-}
-
-// P3: tamamlanan görev noktası sönük; seçili (dolu birincil) hücrede noktalar zemin rengine göre açılır.
-function dotColor(done: boolean, selected: boolean, hex: string) {
-  if (selected) return done ? "rgba(255, 255, 255, 0.55)" : "var(--on-pri)";
-  return done ? "var(--ink2)" : hex;
 }

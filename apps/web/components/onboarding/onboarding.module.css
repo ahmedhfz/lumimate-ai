@@ -86,6 +86,12 @@
   filter: blur(60px);
 }
 
+/* Akışa özel ortam ışığı (globals.css .lm-ambient + data-mood): her tanıtım, tanıttığı sayfanın rengini taşır. */
+.blobs > .ambient {
+  position: absolute;
+  inset: 0;
+}
+
 @media (min-width: 768px) {
   .blob1 {
     left: -6%;
@@ -162,16 +168,28 @@
 .segs {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
+/* Her soru bir cam boncuk (lm-vessel): geçilen ve içinde bulunulan soru sıvıyla dolar, içinde bulunulan biraz büyür. */
 .seg {
   display: block;
-  height: 6px;
+  width: 12px;
+  height: 12px;
   border-radius: 999px;
-  transition:
-    width 520ms var(--ease-spring),
-    background-color 320ms ease;
+  transition: transform 520ms var(--ease-spring);
+}
+
+.seg[data-current="true"] {
+  transform: scale(1.34);
+}
+
+.segFill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transition: height 520ms var(--ease-premium);
 }
 
 /* --- Başlık bloğu ----------------------------------------------------------- */
@@ -329,7 +347,7 @@
 .primary {
   width: 100%;
   height: 56px;
-  border-radius: 999px;
+  border-radius: 18px;
 }
 
 .dual {
@@ -345,7 +363,7 @@
 .first {
   flex: 1.3;
   height: 56px;
-  border-radius: 999px;
+  border-radius: 18px;
 }
 
 .error {
@@ -357,29 +375,86 @@
   color: var(--rose-text);
 }
 
-/* --- Küre (karşılama, tanışma sonu) ve özet işareti ------------------------- */
+/* --- Küre (karşılama, tanışma sonu) ve özet işareti -------------------------
+   Lumi'nin küresi cam bir kürenin içinde durur (Asistan'ın boş sohbet karşılamasıyla aynı kap): cam gövde lm-vessel,
+   üstte iç parlama, dipte iç gölge, altında zemine düşen yumuşak gölge. */
 .orb {
   position: relative;
-  width: 184px;
-  height: 184px;
+  width: 208px;
+  height: 224px;
   flex: none;
 }
 
 .orbGlow {
   position: absolute;
-  inset: -30px;
+  left: -30px;
+  right: -30px;
+  top: -30px;
+  height: 268px;
   border-radius: 999px;
-  background: radial-gradient(circle, rgba(109, 74, 255, 0.42) 0%, rgba(78, 141, 247, 0.18) 45%, rgba(78, 141, 247, 0) 70%);
+  background: radial-gradient(circle, rgba(109, 74, 255, 0.36) 0%, rgba(78, 141, 247, 0.16) 45%, rgba(78, 141, 247, 0) 70%);
+}
+
+.orbGlobe {
+  display: grid;
+  place-items: center;
+  width: 208px;
+  height: 208px;
+  border-radius: 999px;
+  box-shadow:
+    inset 0 0 0 1px rgba(23, 19, 58, 0.06),
+    inset 0 16px 24px -16px rgba(255, 255, 255, 0.95),
+    inset 0 -28px 36px -24px rgba(38, 24, 110, 0.24),
+    0 22px 30px -22px rgba(38, 24, 110, 0.45);
+}
+
+/* Camın sol üstündeki parlama. */
+.orbGlobe::after,
+.summaryGlobe::after {
+  content: "";
+  position: absolute;
+  left: 17%;
+  top: 13%;
+  width: 23%;
+  height: 6%;
+  border-radius: 999px;
+  background: var(--vessel-shine);
+  transform: rotate(-36deg);
+}
+
+:global(html[data-appearance="Karanlık"]) .orbGlobe,
+:global(html[data-appearance="Karanlık"]) .summaryGlobe {
+  box-shadow:
+    inset 0 16px 24px -16px rgba(255, 255, 255, 0.16),
+    inset 0 -28px 36px -24px rgba(0, 0, 0, 0.5),
+    0 22px 30px -22px rgba(0, 0, 0, 0.7);
+}
+
+/* Kürenin zemine düşen yumuşak gölgesi. */
+.orbFloor {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 124px;
+  height: 12px;
+  margin-left: -62px;
+  border-radius: 999px;
+  background: radial-gradient(closest-side, rgba(38, 24, 110, 0.22), transparent);
+}
+
+:global(html[data-appearance="Karanlık"]) .orbFloor {
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), transparent);
 }
 
 .orbBall {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  width: 148px;
+  height: 148px;
   border-radius: 999px;
   overflow: hidden;
   background: #6d4aff;
   box-shadow:
-    0 34px 60px -22px rgba(109, 74, 255, 0.75),
+    0 22px 34px -18px rgba(109, 74, 255, 0.7),
     inset 0 2px 0 rgba(255, 255, 255, 0.6);
 }
 
@@ -388,7 +463,7 @@
 }
 
 .orbSpin {
-  inset: -46px;
+  inset: -38px;
   background: conic-gradient(from 0deg, #6d4aff, #4e8df7, #f06aa6, #f6a23a, #8670ff, #6d4aff);
   filter: blur(22px);
 }
@@ -422,7 +497,7 @@
 .confetti {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 104px;
   width: 0;
   height: 0;
 }
@@ -434,34 +509,51 @@
   border-radius: 3px;
 }
 
+/* Tanıtım sonu ("Her şey hazır"): cam küre sıvıyla dolar, işaret sıvının içinde belirir. Dalga animasyonu satır
+   içi stilde (global keyframe). */
 .summary {
   position: relative;
-  width: 168px;
-  height: 168px;
+  width: 156px;
+  height: 172px;
   flex: none;
-  display: grid;
-  place-items: center;
 }
 
-.summaryRipple {
-  position: absolute;
-  inset: 24px;
+.summaryGlobe {
+  display: block;
+  width: 156px;
+  height: 156px;
   border-radius: 999px;
-  border: 2px solid var(--pri);
+  box-shadow:
+    inset 0 0 0 1px rgba(23, 19, 58, 0.06),
+    inset 0 14px 20px -14px rgba(255, 255, 255, 0.95),
+    inset 0 -22px 30px -20px rgba(38, 24, 110, 0.24),
+    0 20px 28px -20px rgba(38, 24, 110, 0.45);
+}
+
+.summaryLiquid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transition: height 1200ms var(--ease-premium);
+}
+
+.summaryWave {
+  position: absolute;
+  left: 0;
+  top: -6px;
+  width: 256px;
+  height: 12px;
+  fill: var(--liq-a);
 }
 
 .summaryTick {
-  position: relative;
-  width: 120px;
-  height: 120px;
-  border-radius: 999px;
+  position: absolute;
+  inset: 12% 0 0;
   display: grid;
   place-items: center;
-  background: var(--pri);
-  color: var(--on-pri);
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.45),
-    0 28px 50px -20px rgba(109, 74, 255, 0.9);
+  color: #ffffff;
+  filter: drop-shadow(0 2px 5px rgba(38, 24, 110, 0.4));
 }
 
 /* --- Cinsiyet: avatarlar ------------------------------------------------------ */
@@ -756,6 +848,7 @@
   transition: top 560ms var(--ease-spring);
 }
 
+/* Cetvel bir cam tüptür (cam kap malzemesi): sıvı, okuma çizgisine kadar dolar; çizgiler sıvının üstünde okunur. */
 .hRuler {
   position: absolute;
   right: 0;
@@ -764,6 +857,33 @@
   width: 92px;
   border-radius: 26px;
   overflow: hidden;
+  border: 1px solid var(--vessel-edge);
+  background: var(--vessel-bg);
+  box-shadow: var(--vessel-shadow);
+}
+
+.hLiquid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  opacity: 0.6;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.6);
+  transition: top 560ms var(--ease-spring);
+}
+
+:global(html[data-appearance="Karanlık"]) .hLiquid {
+  opacity: 0.34;
+}
+
+.hShine {
+  position: absolute;
+  right: 8px;
+  top: 18px;
+  width: 4px;
+  height: 56px;
+  border-radius: 999px;
+  background: var(--vessel-shine);
 }
 
 .hRulerMask {
@@ -852,6 +972,19 @@
   inset: 0;
   border-radius: 28px;
   overflow: hidden;
+  border: 1px solid var(--vessel-edge);
+  background: var(--vessel-bg);
+  box-shadow: var(--vessel-shadow);
+}
+
+.wShine {
+  position: absolute;
+  left: 28px;
+  top: 6px;
+  width: 64px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--vessel-shine);
 }
 
 .wRulerMask {
@@ -972,6 +1105,15 @@
     opacity 320ms ease;
 }
 
+/* Sıralı düzeyde (ör. hareketlilik) satırın solundaki küçük cam şişe. */
+.rowVial {
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  display: block;
+  margin-top: -14px;
+}
+
 .rowTick {
   position: absolute;
   right: 14px;
@@ -1017,82 +1159,77 @@
 }
 
 /* --- Beslenme sonucu ------------------------------------------------------------- */
-.macros {
-  margin-top: 30px;
+/* Beslenme ekranının kapları (components/nutrition/vessels.tsx): solda kalori halkası, sağında üç makro şişesi. */
+.goalHero {
   width: 100%;
-  max-width: 460px;
+  max-width: 440px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.goalVials {
+  flex: 1;
+  min-width: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  text-align: left;
+  gap: 4px;
+}
+
+.goalVialCol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  text-align: center;
 }
 
 .macroName {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.macroName > span:last-child {
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
+  margin-top: 8px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
 }
 
 .macroValue {
   display: block;
-  margin-top: 4px;
-  font-size: 20px;
-  line-height: 26px;
+  white-space: nowrap;
+  font-size: 17px;
+  line-height: 22px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.005em;
 }
 
 .macroUnit {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
 }
 
-.macroTrack {
-  display: block;
-  margin-top: 8px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--track);
-  overflow: hidden;
-}
-
-.macroFill {
-  display: block;
-  height: 6px;
-  border-radius: 999px;
-  transition: width 1200ms var(--ease-premium);
-}
-
-/* Dar ekranda "Karbonhidrat" üçte bir kolona sığsın: aralık daralır, ad caption (12/16) olur. */
 @media (max-width: 359px) {
-  .macros {
+  .goalHero {
     gap: 8px;
   }
-
-  .macroName {
-    gap: 4px;
-  }
-
-  .macroName > span:last-child {
-    font-size: 12px;
-    line-height: 16px;
-  }
 }
 
-/* Alt boşluk: kısa ekranda satır yapışkan alt butonların hemen üstüne yapışmaz. */
+/* Su hedefi: küçük su bardağı ve değer. Alt boşluk: kısa ekranda satır yapışkan alt butonlara yapışmaz. */
 .water {
-  margin: 26px 0 8px;
+  margin: 24px 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   font-size: 13px;
   line-height: 18px;
   font-weight: 500;
+}
+
+.waterGlass {
+  flex: none;
 }
 
 .goalRows {
@@ -1216,12 +1353,8 @@
     line-height: 18px;
   }
 
-  .macros {
-    margin-top: 20px;
-  }
-
   .water {
-    margin-top: 16px;
+    margin-top: 14px;
   }
 }
 

@@ -7,7 +7,7 @@ import styles from "./nutrition.module.css";
 
 const STEP_MS = 1800;
 
-/** Analiz sürerken kadrajın içinden geçen tarama ışığı ve pırıltılar (dekoratif). */
+/** Analiz sürerken kadrajın içinden geçen tarama ışığı (dekoratif). */
 export function AnalyzingFrame({ className }: { className: string }) {
   return (
     <div aria-hidden="true" className={cn(styles.camFrame, styles.analyzeFrame, className)}>
@@ -18,10 +18,6 @@ export function AnalyzingFrame({ className }: { className: string }) {
       <div className={styles.analyzeSweep}>
         <i />
       </div>
-      <b className={styles.analyzeSpark} style={{ left: "18%", top: "26%" }} />
-      <b className={styles.analyzeSpark} style={{ left: "72%", top: "18%", animationDelay: "0.5s" }} />
-      <b className={styles.analyzeSpark} style={{ left: "60%", top: "68%", animationDelay: "1s" }} />
-      <b className={styles.analyzeSpark} style={{ left: "28%", top: "78%", animationDelay: "1.4s" }} />
     </div>
   );
 }
@@ -34,7 +30,7 @@ const TONE = {
   dark: {
     card: cn(
       styles.camGlass,
-      "absolute inset-x-3 bottom-[calc(16px+env(safe-area-inset-bottom,0px))] mx-auto max-w-[440px] rounded-[26px] px-4 pb-4 pt-[14px]",
+      "absolute inset-x-3 bottom-[calc(16px+env(safe-area-inset-bottom,0px))] mx-auto max-w-[440px] rounded-[22px] px-4 pb-4 pt-[14px]",
     ),
     row: "gap-[14px]",
     step: "text-lm-headline",
@@ -44,7 +40,7 @@ const TONE = {
   // Adım 15/21: iki satır (42 px) küre ve Vazgeç'in 44 px satırına sığar; adım değişince kart büyüyüp altındakileri
   // kaydırmaz. 320 px'te uzun adım iki satıra iner; tek sözcük sığmazsa (ör. "Rahat" yoğunluk) kesilmez, bölünür.
   light: {
-    card: "glass-tint rounded-[20px] px-[14px] pb-[14px] pt-3",
+    card: "glass-tint rounded-[16px] px-[14px] pb-[14px] pt-3",
     row: "gap-3",
     step: "text-lm-body [overflow-wrap:anywhere]",
     detail: "lm-mut line-clamp-2 [overflow-wrap:anywhere]",
@@ -60,7 +56,7 @@ type AnalyzingCardProps = {
 };
 
 /**
- * Analiz kartı: dönen Lumi küresi, adım adım ilerleyen metin ve belirsiz ilerleme çubuğu. Adımlar son adımda durur
+ * Analiz kartı: adım adım dolan cam küre ("cam kap + sıvı" dili), adım adım ilerleyen metin ve belirsiz ilerleme çubuğu. Adımlar son adımda durur
  * (döngüye girmez). Açılınca odak "Vazgeç"e gelir (tetikleyen düğme ya da kutu kalkar/salt okunur olur). Ekran okuyucuya
  * yalnız ilk adım bir kez duyurulur: durum bölgesi boş çizilir, metin bir kare sonra yazılır (bölgeyle aynı anda eklenen
  * metni bazı ekran okuyucular okumaz); değişen adımlar her 1,8 sn'de bir okunmasın diye gizlidir.
@@ -70,6 +66,9 @@ export function AnalyzingCard({ steps, detail, onCancel, tone = "dark" }: Analyz
   const [announced, setAnnounced] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const look = TONE[tone];
+  // Kürenin sıvı seviyesi adımı izler: boş başlar (announced bir kare sonra true), ilk adımda %40, son adımda %80; tek
+  // adımlı beklemede (barkod araması) %60. Hiç tam dolmaz: iş bitince kart sonuçla değişir.
+  const level = !announced ? 0 : steps.length < 2 ? 60 : 40 + (index / (steps.length - 1)) * 40;
 
   useEffect(() => {
     cancelRef.current?.focus({ preventScroll: true });
@@ -86,8 +85,12 @@ export function AnalyzingCard({ steps, detail, onCancel, tone = "dark" }: Analyz
   return (
     <div className={cn(look.card, "lm-rise")}>
       <div className={cn("flex items-center", look.row)}>
-        <span aria-hidden="true" className={styles.analyzeOrb}>
-          <span />
+        <span aria-hidden="true" className={cn("lm-vessel", styles.analyzeOrb, tone === "dark" && styles.analyzeOrbDark)}>
+          <span className={cn("lm-liquid", styles.analyzeLiquid)} data-tone="pri" style={{ height: `${level}%` }}>
+            <svg className={styles.analyzeWave} viewBox="0 0 128 12" width="128" height="12">
+              <path d="M0 6 Q 16 0 32 6 T 64 6 T 96 6 T 128 6 V 12 H 0 Z" />
+            </svg>
+          </span>
         </span>
         <div className="min-w-0 flex-1">
           <p role="status" className="sr-only">

@@ -38,7 +38,8 @@ export type IntroStep =
 export type IntroEnd = "meet" | "summary" | "result" | null;
 
 export type ChoiceOption = { value: string; label: string; description?: string };
-export type ChoiceDef = { question: string; options: ChoiceOption[] };
+/** scale: seçenekler azdan çoğa sıralı bir düzeydir (ör. hareketlilik); satırlar düzeyi küçük bir cam şişeyle gösterir. */
+export type ChoiceDef = { question: string; options: ChoiceOption[]; scale?: boolean };
 
 const FLOW_LABELS: Record<FlowKey, string> = {
   welcome: "Tanışalım",
@@ -98,11 +99,16 @@ export const CHOICES: Record<ChoiceKey, ChoiceDef> = {
     options: prefOptions("planningStyle", planningStyleOptions, planningDescriptions),
   },
   motivationDriver: { question: questionOf("motivationDriver"), options: prefOptions("motivationDriver", motivationDriverOptions) },
-  proactivityLevel: { question: questionOf("proactivityLevel"), options: prefOptions("proactivityLevel", proactivityLevelOptions) },
+  proactivityLevel: {
+    question: questionOf("proactivityLevel"),
+    options: prefOptions("proactivityLevel", proactivityLevelOptions),
+    scale: true,
+  },
   supportStyle: { question: questionOf("supportStyle"), options: prefOptions("supportStyle", supportStyleOptions) },
   goal: { question: "Hedefin ne?", options: GOAL_OPTIONS },
   activity: {
     question: "Ne kadar hareketlisin?",
+    scale: true,
     options: NUTRITION_ACTIVITY_LEVELS.map((value) => ({
       value,
       label: ACTIVITY_LABELS[value].label,

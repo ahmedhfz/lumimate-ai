@@ -6,7 +6,7 @@ type AvatarProps = {
   initials: string;
   /** Çap (px). Üst bar 44, profil kartı 56, profil paneli 72. */
   size?: number;
-  /** primary = dolu mor (profil), glass = kontrol camı (üst bar), tint = cam kart içinde. */
+  /** primary = yumuşak lila zemin, mor harf (profil), glass = kontrol camı (üst bar), tint = cam kart içinde. */
   tone?: "primary" | "glass" | "tint";
   className?: string;
   style?: CSSProperties;
@@ -32,7 +32,7 @@ export function Avatar({ initials, size = 44, tone = "primary", className, style
       aria-hidden="true"
       className={cn(
         "grid flex-none select-none place-items-center rounded-full leading-none",
-        tone === "primary" && "bg-[var(--pri)] text-[var(--on-pri)] shadow-[0_12px_24px_-10px_rgba(109,74,255,0.8)]",
+        tone === "primary" && "bg-[var(--pri-soft)] text-[var(--pri-text)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--pri)_18%,transparent)]",
         tone === "glass" && "glass-control text-[var(--ink)]",
         tone === "tint" && "glass-tint text-[var(--ink)]",
         className,

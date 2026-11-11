@@ -12,27 +12,27 @@ import {
 } from "@/components/dashboard/today/today-model";
 import styles from "@/components/dashboard/today/today.module.css";
 import { cn } from "@/lib/utils";
-import { FlowNodeButton, flowCardFrame, flowCardLabel } from "./flow-visuals";
+import { FlowNodeButton, FlowTube, flowCardLabel, flowLabelClass, flowLabelColor } from "./flow-visuals";
 
-// P3 masaüstü yatay dalga (prototip geometrisi, 1036×560): 5 düğüm yuvası, kartlar sırayla üstte ve altta.
+// Masaüstü yatay dalga (prototip geometrisi, 1036×560): 5 düğüm yuvası, etiketler sırayla üstte ve altta. Yol, içinden
+// sıvı akan cam bir tüptür (FlowTube); düğümler cam küreler. Etiketler kart değil: zeminde ortalı yazı, düğüme ince bir
+// çizgiyle bağlı.
 const PATH =
   "M 0 260 C 96 260 108 204 178 204 C 256 204 300 340 378 340 C 456 340 496 204 574 204 C 652 204 690 340 770 340 C 848 340 878 204 932 204 C 976 204 988 260 1036 260";
 const FX = [178, 378, 574, 770, 931];
 const FY = [204, 340, 204, 340, 204];
 const FPROG = [0.17, 0.36, 0.55, 0.74, 0.9];
+// Etiketler sadeleşince (ikon kutusu yok, başlık en fazla iki satır) üstte ve altta boş kalan pay kırpılır:
+// çizim LIFT kadar yukarı alınır, alan 560 yerine STAGE_H yüksekliğindedir. Dalganın biçimi aynıdır.
+const LIFT = 24;
+const STAGE_H = 488;
 
-const cardBox: Record<FlowState, { bg: string; fg: string }> = {
-  done: { bg: "rgba(109, 74, 255, 0.14)", fg: "var(--pri-text)" },
-  current: { bg: "var(--help-soft)", fg: "var(--help-text)" },
-  upcoming: { bg: "var(--track)", fg: "var(--ink2)" },
-  target: { bg: "rgba(246, 162, 58, 0.2)", fg: "var(--warn-text)" },
-};
-
+// Bağlantı çizgisi: ince ve sakin; yalnız odak ve hedef kendi renginde.
 const connector: Record<FlowState, { color: string; opacity: number }> = {
-  done: { color: "var(--pri-text)", opacity: 0.45 },
-  current: { color: "#4E8DF7", opacity: 0.85 },
-  upcoming: { color: "var(--ink2)", opacity: 0.35 },
-  target: { color: "#F6A23A", opacity: 0.8 },
+  done: { color: "var(--ink)", opacity: 0.16 },
+  current: { color: "var(--help)", opacity: 0.7 },
+  upcoming: { color: "var(--ink)", opacity: 0.16 },
+  target: { color: "var(--warn)", opacity: 0.7 },
 };
 
 const WAVE_SLOTS = 5;
@@ -95,7 +95,7 @@ export function FlowWave({ wave, focusId, ready, nowMinutes, onOpenTask, onToggl
   return (
     // Kendi yatay kaydırması var: Gün Akışı'nın gün değiştiren kaydırması burada başlamaz.
     <div className={styles.flowScroll} data-swipe-ignore="">
-      <div className={cn("relative mx-auto h-[560px] min-w-[620px] max-w-[1100px]", styles.flowWave)}>
+      <div className={cn("relative mx-auto min-w-[620px] max-w-[1100px]", styles.flowWave)} style={{ height: STAGE_H }}>
         <svg
           aria-hidden="true"
           width="100%"
@@ -103,56 +103,17 @@ export function FlowWave({ wave, focusId, ready, nowMinutes, onOpenTask, onToggl
           viewBox="0 0 1036 560"
           preserveAspectRatio="none"
           fill="none"
-          className={cn("absolute left-0 top-0 overflow-visible", styles.flowWaveSvg)}
+          className={cn("absolute left-0 overflow-visible", styles.flowWaveSvg)}
+          style={{ top: -LIFT }}
         >
-          <defs>
-            <linearGradient id={`${id}-done`} x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stopColor="#5A31E6" />
-              <stop offset="1" stopColor="#8670FF" />
-            </linearGradient>
-            <mask id={`${id}-mask`} maskUnits="userSpaceOnUse" x={-20} y={-20} width={1076} height={600}>
-              <path
-                d={PATH}
-                pathLength={1}
-                stroke="#FFFFFF"
-                strokeWidth={12}
-                fill="none"
-                className={styles.flowPathProgress}
-                style={{ strokeDasharray: `${doneFraction} 1` }}
-              />
-            </mask>
-          </defs>
-          <path d={PATH} strokeWidth={22} strokeLinecap="round" style={{ stroke: "var(--glass-border)" }} />
-          <path d={PATH} strokeWidth={10} strokeLinecap="round" style={{ stroke: "var(--track)" }} />
-          <path
+          <FlowTube
             d={PATH}
-            pathLength={1}
-            stroke="#4E8DF7"
-            strokeOpacity={0.6}
-            strokeWidth={10}
-            strokeLinecap="butt"
-            className={styles.flowPathCurrent}
-            style={{ strokeDasharray: `${currentFraction} 1` }}
-          />
-          <path
-            d={PATH}
-            pathLength={1}
-            stroke={`url(#${id}-done)`}
-            strokeWidth={10}
-            strokeLinecap="butt"
-            className={styles.flowPathProgress}
-            style={{ strokeDasharray: `${doneFraction} 1` }}
-          />
-          <path
-            d={PATH}
-            pathLength={1}
-            stroke="#FFFFFF"
-            strokeOpacity={0.85}
-            strokeWidth={3}
-            strokeLinecap="butt"
-            mask={`url(#${id}-mask)`}
-            className={styles.flowDash}
-            style={{ strokeDasharray: "0.012 0.048" }}
+            id={id}
+            doneFraction={doneFraction}
+            currentFraction={currentFraction}
+            axis="x"
+            width={1036}
+            height={560}
           />
         </svg>
 
@@ -171,74 +132,52 @@ export function FlowWave({ wave, focusId, ready, nowMinutes, onOpenTask, onToggl
           const isGoal = index === count - 1 && count > 1;
           const done = state === "done";
           const live = state === "current" && nowMinutes !== null && isTaskInProgress(task, nowMinutes);
-          const box = cardBox[state];
           const line = connector[state];
           const cardStyle: CSSProperties = {
             left: `clamp(0px, calc(${cx(index)} - var(--flow-card-w) / 2), calc(100% - var(--flow-card-w)))`,
-            ...(up ? { bottom: 416 } : { top: 400 }),
+            ...(up ? { bottom: STAGE_H - (144 - LIFT) } : { top: 400 - LIFT }),
             animation: `lmRise 700ms ${120 + index * 60}ms var(--ease-premium) backwards`,
-            ...flowCardFrame(state, true),
           };
           return (
             <div key={task.id}>
               <span
                 aria-hidden="true"
-                className="absolute h-[36px] w-0"
+                className="absolute h-[28px] w-0"
                 style={{
-                  left: `calc(${cx(index)} - 1px)`,
-                  top: up ? 144 : 364,
-                  borderLeft: `2px dashed ${line.color}`,
+                  left: `calc(${cx(index)} - 0.5px)`,
+                  top: (up ? 148 : 368) - LIFT,
+                  borderLeft: `1px solid ${line.color}`,
                   opacity: line.opacity,
                 }}
               />
               <button
                 type="button"
-                className="lm-hv absolute box-border w-[var(--flow-card-w)] rounded-[18px] bg-lm-tint p-[12px] text-left text-lm-ink"
+                className={cn(flowLabelClass, "w-[var(--flow-card-w)] px-[10px] py-[8px] text-center")}
                 aria-label={`${task.title}, ${flowCardLabel(task, state, isGoal, live)}, ${timeRangeLabel(task, "–")}${done ? ", tamamlandı" : ""}. Ayrıntıları aç`}
                 onClick={() => onOpenTask(task)}
                 style={cardStyle}
               >
-                {/* Başlık önde (üstünde etiket yok). Üstteki kartlar yukarı doğru büyür: başlık 3 satırla sınırlı ki kart
-                    haritanın dışına taşmasın. */}
+                {/* Başlık önde, altında durum etiketi ve saat; durumu düğüm zaten gösterir. Üstteki etiketler yukarı
+                    doğru büyür: başlık 2 satırla sınırlı ki haritanın dışına taşmasın (tam ad aria-label'da ve alttaki
+                    listede). */}
                 <span
-                  className="line-clamp-3 break-words text-lm-body font-semibold"
-                  style={{ textDecoration: done ? "line-through" : "none" }}
+                  className="line-clamp-2 break-words text-lm-body font-semibold"
+                  style={{ color: done ? "var(--ink2)" : undefined, textDecoration: done ? "line-through" : "none" }}
                 >
                   {task.title}
                 </span>
-                <span className="mt-[8px] flex items-center gap-[8px]">
-                  <span
-                    aria-hidden="true"
-                    className="grid h-[26px] w-[26px] flex-none place-items-center rounded-[8px]"
-                    style={{ background: box.bg, color: box.fg }}
-                  >
-                    {isGoal ? (
-                      <SolarIcon name="star" variant="bold" size={14} />
-                    ) : done ? (
-                      <SolarIcon name="check" size={16} />
-                    ) : (
-                      <SolarIcon name="clock-circle" size={14} />
-                    )}
+                <span className="mt-[4px] flex min-w-0 flex-col text-lm-caption">
+                  <span className="truncate font-medium" style={{ color: flowLabelColor[state] }}>
+                    {flowCardLabel(task, state, isGoal, live)}
                   </span>
-                  <span className="flex min-w-0 flex-col text-lm-caption">
-                    <span
-                      className="truncate font-medium"
-                      style={{
-                        color:
-                          state === "target" ? "var(--warn-text)" : state === "current" ? "var(--help-text)" : "var(--ink2)",
-                      }}
-                    >
-                      {flowCardLabel(task, state, isGoal, live)}
-                    </span>
-                    <span
-                      className="truncate"
-                      style={{
-                        fontWeight: state === "current" ? 600 : 500,
-                        color: state === "current" ? "var(--ink)" : "var(--ink2)",
-                      }}
-                    >
-                      {isGoal && done ? "Gün hedefi tamamlandı" : timeRangeLabel(task, "–")}
-                    </span>
+                  <span
+                    className="truncate"
+                    style={{
+                      fontWeight: state === "current" ? 600 : 500,
+                      color: state === "current" ? "var(--ink)" : "var(--ink2)",
+                    }}
+                  >
+                    {isGoal && done ? "Gün hedefi tamamlandı" : timeRangeLabel(task, "–")}
                   </span>
                 </span>
               </button>
@@ -247,7 +186,7 @@ export function FlowWave({ wave, focusId, ready, nowMinutes, onOpenTask, onToggl
                 state={state}
                 ripple={state === "current" || (state === "target" && index === focus)}
                 onToggle={onToggleTask}
-                style={{ left: `calc(${cx(index)} - 24px)`, top: FY[index] - 24 }}
+                style={{ left: `calc(${cx(index)} - 24px)`, top: FY[index] - 24 - LIFT }}
               />
               {/* Hedeften önce haritada yer almayan görevler: hedef düğümünün sağ altında özet (DOM'da hedeften sonra). */}
               {isGoal && wave.hiddenBeforeGoal > 0 ? (
@@ -263,7 +202,7 @@ export function FlowWave({ wave, focusId, ready, nowMinutes, onOpenTask, onToggl
   );
 }
 
-/** Haritanın dışında kalan görevlerin özeti (cam kart içinde iç yüzey; yolun altında, kartlarla çakışmaz). */
+/** Haritanın dışında kalan görevlerin özeti (durum etiketi; yolun altında, kartlarla çakışmaz). */
 function WaveNote({
   className,
   icon,
@@ -276,10 +215,10 @@ function WaveNote({
   return (
     <p
       className={cn(
-        "glass-tint lm-mut absolute top-[284px] m-0 inline-flex items-center gap-[6px] rounded-full px-[11px] py-[5px] text-lm-caption font-medium",
+        "glass-tint lm-mut absolute m-0 inline-flex items-center gap-[6px] rounded-full px-[11px] py-[5px] text-lm-caption font-medium",
         className,
       )}
-      style={{ animation: "lmRise 700ms 420ms var(--ease-premium) backwards" }}
+      style={{ top: 284 - LIFT, animation: "lmRise 700ms 420ms var(--ease-premium) backwards" }}
     >
       <SolarIcon name={icon} size={14} />
       {children}

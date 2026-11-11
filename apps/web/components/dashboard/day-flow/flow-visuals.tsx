@@ -5,43 +5,40 @@ import { SolarIcon } from "@/components/icons/solar";
 import { CountUp } from "@/components/dashboard/today/CountUp";
 import type { FlowState } from "@/components/dashboard/today/today-model";
 import styles from "@/components/dashboard/today/today.module.css";
+import { LiquidTube, type LiquidTone } from "@/components/ui/glass";
 import type { AppTask } from "@/lib/features/tasks/types";
 import { cn } from "@/lib/utils";
 
-// Gün Akışı düğüm ve kart görünümleri (P2/P3 nodeStyle, cards). Durum renkleri iki temada da aynı (prototip).
+// Gün Akışı'nın imza görseli "akan tüp": yol, içinden sıvı akan cam bir tüp; düğümler tüpün üstündeki cam kürelerdir.
+// Kürenin içindeki sıvı görevin durumunu söyler: tamamlanan dolu (mor), odaktaki yarı dolu ve dalgalı (mavi), sonraki
+// boş cam, günün hedefi amber cam (odaktaysa amber sıvı). Durum renkleri iki temada aynı.
 
-const nodeStyle: Record<FlowState, { background: string; border: string; color: string; boxShadow: string }> = {
-  done: {
-    background: "radial-gradient(circle at 32% 28%, #9C88FF 0%, #6D4AFF 55%, #4A2FD0 100%)",
-    border: "rgba(255, 255, 255, 0.7)",
-    color: "#FFFFFF",
-    boxShadow: "0 10px 22px -8px rgba(109, 74, 255, 0.8)",
-  },
-  current: {
-    background: "radial-gradient(circle at 32% 28%, #A8C9FF 0%, #4E8DF7 60%, #2F6BD6 100%)",
-    border: "rgba(255, 255, 255, 0.7)",
-    color: "#FFFFFF",
-    boxShadow: "0 10px 24px -8px rgba(78, 141, 247, 0.9)",
-  },
-  upcoming: {
-    background: "var(--glass-control)",
-    border: "var(--glass-border)",
-    color: "var(--ink2)",
-    boxShadow: "inset 0 1px 0 var(--glass-hi), 0 8px 18px -10px rgba(65, 40, 130, 0.5)",
-  },
-  target: {
-    background: "radial-gradient(circle at 32% 28%, #FFD9A0 0%, #F6A23A 60%, #D9861C 100%)",
-    border: "rgba(255, 255, 255, 0.7)",
-    color: "#17133A",
-    boxShadow: "0 10px 22px -8px rgba(246, 162, 58, 0.9)",
-  },
+const nodeLiquid: Record<FlowState, { tone: LiquidTone; level: number }> = {
+  done: { tone: "pri", level: 100 },
+  current: { tone: "help", level: 56 },
+  upcoming: { tone: "soft", level: 0 },
+  target: { tone: "warn", level: 0 },
 };
 
-function NodeIcon({ state }: { state: FlowState }) {
-  if (state === "done") return <SolarIcon name="check" variant="bold" size={20} className="relative" />;
-  if (state === "current") return <SolarIcon name="record" variant="bold" size={9} className="relative" />;
-  if (state === "target") return <SolarIcon name="star" variant="bold" size={19} className="relative" />;
-  return <SolarIcon name="clock-circle" size={18} className="relative" />;
+const WAVE_PATH = "M0 6 Q 16 0 32 6 T 64 6 T 96 6 T 128 6 V 12 H 0 Z";
+
+/** Cam küre: gövde, sıvı ve parlama (yalnız süs). active: odaktaki görev; hedef düğümü de yarıya kadar dolar. */
+function FlowSphere({ state, active = false, className }: { state: FlowState; active?: boolean; className?: string }) {
+  const liquid = nodeLiquid[state];
+  const level = state === "target" && active ? 56 : liquid.level;
+  const wavy = level > 0 && level < 100;
+  return (
+    <span aria-hidden="true" className={cn("lm-vessel", styles.flowNodeGlass, className)} data-state={state}>
+      <span className={cn("lm-liquid", styles.flowNodeLiquid)} data-tone={liquid.tone} style={{ height: `${level}%` }}>
+        {wavy ? (
+          <svg className="lm-tube-wave" viewBox="0 0 128 12" width="128" height="12">
+            <path d={WAVE_PATH} />
+          </svg>
+        ) : null}
+      </span>
+      <span className={styles.flowNodeShine} />
+    </span>
+  );
 }
 
 /** Yol üstündeki düğüm: dokununca görevi tamamlar / geri alır (aria-pressed). */
@@ -54,70 +51,39 @@ export function FlowNodeButton({
 }: {
   task: AppTask;
   state: FlowState;
-  /** Şu anki görevde (ve ilk açık görev hedefse) dalga halkaları. */
+  /** Odaktaki görevde (ve ilk açık görev hedefse) sıvı dalgalanır, çevresinde halka yayılır. */
   ripple: boolean;
   style: CSSProperties;
   onToggle: (task: AppTask) => void;
 }) {
   const done = state === "done";
-  const look = nodeStyle[state];
 
   return (
     <button
       type="button"
       className={styles.flowNode}
+      data-state={state}
       aria-pressed={done}
       aria-label={`${task.title}: ${done ? "tamamlandı, geri al" : "tamamla"}`}
       onClick={() => onToggle(task)}
-      style={{
-        background: look.background,
-        border: `1.5px solid ${look.border}`,
-        color: look.color,
-        boxShadow: look.boxShadow,
-        ...style,
-      }}
+      style={style}
     >
       {ripple ? (
         <>
-          <span
-            aria-hidden="true"
-            className={cn("absolute inset-[-2px] rounded-full border-2 border-[#4E8DF7]", styles.flowRipple)}
-          />
-          <span
-            aria-hidden="true"
-            className={cn("absolute inset-[-2px] rounded-full border-2 border-[#4E8DF7]", styles.flowRipple, styles.flowRippleLate)}
-          />
+          <span aria-hidden="true" className={styles.flowRipple} />
+          <span aria-hidden="true" className={cn(styles.flowRipple, styles.flowRippleLate)} />
         </>
       ) : null}
-      <span
-        aria-hidden="true"
-        className="absolute left-[8px] top-[5px] h-[9px] w-[16px] rounded-full bg-[rgba(255,255,255,0.55)]"
-        style={{ transform: "rotate(-25deg)" }}
-      />
-      <NodeIcon state={state} />
+      <FlowSphere state={state} active={ripple} />
+      {done ? <SolarIcon name="check" variant="bold" size={20} className="relative" /> : null}
+      {state === "target" ? <SolarIcon name="star" variant="bold" size={18} className="relative" /> : null}
     </button>
   );
 }
 
-/** Kart çerçevesi ve gölgesi (Şu an mavi, Hedef turuncu). */
-export function flowCardFrame(state: FlowState, web = false): CSSProperties {
-  if (state === "current") {
-    return {
-      border: "1.5px solid #4E8DF7",
-      boxShadow: web ? "0 14px 30px -14px rgba(78, 141, 247, 0.75)" : "0 12px 26px -12px rgba(78, 141, 247, 0.75)",
-    };
-  }
-  if (state === "target") {
-    return {
-      border: "1.5px solid #F6A23A",
-      boxShadow: web ? "0 14px 30px -14px rgba(246, 162, 58, 0.7)" : "0 12px 26px -12px rgba(246, 162, 58, 0.7)",
-    };
-  }
-  return {
-    border: "1px solid var(--glass-border)",
-    boxShadow: web ? "0 12px 26px -18px rgba(65, 40, 130, 0.5)" : "0 10px 22px -16px rgba(65, 40, 130, 0.5)",
-  };
-}
+/** Etiket düğmesinin ortak sınıfı: kart değil, zeminde duran yazı; üstüne gelince hafif bir yüzey. */
+export const flowLabelClass =
+  "lm-press absolute box-border rounded-[12px] text-lm-ink transition-colors duration-200 hover:bg-[var(--tint)]";
 
 /** Vurgulu (mavi) görevin adı: görev sürüyorsa "Şu an", henüz başlamadıysa "Sıradaki" (Bugün ile aynı; pickFocusTask). */
 export function flowCurrentWord(live: boolean): string {
@@ -125,9 +91,9 @@ export function flowCurrentWord(live: boolean): string {
 }
 
 /**
- * Kart etiketi: "Hedef · Sosyal", "Şu an · İş" / "Sıradaki · İş" ya da kategori. live: görev şu an sürüyor
- * (isTaskInProgress). compact (dar kart): "Hedef" / "Şu an" / "Sıradaki" yalnız, kategori düşer ki etiket kırpılmasın
- * (tam etiket kartın aria-label'ında).
+ * Etiket: "Hedef · Sosyal", "Şu an · İş" / "Sıradaki · İş" ya da kategori. live: görev şu an sürüyor
+ * (isTaskInProgress). compact (dar alan): "Hedef" / "Şu an" / "Sıradaki" yalnız, kategori düşer ki etiket kırpılmasın
+ * (tam etiket düğmenin aria-label'ında).
  */
 export function flowCardLabel(task: AppTask, state: FlowState, isGoal: boolean, live: boolean, compact = false): string {
   if (isGoal) return compact ? "Hedef" : `Hedef · ${task.category}`;
@@ -135,33 +101,32 @@ export function flowCardLabel(task: AppTask, state: FlowState, isGoal: boolean, 
   return task.category;
 }
 
+/** Etiket rengi: yalnız vurgulu (Şu an / Sıradaki) ve Hedef renkli; tamamlanan ve sonraki görevler sakin. */
 export const flowLabelColor: Record<FlowState, string> = {
-  done: "var(--pri-text)",
+  done: "var(--ink2)",
   current: "var(--help-text)",
   upcoming: "var(--ink2)",
   target: "var(--warn-text)",
 };
 
 /**
- * Lejant ve ilerleme çubuğu (P2/P3 alt şerit). Mavi, haritadaki vurgulu görevin etiketiyle aynı adı alır ("Şu an" ya da
- * "Sıradaki"); diğer açık görevler Bugün'deki gibi "Sonra".
+ * Lejant (haritanın altında, zeminde): düğümlerin küçük karşılıkları. Mavi, haritadaki vurgulu görevin etiketiyle aynı
+ * adı alır ("Şu an" ya da "Sıradaki"); diğer açık görevler Bugün'deki gibi "Sonra".
  */
 export function FlowLegend({ className, currentLive }: { className?: string; currentLive: boolean }) {
-  const items: { label: string; swatch: CSSProperties }[] = [
-    { label: "Tamamlandı", swatch: { background: "#6D4AFF" } },
-    { label: flowCurrentWord(currentLive), swatch: { background: "#4E8DF7" } },
-    { label: "Sonra", swatch: { background: "var(--tint)", border: "1px solid var(--ink2)" } },
-    { label: "Hedef", swatch: { background: "#F6A23A" } },
+  const items: { label: string; state: FlowState }[] = [
+    { label: "Tamamlandı", state: "done" },
+    { label: flowCurrentWord(currentLive), state: "current" },
+    { label: "Sonra", state: "upcoming" },
+    { label: "Hedef", state: "target" },
   ];
   return (
     <ul aria-label="Renkler" className={cn("m-0 flex list-none flex-wrap p-0", className)}>
       {items.map((item) => (
-        <li key={item.label} className="lm-mut inline-flex items-center gap-[6px] text-lm-footnote font-medium lg:gap-[7px]">
-          <span
-            aria-hidden="true"
-            className="box-border h-[9px] w-[9px] rounded-[3px] lg:h-[10px] lg:w-[10px] lg:rounded-[4px]"
-            style={item.swatch}
-          />
+        <li key={item.label} className="lm-mut inline-flex items-center gap-[7px] text-lm-footnote font-medium">
+          <span className={styles.flowKey}>
+            <FlowSphere state={item.state} />
+          </span>
           {item.label}
         </li>
       ))}
@@ -169,42 +134,157 @@ export function FlowLegend({ className, currentLive }: { className?: string; cur
   );
 }
 
+/** Günün ilerlemesi: içinde sıvı akan yatay cam tüp (yolun küçük, düz hâli). Solunda "2/8 görev", sağında yüzde. */
 export function FlowProgress({
+  done,
+  total,
   percent,
   ready,
   className,
   barClassName = "min-w-[80px]",
 }: {
+  done: number;
+  total: number;
   percent: number;
-  /** false iken çubuk ve sayaç 0'da bekler (giriş animasyonu). */
+  /** false iken tüp ve sayaç 0'da bekler (giriş animasyonu). */
   ready: boolean;
   className?: string;
-  /** Çubuğun en küçük genişliği (P2 esnek, P3 120 px). */
+  /** Tüpün en küçük genişliği (telefonda esnek, ≥768'de 120 px). */
   barClassName?: string;
 }) {
   return (
-    <div className={cn("glass-tint flex items-center gap-[12px] rounded-[16px] px-[14px] py-[10px]", className)}>
-      <span className="lm-mut text-lm-footnote font-medium">İlerleme</span>
+    <div className={cn("flex items-center gap-[12px]", className)}>
+      <span className="lm-mut flex-none text-lm-footnote font-medium">
+        {done}/{total} görev
+      </span>
       <span
         role="progressbar"
         aria-label="Günün ilerlemesi"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
-        className={cn("block h-[7px] flex-1 overflow-hidden rounded-full bg-lm-track", barClassName)}
+        aria-valuetext={`${total} görevden ${done} tamamlandı`}
+        className={cn("block flex-1", barClassName)}
       >
-        <span
-          className="block h-[7px] rounded-full"
-          style={{
-            width: `${ready ? percent : 0}%`,
-            background: "linear-gradient(90deg, #6D4AFF, #4E8DF7)",
-            transition: "width 1100ms cubic-bezier(0.22, 1, 0.36, 1)",
-          }}
-        />
+        <LiquidTube value={ready ? percent : 0} tone="pri" orientation="horizontal" shine className="h-[14px] w-full" />
       </span>
-      <span aria-hidden="true" className="text-lm-footnote font-semibold text-[var(--pri-text)]">
+      <span aria-hidden="true" className="flex-none text-lm-footnote font-semibold text-[var(--pri-text)]">
         %<CountUp value={ready ? percent : 0} duration={1100} />
       </span>
     </div>
+  );
+}
+
+// Tüpün çizimi (FlowSnake ve FlowWave ortak). Katmanlar alttan üste: cam gövde, ince kenar ve camın parlama çizgisi;
+// odak görevine kadar akan sıvı (mavi) ve tamamlanan kısım (mor); sıvının üstünde soluk bir parlama ve akan kabarcıklar.
+type FlowTubeProps = {
+  /** SVG yol verisi (bileşenin kendi viewBox'ında). */
+  d: string;
+  /** <defs> kimlik öneki (useId). */
+  id: string;
+  /** Tamamlanan kısmın ve odak görevine kadarki kısmın yol üzerindeki oranı (0–1). */
+  doneFraction: number;
+  currentFraction: number;
+  /** Yolun ana yönü: dikey yılan için "y", yatay dalga için "x" (mor sıvının gradyanı ve parlamanın yanı buna göre). */
+  axis: "x" | "y";
+  /** Maske alanı (viewBox ölçüsünde). */
+  width: number;
+  height: number;
+};
+
+export function FlowTube({ d, id, doneFraction, currentFraction, axis, width, height }: FlowTubeProps) {
+  const area = { maskUnits: "userSpaceOnUse" as const, x: -24, y: -24, width: width + 48, height: height + 48 };
+  const liquidEnd = Math.max(doneFraction, currentFraction);
+  // Parlamanın kayması: yatay dalgada tam yukarı, dikey yılanda sol yukarı (amount: eksen başına px).
+  const shift = (amount: number) =>
+    axis === "x" ? `translate(0 ${-amount * 1.4})` : `translate(${-amount} ${-amount})`;
+  return (
+    <>
+      <defs>
+        <linearGradient id={`${id}-done`} x1="0" y1="0" x2={axis === "x" ? 1 : 0} y2={axis === "y" ? 1 : 0}>
+          <stop offset="0" stopColor="#8670FF" />
+          <stop offset="1" stopColor="#5A31E6" />
+        </linearGradient>
+        {/* Cam gövdenin içi: parlama çizgisi tüpün dışına taşmaz. */}
+        <mask id={`${id}-body`} {...area}>
+          <path d={d} stroke="#FFFFFF" strokeWidth={16} strokeLinecap="round" fill="none" />
+        </mask>
+        {/* Kenar halkası: gövdenin dışında kalan 1 px. */}
+        <mask id={`${id}-rim`} {...area}>
+          <path d={d} stroke="#FFFFFF" strokeWidth={20} strokeLinecap="round" fill="none" />
+          <path d={d} stroke="#000000" strokeWidth={18} strokeLinecap="round" fill="none" />
+        </mask>
+        {/* Sıvının olduğu kısım: kabarcıklar yalnız orada görünür. */}
+        <mask id={`${id}-liquid`} {...area}>
+          <path
+            d={d}
+            pathLength={1}
+            stroke="#FFFFFF"
+            strokeWidth={12}
+            fill="none"
+            className={styles.flowPathCurrent}
+            style={{ strokeDasharray: `${liquidEnd} 1` }}
+          />
+        </mask>
+      </defs>
+      <path d={d} strokeWidth={18} strokeLinecap="round" className={styles.flowTubeGlass} />
+      <path d={d} strokeWidth={20} strokeLinecap="round" mask={`url(#${id}-rim)`} className={styles.flowTubeEdge} />
+      {/* Parlama: yol ışığın geldiği yöne kaydırılıp maskelenince o kenarda ince bir çizgi kalır. Yatay dalgada ışık
+          tam üstten (çapraz inişlerde çizgi tüpün ortasına düşmesin), dikey yılanda sol üstten. Boş camda belirgin
+          (sıvının altında kalır); sıvının üstünde ayrıca daha soluk ve ince bir parlama var. */}
+      <g mask={`url(#${id}-body)`}>
+        <path d={d} strokeWidth={2} strokeLinecap="round" transform={shift(4)} className={styles.flowTubeShine} />
+      </g>
+      {/* Sıvı: uçları yuvarlak. Oran 0 iken yuvarlak uç tek nokta çizmesin diye katman gizlenir. */}
+      <g style={{ opacity: currentFraction > 0 ? 1 : 0, transition: "opacity 300ms ease" }}>
+        <path
+          d={d}
+          pathLength={1}
+          stroke="#4E8DF7"
+          strokeWidth={12}
+          strokeLinecap="round"
+          className={styles.flowPathCurrent}
+          style={{ strokeDasharray: `${currentFraction} 1` }}
+        />
+      </g>
+      <g style={{ opacity: doneFraction > 0 ? 1 : 0, transition: "opacity 300ms ease" }}>
+        <path
+          d={d}
+          pathLength={1}
+          stroke={`url(#${id}-done)`}
+          strokeWidth={12}
+          strokeLinecap="round"
+          className={styles.flowPathProgress}
+          style={{ strokeDasharray: `${doneFraction} 1` }}
+        />
+      </g>
+      <path
+        d={d}
+        stroke="#FFFFFF"
+        strokeOpacity={0.8}
+        strokeWidth={3}
+        strokeLinecap="round"
+        mask={`url(#${id}-liquid)`}
+        className={styles.flowDash}
+      />
+      <g mask={`url(#${id}-liquid)`}>
+        <path d={d} stroke="#FFFFFF" strokeOpacity={0.4} strokeWidth={1.5} strokeLinecap="round" transform={shift(2.6)} />
+      </g>
+    </>
+  );
+}
+
+/** Boş gün: içi boş kısa bir cam tüp ve ortasında boş bir küre (ilk durak bekliyor). */
+export function FlowEmptyTube({ id }: { id: string }) {
+  const d = "M -12 54 C 44 54 62 26 104 26 C 142 26 150 40 179 40 C 208 40 216 54 254 54 C 296 54 314 26 370 26";
+  return (
+    <span aria-hidden="true" className={cn("relative mx-auto block h-[80px] w-full max-w-[420px]", styles.flowWaveSvg)}>
+      <svg width="100%" height="80" viewBox="0 0 358 80" preserveAspectRatio="none" fill="none" className="absolute inset-0">
+        <FlowTube d={d} id={id} doneFraction={0} currentFraction={0} axis="x" width={358} height={80} />
+      </svg>
+      <span className="absolute left-1/2 top-[16px] -ml-[24px] block h-[48px] w-[48px]">
+        <FlowSphere state="upcoming" />
+      </span>
+    </span>
   );
 }

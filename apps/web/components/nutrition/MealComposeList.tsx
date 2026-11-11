@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils";
 import { FoodName } from "./MealAddSteps";
 import styles from "./nutrition.module.css";
 
-// Öğün taslağının sade satırları (canvas "T"): ad, gram kutusu, kcal, çıkar. Ad yalnız birden fazla eşleşmesi olan
+// Öğün taslağının sade satırları (canvas "T"): ince çizgiyle ayrılmış ad, gram kutusu, kcal, çıkar. Mükerrer ya da
+// geçersiz kalemin satırı yumuşak uyarı zeminiyle ayrılır. Ad yalnız birden fazla eşleşmesi olan
 // kalemde dokunulabilir ("Bunu mu demek istedin?"). Kaynak adı, porsiyon önerisi ve açıklama gösterilmez; yalnız
 // tahmini gram ya da değer "tahmini", çiğ ağırlık "çiğ" diye işaretlenir. Dar listede (320 px altı) ad tam genişlikte
 // üstte, gram ve kcal altta durur (ad harf harf kırılmasın).
@@ -72,7 +73,7 @@ export function MealComposeList({
 
   return (
     <>
-      <ul ref={listRef} className={cn("flex flex-col gap-2", styles.composeList)}>
+      <ul ref={listRef} className={cn("m-0 flex list-none flex-col p-0", styles.composeList)}>
         {items.map((item, index) => {
           const text = gramsText[item.key] ?? (item.grams === null ? "" : String(item.grams));
           const totals = itemTotals(item);
@@ -86,10 +87,11 @@ export function MealComposeList({
             <li
               key={item.key}
               className={cn(
-                "glass-tint lm-rise min-h-16 rounded-[18px] py-2 pl-[14px] pr-1",
+                "lm-rise min-h-16 py-[10px]",
                 styles.composeRow,
-                involved.has(item.key) && "border-[var(--warn)]",
-                invalidKey === item.key && "border-[var(--rose)]",
+                index > 0 && "border-t border-[var(--line)]",
+                involved.has(item.key) && styles.composeFlag,
+                invalidKey === item.key && styles.composeBad,
               )}
               style={{ animationDelay: `${Math.min(index, 6) * 60}ms` }}
             >
@@ -122,7 +124,7 @@ export function MealComposeList({
                 <label
                   htmlFor={inputId}
                   className={cn(
-                    "glass-control flex h-[42px] w-[86px] items-center gap-[3px] rounded-[12px] px-[10px] focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]",
+                    "flex h-[42px] w-[86px] items-center gap-[3px] rounded-[12px] border border-[var(--line)] bg-[var(--tint)] px-[10px] transition-[border-color,box-shadow] duration-200 focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.14)]",
                     styles.composeGrams,
                   )}
                 >
@@ -151,12 +153,12 @@ export function MealComposeList({
                 data-remove=""
                 onClick={() => remove(item.key, index)}
                 aria-label={`${item.name} öğünden çıkar`}
-                className={cn("grid h-11 w-11 place-items-center rounded-full text-lm-ink2", styles.composeRemove)}
+                className={cn("-mr-[10px] grid h-11 w-11 place-items-center rounded-full text-lm-ink2", styles.composeRemove)}
               >
                 <SolarIcon name="close" size={16} />
               </button>
               {duplicate && (onMerge || onKeepApart) ? (
-                <div className={cn("flex flex-wrap items-center gap-x-1 pr-2", styles.composeNote)}>
+                <div className={cn("flex flex-wrap items-center gap-x-1", styles.composeNote)}>
                   <span className="mr-auto flex items-center gap-[6px] text-lm-footnote font-medium text-lm-warn-text">
                     <SolarIcon name="danger-triangle" size={16} className="flex-none" />
                     Taslakta zaten var
@@ -191,18 +193,18 @@ export function MealComposeList({
         ref={addMoreRef}
         type="button"
         onClick={onAddMore}
-        className="lm-press mt-2 flex h-[52px] w-full items-center justify-center gap-[6px] rounded-[18px] border-[1.5px] border-dashed border-[var(--glass-border)] text-lm-body font-medium text-lm-pri-text"
+        className="lm-btn2 glass-tint lm-hv mt-2 w-full gap-[6px] text-lm-pri-text"
       >
-        <SolarIcon name="add" size={18} />
+        <SolarIcon name="add" size={16} />
         Yiyecek ekle
       </button>
 
       <Sheet open={altOpen} onClose={() => setAltOpen(false)} title="Bunu mu demek istedin?" elevated={elevated}>
-        <ul className="flex flex-col gap-2">
-          {(altItem?.alternatives ?? []).map((option) => {
+        <ul className="m-0 flex list-none flex-col p-0">
+          {(altItem?.alternatives ?? []).map((option, index) => {
             const on = altItem !== null && option.id === altItem.referenceId;
             return (
-              <li key={option.id}>
+              <li key={option.id} className={cn(index > 0 && "border-t border-[var(--line)]")}>
                 <button
                   type="button"
                   aria-pressed={on}
@@ -210,10 +212,7 @@ export function MealComposeList({
                     if (altItem) onAlternative(altItem.key, option);
                     setAltOpen(false);
                   }}
-                  className={cn(
-                    "glass-tint lm-press flex min-h-14 w-full items-center gap-3 rounded-[18px] border-[1.5px] px-[14px] py-2 text-left text-lm-ink",
-                    on ? "border-[var(--pri)]" : "border-[var(--glass-border)]",
-                  )}
+                  className="lm-press flex min-h-14 w-full items-center gap-3 py-2 text-left text-lm-ink"
                 >
                   <span className="min-w-0 flex-1 text-lm-body font-medium [overflow-wrap:anywhere]">
                     <FoodName name={option.name} />

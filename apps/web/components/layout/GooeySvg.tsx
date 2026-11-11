@@ -128,13 +128,13 @@ export function GooSvg({
         <filter id={goo} x="-30%" y="-80%" width="160%" height="260%" colorInterpolationFilters="sRGB">
           <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
           <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10" result="goo" />
-          <feGaussianBlur in="goo" stdDeviation="5" result="sblur" />
-          <feOffset in="sblur" dy="5" result="soff" />
-          <feFlood floodColor="#3A1FB8" floodOpacity="0.34" result="scol" />
+          <feGaussianBlur in="goo" stdDeviation="4" result="sblur" />
+          <feOffset in="sblur" dy="3" result="soff" />
+          <feFlood floodColor="#3A1FB8" floodOpacity="0.22" result="scol" />
           <feComposite in="scol" in2="soff" operator="in" result="shadow" />
           <feOffset in="goo" dy="1.6" result="gdown" />
           <feComposite in="goo" in2="gdown" operator="out" result="edge" />
-          <feFlood floodColor="#FFFFFF" floodOpacity="0.6" result="wcol" />
+          <feFlood floodColor="#FFFFFF" floodOpacity="0.32" result="wcol" />
           <feComposite in="wcol" in2="edge" operator="in" result="rim" />
           <feMerge>
             <feMergeNode in="shadow" />

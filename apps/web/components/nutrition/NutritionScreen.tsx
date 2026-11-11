@@ -6,7 +6,7 @@ import { useHorizontalSwipe } from "@/components/dashboard/use-horizontal-swipe"
 import { SolarIcon } from "@/components/icons/solar";
 import { useShellAddAction } from "@/components/layout/shell-actions";
 import { useIntroSaved, useOnboarding } from "@/components/onboarding/OnboardingContext";
-import { Button, ErrorNotice, PageTitle, SegmentedControl, useLmReducedMotion, useRetry, useToast } from "@/components/ui/glass";
+import { Button, ErrorNotice, SegmentedControl, useLmReducedMotion, useRetry, useToast } from "@/components/ui/glass";
 import { getTodayDateKey } from "@/lib/features/date/today-key";
 import { GOAL_LABELS } from "@/lib/features/nutrition/labels";
 import type { MealDraftValues } from "@/lib/features/nutrition/meal-draft";
@@ -56,27 +56,50 @@ type MealEntry = NonNullable<ReturnType<typeof useNutritionDay>["day"]>["entries
 
 const titleId = "nutrition-title";
 
-// Başlık, altında Gün | Hafta seçimi ve gün ya da hafta gezinmesi; bütün durumlarda (yükleniyor, hata, veri, iki
-// görünüm) aynı yerde render edilir: gün, hafta ya da görünüm değişirken düğmeler DOM'da kalır, odak kaybolmaz.
-// Dokunmatikte başlıkta yatay kaydırma günü ya da haftayı değiştirir (dikey kaydırma tarayıcıda kalır: touch-action pan-y).
+// Başlık: sayfa adı ve sağında Gün | Hafta seçimi, altında hedef satırı, sonra gün ya da hafta gezinmesi (≥768'de
+// hepsi tek satır); bütün durumlarda (yükleniyor, hata, veri, iki görünüm) aynı yerde render edilir: gün, hafta ya da
+// görünüm değişirken düğmeler DOM'da kalır, odak kaybolmaz. Hedef satırı, hedefler paneli açılabildiğinde (gün
+// görünümü, profil okunmuş) kalemli bir düğmedir: hedefe dokununca hedefler düzenlenir. Dokunmatikte başlıkta yatay
+// kaydırma günü ya da haftayı değiştirir (dikey kaydırma tarayıcıda kalır: touch-action pan-y).
 function Header({
   subtitle,
   segment,
   nav,
   gesture,
+  onEditGoals,
 }: {
   subtitle?: string;
   segment: ReactNode;
   nav: ReactNode;
   gesture?: HTMLAttributes<HTMLDivElement>;
+  onEditGoals?: () => void;
 }) {
   return (
     <div {...gesture} className={cn(styles.header, "lm-rise", gesture && "touch-pan-y touch-pinch-zoom")}>
-      <div className={styles.headerMain}>
-        <PageTitle id={titleId} title="Beslenme" subtitle={subtitle} />
-        {segment}
-      </div>
-      {nav}
+      <h1 id={titleId} className={cn("lm-h1", styles.headerTitle)}>
+        Beslenme
+      </h1>
+      {segment}
+      {subtitle ? (
+        <div className={styles.headerSub}>
+          {onEditGoals ? (
+            // 21 px'lik satırın dokunma alanı 44 px'e uzar (negatif kenar boşluğu: satır yüksekliği değişmez).
+            <button
+              type="button"
+              data-swipe-ignore=""
+              aria-label={`Hedefleri düzenle: ${subtitle}`}
+              onClick={onEditGoals}
+              className="lm-sub lm-press -my-[8px] inline-flex min-h-11 max-w-full items-center gap-[6px] rounded-[10px] text-left"
+            >
+              <span className="min-w-0 truncate">{subtitle}</span>
+              <SolarIcon name="pen" size={15} className="flex-none text-lm-pri-text" />
+            </button>
+          ) : (
+            <p className="lm-sub">{subtitle}</p>
+          )}
+        </div>
+      ) : null}
+      {nav ? <div className={styles.headerNav}>{nav}</div> : null}
     </div>
   );
 }
@@ -88,13 +111,23 @@ const viewOptions = [
 
 function LoadingState() {
   return (
-    <div role="status" aria-label="Beslenme verileri yükleniyor" className={cn(styles.grid, "mt-d-18 lg:mt-0")}>
-      <span aria-hidden="true" className={cn(styles.kcal, "glass-card block h-[372px] animate-pulse rounded-[30px] md:h-[420px]")} />
-      <span aria-hidden="true" className={cn(styles.col, "mt-d-14 flex flex-col gap-d-10 md:mt-0 md:gap-d-12")}>
-        <span className="glass-control block h-16 animate-pulse rounded-[28px]" />
-        {[0, 1, 2, 3].map((index) => (
-          <span key={index} className="glass-card block h-[68px] animate-pulse rounded-[22px] md:h-[72px]" />
-        ))}
+    <div role="status" aria-label="Beslenme verileri yükleniyor" className={styles.grid}>
+      {/* İskelet gerçek düzeni tutar: boş cam halka ve üç boş şişe (veri gelince içerik zıplamaz). */}
+      <span aria-hidden="true" className={cn(styles.kcal, styles.kcalHero, "animate-pulse")}>
+        <span className={styles.skeletonRing} />
+        <span className={styles.vials}>
+          {[0, 1, 2].map((index) => (
+            <span key={index} className={styles.vialCol}>
+              <span className={styles.skeletonVial} />
+              <span className="mt-[10px] block h-[10px] w-[38px] rounded-full bg-lm-track" />
+              <span className="mt-[8px] block h-[12px] w-[26px] rounded-full bg-lm-track" />
+            </span>
+          ))}
+        </span>
+      </span>
+      <span aria-hidden="true" className={cn(styles.col, "flex flex-col gap-d-14")}>
+        <span className="block h-[112px]" />
+        <span className="glass-card block h-[236px] animate-pulse rounded-[20px]" />
       </span>
     </div>
   );
@@ -111,31 +144,37 @@ function ErrorState({ message, onRetry, retrying }: { message: string; onRetry: 
       description={detail}
       onRetry={onRetry}
       retrying={retrying}
-      className="mt-d-18 lg:mt-0 lg:max-w-[640px]"
+      className="lg:max-w-[640px]"
     />
   );
 }
 
+// Hedef kurulmamış: kart değil, zeminde kısa bir çağrı. Boş cam halka, hedefler kurulunca sıvıyla dolacak kalori
+// halkasının yeridir (aynı tüp, içi boş).
 function EmptyState({ onSetup }: { onSetup: () => void }) {
   return (
     <section
       aria-labelledby="nutrition-empty-title"
-      className="glass-card lm-rise mt-d-18 flex flex-col items-center rounded-[30px] px-d-20 py-d-24 text-center lg:mt-0 lg:max-w-[640px] lg:self-start lg:px-d-32 lg:py-d-32"
+      className="lm-rise flex flex-col gap-d-18 lg:max-w-[560px]"
       style={{ animationDelay: "60ms" }}
     >
-      <span aria-hidden="true" className="relative grid h-[132px] w-[132px] place-items-center">
-        <svg viewBox="0 0 132 132" className="absolute inset-0 h-full w-full">
-          <circle cx="66" cy="66" r="55" fill="none" strokeWidth="14" style={{ stroke: "var(--track)" }} />
-        </svg>
-        <span className="grid h-[76px] w-[76px] place-items-center rounded-full bg-lm-pri-soft text-lm-pri-text">
-          <SolarIcon name="chef-hat-minimalistic" variant="duotone" size={34} />
+      <div className="flex items-center gap-d-16">
+        <span aria-hidden="true" className={styles.emptyRing}>
+          <svg viewBox="0 0 152 152" className="absolute inset-0 h-full w-full">
+            <circle cx="76" cy="76" r="64" className={styles.ringTube} />
+            <circle cx="76" cy="76" r="72" className={styles.ringEdge} />
+            <circle cx="76" cy="76" r="56" className={styles.ringEdge} />
+          </svg>
+          <SolarIcon name="chef-hat-minimalistic" size={30} />
         </span>
-      </span>
-      <h2 id="nutrition-empty-title" className="mt-4 text-lm-title3 font-semibold">
-        Günlük hedeflerin henüz yok
-      </h2>
-      <p className="lm-sub mt-2 max-w-[420px]">Boyuna, kilona, hedefine ve hareketine göre hesaplayalım.</p>
-      <Button className="mt-5 w-full max-w-[320px]" onClick={onSetup}>
+        <div className="min-w-0">
+          <h2 id="nutrition-empty-title" className="text-lm-title3 font-semibold">
+            Günlük hedeflerin henüz yok
+          </h2>
+          <p className="lm-sub mt-1">Boyuna, kilona, hedefine ve hareketine göre hesaplayalım.</p>
+        </div>
+      </div>
+      <Button className="w-full md:w-auto md:self-start" onClick={onSetup}>
         Hedeflerini kuralım
       </Button>
     </section>
@@ -144,7 +183,7 @@ function EmptyState({ onSetup }: { onSetup: () => void }) {
 
 type SavedMeal = { names: string[]; meals: NutritionMeal[]; dayKey: TaskDateKey; ids: string[] };
 
-// Beslenme ekranı (SPEC §4, P2 Mobil-10, P3 Web-10). Başlığın altındaki Gün | Hafta seçimi URL'dedir (?view=week);
+// Beslenme ekranı (SPEC §4, P2 Mobil-10, P3 Web-10). Başlıktaki Gün | Hafta seçimi URL'dedir (?view=week);
 // hafta görünümü NutritionWeekView'dur (veri useNutritionWeek, hesaplar weekly.ts). Gün görünümünün verisi:
 // useNutritionDay (seçili gün + bugüne göre 7 gün); bütün yazmalar RPC ile runMutation üzerinden seçili güne yapılır
 // (hafta görünümünden öğün ve kilo eklemesi bugüne) ve sonrasında veri yeniden okunur. Başlıktaki gezinmeyle
@@ -419,7 +458,11 @@ export function NutritionScreen() {
   ) : (
     <NutritionDayNav dayKey={dayKey} todayKey={todayKey} onSelect={changeDay} />
   );
-  const header = <Header subtitle={subtitle} segment={segment} nav={nav} gesture={knownProfile ? swipe : undefined} />;
+  // Hedef satırındaki düzenle kalemi yalnız hedefler paneli bağlıyken (gün görünümü, profil okunmuş) verilir.
+  const renderHeader = (onEditGoals?: () => void) => (
+    <Header subtitle={subtitle} segment={segment} nav={nav} gesture={knownProfile ? swipe : undefined} onEditGoals={onEditGoals} />
+  );
+  const header = renderHeader();
 
   // Öğün ekleme paneli seçili gün okunurken de bağlı kalır: key ile her durumda aynı bileşen eşlenir; kaydedilmemiş
   // taslak gün değişince kaybolmaz ve "+" yükleme sırasında da çalışır. Kayıt seçili güne yazılır. Panel kapalıyken
@@ -445,7 +488,7 @@ export function NutritionScreen() {
   // korunur); öğün ve kilo eklemesi bugüne yazar.
   if (view === "week") {
     return (
-      <main aria-labelledby={titleId} className={styles.page}>
+      <main aria-labelledby={titleId} data-mood="nutrition" className={cn("lm-ambient", styles.page)}>
         {header}
         {knownProfile ? (
           <NutritionWeekView
@@ -485,7 +528,7 @@ export function NutritionScreen() {
 
   if (!day) {
     return (
-      <main aria-labelledby={titleId} className={styles.page}>
+      <main aria-labelledby={titleId} data-mood="nutrition" className={cn("lm-ambient", styles.page)}>
         {header}
         {loading ? <LoadingState /> : <ErrorState message={error} onRetry={retry} retrying={retrying} />}
         {mealAddSheet}
@@ -495,7 +538,7 @@ export function NutritionScreen() {
 
   if (!profile) {
     return (
-      <main aria-labelledby={titleId} className={styles.page}>
+      <main aria-labelledby={titleId} data-mood="nutrition" className={cn("lm-ambient", styles.page)}>
         {header}
         <EmptyState onSetup={() => openIntro("nutrition")} />
       </main>
@@ -514,17 +557,17 @@ export function NutritionScreen() {
       : weightTrendForDay(week, todayKey).trend.points.at(-1)?.kg ?? latestWeight?.weight_kg ?? null;
 
   return (
-    <main aria-labelledby={titleId} className={styles.page}>
-      {header}
+    <main aria-labelledby={titleId} data-mood="nutrition" className={cn("lm-ambient", styles.page)}>
+      {renderHeader(() => setGoalsOpen(true))}
 
       {/* Haftalık özet hiç yoksa hata "Son 7 gün" kartında gösterilir; üstte ikinci kez yazılmaz. */}
       {error && !(error === NUTRITION_WEEK_ERROR && week === null) ? (
         // Yenileme okunamadı (eldeki veri gösterilmeye devam eder): satır düzeyi kompakt not.
-        <ErrorNotice compact title={error} onRetry={retry} retrying={retrying} radius={22} className="mt-d-14 lg:mt-0" />
+        <ErrorNotice compact title={error} onRetry={retry} retrying={retrying} radius={20} />
       ) : null}
 
       <div
-        className={cn(styles.grid, stale && styles.dayStale, "mt-d-18 lg:mt-0")}
+        className={cn(styles.grid, stale && styles.dayStale)}
         inert={stale}
         aria-busy={stale || undefined}
       >
@@ -535,7 +578,7 @@ export function NutritionScreen() {
           onEditGoals={() => setGoalsOpen(true)}
         />
 
-        <div className={cn(styles.col, "mt-d-14 flex flex-col gap-d-16 md:mt-0 md:gap-d-12")}>
+        <div className={cn(styles.col, "flex flex-col gap-d-14")}>
           <MealAddMethods
             voiceAvailable={voiceAvailable}
             onOpen={(method) => openMealAdd(undefined, method)}
@@ -551,7 +594,7 @@ export function NutritionScreen() {
           />
         </div>
 
-        <div className={cn(styles.side, "mt-d-16 md:mt-0")}>
+        <div className={styles.side}>
           <WaterGlassCard
             waterMl={water.waterMl}
             targetMl={profile.water_ml_target}
@@ -568,7 +611,7 @@ export function NutritionScreen() {
           />
         </div>
 
-        <div className={cn(styles.week, "mt-d-16 md:mt-0")}>
+        <div className={styles.week}>
           <WeeklyKcalCard
             week={week}
             kcalTarget={profile.kcal_target}

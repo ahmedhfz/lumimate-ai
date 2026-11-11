@@ -251,7 +251,7 @@ function TaskDetailPanel({
       <span
         aria-hidden="true"
         className="mt-2 h-3 w-3 flex-none rounded-full lg:hidden"
-        style={{ background: hex, boxShadow: `0 0 12px ${hex}` }}
+        style={{ background: hex }}
       />
       <span className={cn("min-w-0 break-words", done && "line-through decoration-[1.5px] lg:no-underline")}>
         {shown.title}

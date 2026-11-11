@@ -25,9 +25,10 @@ type PlanWeekBoardProps = {
   style?: CSSProperties;
 };
 
-// P3 hafta görünümü (≥768): 7 sütun; her sütun gün başlığı (bugün "Bugün"), en fazla 5 görev kartı ve "+N görev".
-// Boş gün yalnız başlığıyla kalır (her sütunda tekrarlanan "Boş" yazısı yok). Sütun bir gün düğmesidir (radiogroup);
-// içindeki görev kartına tıklamak görevi açar. Kartlar düğmenin içinde olduğu için ayrı odak durağı değildir (iç içe
+// Hafta panosu (≥768): tek kartta ince çizgiyle ayrılmış 7 kolon; her kolon gün başlığı (bugün "Bugün"), en fazla 5
+// görev çipi (solda renk çubuğu) ve "+N görev". Bugünün kolonu hafif lila, seçili günün rakamı dolu mürekkep.
+// Boş gün yalnız başlığıyla kalır (her kolonda tekrarlanan "Boş" yazısı yok). Kolon bir gün düğmesidir (radiogroup);
+// içindeki görev çipine tıklamak görevi açar. Çipler düğmenin içinde olduğu için ayrı odak durağı değildir (iç içe
 // etkileşimli öğe yok); klavyede aynı görevler seçili günün ajandasından açılır.
 export function PlanWeekBoard({
   days,

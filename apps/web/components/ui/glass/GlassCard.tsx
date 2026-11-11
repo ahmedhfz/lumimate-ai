@@ -10,7 +10,7 @@ type GlassCardProps = HTMLAttributes<HTMLElement> & {
   material?: GlassMaterial;
   /** Yoğunluğa göre ölçeklenen iç boşluk: sm 12/16, md 16, lg 20 (px × --dS). */
   padding?: "none" | "sm" | "md" | "lg";
-  /** Köşe yarıçapı (px). Prototip kartları çoğunlukla 30, ayar grupları 24. */
+  /** Köşe yarıçapı (px). Kartlar 24; küçük gruplar 20. */
   radius?: number;
   /** Masaüstünde hover kalkışı (tıklanabilir kartlar). */
   interactive?: boolean;
@@ -34,7 +34,7 @@ export function GlassCard({
   as: Tag = "div",
   material = "card",
   padding = "lg",
-  radius = 30,
+  radius = 24,
   interactive = false,
   className,
   style,

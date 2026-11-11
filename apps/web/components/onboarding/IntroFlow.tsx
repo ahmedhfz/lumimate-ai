@@ -816,15 +816,10 @@ function IntroSteps({ flow, controller, leaving, entering, seed }: FlowProps & {
         {showSegments ? (
           <span className={styles.segs}>
             {questionSteps.map((_, segmentIndex) => (
-              <span
-                key={segmentIndex}
-                aria-hidden="true"
-                className={styles.seg}
-                style={{
-                  width: segmentIndex === questionIndex ? 28 : 12,
-                  background: segmentIndex <= questionIndex ? "var(--pri)" : "var(--track)",
-                }}
-              />
+              // Cam boncuk: geçilen ve içinde bulunulan soru sıvıyla dolar; içinde bulunulan biraz büyüktür.
+              <span key={segmentIndex} aria-hidden="true" className={cn("lm-vessel", styles.seg)} data-current={segmentIndex === questionIndex}>
+                <span className={cn("lm-liquid", styles.segFill)} style={{ height: segmentIndex <= questionIndex ? "100%" : "0%" }} />
+              </span>
             ))}
             <span className="sr-only">
               {questionIndex < questionSteps.length

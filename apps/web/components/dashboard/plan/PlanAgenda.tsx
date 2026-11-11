@@ -24,8 +24,9 @@ type PlanAgendaProps = {
 };
 
 function countLabel(tasks: AppTask[]) {
-  const allDone = tasks.every((task) => task.status === "done");
-  return `${tasks.length} görev${allDone ? " · hepsi tamam" : ""}`;
+  const done = tasks.filter((task) => task.status === "done").length;
+  if (done === tasks.length) return `${tasks.length} görev · hepsi tamam`;
+  return `${tasks.length} görev${done > 0 ? ` · ${done} tamamlandı` : ""}`;
 }
 
 /** "Bugün, 30 Ekim" / "Yarın, 31 Ekim" / "2 Kasım Pazartesi": göreli gün başlığın içinde, üstte ayrı etiket yok. */
@@ -35,9 +36,9 @@ function titleLabel(dateKey: string, todayKey: string) {
 }
 
 /**
- * Seçili gün ajandası (P2/P3 "Seçili gün"): başlık, görev sayısı, görev satırları (soldaki daire tamamlar, satırın
- * kalanı görev detayını açar; Gün Akışı ızgarasıyla aynı) ve bu güne görev ekleme. Kök odaklanabilir (tabIndex -1):
- * silmeden sonra panelin odak dönüş yedeği.
+ * Seçili gün ajandası: başlık, görev sayısı ve bu güne görev ekleme zeminde; görev satırları tek kartta, ince
+ * çizgilerle ayrılmış (soldaki daire tamamlar, satırın kalanı görev detayını açar; Gün Akışı ızgarasıyla aynı).
+ * Kök odaklanabilir (tabIndex -1): silmeden sonra panelin odak dönüş yedeği.
  */
 export function PlanAgenda({
   dateKey,
@@ -56,7 +57,7 @@ export function PlanAgenda({
       tabIndex={-1}
       aria-labelledby="plan-agenda-title"
       aria-busy={(tasks === null && !unavailable) || undefined}
-      className={cn("glass-card lm-rise", styles.agenda)}
+      className={cn("lm-rise", styles.agenda)}
       style={style}
     >
       <div className={styles.agendaHead}>
@@ -69,7 +70,7 @@ export function PlanAgenda({
         </div>
         <button
           type="button"
-          className="lm-ib lm-hv glass-tint text-lm-pri-text"
+          className="lm-ib lm-hv glass-control text-lm-pri-text"
           onClick={onAddTask}
           aria-label="Bu güne görev ekle"
           aria-haspopup="dialog"
@@ -84,7 +85,7 @@ export function PlanAgenda({
         </p>
       ) : tasks === null ? (
         // Yükleniyor: diğer ekranlardaki iskelet kalıbı (satır yüksekliğinde soluk çubuklar).
-        <div role="status" className="mt-[12px] flex flex-col gap-[6px]">
+        <div role="status" className={cn("glass-card", styles.agendaSkeleton)}>
           <span className="sr-only">Görevler yükleniyor…</span>
           {[0, 1, 2].map((index) => (
             <span key={index} aria-hidden="true" className="block h-[48px] rounded-[12px] bg-lm-track motion-safe:animate-pulse" />
@@ -93,14 +94,13 @@ export function PlanAgenda({
       ) : tasks.length === 0 ? (
         <p className={styles.agendaNote}>Planlı görev yok.</p>
       ) : (
-        <ul className={styles.agendaList}>
+        <ul className={cn("glass-card", styles.agendaList)}>
           {tasks.map((task) => {
             const done = task.status === "done";
-            const hex = taskHex(task);
             return (
               <li key={task.id}>
                 <div className={styles.rowLine}>
-                  <TaskCheckButton task={task} onToggle={onToggleTask} className={styles.rowCheck} />
+                  <TaskCheckButton task={task} onToggle={onToggleTask} />
                   <button
                     type="button"
                     className={styles.row}
@@ -109,11 +109,7 @@ export function PlanAgenda({
                     aria-label={`${task.startTime}, ${task.title}${done ? ", tamamlandı" : ""}. Ayrıntıları aç`}
                   >
                     <span className={styles.rowTime}>{task.startTime}</span>
-                    <span
-                      aria-hidden="true"
-                      className={styles.rowDot}
-                      style={{ background: hex, boxShadow: `0 0 10px ${hex}` }}
-                    />
+                    <span aria-hidden="true" className={styles.rowDot} style={{ background: taskHex(task) }} />
                     <span className={cn(styles.rowTitle, done && styles.isDone)}>{task.title}</span>
                     <SolarIcon name="alt-arrow-right" size={16} className={styles.rowChevron} />
                   </button>

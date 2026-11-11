@@ -59,6 +59,7 @@ import { addedMessage, daysBeforeToday, formatInteger, formatMacroLine } from "@
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { AnalyzingCard } from "./CameraAnalyzing";
+import { MacroSplitTube } from "./MacroSplitTube";
 import { MealCamera, type CameraAddition, type CameraMode } from "./MealCamera";
 import { MealComposeList } from "./MealComposeList";
 import { ComposeSlotPicker, FoodName, LumiNote, StepError } from "./MealAddSteps";
@@ -820,8 +821,8 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
         {/* Tek kutu: yaz (cümle → Lumi ayrıştırır), ara (tek sözcük), söyle, kamera. */}
         <div
           className={cn(
-            "glass-control relative mt-3 flex items-start gap-2 rounded-[20px] py-2 pl-[14px] pr-2 transition-shadow focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]",
-            listening && "shadow-[0_0_0_2px_var(--pri),0_0_0_6px_rgba(109,74,255,0.16)]",
+            "relative mt-3 flex items-start gap-2 rounded-[16px] border border-[var(--line)] bg-[var(--tint)] py-2 pl-[14px] pr-2 transition-[border-color,box-shadow] duration-200 focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.14)]",
+            listening && "border-[var(--pri)] shadow-[0_0_0_1px_var(--pri)]",
           )}
         >
           <span
@@ -889,7 +890,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                   type="button"
                   aria-label="Sesle söyle"
                   onClick={startVoice}
-                  className={cn(HIT_44, "lm-press grid h-10 w-10 flex-none place-items-center rounded-full bg-lm-pri-soft text-lm-pri-text")}
+                  className={cn(HIT_44, "lm-press grid h-10 w-10 flex-none place-items-center rounded-full text-lm-ink2")}
                 >
                   <SolarIcon name="microphone" size={20} />
                 </button>
@@ -899,12 +900,13 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 aria-label="Kamera: tabak fotoğrafı, barkod ya da besin etiketi"
                 onClick={() => setCamera("photo")}
                 disabled={saving || thinking}
-                className={cn(
-                  HIT_44,
-                  "lm-press grid h-10 w-10 flex-none place-items-center rounded-full bg-[var(--pri)] text-[var(--on-pri)] disabled:opacity-50",
-                )}
+                // Sıvı dolu küçük cam küre: ana ekrandaki Kamera küresiyle aynı (panelin en zengin yolu). Küre taşanı
+                // kırptığı için 44 px vuruş alanı düğmede, küre içteki span'de.
+                className={cn(HIT_44, "lm-press grid h-10 w-10 flex-none place-items-center rounded-full disabled:opacity-50")}
               >
-                <SolarIcon name="camera" variant="bold" size={20} />
+                <span aria-hidden="true" className={cn("lm-vessel", styles.orb, styles.orbSm, styles.orbFull)}>
+                  <SolarIcon name="camera" variant="bold" size={20} />
+                </span>
               </button>
             </>
           ) : null}
@@ -1000,7 +1002,11 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                   {items.length === 0
                     ? [0, 1].map((row) => (
                         // Taslak satırının iskeleti (ad, alt satır, kcal); yalnız yükleme süresince parlar.
-                        <div key={row} aria-hidden="true" className="glass-tint flex min-h-16 items-center gap-3 rounded-[18px] px-[14px]">
+                        <div
+                          key={row}
+                          aria-hidden="true"
+                          className={cn("flex min-h-16 items-center gap-3", row > 0 && "border-t border-[var(--line)]")}
+                        >
                           <span className="flex min-w-0 flex-1 flex-col gap-2">
                             <span className={cn(styles.skeletonLine, "h-3", row === 0 ? "w-[58%]" : "w-[44%]")} />
                             <span className={cn(styles.skeletonLine, "h-[10px] w-[28%]")} />
@@ -1021,6 +1027,8 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                       {formatMacroLine(totals.protein_g, totals.carbs_g, totals.fat_g)}
                     </span>
                   </div>
+                  {/* Taslağın makro dağılımı: üç sıvılı cam tüp (gramlar üstteki satırda yazar). */}
+                  <MacroSplitTube protein={totals.protein_g} carbs={totals.carbs_g} fat={totals.fat_g} legend={false} className="mb-1" />
                   <MealComposeList
                     items={items}
                     gramsText={gramsText}
@@ -1103,14 +1111,6 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                     </div>
                   ) : null}
                   <div className="flex items-center gap-3">
-                    {/* Kalem sayısı yanındaki metinde yazar; ikonda ayrıca rozet yok. 360 px altında ikon kalkar, sayaç tek
-                        satırda kalır. */}
-                    <span
-                      aria-hidden="true"
-                      className="grid h-11 w-11 flex-none place-items-center rounded-[14px] bg-lm-pri-soft text-lm-pri-text max-[359px]:hidden"
-                    >
-                      <SolarIcon name="chef-hat-minimalistic" variant="duotone" size={22} />
-                    </span>
                     <span className="min-w-0 flex-1">
                       {/* Dar ekranda satır yalnız "·"dan sonra kırılır ("570 / kcal" bölünmez). */}
                       <span key={popTick} className={cn("block text-lm-body font-semibold", popClass)}>
@@ -1188,19 +1188,17 @@ function SearchResults({ query, result, loading, error, sources, items, onParse,
       <button
         type="button"
         onClick={onParse}
-        className="lm-press flex min-h-14 w-full items-center gap-[10px] rounded-[16px] bg-lm-pri-soft px-[10px] py-2 text-left text-lm-ink"
+        className="lm-press flex min-h-[52px] w-full items-center gap-[10px] rounded-[14px] bg-lm-pri-soft px-[14px] py-2 text-left text-lm-ink"
       >
-        <span aria-hidden="true" className="grid h-9 w-9 flex-none place-items-center rounded-[12px] bg-[var(--pri)] text-[var(--on-pri)]">
-          <SolarIcon name="stars" variant="duotone" size={18} />
-        </span>
+        <SolarIcon name="stars" variant="duotone" size={20} className="flex-none text-lm-pri-text" />
         <span className="min-w-0 flex-1 text-lm-body font-semibold">Lumi ile ekle</span>
-        <SolarIcon name="alt-arrow-right" size={18} className="text-lm-pri-text" />
+        <SolarIcon name="alt-arrow-right" size={16} className="flex-none text-lm-pri-text" />
       </button>
 
       {loading && !result ? (
         <div aria-hidden="true" className="flex flex-col gap-[6px]">
           {[0, 1, 2].map((index) => (
-            <span key={index} className={cn(styles.shimmer, "h-[60px] rounded-[16px]")} style={{ animationDelay: `${index * 100}ms` }} />
+            <span key={index} className={cn(styles.shimmer, "h-[52px] rounded-[12px]")} style={{ animationDelay: `${index * 100}ms` }} />
           ))}
         </div>
       ) : null}
@@ -1209,7 +1207,7 @@ function SearchResults({ query, result, loading, error, sources, items, onParse,
       {result && result.library.length > 0 ? (
         <section aria-label="Kütüphanen">
           <SectionCaption className="mb-2 mt-2">Kütüphanen</SectionCaption>
-          <ul className="flex flex-col gap-[6px]">
+          <ul className="m-0 flex list-none flex-col p-0">
             {result.library.map((hit) => (
               <ResultRow
                 key={hit.id}
@@ -1231,7 +1229,7 @@ function SearchResults({ query, result, loading, error, sources, items, onParse,
             <SectionCaption>Genel besinler</SectionCaption>
             <span className="lm-mut text-lm-footnote font-medium">100 g için</span>
           </div>
-          <ul className="flex flex-col gap-[6px]">
+          <ul className="m-0 flex list-none flex-col p-0">
             {result.reference.map((hit) => (
               <ResultRow
                 key={hit.id}
@@ -1248,15 +1246,15 @@ function SearchResults({ query, result, loading, error, sources, items, onParse,
       ) : null}
 
       {empty ? (
-        <p className="glass-tint rounded-[16px] p-[14px] text-lm-footnote text-lm-ink2">{`“${query}” listede yok.`}</p>
+        <p className="mx-1 py-1 text-lm-footnote text-lm-ink2">{`“${query}” listede yok.`}</p>
       ) : null}
 
       <button
         type="button"
         onClick={onBarcode}
-        className="glass-tint lm-press lm-hv mt-1 flex min-h-14 w-full items-center gap-[10px] rounded-[16px] px-3 py-2 text-left text-lm-ink"
+        className="glass-tint lm-press lm-hv mt-1 flex min-h-[52px] w-full items-center gap-[10px] rounded-[14px] px-[14px] py-2 text-left text-lm-ink"
       >
-        <SolarIcon name="barcode" size={20} className="text-lm-pri-text" />
+        <SolarIcon name="barcode" size={20} className="flex-none text-lm-ink2" />
         <span className="min-w-0 flex-1 text-lm-body font-medium">Barkodu okut</span>
       </button>
     </div>
@@ -1282,8 +1280,8 @@ function ResultRow({ name, sub, kcal, item, onToggle, onPortion }: ResultRowProp
   const added = item !== null;
   const portions = item ? quickPortions(item) : [];
   return (
-    <li className="glass-tint rounded-[16px] py-2 pl-3 pr-2">
-      <div className="flex min-h-10 items-center gap-[10px]">
+    <li className="py-[6px] [&:not(:first-child)]:border-t [&:not(:first-child)]:border-[var(--line)]">
+      <div className="flex min-h-11 items-center gap-[10px]">
         <span className="min-w-0 flex-1">
           <span className="block text-lm-body font-medium [overflow-wrap:anywhere]">
             <FoodName name={name} />
@@ -1311,7 +1309,7 @@ function ResultRow({ name, sub, kcal, item, onToggle, onPortion }: ResultRowProp
       </div>
       {item && portions.length > 0 ? (
         // Eklenince miktar burada tek dokunuşla seçilir (varsayılan 100 g ya da kütüphane porsiyonu); gram taslakta da yazılır.
-        <div role="group" aria-label={`${name} miktarı`} className="-mr-2 mt-2 flex gap-[6px] overflow-x-auto pb-1 pr-2 [scrollbar-width:none]">
+        <div role="group" aria-label={`${name} miktarı`} className="mt-1 flex gap-[6px] overflow-x-auto pb-[6px] [scrollbar-width:none]">
           {portions.map((portion) => (
             <Chip
               key={`${portion.label}-${portion.grams}`}
@@ -1409,9 +1407,9 @@ function HomeSuggestions({
         <button
           type="button"
           onClick={onExample}
-          className="glass-tint lm-press flex min-h-12 w-full items-center gap-[10px] rounded-[16px] border-[1.5px] border-dashed border-[var(--glass-border)] px-3 py-[10px] text-left text-lm-footnote font-medium text-lm-ink2"
+          className="glass-tint lm-press lm-hv flex min-h-12 w-full items-center gap-[10px] rounded-[14px] px-[14px] py-[10px] text-left text-lm-footnote font-medium text-lm-ink2"
         >
-          <SolarIcon name="stars" variant="duotone" size={20} className="text-lm-pri-text" />
+          <SolarIcon name="stars" variant="duotone" size={20} className="flex-none text-lm-pri-text" />
           <span className="flex-1">
             Örnek: <span className="text-lm-ink">{`“${EXAMPLE}”`}</span>
           </span>
@@ -1449,25 +1447,25 @@ function HomeSuggestions({
           <SectionCaption id={recentMealsHeadingId} className="mt-[18px]">
             Son öğünler
           </SectionCaption>
-          <ul aria-labelledby={recentMealsHeadingId} className="mt-2 flex flex-col gap-[6px]">
+          <ul aria-labelledby={recentMealsHeadingId} className="m-0 mt-1 flex list-none flex-col p-0">
             {recentMeals.map((combo) => {
               const added = (combos[combo.id] ?? []).some((key) => items.some((item) => item.key === key));
               const names = combo.foods.map((food) => food.name).join(", ");
               return (
-                <li key={combo.id}>
+                <li key={combo.id} className="[&:not(:first-child)]:border-t [&:not(:first-child)]:border-[var(--line)]">
                   <button
                     type="button"
                     aria-pressed={added}
                     aria-label={`${combo.title}: ${names}, ${formatInteger(combo.kcal)} kcal. ${added ? "Eklendi, çıkar" : "Ekle"}`}
                     onClick={() => onRecentMeal(combo)}
-                    className="glass-tint lm-press lm-hv flex min-h-[52px] w-full items-center gap-[10px] rounded-[16px] py-2 pl-[14px] pr-2 text-left text-lm-ink"
+                    className="lm-press flex min-h-[56px] w-full items-center gap-[10px] py-2 text-left text-lm-ink"
                   >
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="text-lm-body font-medium">{combo.title}</span>
                       <span className="lm-mut truncate text-lm-caption">{names}</span>
                     </span>
                     <span className="flex-none whitespace-nowrap text-lm-footnote font-semibold">{formatInteger(combo.kcal)} kcal</span>
-                    <span aria-hidden="true" className="grid h-[34px] w-[34px] flex-none place-items-center rounded-full">
+                    <span aria-hidden="true" className="-mr-[6px] grid h-[34px] w-[34px] flex-none place-items-center rounded-full">
                       {added ? (
                         <SolarIcon name="check-circle" variant="bold" size={22} className="text-lm-ok-text" />
                       ) : (
@@ -1504,7 +1502,7 @@ function HomeSuggestions({
           </div>
           {savedTotal === 0 ? <p className="lm-mut mx-1 text-lm-footnote">Kayıtlı öğün kalmadı.</p> : null}
           {saved.length > 0 ? (
-            <ul aria-labelledby={savedHeadingId} className="flex flex-col gap-[6px]">
+            <ul aria-labelledby={savedHeadingId} className="m-0 flex list-none flex-col p-0">
               {saved.map((food) => {
                 const added = isAdded(sources, items, `lib:${food.id}`);
                 const summary = (
@@ -1519,10 +1517,10 @@ function HomeSuggestions({
                   </>
                 );
                 return (
-                  <li key={food.id}>
+                  <li key={food.id} className="[&:not(:first-child)]:border-t [&:not(:first-child)]:border-[var(--line)]">
                     {editing ? (
                       // Düzenlerken satır eklemez; tek eylem sil (sağdaki düğme, ekle simgesiyle aynı yerde).
-                      <div className="glass-tint flex min-h-[52px] w-full items-center gap-[10px] rounded-[16px] py-1 pl-[14px] pr-1 text-lm-ink">
+                      <div className="flex min-h-[56px] w-full items-center gap-[10px] py-1 text-lm-ink">
                         {summary}
                         <IconButton
                           ref={(node: HTMLButtonElement | null) => {
@@ -1532,7 +1530,7 @@ function HomeSuggestions({
                           variant="plain"
                           label={`${food.name} kaydını sil`}
                           onClick={() => onDeleteSaved(food)}
-                          className="flex-none text-lm-rose-text"
+                          className="-mr-[10px] flex-none text-lm-rose-text"
                         >
                           <SolarIcon name="trash-bin-minimalistic" size={19} />
                         </IconButton>
@@ -1543,10 +1541,10 @@ function HomeSuggestions({
                         aria-pressed={added}
                         aria-label={`${food.name}, ${formatInteger(food.kcal)} kcal. ${added ? "Eklendi, çıkar" : "Ekle"}`}
                         onClick={() => onSaved(food)}
-                        className="glass-tint lm-press lm-hv flex min-h-[52px] w-full items-center gap-[10px] rounded-[16px] py-2 pl-[14px] pr-2 text-left text-lm-ink"
+                        className="lm-press flex min-h-[56px] w-full items-center gap-[10px] py-2 text-left text-lm-ink"
                       >
                         {summary}
-                        <span aria-hidden="true" className="grid h-[34px] w-[34px] flex-none place-items-center rounded-full">
+                        <span aria-hidden="true" className="-mr-[6px] grid h-[34px] w-[34px] flex-none place-items-center rounded-full">
                           {added ? (
                             <SolarIcon name="check-circle" variant="bold" size={22} className="text-lm-ok-text" />
                           ) : (

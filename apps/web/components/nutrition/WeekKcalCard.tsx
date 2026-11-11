@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 import type { TaskDateKey } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
-import { Button } from "@/components/ui/glass";
+import { Button, LiquidTube } from "@/components/ui/glass";
 import { formatDateKey, formatWeekdayKey } from "@/lib/features/nutrition/labels";
 import { formatInteger } from "@/lib/features/nutrition/view-model";
 import { formatKcalDiff, type WeekKcalDay, type WeekKcalSummary } from "@/lib/features/nutrition/weekly";
@@ -22,13 +22,6 @@ type WeekKcalCardProps = {
 /** Fark değerinin rengi hedefe göre (kcalDiffTone): iyi yeşil, dikkat turuncu, bilinmiyorsa metin rengi. */
 const DIFF_TONE_CLASS = { good: "text-lm-ok-text", warn: "text-lm-warn-text", neutral: "text-lm-ink" } as const;
 
-// WeeklyKcalCard (Son 7 gün) ile aynı çubuk dili: bugün mavi-mor, hedef üstü turuncu, diğerleri mor.
-const barFill = {
-  today: "linear-gradient(180deg, #4E8DF7, #6D4AFF)",
-  over: "linear-gradient(180deg, #FAB552, #F6A23A)",
-  normal: "linear-gradient(180deg, rgba(134, 112, 255, 0.85), rgba(90, 49, 230, 0.85))",
-};
-
 const WEEKDAY_LONG = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
 
 function weekdayLong(dateKey: string) {
@@ -45,20 +38,25 @@ function daySpoken(day: WeekKcalDay) {
 // açık/fazla (renk hedefe göre: kilo verirken açık iyi, alırken fazla iyi, korurken hedefe yakınlık iyi; metin
 // "açık"/"fazla" olduğu için renk tek ipucu değil), kayıt istikrarı ("5/7 gün kayıt"; içinde bulunulan haftada payda
 // bugüne kadarki gün) ve 7 günün çubukları. İçinde bulunulan haftada bugün ortalamaya ve farka girmez ("bugün hariç");
-// hesaba girecek gün yoksa kutular yerine kısa bir not durur, bugünün çubuğu yine çizilir. Çubuklar renk dışında da ayrılır: hedef çizgisi (kesik), bugün kalın gün adı ve altında
-// nokta, gelecek gün kesik kenarlı boş çubuk, kayıtsız gün boş çubuk. Gün görünümünde açılabilen güne (gelecek değil,
-// en çok 30 gün önce) dokununca o gün açılır. Hiç kayıt yoksa sakin boş durum; bu haftada "Öğün ekle".
+// hesaba girecek gün yoksa farklar yerine kısa bir not durur, bugünün çubuğu yine çizilir. Çubuklar WeeklyKcalCard
+// (Son 7 gün) ile aynı düz dildedir: bugün dolu mor, diğer günler soluk, hedef üstü turuncu. Renk dışında da ayrılır:
+// hedef çizgisi (ince, kesik), bugün kalın gün adı ve altında nokta, kayıtsız günde taban çizgisinde kısa iz, gelecek
+// günde hiç çubuk yok. Gün görünümünde açılabilen güne (gelecek değil, en çok 30 gün önce) dokununca o gün açılır. Hiç
+// kayıt yoksa sakin boş durum; bu haftada "Öğün ekle".
 export function WeekKcalCard({ summary, isCurrentWeek, onOpenDay, onAddMeal }: WeekKcalCardProps) {
   const ready = useAfterFirstFrame();
   const empty = summary.loggedDays === 0;
   const overDays = summary.days.filter((day) => day.over).length;
-  const chartVars = (summary.targetPct === null ? {} : { "--wk-target": summary.targetPct / 100 }) as CSSProperties;
+  const chartVars = (summary.targetPct === null ? {} : { "--chart-target": summary.targetPct / 100 }) as CSSProperties;
+  const averageOver = summary.averageKcal !== null && summary.target !== null && summary.averageKcal > summary.target;
+  const averagePct =
+    summary.averageKcal !== null && summary.target ? Math.min(100, (summary.averageKcal / summary.target) * 100) : null;
 
   return (
     <section
       aria-labelledby="nutrition-week-kcal-title"
       // Boş kart yan karttaki grafiğin yüksekliğine uzamaz.
-      className={cn("glass-card lm-rise flex min-w-0 flex-col rounded-[30px] p-d-20 md:p-d-22", empty && "md:self-start")}
+      className={cn("glass-card lm-rise flex min-w-0 flex-col rounded-[24px] p-d-20 md:p-d-22", empty && "md:self-start")}
       style={{ animationDelay: "60ms" }}
     >
       <div className="flex min-h-11 items-center justify-between gap-3">
@@ -66,9 +64,7 @@ export function WeekKcalCard({ summary, isCurrentWeek, onOpenDay, onAddMeal }: W
           Kalori
         </h2>
         {empty ? null : (
-          <p className="glass-tint whitespace-nowrap rounded-full px-3 py-[6px] text-lm-footnote font-medium">
-            {`${summary.loggedDays}/${summary.elapsedDays} gün kayıt`}
-          </p>
+          <p className="lm-mut whitespace-nowrap text-lm-footnote font-medium">{`${summary.loggedDays}/${summary.elapsedDays} gün kayıt`}</p>
         )}
       </div>
 
@@ -77,42 +73,54 @@ export function WeekKcalCard({ summary, isCurrentWeek, onOpenDay, onAddMeal }: W
           <p className="lm-mut text-lm-body">{isCurrentWeek ? "Bu hafta henüz öğün kaydı yok." : "Bu tarihlerde öğün kaydı yok."}</p>
           {isCurrentWeek ? (
             <Button variant="tint" onClick={onAddMeal} className="gap-[6px] pl-[12px] pr-[16px] text-lm-pri-text">
-              <SolarIcon name="add-circle" size={18} />
+              <SolarIcon name="add" size={16} />
               Öğün ekle
             </Button>
           ) : null}
         </div>
       ) : (
         <>
-          {/* 360 px altında fark kutuları yan yana sığmaz ("1.320 kcal fazla" kırılır): alt alta. */}
           {summary.averageKcal === null ? (
             <p className="lm-mut mt-1 text-lm-body">Ortalama, bugün bitince başlar.</p>
           ) : (
-            <dl className="mt-1 grid grid-cols-2 gap-2 max-[359px]:grid-cols-1">
-              <div className="col-span-full mb-2 flex flex-col-reverse">
+            <>
+              <dl className="m-0 mt-1 flex flex-col-reverse">
                 <dt className="lm-mut text-lm-footnote font-medium">
                   {summary.excludesToday ? "Günlük ortalama · bugün hariç" : "Günlük ortalama"}
                 </dt>
-                <dd className="text-lm-title1 font-semibold">
+                <dd className="lm-num m-0 text-lm-title1">
                   {formatInteger(summary.averageKcal)} <span className="lm-mut text-lm-footnote font-medium">kcal</span>
                 </dd>
-              </div>
-              {summary.avgDiff !== null && summary.totalDiff !== null ? (
-                <>
-                  <div className="glass-tint flex min-w-0 flex-col-reverse justify-end rounded-[16px] px-3 py-[10px]">
-                    <dt className="lm-mut text-lm-caption font-medium">Günde ortalama</dt>
-                    <dd className={cn("text-lm-headline font-semibold", DIFF_TONE_CLASS[summary.tone])}>{formatKcalDiff(summary.avgDiff)}</dd>
-                  </div>
-                  <div className="glass-tint flex min-w-0 flex-col-reverse justify-end rounded-[16px] px-3 py-[10px]">
-                    <dt className="lm-mut text-lm-caption font-medium">Haftalık toplam</dt>
-                    <dd className={cn("text-lm-headline font-semibold", DIFF_TONE_CLASS[summary.tone])}>{formatKcalDiff(summary.totalDiff)}</dd>
-                  </div>
-                </>
+              </dl>
+              {/* Ortalamanın hedefe oranı: yatay cam tüp, tam dolu = günlük hedef. Hedefi aşan ortalama turuncu sıvıdır
+                  (günlük tüplerle aynı kural). Süstür; değerleri üstündeki ve altındaki metin söyler. */}
+              {averagePct !== null ? (
+                <LiquidTube
+                  orientation="horizontal"
+                  value={ready ? averagePct : 0}
+                  tone={averageOver ? "warn" : "ok"}
+                  shine
+                  className="mt-3 h-[14px] w-full"
+                />
               ) : null}
-            </dl>
+              {/* Farklar kutu değil, çizgiyle ayrılmış iki sütun; 360 px altında yan yana sığmaz ("1.320 kcal fazla"
+                  kırılır): alt alta. */}
+              {summary.avgDiff !== null && summary.totalDiff !== null ? (
+                <dl className="m-0 mt-3 grid grid-cols-2 border-t border-[var(--line)] pt-3 max-[359px]:grid-cols-1 max-[359px]:gap-2">
+                  <div className="flex min-w-0 flex-col-reverse justify-end pr-3 max-[359px]:pr-0">
+                    <dt className="lm-mut text-lm-caption font-medium">Günde ortalama</dt>
+                    <dd className={cn("m-0 text-lm-headline font-semibold", DIFF_TONE_CLASS[summary.tone])}>{formatKcalDiff(summary.avgDiff)}</dd>
+                  </div>
+                  <div className="flex min-w-0 flex-col-reverse justify-end border-l border-[var(--line)] pl-3 max-[359px]:border-l-0 max-[359px]:pl-0">
+                    <dt className="lm-mut text-lm-caption font-medium">Haftalık toplam</dt>
+                    <dd className={cn("m-0 text-lm-headline font-semibold", DIFF_TONE_CLASS[summary.tone])}>{formatKcalDiff(summary.totalDiff)}</dd>
+                  </div>
+                </dl>
+              ) : null}
+            </>
           )}
 
-          <div className={cn(styles.wkChart, "mt-5 md:mt-auto md:pt-6")} style={chartVars}>
+          <div className={cn(styles.chart, "mt-5 md:mt-auto md:pt-6")} style={chartVars}>
             <p className="sr-only">
               {summary.target === null
                 ? "Günlük kalori."
@@ -125,14 +133,15 @@ export function WeekKcalCard({ summary, isCurrentWeek, onOpenDay, onAddMeal }: W
                     <span aria-hidden="true" className={cn(styles.weekValue, day.isToday ? "text-lm-ink" : "text-lm-ink2")}>
                       {day.logged ? formatInteger(day.kcal) : null}
                     </span>
-                    <span aria-hidden="true" className={cn(styles.wkPill, day.isFuture ? styles.wkPillFuture : "glass-tint")}>
-                      <span
-                        className={styles.weekFill}
-                        style={{
-                          height: `${ready ? day.heightPct : 0}%`,
-                          background: day.over ? barFill.over : day.isToday ? barFill.today : barFill.normal,
-                        }}
-                      />
+                    <span aria-hidden="true" className={styles.barTrack}>
+                      {day.logged ? (
+                        <span
+                          className={cn(styles.bar, day.over ? styles.barOver : day.isToday && styles.barNow)}
+                          style={{ height: `${ready ? day.heightPct : 0}%` }}
+                        />
+                      ) : day.isFuture ? null : (
+                        <span className={cn(styles.bar, styles.barEmpty)} />
+                      )}
                     </span>
                     <span
                       aria-hidden="true"
@@ -166,11 +175,11 @@ export function WeekKcalCard({ summary, isCurrentWeek, onOpenDay, onAddMeal }: W
                 );
               })}
             </ul>
-            {summary.targetPct !== null ? <span aria-hidden="true" className={styles.wkTarget} /> : null}
+            {summary.targetPct !== null ? <span aria-hidden="true" className={cn(styles.chartTarget, styles.wkTarget)} /> : null}
           </div>
           {summary.target !== null ? (
             <p aria-hidden="true" className="lm-mut mt-3 flex items-center gap-2 text-lm-caption font-medium">
-              <span className={styles.wkTargetKey} />
+              <span className={styles.chartTargetKey} />
               {`Hedef ${formatInteger(summary.target)} kcal`}
             </p>
           ) : null}

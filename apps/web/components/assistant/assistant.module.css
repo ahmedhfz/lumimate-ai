@@ -138,3 +138,179 @@
     display: none;
   }
 }
+
+/* ---------- Karşılama (boş sohbet): cam kürenin içinde Lumi ---------- */
+/* Mobilde sayfa akışında, başlığın altında; ≥1024'te sohbet kartının ortasında (kalan alanı doldurur). */
+.welcome {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: clamp(8px, 6dvh, 56px);
+}
+
+.welcomeInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 420px;
+}
+
+.globeStage {
+  position: relative;
+  display: block;
+  padding-bottom: 14px;
+}
+
+/* Cam küre (lm-vessel gövdesi, büyük kap için derinleştirilmiş gölge): üstte iç parlama, dipte iç gölge. */
+.globe {
+  display: grid;
+  place-items: center;
+  width: 148px;
+  height: 148px;
+  border-radius: 999px;
+  box-shadow:
+    inset 0 0 0 1px rgba(23, 19, 58, 0.06),
+    inset 0 12px 18px -12px rgba(255, 255, 255, 0.95),
+    inset 0 -20px 26px -18px rgba(38, 24, 110, 0.22),
+    0 16px 22px -18px rgba(38, 24, 110, 0.4);
+}
+
+:global(html[data-appearance="Karanlık"]) .globe {
+  box-shadow:
+    inset 0 12px 18px -12px rgba(255, 255, 255, 0.16),
+    inset 0 -20px 26px -18px rgba(0, 0, 0, 0.5),
+    0 16px 22px -18px rgba(0, 0, 0, 0.7);
+}
+
+/* Camın sol üstündeki parlama. */
+.globe::after {
+  content: "";
+  position: absolute;
+  left: 26px;
+  top: 19px;
+  width: 34px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--vessel-shine);
+  transform: rotate(-36deg);
+}
+
+/* Kürenin zemine düşen yumuşak gölgesi. */
+.globeShadow {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 92px;
+  height: 10px;
+  margin-left: -46px;
+  border-radius: 999px;
+  background: radial-gradient(closest-side, rgba(38, 24, 110, 0.2), transparent);
+}
+
+:global(html[data-appearance="Karanlık"]) .globeShadow {
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), transparent);
+}
+
+/* Lumi'nin karşılaması: balon değil, kürenin altında ortalı metin (body 15/21; kısa açılış headline 17/22, 600). */
+.welcomeText {
+  margin: 10px 0 0;
+  max-width: 340px;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 400;
+  color: var(--ink2);
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.welcomeHello {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+}
+
+.welcomePrompts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+/* Dar ya da kısa telefon: küre küçülür, karşılama ve komutlar ilk ekrana sığar (küre sabit ölçülü çizildiği için
+   ölçeklenir; negatif pay ölçeklemenin bıraktığı boşluğu kapatır). */
+@media (max-width: 359px), (max-height: 700px) {
+  .welcome {
+    padding-top: 4px;
+  }
+
+  .globeStage {
+    margin: -18px 0 -16px;
+    transform: scale(0.76);
+  }
+
+  .welcomePrompts {
+    margin-top: 14px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .welcome {
+    flex: 1 1 0;
+    min-height: 0;
+    justify-content: center;
+    padding: 16px 22px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  /* Kısa pencerede (kart ~480 px) içerik sığmazsa üstten kırpılmasın: ortalama yerine otomatik pay. */
+  .welcomeInner {
+    margin: auto 0;
+  }
+
+  .globeStage {
+    margin: 0;
+    transform: none;
+  }
+}
+
+/* ---------- Günlük hak tüpü ---------- */
+/* Küçük kapta gölge kısa tutulur. */
+.usageTube {
+  width: 40px;
+  height: 8px;
+  box-shadow:
+    inset 0 0 0 1px rgba(23, 19, 58, 0.07),
+    0 3px 5px -4px rgba(38, 24, 110, 0.3);
+}
+
+:global(html[data-appearance="Karanlık"]) .usageTube {
+  box-shadow: 0 3px 5px -4px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- Yazma alanı: cam kap ---------- */
+/* Zemini cam sınıfı verir (mobilde kontrol camı, ≥1024 kart içi tint); burada kabın derinliği eklenir: üst kenarda
+   ışık, dipte iç gölge. Ayrı bir parlama çizgisi yok (açık temada görünmüyor, koyuda kenarda çizik gibi duruyordu).
+   Odak halkası (focus-within yardımcı sınıfı) daha özgül olduğu için bunun üstüne yazar. */
+form.composer {
+  box-shadow:
+    inset 0 1px 0 var(--glass-hi),
+    inset 0 -10px 14px -12px rgba(38, 24, 110, 0.22),
+    var(--glass-shadow);
+}
+
+:global(html[data-appearance="Karanlık"]) form.composer {
+  box-shadow:
+    inset 0 1px 0 var(--glass-hi),
+    inset 0 -10px 14px -12px rgba(0, 0, 0, 0.5),
+    var(--glass-shadow);
+}

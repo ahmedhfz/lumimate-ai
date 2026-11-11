@@ -32,7 +32,9 @@ export function InsightsCard({
   return (
     <ProgressCard aria-labelledby={titleId} className={cn("lm-rise", styles.rise4, className)}>
       <div className={styles.insHead}>
-        <SolarIcon name="lightbulb" size={20} color="var(--pri)" />
+        <span aria-hidden="true" className={styles.insIcon}>
+          <SolarIcon name="lightbulb" size={18} />
+        </span>
         <h2 id={titleId} className="lm-h2">
           İçgörüler
         </h2>
@@ -67,7 +69,7 @@ export function InsightsCard({
                 {/* Tek eylem gezinmedir; bağlantı adı satırlar arasında tekrar edebildiği için satır metni açıklama olur. */}
                 <Link href={row.action.href} aria-describedby={textId} className={styles.insAction}>
                   {row.action.label}
-                  <SolarIcon name="alt-arrow-right" size={16} />
+                  <SolarIcon name="alt-arrow-right" size={15} className="opacity-60" />
                 </Link>
               </li>
             );

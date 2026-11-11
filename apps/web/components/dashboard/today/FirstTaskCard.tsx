@@ -17,7 +17,7 @@ export function FirstTaskCard({ title, onAdd, onDismiss }: FirstTaskCardProps) {
     <section
       aria-label="İlk küçük adım"
       data-testid="first-task-cta"
-      className="glass-card lm-rise mt-[12px] flex flex-col gap-[12px] rounded-[24px] p-d-16 md:mt-0 sm:flex-row sm:items-center sm:justify-between"
+      className="glass-card lm-rise flex flex-col gap-[12px] rounded-[20px] p-d-16 sm:flex-row sm:items-center sm:justify-between"
     >
       <p className="m-0 min-w-0 break-words text-lm-headline font-semibold">{title}</p>
       <div className="flex flex-none flex-wrap gap-[8px]">

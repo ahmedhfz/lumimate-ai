@@ -391,7 +391,7 @@ export const ChatMessageList = memo(function ChatMessageList({
             <div key={message.id} className="flex flex-col items-end gap-[2px]">
               <p
                 className={cn(
-                  "lm-rise m-0 max-w-[82%] self-end whitespace-pre-wrap break-words rounded-[20px_20px_6px_20px] bg-[var(--pri)] px-[15px] py-[12px] text-lm-body text-[var(--on-pri)] shadow-[0_14px_28px_-14px_rgba(109,74,255,0.8)] [overflow-wrap:anywhere] lg:max-w-[72%] lg:px-[16px]",
+                  "lm-rise m-0 max-w-[82%] self-end whitespace-pre-wrap break-words rounded-[20px_20px_6px_20px] bg-[var(--pri)] px-[15px] py-[12px] text-lm-body text-[var(--on-pri)] shadow-[var(--pri-shadow)] [overflow-wrap:anywhere] lg:max-w-[72%] lg:px-[16px]",
                   message.failure && "opacity-80",
                 )}
               >

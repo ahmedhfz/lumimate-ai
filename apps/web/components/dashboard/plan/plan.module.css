@@ -1,15 +1,23 @@
-/* Plan ekranı (Liquid Glass). <768: P2 mobil (gün şeridi, kompakt ay ızgarası); ≥768: P3 web (hafta sütunları,
-   zengin ay hücreleri, ajanda + "Bu hafta" yan sütunu). Değerler prototipten (P2 satır 550-640, P3 satır 943-1080
-   ve .lm-pgrid/.lm-wk/.lm-mc kuralları). Boşluklar yoğunlukla (--dS) ölçeklenir. */
+/* Plan ekranı. İmza görsel "hafta şişeleri": bir günün görev yükü cam şişedeki sıvı seviyesidir (soluk mor planlanan,
+   koyu mor tamamlanan). <768 (telefon): şişeler gün şeridinin kendisidir ve zeminde durur (gün seçici + haftanın yük
+   grafiği); altında seçili günün listesi (tek kart). Ay ızgarası da zeminde, görevli günlerde küçük bir cam tüp. ≥768:
+   hafta panosu ve zengin ay hücreleri kartta, ince çizgili ızgara olarak; şişeler "Bu hafta" özetinde. Seçim nötrdür
+   (dolu mürekkep); mor "bugün"ü ve sıvıyı işaretler. Boşluklar yoğunlukla (--dS) ölçeklenir. */
 
 /* ---------- Sayfa düzeni ---------- */
 .page {
   display: flex;
   flex-direction: column;
-  gap: calc(16px * var(--dS));
+  gap: calc(14px * var(--dS));
+  /* Seçili günün (dolu mürekkep) içindeki "bugün" rakamı: mürekkep zeminde okunur mor (iki temada ayrı). */
+  --today-on-ink: #cfc6ff;
 }
 
-/* P2: başlıktan sonraki dönem satırı ve şerit/ızgara arası daha sıkı. */
+:global(html[data-appearance="Karanlık"]) .page {
+  --today-on-ink: #4318c4;
+}
+
+/* Dönem satırı ile şerit/ızgara arası daha sıkı. */
 .calendarBlock {
   display: flex;
   flex-direction: column;
@@ -20,14 +28,14 @@
 .grid {
   display: flex;
   flex-direction: column;
-  gap: calc(16px * var(--dS));
+  gap: calc(20px * var(--dS));
   min-width: 0;
 }
 
 .side {
   display: flex;
   flex-direction: column;
-  gap: calc(16px * var(--dS));
+  gap: calc(22px * var(--dS));
   min-width: 0;
 }
 
@@ -39,27 +47,27 @@
   .grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: calc(20px * var(--dS));
+    gap: calc(24px * var(--dS));
     align-items: start;
   }
 
-  /* Takvim tam genişlik, ajanda ve "Bu hafta" altında iki sütun (P3 ≤1359 düzeni). */
+  /* Takvim tam genişlik, ajanda ve "Bu hafta" şişeleri altında iki sütun. */
   .side {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: calc(20px * var(--dS));
+    gap: calc(28px * var(--dS));
     align-items: start;
   }
 
-  /* Boş haftada "Bu hafta" kartı yok: ajanda tek başına tam genişlik alır (yanında boş yarım sütun kalmaz). */
+  /* Boş haftada "Bu hafta" yok: ajanda tek başına tam genişlik alır (yanında boş yarım sütun kalmaz). */
   .side > :only-child {
     grid-column: 1 / -1;
   }
 }
 
-/* Yan yana düzen P3'te 1360'ta başlar; burada 1440'ta. Kenar çubuğu yanında 1360–1439 aralığında (1366 dizüstü
-   dahil) hafta sütunundaki görev adı kutusu 61–72 px kalıyor ve 10–12 harfli kelimeler ("Meditasyon",
-   "Arkadaşlarla") harf ortasından bölünüyordu; bu aralıkta takvim tam genişlikte kalır (kutu ~110 px). */
+/* Yan yana düzen 1440'ta başlar. Kenar çubuğu yanında 1360–1439 aralığında (1366 dizüstü dahil) hafta sütunundaki
+   görev adı kutusu 61–72 px kalıyor ve 10–12 harfli kelimeler ("Meditasyon", "Arkadaşlarla") harf ortasından
+   bölünüyordu; bu aralıkta takvim tam genişlikte kalır (kutu ~110 px). */
 @media (min-width: 1440px) {
   .grid {
     grid-template-columns: minmax(0, 1fr) 320px;
@@ -69,6 +77,11 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
+  }
+
+  /* Yan sütunda şişeler üstte: imza görsel ilk bakışta görünür, ajanda hemen altında (DOM sırası değişmez). */
+  .load {
+    order: -1;
   }
 }
 
@@ -105,12 +118,12 @@
   gap: 10px;
 }
 
-/* P3 başlıktaki "Görev ekle" yalnız web kabuğunda (≥1024); mobilde üst bardaki "+" aynı işi görür. */
+/* Başlıktaki "Görev ekle" yalnız web kabuğunda (≥1024); mobilde üst bardaki "+" aynı işi görür. */
 .addButton {
   display: none;
   height: 44px;
-  border-radius: 999px;
-  padding: 0 18px 0 14px;
+  border-radius: 14px;
+  padding: 0 16px 0 12px;
   gap: 6px;
 }
 
@@ -141,6 +154,15 @@
   color: var(--ink);
 }
 
+/* Dönemin toplamı ("17 görev · 5 tamamlandı"): şişelerin anlattığını sayıyla söyler. */
+.periodSummary {
+  margin: 1px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
 /* 10 px aralık: 36 px dairelerin 44 px dokunma alanları birbirine binmez. */
 .periodNav {
   display: flex;
@@ -167,91 +189,178 @@
   inset: -5px;
 }
 
-/* ---------- P2 gün şeridi (<768) ---------- */
+/* ---------- Hafta şişeleri (<768): gün şeridi, zeminde ---------- */
 .strip {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: calc(6px * var(--dS));
+  padding-top: 2px;
 }
 
+/* Gün düğmesi: kısaltma, cam şişe (o günün yükü) ve rakam. Kutu ya da kenarlık yok; seçim şişede ve rakamdadır. */
 .stripDay {
   position: relative;
   display: flex;
   min-width: 0;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 10px 0 9px;
-  border-radius: 18px;
+  padding: 0 0 2px;
+  border: none;
+  border-radius: 14px;
+  background: transparent;
   color: var(--ink);
   cursor: pointer;
-  transition:
-    background 300ms ease,
-    color 300ms ease;
 }
 
-/* Dokunma alanı sütun aralığına uzar: 320 px'te bile komşular arasında boşluk kalmaz. */
+/* Dokunma alanı sütun aralığına uzar: komşular arasında boşluk kalmaz. */
 .stripDay::after {
   content: "";
   position: absolute;
-  /* ::after dolgu kutusuna göre konumlanır: 1 px kenarlık + yarım aralık, komşunun alanıyla çakışmaz. */
-  inset: 0 calc(-3px * var(--dS) - 1px);
-}
-
-.stripDay[aria-checked="true"] {
-  border: 1px solid transparent;
-  background: var(--pri);
-  color: var(--on-pri);
-}
-
-/* Bugün (seçili değilken): prototipin ay ızgarasındaki gibi birincil kenar. */
-.stripDay.isToday:not([aria-checked="true"]) {
-  border-color: var(--pri);
+  inset: 0 calc(-3px * var(--dS));
 }
 
 .stripWd {
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
-  opacity: 0.85;
+  color: var(--ink2);
+  transition: color 260ms ease;
 }
 
-/* Seçili (dolu birincil) günde soluk etiket 4.5:1'in altına iniyordu (P3/P2 .85); tam opak. */
+/* Cam şişe (PlanVial): gövde .lm-vessel, sıvı .lm-liquid. Sıvı iki katmandır: planlanan (soluk) ve onun önünde dipten
+   yükselen tamamlanan (koyu). Düz sıvı yüzeyinde ince bir parlama çizgisi; bugünün şişesinde dalga. */
+.vial {
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 80px;
+  border-radius: 999px;
+}
+
+/* Planlanan katman genel "soft" tonundan bir adım doygun (cam üstünde sıvı olarak okunsun), tamamlanan bir adım koyu
+   (iki katman net ayrışsın). */
+.vial .vialFill[data-tone="soft"] {
+  --liq-a: #cdc3ff;
+  --liq-b: #a08fff;
+}
+
+.vial .vialFill[data-tone="pri"] {
+  --liq-a: #8670ff;
+  --liq-b: #5a31e6;
+}
+
+/* Koyu temada soluk katman bir adım koyu: koyu camda parlamasın. */
+:global(html[data-appearance="Karanlık"]) .vial .vialFill[data-tone="soft"] {
+  --liq-a: #b0a3f5;
+  --liq-b: #8473de;
+}
+
+.vialFill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.5),
+    inset 2px 0 0 rgba(255, 255, 255, 0.28);
+  transition: height 1100ms var(--ease-premium);
+}
+
+/* Dalgalı sıvının üst çizgisini dalga çizer. */
+.vialFill:has(> svg) {
+  box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.28);
+}
+
+/* Bugünün şişesindeki dalga: sıvının üstünde, kendi renginde. Dokunmatikte iki tur akıp durur (boşta animasyon döngüsü
+   kalmaz; desen 16 px'te tekrarlandığı için duruşta sıçrama olmaz). */
+.vialWave {
+  position: absolute;
+  left: 0;
+  top: -4px;
+  width: 64px;
+  height: 8px;
+  fill: var(--liq-a);
+  animation: planVialWave 2.8s linear infinite;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .vialWave {
+    animation-iteration-count: 2;
+  }
+}
+
+@keyframes planVialWave {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-16px);
+  }
+}
+
+/* Şeritteki şişe: seçilince dipten büyür (yer açmak için üstte ve altta pay). */
+.stripVial {
+  margin: 12px 0 8px;
+  transform-origin: 50% 100%;
+  transition:
+    transform 420ms var(--ease-spring),
+    box-shadow 260ms ease;
+}
+
+.stripDay[aria-checked="true"] .stripVial {
+  transform: scale(1.14);
+  box-shadow:
+    var(--vessel-shadow),
+    0 0 0 1.5px var(--ink);
+}
+
 .stripDay[aria-checked="true"] .stripWd {
-  opacity: 1;
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .stripNum {
+  display: grid;
+  width: min(38px, 100%);
+  height: 34px;
+  place-items: center;
+  border-radius: 12px;
   font-size: 17px;
   line-height: 22px;
   font-weight: 600;
   letter-spacing: -0.005em;
+  transition:
+    background-color 260ms ease,
+    color 260ms ease;
 }
 
-.dots {
-  display: flex;
-  gap: 2px;
-  height: 4px;
+/* Bugün: mor kısaltma ve yumuşak lila zeminde mor rakam. */
+.stripDay.isToday .stripWd {
+  color: var(--pri-text);
 }
 
-.dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--pri);
+.stripDay.isToday .stripNum {
+  background: var(--pri-soft);
+  color: var(--pri-text);
 }
 
-[aria-checked="true"] .dot {
-  background: var(--on-pri);
+/* Seçili gün: dolu mürekkep (nötr seçim). */
+.stripDay[aria-checked="true"] .stripNum {
+  background: var(--ink);
+  color: var(--bg1);
+}
+
+.stripDay.isToday[aria-checked="true"] .stripNum {
+  color: var(--today-on-ink);
 }
 
 /* 320–339 px: 16 px kenar boşluğuyla şerit C = 288–307 px; kutu + aralık 44 px'e yetmez (320'de 42 px). Şerit diğer
-   kartlarla hizalı kalır, vuruş alanı kenar boşluğuna taşar: şeridi iki yanda e = (308 − C) / 2 aşan 7 bitişik 44 px
-   karo (320'de e = 10 px). Karo i şerit koordinatında −e + 44·i'de başlar, kutu i ise i·(w + g)'de. ::after'ın yüzdesi
-   düğmenin dolgu kutusuna göredir: w = 100% + 2 px (1 px kenarlıklar), C = 7w + 6g; left = (−e + 44·i) − i·(w + g) − 1 px.
-   Aralık 9.5 px (kutu 320'de 33 px): her kutu kendi karosunun içinde, sağ komşu karoya en az 1 px pay kalır (Chromium
-   vuruş testi karo sol kenarını ~1 px sola yuvarlıyor; 8.5 px'te kutunun son ~0.6 px'i sağdaki güne gidiyordu).
-   Viewport/kapsayıcı birimi yok (iOS 15 Safari cqw desteklemez). 320 altında bu aralıkla kutular karolarına sığmaz;
+   içerikle hizalı kalır, vuruş alanı kenar boşluğuna taşar: şeridi iki yanda e = (308 − C) / 2 aşan 7 bitişik 44 px
+   karo (320'de e = 10 px). Karo i şerit koordinatında −e + 44·i'de başlar, düğme i ise i·(w + g)'de. ::after'ın yüzdesi
+   düğmenin kutusuna göredir (kenarlık yok): w = 100%, C = 7w + 6g; left = (−e + 44·i) − i·(w + g).
+   Aralık 9.5 px (düğme 320'de 33 px): her düğme kendi karosunun içinde, sağ komşu karoya en az 1 px pay kalır (Chromium
+   vuruş testi karo sol kenarını ~1 px sola yuvarlıyor; 8.5 px'te düğmenin son ~0.6 px'i sağdaki güne gidiyordu).
+   Viewport/kapsayıcı birimi yok (iOS 15 Safari cqw desteklemez). 320 altında bu aralıkla düğmeler karolarına sığmaz;
    orada varsayılan düzen kalır (bilinçli istisna). */
 @media (min-width: 320px) and (max-width: 339px) {
   .strip {
@@ -262,14 +371,11 @@
   .stripDay::after {
     inset: 0 auto;
     width: 44px;
-    left: calc(
-      var(--i, 0) * (44px - var(--strip-gap) - 100% - 2px) + (7 * (100% + 2px) + 6 * var(--strip-gap) - 308px) / 2 -
-        1px
-    );
+    left: calc(var(--i, 0) * (44px - var(--strip-gap) - 100%) + (7 * 100% + 6 * var(--strip-gap) - 308px) / 2);
   }
 }
 
-/* ≥768'de gezinme kart başlığında; P2 dönem satırı ve gün şeridi yalnız mobilde. */
+/* ≥768'de gezinme kart başlığında; dönem satırı ve gün şeridi yalnız telefonda. */
 @media (min-width: 768px) {
   .periodRow,
   .strip {
@@ -277,11 +383,12 @@
   }
 }
 
-/* ---------- P3 hafta panosu (≥768) ---------- */
+/* ---------- Hafta panosu (≥768): ince çizgili 7 kolon ---------- */
 .board {
   display: none;
-  padding: 20px 16px 16px;
-  border-radius: 32px;
+  overflow: hidden;
+  padding: 18px 0 0;
+  border-radius: 24px;
 }
 
 @media (min-width: 768px) {
@@ -296,66 +403,60 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px 12px;
-  padding: 0 4px;
+  padding: 0 16px 0 20px;
 }
 
 .week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
   margin-top: 16px;
+  border-top: 1px solid var(--line);
 }
 
+/* Kolon bir gün düğmesidir: kutu değil, soldan ince çizgiyle ayrılır. */
 .col {
   position: relative;
   display: flex;
   min-width: 0;
+  min-height: 248px;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
-  padding: 4px;
-  border: 1px solid var(--glass-border);
-  border-radius: 20px;
+  padding: 0;
+  border: none;
+  border-left: 1px solid var(--line);
   background: transparent;
   color: var(--ink);
   text-align: left;
   cursor: pointer;
-  transition:
-    background 300ms ease,
-    box-shadow 260ms ease;
+  transition: background-color 260ms ease;
+}
+
+.col:first-child {
+  border-left-color: transparent;
+}
+
+/* Kolonlar bitişik: odak halkası içeride kalır (komşunun altında kaybolmaz). */
+.col:focus-visible,
+.cell:focus-visible {
+  outline-offset: -2px;
 }
 
 .col[aria-checked="true"] {
-  border: 1.5px solid var(--pri);
-  background: rgba(109, 74, 255, 0.1);
+  background: var(--tint);
+}
+
+/* Bugünün kolonu: hafif lila yıkama (seçiliyken de). */
+.col.isToday {
+  background: color-mix(in srgb, var(--pri) 8%, transparent);
 }
 
 .colHead {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
-  padding: 10px 0;
-  border: 1px solid transparent;
-  border-radius: 15px;
-  background: var(--tint);
-  color: var(--ink);
-  transition:
-    background 300ms ease,
-    color 300ms ease;
-}
-
-.col.isToday .colHead {
-  color: var(--pri-text);
-}
-
-.col.isToday:not([aria-checked="true"]) .colHead {
-  border-color: var(--pri);
-}
-
-.col[aria-checked="true"] .colHead {
-  background: var(--pri);
-  color: var(--on-pri);
+  gap: 3px;
+  padding: 10px 0 9px;
+  border-bottom: 1px solid var(--line);
 }
 
 .colWd {
@@ -366,34 +467,53 @@
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
-  opacity: 0.85;
-}
-
-.col[aria-checked="true"] .colWd {
-  opacity: 1;
+  color: var(--ink2);
 }
 
 .colNum {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 12px;
   font-size: 20px;
   line-height: 26px;
   font-weight: 600;
   letter-spacing: -0.01em;
+  transition:
+    background-color 260ms ease,
+    color 260ms ease;
+}
+
+.col.isToday .colWd,
+.col.isToday .colNum {
+  color: var(--pri-text);
+}
+
+.col[aria-checked="true"] .colNum {
+  background: var(--ink);
+  color: var(--bg1);
+}
+
+.col.isToday[aria-checked="true"] .colNum {
+  color: var(--today-on-ink);
 }
 
 .items {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  padding: 8px 6px 12px;
 }
 
-/* Yatay iç boşluk P3'teki 8 px yerine 6 px: 1440'ta 12 harfli kelime ("Arkadaşlarla", 73 px) sığar (kutu 73 → 77). */
+/* Görev çipi: düz, solda görev rengi çubuğu (renk satır içi gelir). */
 .item {
   display: block;
-  padding: 7px 6px 8px;
+  padding: 6px 6px 7px 7px;
   border-left: 3px solid var(--pri);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--tint);
-  transition: box-shadow 200ms ease;
+  transition: background-color 200ms ease;
 }
 
 .itemTime {
@@ -429,31 +549,18 @@
 
 .more {
   display: block;
-  padding: 2px 8px;
+  padding: 2px 7px;
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
-  color: var(--pri-text);
+  color: var(--ink2);
 }
 
-/* P3 ≤1100: dar içerikte (kenar çubuğu yanında ~790 px'e kadar) sütun içi daha sıkı. P3'ün 6 px öğe boşluğuna ek
-   olarak sütun aralığı, sütun ve öğe iç boşluğu da daralır: 1024'te görev adı kutusu 68 → 75 px olur, 12 harfli
-   kelime harf ortasından bölünmez. */
+/* Dar içerikte (kenar çubuğu yanında ~790 px'e kadar) kolon içi daha sıkı: 1024'te 12 harfli kelime harf ortasından
+   bölünmez. */
 @media (max-width: 1100px) {
-  .board {
-    padding: 18px 12px 12px;
-  }
-
-  .week {
-    gap: 4px;
-  }
-
-  .col {
-    padding: 3px;
-  }
-
-  .colHead {
-    border-radius: 16px;
+  .items {
+    padding-inline: 4px;
   }
 
   .item {
@@ -462,35 +569,18 @@
   }
 }
 
-/* ---------- Ay ızgarası (P2 kompakt <768, P3 zengin ≥768) ---------- */
+/* ---------- Ay ızgarası (<768 zeminde serbest, ≥768 kartta ince çizgili) ---------- */
 .month {
-  padding: calc(14px * var(--dS));
-  border-radius: 26px;
+  position: relative;
 }
 
-/* 375 px altında yatay iç boşluk daralır ki gün hücresinin dokunma alanı (hücre + aralık) 44 px kalsın
-   (360 px'te 14 px boşlukla 43 px oluyordu). 320 px'te 7 sütun × 44 px fiziksel olarak sığmaz. */
-@media (max-width: 374px) {
-  .month {
-    padding-inline: 10px;
-  }
+/* Kart yüzeyi ayrı bir katmandır: telefonda ızgara zeminde durur (yüzey yok), ≥768'de cam kart. */
+.monthSurface {
+  display: none;
 }
 
-/* 360 px altında (288 px içerik) 7 × 44 px sığmaz: kart yan boşluğu ve hücre aralığı en aza iner, vuruş alanı
-   olabildiğince büyür. Bilinçli istisna: 320'de hedefler ~40 px kalır. */
-@media (max-width: 359px) {
-  .month {
-    padding-inline: 4px;
-  }
-
-  .monthWeekdays,
-  .monthDays {
-    gap: 2px;
-  }
-
-  .cell::after {
-    inset: 0 -2px;
-  }
+.monthBody {
+  position: relative;
 }
 
 .monthHead {
@@ -501,12 +591,15 @@
 .monthDays {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
   text-align: center;
 }
 
 .monthWeekdays {
-  margin-bottom: 4px;
+  margin-bottom: 6px;
+}
+
+.monthDays {
+  row-gap: 2px;
 }
 
 .monthWd {
@@ -516,67 +609,82 @@
   color: var(--ink2);
 }
 
+/* Telefon hücresi: sütunun tamamı dokunma alanı (390'da 51 × 48 px); rakamın çevresinde seçim yüzeyi, altında görev
+   noktası. 320'de 7 sütun × 44 px sığmaz, hücre ~41 px kalır (bilinçli istisna). */
 .cell {
   position: relative;
-  display: grid;
+  display: flex;
   min-width: 0;
-  height: 44px;
-  place-items: center;
+  height: 48px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: 14px;
+  border: none;
   background: transparent;
   color: var(--ink);
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
-  transition:
-    background 300ms ease,
-    box-shadow 260ms ease;
+  transition: background-color 260ms ease;
 }
 
-.cell::after {
-  content: "";
-  position: absolute;
-  /* 1 px kenarlık + yarım aralık (4 px): hücreler arası boşluk da dokunma alanı. */
-  inset: 0 -3px;
-}
-
-.cell.isToday {
-  border-color: var(--pri);
-  background: var(--tint);
-  font-weight: 600;
-}
-
+.cell.isToday,
 .cell[aria-checked="true"] {
-  border-color: transparent;
-  background: var(--pri);
-  color: var(--on-pri);
   font-weight: 600;
 }
 
 .cellNum {
+  display: grid;
+  flex: none;
+  width: min(38px, 100%);
+  height: 38px;
+  place-items: center;
+  border-radius: 12px;
   font-size: 15px;
   line-height: 21px;
+  transition:
+    background-color 260ms ease,
+    color 260ms ease;
 }
 
-/* P2: altta tek nokta (görev varsa). */
-.cellDot {
-  position: absolute;
-  left: 50%;
-  bottom: 6px;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
+.cell.isToday .cellNum {
+  background: var(--pri-soft);
+  color: var(--pri-text);
+}
+
+.cell[aria-checked="true"] .cellNum {
+  background: var(--ink);
+  color: var(--bg1);
+}
+
+.cell.isToday[aria-checked="true"] .cellNum {
+  color: var(--today-on-ink);
+}
+
+/* Telefon: rakamın altında küçük bir cam tüp (görev varsa). Sıvının genişliği günün yükü; soluk planlanan, koyu
+   tamamlanan (hafta şişeleriyle aynı anlam). */
+.cellTube {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 24px;
+  height: 7px;
+  overflow: hidden;
   border-radius: 999px;
-  background: var(--pri);
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
-.cell[aria-checked="true"] .cellDot {
-  background: var(--on-pri);
+.cellTubeFill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
 }
 
-/* P3: renk noktaları + "N görev" / "Tamamlandı". */
+/* ≥768: renk noktaları + "N görev" / "Tamamlandı". */
 .cellEvents {
   display: none;
 }
@@ -588,8 +696,8 @@
 }
 
 .cellColorDot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
 }
 
@@ -600,63 +708,77 @@
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
-  color: var(--pri-text);
-}
-
-.cell[aria-checked="true"] .cellCount {
-  color: var(--on-pri);
+  color: var(--ink2);
 }
 
 @media (min-width: 768px) {
   .month {
-    padding: calc(20px * var(--dS));
-    border-radius: 32px;
+    overflow: hidden;
+    padding-top: 18px;
+    border-radius: 24px;
+  }
+
+  .monthSurface {
+    display: block;
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
   }
 
   .monthHead {
     display: flex;
   }
 
+  /* Gün adları hücredeki rakamla aynı hizada (sola yaslı). */
   .monthWeekdays {
     margin-top: 16px;
-    margin-bottom: 6px;
-  }
-
-  .monthWeekdays,
-  .monthDays {
-    gap: 6px;
+    margin-bottom: 0;
+    padding-bottom: 8px;
+    text-align: left;
   }
 
   .monthWd {
-    padding-bottom: 4px;
+    padding-left: 16px;
+  }
+
+  .monthDays {
+    row-gap: 0;
+  }
+
+  /* Hücre kutu değil: üstten ve soldan ince çizgiyle ayrılır (boş ay dışı hücreler de). */
+  .monthDays > * {
+    border-top: 1px solid var(--line);
+    border-left: 1px solid var(--line);
+  }
+
+  .monthDays > :nth-child(7n + 1) {
+    border-left-color: transparent;
   }
 
   .cell {
-    display: flex;
     height: 96px;
-    flex-direction: column;
     align-items: stretch;
     gap: 4px;
     padding: 8px;
     overflow: hidden;
-    border-color: var(--track);
-    border-radius: 16px;
     text-align: left;
   }
 
-  .cell::after {
-    content: none;
-  }
-
   .cell.isToday {
-    border: 1.5px solid var(--pri);
+    background: color-mix(in srgb, var(--pri) 6%, transparent);
   }
 
-  .cell[aria-checked="true"] {
-    border: 1px solid transparent;
+  .cell[aria-checked="true"]:not(.isToday) {
+    background: var(--tint);
   }
 
-  .cellDot {
+  .cellNum {
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+  }
+
+  .cellTube {
     display: none;
   }
 
@@ -669,10 +791,8 @@
   }
 }
 
-/* ---------- Seçili gün ajandası ---------- */
+/* ---------- Seçili gün ajandası: başlık zeminde, satırlar tek kartta ---------- */
 .agenda {
-  padding: calc(18px * var(--dS));
-  border-radius: 26px;
   scroll-margin-top: 16px;
 }
 
@@ -685,6 +805,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 44px;
+  padding-left: 4px;
 }
 
 .agendaCount {
@@ -698,59 +820,62 @@
 .agendaList {
   display: flex;
   flex-direction: column;
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   padding: 0;
+  overflow: hidden;
+  border-radius: 20px;
   list-style: none;
 }
 
-.agendaList > li + li::before {
-  content: "";
-  display: block;
-  height: 1px;
-  background: var(--track);
+.agendaList > li + li {
+  border-top: 1px solid var(--line);
 }
 
 /* Satır: solda tamamlama dairesi (TaskCheckButton, 44 px dokunma alanı), sağda detayı açan düğme. */
 .rowLine {
   display: flex;
   align-items: center;
-  gap: 4px;
-}
-
-.rowCheck {
-  margin-left: -8px;
+  gap: 2px;
+  padding: 0 14px 0 6px;
+  transition: background-color 200ms ease;
 }
 
 .row {
   display: flex;
   min-width: 0;
   flex: 1;
-  width: 100%;
-  min-height: 52px;
+  min-height: 58px;
   align-items: center;
   gap: 12px;
-  padding: 0;
+  padding: 8px 0 8px 4px;
   border: none;
   background: transparent;
   color: var(--ink);
   text-align: left;
   cursor: pointer;
-  transition: background-color 200ms ease;
 }
 
+/* Liste kartı taşanı kırpar: odak halkası satırın içinde kalır. */
+.row:focus-visible {
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+
+/* Saat sütunu: sabit genişlik ve tablo rakamı, satırlar arasında hizalı. */
 .rowTime {
   flex: none;
   width: 44px;
   font-size: 13px;
   line-height: 18px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--ink2);
 }
 
 .rowDot {
   flex: none;
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 999px;
 }
 
@@ -770,36 +895,25 @@
 }
 
 .rowChevron {
-  opacity: 0.5;
+  flex: none;
+  opacity: 0.4;
 }
 
 .agendaNote {
-  margin: 10px 0 0;
+  margin: 4px 4px 0;
   font-size: 15px;
   line-height: 21px;
   font-weight: 400;
   color: var(--ink2);
 }
 
-@media (min-width: 768px) {
-  .agenda {
-    padding: calc(20px * var(--dS));
-    border-radius: 30px;
-  }
-
-  .agendaList {
-    margin-top: 10px;
-  }
-
-  .agendaList > li + li::before {
-    margin: 0 6px;
-  }
-
-  .row {
-    min-height: 50px;
-    padding: 4px 6px;
-    border-radius: 12px;
-  }
+.agendaSkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 20px;
 }
 
 @media (max-width: 1023px) {
@@ -808,17 +922,26 @@
   }
 }
 
-/* ---------- "Bu hafta" yük çubukları ---------- */
+/* ---------- "Bu hafta" (≥768): hafta şişeleri, zeminde ---------- */
+/* Telefonda gizli: orada gün şeridinin kendisi bu grafiktir (toplam dönem satırında yazar). */
 .load {
-  padding: calc(18px * var(--dS));
-  border-radius: 26px;
+  display: none;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .load {
+    display: block;
+  }
 }
 
 .loadHead {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
+  min-height: 44px;
+  padding: 0 4px;
 }
 
 .loadTotal {
@@ -831,11 +954,8 @@
 
 .loadGrid {
   display: grid;
-  height: 96px;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  align-items: end;
-  gap: 8px;
-  margin: 14px 0 0;
+  margin: 6px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -846,11 +966,11 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  text-align: center;
 }
 
-/* Görevsiz günde boş; yükseklik sabit ki sütunlar aynı hizada kalsın. */
+/* Görevsiz günde boş; yükseklik sabit ki şişeler aynı hizada kalsın. */
 .loadValue {
-  display: none;
   min-height: 16px;
   font-size: 12px;
   line-height: 16px;
@@ -858,26 +978,9 @@
   color: var(--ink);
 }
 
-.bar {
-  position: relative;
-  width: 22px;
-  height: 72px;
-  overflow: hidden;
-  border-radius: 999px;
-}
-
-.fill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border-radius: 999px;
-  background: linear-gradient(180deg, rgba(109, 74, 255, 0.55), rgba(78, 141, 247, 0.55));
-  transition: height 1100ms var(--ease-premium);
-}
-
-.fill.isToday {
-  background: linear-gradient(180deg, #8670ff, #5a31e6);
+.loadVial {
+  width: 28px;
+  height: 92px;
 }
 
 .loadWd {
@@ -887,45 +990,36 @@
   color: var(--ink2);
 }
 
-@media (min-width: 768px) {
-  .load {
-    padding: calc(20px * var(--dS));
-    border-radius: 30px;
-  }
-
-  .loadGrid {
-    height: auto;
-  }
-
-  .loadValue {
-    display: block;
-  }
-
-  .bar {
-    height: 88px;
-  }
-
-  .loadWd.isSelected {
-    font-weight: 600;
-    color: var(--pri-text);
-  }
+.loadWd.isToday {
+  color: var(--pri-text);
 }
 
-/* ---------- Masaüstü hover (P3 .lm-hv / .lm-wkcol:hover / .lm-mc:hover / .lm-srow:hover) ---------- */
-@media (hover: hover) and (pointer: fine) {
-  .col:hover,
-  .cell:hover {
-    box-shadow:
-      inset 0 0 0 1px var(--pri),
-      0 10px 22px -16px rgba(109, 74, 255, 0.7);
-  }
+.loadWd.isSelected {
+  font-weight: 600;
+  color: var(--ink);
+}
 
-  .row:hover {
+/* ---------- Masaüstü hover: yalnız ince işaretçili cihazlarda ---------- */
+@media (hover: hover) and (pointer: fine) {
+  .col:hover:not(.isToday),
+  .rowLine:hover {
     background-color: var(--tint);
   }
 
-  /* Hafta panosundaki görev kartı tıklanınca görevi açar (PlanWeekBoard). */
+  .cell:hover .cellNum {
+    background-color: var(--tint);
+  }
+
+  .cell.isToday:hover .cellNum {
+    background-color: var(--pri-soft);
+  }
+
+  .cell[aria-checked="true"]:hover .cellNum {
+    background-color: var(--ink);
+  }
+
+  /* Hafta panosundaki görev çipi tıklanınca görevi açar (PlanWeekBoard). */
   .item:hover {
-    box-shadow: inset 0 0 0 1px var(--pri);
+    background-color: color-mix(in srgb, var(--ink) 8%, transparent);
   }
 }

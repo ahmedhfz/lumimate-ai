@@ -120,9 +120,19 @@ export default function PlanPage() {
   const selectedDay = dayOf(selectedDate);
 
   const isCurrentWeek = weekKeys.includes(todayKey);
-  // "Bu hafta" kartı yalnız haftada görev varken görünür: boş haftada sıfır çubuklar bilgi taşımaz (ajanda zaten boş
-  // durumu söyler); yüklenirken ya da yüklenemediyse de gösterilmez.
+  // "Bu hafta" özeti (≥768) yalnız haftada görev varken görünür: boş haftada yedi boş şişe bilgi taşımaz (ajanda zaten
+  // boş durumu söyler); yüklenirken ya da yüklenemediyse de gösterilmez.
   const weekHasTasks = weekDays.some((day) => (day.tasks?.length ?? 0) > 0);
+  // Telefonda dönem satırının altındaki toplam ("17 görev · 5 tamamlandı"): şişelerin anlattığını sayıyla söyler.
+  // Görünen dönemin (hafta ya da ay) bütün günleri yüklüyse ve görev varsa yazılır (boş dönemi şişeler ve ajanda söyler).
+  const periodSummary = useMemo(() => {
+    const days = viewMode === "week" ? weekDays : monthCells.filter((day): day is PlanDay => day !== null);
+    if (days.some((day) => day.tasks === null)) return null;
+    const all = days.flatMap((day) => day.tasks ?? noTasks);
+    if (all.length === 0) return null;
+    const done = all.filter((task) => task.status === "done").length;
+    return `${all.length} görev${done > 0 ? ` · ${done} tamamlandı` : ""}`;
+  }, [viewMode, weekDays, monthCells]);
 
   const monthYear = monthYearLabel(selectedDate);
   const weekLabel = weekRangeLabel(weekKeys);
@@ -226,9 +236,9 @@ export default function PlanPage() {
   );
 
   return (
-    <main ref={mainRef} className={styles.page} aria-busy={loading || undefined}>
+    <main ref={mainRef} data-mood="plan" className={cn("lm-ambient", styles.page)} aria-busy={loading || undefined}>
       <header className={cn("lm-rise", styles.header)}>
-        {/* Dönem (hafta aralığı / ay) takvim başlığında, sayılar "Bu hafta" kartında; başlık tek başına durur. */}
+        {/* Dönem (hafta aralığı / ay) ve toplam takvim başlığında; başlık tek başına durur. */}
         <h1 className="lm-h1 min-w-0">Plan</h1>
         <div className={styles.headerActions}>
           <SegmentedControl
@@ -259,9 +269,12 @@ export default function PlanPage() {
         <div ref={calendarRef} className={styles.calendarBlock}>
           {/* P2 dönem satırı (<768): web'de aynı gezinme kart başlığında. */}
           <div className={cn("lm-rise", styles.periodRow)} style={{ animationDelay: "60ms" }}>
-            <h2 className={styles.periodLabel} aria-live="polite">
-              {viewMode === "week" ? weekLabel : monthYear}
-            </h2>
+            <div className="min-w-0">
+              <h2 className={styles.periodLabel} aria-live="polite">
+                {viewMode === "week" ? weekLabel : monthYear}
+              </h2>
+              {periodSummary ? <p className={styles.periodSummary}>{periodSummary}</p> : null}
+            </div>
             {periodNav("glass")}
           </div>
 

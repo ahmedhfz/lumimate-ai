@@ -45,8 +45,8 @@ export function MissedTasksSheet({ open, tasks, onClose, onOpenTask, onPostponeA
               >
                 <span
                   aria-hidden="true"
-                  className="h-[10px] w-[10px] flex-none rounded-full"
-                  style={{ background: hex, boxShadow: `0 0 10px ${hex}` }}
+                  className="h-[8px] w-[8px] flex-none rounded-full"
+                  style={{ background: hex }}
                 />
                 <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
                   <span className="truncate text-lm-body font-semibold">{task.title}</span>

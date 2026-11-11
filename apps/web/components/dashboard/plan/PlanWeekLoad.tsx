@@ -5,12 +5,10 @@ import { weekdayShort } from "@/components/tasks/task-visuals";
 import { cn } from "@/lib/utils";
 import { weekdayLong, type PlanDay } from "./plan-dates";
 import styles from "./plan.module.css";
-
-// Çubuk yüksekliği günde 7 göreve kadar orantılı (prototip: min(v, 7) / 7).
-const FULL_AT = 7;
+import { PlanVial, dayLoad, loadScale } from "./PlanVial";
 
 type PlanWeekLoadProps = {
-  /** Yüklü hafta (sayfa kartı yalnız haftada görev varken gösterir). */
+  /** Yüklü hafta (sayfa özeti yalnız haftada görev varken gösterir). */
   days: PlanDay[];
   selectedKey: string;
   todayKey: string;
@@ -19,44 +17,45 @@ type PlanWeekLoadProps = {
   style?: CSSProperties;
 };
 
-// "Bu hafta" kartı: günlere göre planlı görev sayısı. Bugünün çubuğu koyu, diğerleri açık degrade; ≥768'de sayı
-// çubuğun üstünde (görevsiz günde boş) ve seçili günün adı vurgulu (P3). Çubuklar ilk açılışta 0'dan yükselir.
+// "Bu hafta" (≥768): telefondaki hafta şişelerinin masaüstü karşılığı. Kart değil, zeminde durur. Yedi cam şişe; sıvı
+// seviyesi günün görev yükü, dipteki koyu katman tamamlananlar. Sayı şişenin üstünde (görevsiz günde boş), seçili günün
+// adı vurgulu, bugünün sıvısı dalgalı. Telefonda gizlidir: orada şeridin kendisi bu grafiktir, toplam dönem satırında.
 export function PlanWeekLoad({ days, selectedKey, todayKey, title, style }: PlanWeekLoadProps) {
-  const [grown, setGrown] = useState(false);
+  const [ready, setReady] = useState(false);
   const total = days.reduce((sum, day) => sum + (day.tasks?.length ?? 0), 0);
+  const done = days.reduce((sum, day) => sum + dayLoad(day.tasks).done, 0);
+  const scale = loadScale(days);
 
   useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setGrown(true));
+    const frame = window.requestAnimationFrame(() => setReady(true));
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
   return (
-    <section aria-labelledby="plan-load-title" className={cn("glass-card lm-rise", styles.load)} style={style}>
+    <section aria-labelledby="plan-load-title" className={cn("lm-rise", styles.load)} style={style}>
       <div className={styles.loadHead}>
         <h2 id="plan-load-title" className="lm-h2">
           {title}
         </h2>
-        <span className={styles.loadTotal}>{`${total} görev`}</span>
+        <span className={styles.loadTotal}>{`${total} görev${done > 0 ? ` · ${done} tamamlandı` : ""}`}</span>
       </div>
       <ul aria-label="Günlere göre görev sayısı" className={styles.loadGrid}>
         {days.map((day, index) => {
-          const count = day.tasks?.length ?? 0;
-          const height = grown ? Math.round((Math.min(FULL_AT, count) / FULL_AT) * 100) : 0;
+          const load = dayLoad(day.tasks);
           return (
-            <li key={day.key} className={styles.loadCol}>
+            // Sıraya göre anahtar: hafta değişince sıvı yeni seviyeye akar.
+            <li key={index} className={styles.loadCol}>
               <span className="sr-only">
-                {weekdayLong(day.key)}: {count ? `${count} görev` : "görev yok"}
+                {weekdayLong(day.key)}: {load.total ? `${load.total} görev, ${load.done} tamamlandı` : "görev yok"}
               </span>
               <span aria-hidden="true" className={styles.loadValue}>
-                {count > 0 ? count : null}
+                {load.total > 0 ? load.total : null}
               </span>
-              <span aria-hidden="true" className={cn("glass-tint", styles.bar)}>
-                <span
-                  className={cn(styles.fill, day.key === todayKey && styles.isToday)}
-                  style={{ height: `${height}%`, transitionDelay: `${index * 50}ms` }}
-                />
-              </span>
-              <span aria-hidden="true" className={cn(styles.loadWd, day.key === selectedKey && styles.isSelected)}>
+              <PlanVial load={load} scale={scale} ready={ready} wave={day.key === todayKey} className={styles.loadVial} />
+              <span
+                aria-hidden="true"
+                className={cn(styles.loadWd, day.key === selectedKey && styles.isSelected, day.key === todayKey && styles.isToday)}
+              >
                 {weekdayShort(day.key)}
               </span>
             </li>

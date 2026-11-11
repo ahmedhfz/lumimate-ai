@@ -8,6 +8,7 @@ export { Chip } from "./Chip";
 export { ErrorNotice, useRetry, type ErrorNoticeSurface } from "./ErrorNotice";
 export { GlassCard, type GlassMaterial } from "./GlassCard";
 export { IconButton, type IconButtonVariant } from "./IconButton";
+export { LiquidTube, type LiquidTone } from "./Liquid";
 export { useLmReducedMotion } from "./reduced-motion";
 export { lockPageScroll, unlockPageScroll } from "./scroll-lock";
 export { SegmentedControl, type SegmentedOption } from "./SegmentedControl";

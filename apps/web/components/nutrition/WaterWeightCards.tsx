@@ -26,11 +26,11 @@ type WaterCardProps = {
   onUndo: () => void;
 };
 
-// Su (P2/P3): başlık, dalgalı bardak, "1,5 L / 2,5 L", son eklemeyi geri al (−) ve "+ 250 ml". Yüzde yalnız bardağın
-// doluluğu ve ekran okuyucu metnidir; litreyle aynı bilgiyi ikinci kez yazmaz. Dokunuşlar iyimserdir (use-water-log):
-// bardak ve litre hemen değişir, art arda dokunuşların hepsi sırayla yazılır; düğmeler istek sürerken beklemez. "−"
-// geri alınacak kayıt yokken aria-disabled olur (disabled değil: odak body'ye düşmesin). Yeni toplam canlı bölgeden
-// duyurulur.
+// Su (P2/P3): başlık, dalgalı su bardağı ve yanında "1,5 L" ile hedef ("/ 2,5 L"), altında son eklemeyi geri al (−) ve
+// "+ 250 ml". Bardak ekranın imza göstergesidir (sıvı seviyesi = hedefin yüzdesi); yüzde ayrıca yalnız ekran okuyucu
+// metnidir, litreyle aynı bilgiyi ikinci kez yazmaz. Dokunuşlar iyimserdir (use-water-log): bardak ve litre hemen
+// değişir, art arda dokunuşların hepsi sırayla yazılır; düğmeler istek sürerken beklemez. "−" geri alınacak kayıt
+// yokken aria-disabled olur (disabled değil: odak body'ye düşmesin). Yeni toplam canlı bölgeden duyurulur.
 export function WaterGlassCard({ waterMl, targetMl, canUndo, onAdd, onUndo }: WaterCardProps) {
   const percent = Math.round(getProgressPercent(waterMl, targetMl));
   const ready = useAfterFirstFrame();
@@ -38,28 +38,31 @@ export function WaterGlassCard({ waterMl, targetMl, canUndo, onAdd, onUndo }: Wa
   return (
     <section
       aria-labelledby="nutrition-water-title"
-      className="glass-card lm-rise flex flex-col items-center gap-[10px] rounded-[24px] p-d-16 md:gap-3 md:rounded-[30px] md:p-d-18"
+      className="glass-card lm-rise flex flex-col gap-d-12 rounded-[20px] p-d-16 md:p-d-18"
       style={{ animationDelay: "240ms" }}
     >
-      <h2 id="nutrition-water-title" className="lm-h2 self-stretch">
+      <h2 id="nutrition-water-title" className="lm-h2">
         Su
       </h2>
-      <span aria-hidden="true" className={styles.glass}>
-        <span className={styles.glassFill} style={{ height: `${ready ? percent : 0}%` }}>
-          <svg className={styles.glassWave} viewBox="0 0 128 12" width="128" height="12">
-            <path d="M0 6 Q 16 0 32 6 T 64 6 T 96 6 T 128 6 V 12 H 0 Z" fill="#4E8DF7" fillOpacity="0.85" />
-          </svg>
-          <span className={styles.glassBody} />
+      <div className="flex flex-1 items-center gap-d-14">
+        <span aria-hidden="true" className={styles.glass}>
+          <span className={styles.glassFill} style={{ height: `${ready ? percent : 0}%` }}>
+            <svg className={styles.glassWave} viewBox="0 0 128 12" width="128" height="12">
+              <path d="M0 6 Q 16 0 32 6 T 64 6 T 96 6 T 128 6 V 12 H 0 Z" />
+            </svg>
+            <span className={styles.glassBody} />
+          </span>
+          <span className={styles.glassShine} />
         </span>
-        <span className={styles.glassShine} />
-      </span>
-      <p aria-live="polite" aria-atomic="true" className="text-lm-headline font-semibold">
-        <span className="sr-only">İçilen su: </span>
-        {formatLitres(waterMl)} <span className="lm-mut text-lm-footnote font-medium">/ {formatLitres(targetMl)}</span>
-        {/* Ekran okuyucu: "İçilen su: 1,5 L / 2,5 L, hedefin yüzde 60". */}
-        <span className="sr-only">{`, hedefin yüzde ${percent}`}</span>
-      </p>
-      <div className="flex gap-[6px] self-stretch md:gap-2">
+        <p aria-live="polite" aria-atomic="true" className="flex min-w-0 flex-col">
+          <span className="sr-only">İçilen su: </span>
+          <span className="text-lm-headline font-semibold">{formatLitres(waterMl)}</span>
+          <span className="lm-mut text-lm-footnote font-medium">/ {formatLitres(targetMl)}</span>
+          {/* Ekran okuyucu: "İçilen su: 1,5 L / 2,5 L, hedefin yüzde 60". */}
+          <span className="sr-only">{`, hedefin yüzde ${percent}`}</span>
+        </p>
+      </div>
+      <div className="flex gap-[6px] md:gap-2">
         <IconButton
           variant="tint"
           label="Son eklenen suyu geri al"
@@ -69,17 +72,17 @@ export function WaterGlassCard({ waterMl, targetMl, canUndo, onAdd, onUndo }: Wa
           aria-disabled={!canUndo || undefined}
           className="aria-disabled:cursor-default aria-disabled:opacity-50"
         >
-          <SolarIcon name="minus-circle" size={20} className="md:hidden" />
-          <SolarIcon name="minus" size={20} className="hidden md:block" />
+          <SolarIcon name="minus" size={20} />
         </IconButton>
-        <Button
-          variant="tint"
+        {/* Su eylemi su renginde (yumuşak mavi zemin): kartın tek asıl düğmesi, mor birincil eylemle yarışmaz. */}
+        <button
+          type="button"
           onClick={onAdd}
           aria-label={`+ ${WATER_STEP_ML} ml su ekle`}
-          className="min-w-0 flex-1 px-2"
+          className="lm-btn2 lm-hv min-w-0 flex-1 border-0 bg-lm-help-soft px-2 text-lm-help-text"
         >
           + {WATER_STEP_ML} ml
-        </Button>
+        </button>
       </div>
     </section>
   );
@@ -94,7 +97,7 @@ type WeightCardProps = {
   onOpen: () => void;
 };
 
-// Kilo (P2/P3): son kilo, haftalık fark (hedefe göre renk) ve son 7 günün eğilim çizgisi; "Kilo ekle" panel açar.
+// Kilo (P2/P3): son kilo, haftalık fark (hedefe göre renk) ve son 7 günün ince eğilim çizgisi; "Kilo ekle" panel açar.
 export function WeightTrendCard({ latestWeight, todayKey, trend, goal, onOpen }: WeightCardProps) {
   const points = trend ? weightChartPoints(trend.points) : [];
   const last = points.at(-1);
@@ -108,7 +111,7 @@ export function WeightTrendCard({ latestWeight, todayKey, trend, goal, onOpen }:
 
   const addButton = (className: string) => (
     <Button variant="tint" onClick={onOpen} className={className}>
-      <SolarIcon name="add-circle" size={18} />
+      <SolarIcon name="add" size={16} />
       Kilo ekle
     </Button>
   );
@@ -116,18 +119,18 @@ export function WeightTrendCard({ latestWeight, todayKey, trend, goal, onOpen }:
   return (
     <section
       aria-labelledby="nutrition-weight-title"
-      className="glass-card lm-rise flex flex-col gap-[6px] rounded-[24px] p-d-16 md:rounded-[30px] md:p-d-18"
+      className="glass-card lm-rise flex flex-col gap-[4px] rounded-[20px] p-d-16 md:p-d-18"
       style={{ animationDelay: "300ms" }}
     >
       <div className="flex items-center justify-between gap-2">
         <h2 id="nutrition-weight-title" className="lm-h2">
           Kilo
         </h2>
-        {addButton("hidden h-11 gap-[6px] pl-[10px] pr-[12px] text-lm-pri-text md:inline-flex")}
+        {addButton("-my-[11px] hidden gap-[6px] pl-[10px] pr-[12px] text-lm-pri-text md:inline-flex")}
       </div>
       {/* Kayıt yokken sayı yerine tire yazılmaz; alttaki not boş durumu söyler. */}
       {latestWeight ? (
-        <p className="text-lm-title2 font-semibold md:mt-1 md:text-lm-title1">
+        <p className="lm-num mt-[6px] text-lm-title2 md:text-lm-title1">
           {formatKg(latestWeight.weight_kg)} <span className="lm-mut text-lm-footnote font-medium">kg</span>
         </p>
       ) : null}
@@ -151,7 +154,7 @@ export function WeightTrendCard({ latestWeight, todayKey, trend, goal, onOpen }:
               points={points.map((point) => `${point.x},${point.y}`).join(" ")}
               fill="none"
               stroke="var(--pri)"
-              strokeWidth="2.5"
+              strokeWidth="1.75"
               strokeLinecap="round"
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
@@ -161,17 +164,16 @@ export function WeightTrendCard({ latestWeight, todayKey, trend, goal, onOpen }:
             <path
               d={`M${last.x} ${last.y} l0 0`}
               stroke="var(--pri)"
-              strokeWidth="7"
+              strokeWidth="6"
               strokeLinecap="round"
               vectorEffect="non-scaling-stroke"
-              className={points.length > 1 ? "md:hidden" : undefined}
             />
           ) : null}
         </svg>
       ) : (
         <span className="mt-auto" />
       )}
-      {addButton("mt-[6px] w-full gap-[6px] px-2 md:hidden")}
+      {addButton("mt-[8px] w-full gap-[6px] px-2 md:hidden")}
     </section>
   );
 }

@@ -5,46 +5,76 @@
 
 .page {
   container-type: inline-size;
+  position: relative;
   display: flex;
   flex-direction: column;
+  gap: calc(14px * var(--dS));
   min-width: 0;
 }
 
+/* Ekranın ortam ışığı (nane yeşili, su mavisi, sıcak turuncu) ortak katmandan gelir: <main> lm-ambient +
+   data-mood="nutrition" (app/globals.css). */
+
+/* Başlık: sayfa adı ve sağında Gün | Hafta; altında hedef satırı; gün ya da hafta gezinmesi kendi satırında (uzun
+   tarih ve "Bugün" hapı segmentle aynı satıra sığmaz, oklar da yer değiştirmemeli). ≥768'de hepsi tek satır: başlık
+   solda, segment ve gezinme sağda, hedef satırının hizasında. */
 .header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title seg"
+    "sub sub"
+    "nav nav";
+  align-items: center;
+  column-gap: 12px;
+  min-width: 0;
 }
 
-/* Başlık ve altında Gün | Hafta: dar ekranda tam genişlik (gezinme alt satırda), ≥768'de solda (gezinme sağda, segment
-   hizasında). */
-.headerMain {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  width: 100%;
+.headerTitle {
+  grid-area: title;
+  min-width: 0;
+}
+
+.headerSub {
+  grid-area: sub;
   min-width: 0;
 }
 
 .viewSegment {
-  width: 100%;
+  grid-area: seg;
+  width: 128px;
+}
+
+.headerNav {
+  grid-area: nav;
+  min-width: 0;
+  margin-top: 8px;
 }
 
 @media (min-width: 768px) {
-  .headerMain {
-    width: auto;
+  .header {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "title seg nav"
+      "sub seg nav";
+    column-gap: 20px;
   }
 
   .viewSegment {
-    width: 220px;
+    width: 200px;
+    align-self: end;
+  }
+
+  .headerNav {
+    margin-top: 0;
+    align-self: end;
   }
 }
 
 .grid {
   display: flex;
   flex-direction: column;
+  gap: calc(16px * var(--dS));
   min-width: 0;
 }
 
@@ -66,13 +96,11 @@
   }
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   .page {
     gap: calc(20px * var(--dS));
   }
-}
 
-@media (min-width: 768px) {
   .grid {
     display: grid;
     grid-template-columns: 320px minmax(0, 1fr);
@@ -116,19 +144,30 @@
   }
 }
 
-/* ---------- Kalori halkası ---------- */
+/* ---------- Kalori özeti: cam tüp halka ve makro şişeleri ---------- */
+/* Ekranın imza görseli; kart değil, doğrudan zeminde durur. Uygulamanın "cam kap + sıvı" dili: halka içinde sıvı akan
+   cam bir tüp (ucunda damla), makrolar dolan üç cam şişe. <768 halka solda, şişeler sağında; ≥768 dar sol kolonda
+   halka üstte, şişeler altında. */
+.kcalHero {
+  display: flex;
+  align-items: center;
+  gap: calc(14px * var(--dS));
+  min-width: 0;
+}
+
 .ring {
   position: relative;
   display: block;
-  width: 196px;
-  height: 196px;
-  margin: 0 auto;
+  flex: none;
+  width: 156px;
+  height: 156px;
   padding: 0;
   border: none;
   border-radius: 999px;
   background: transparent;
   color: var(--ink);
   cursor: pointer;
+  filter: drop-shadow(0 14px 18px rgba(38, 24, 110, 0.12));
   transition: transform 260ms var(--ease-spring);
 }
 
@@ -136,37 +175,233 @@
   transform: scale(0.96);
 }
 
+/* Yalnız gösterim (beslenme tanıtımının sonuç adımı): düğme değildir, basınca ve üstüne gelince oynamaz. */
+.ring.ringStatic {
+  cursor: default;
+}
+
+.ring.ringStatic:hover,
+.ring.ringStatic:active {
+  transform: none;
+}
+
+.ringTube,
+.ringEdge,
+.ringArc,
+.ringShine {
+  fill: none;
+}
+
+/* Cam tüp gövdesi: yarı saydam beyaz; iki ince kenar çizgisi camın et kalınlığını verir. */
+.ringTube {
+  stroke: rgba(255, 255, 255, 0.62);
+  stroke-width: 16;
+}
+
+.ringEdge {
+  stroke: rgba(23, 19, 58, 0.1);
+  stroke-width: 1;
+}
+
 .ringArc {
+  stroke-width: 11;
+  stroke-linecap: round;
   transition: stroke-dasharray 1300ms var(--ease-premium);
 }
 
+/* Sıvının üst kenarındaki ince parlama (cam içindeki sıvı hissi). */
+.ringShine {
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  transition: stroke-dasharray 1300ms var(--ease-premium);
+}
+
+.ringBead {
+  transform-origin: 76px 76px;
+  transition: transform 1300ms var(--ease-premium);
+  filter: drop-shadow(0 1px 2px rgba(23, 19, 58, 0.25));
+}
+
+/* Ortadaki buzlu cam disk: rakam zemindeki renklerin üstünde de okunur. */
 .ringDisc {
   position: absolute;
-  inset: 24px;
+  inset: 26px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  border: 1px solid var(--glass-border);
-  background: radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.08) 70%);
-  box-shadow: inset 0 1px 0 var(--glass-hi);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: radial-gradient(circle at 32% 22%, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.7) 70%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 4px 10px -6px rgba(38, 24, 110, 0.22);
 }
 
-/* Koyu temada prototipin beyaz parlaması diskin ortasını ağartıyor: "kcal kaldı" ve "688 / 2.676" (ink2) 3,8:1'e
-   düşüyordu. Parlama kısılır, cam hissi kalır; metin kontrastı ≥4,5:1. */
+:global(html[data-appearance="Karanlık"]) .ringTube {
+  stroke: rgba(255, 255, 255, 0.1);
+}
+
+:global(html[data-appearance="Karanlık"]) .ringEdge {
+  stroke: rgba(255, 255, 255, 0.16);
+}
+
 :global(html[data-appearance="Karanlık"]) .ringDisc {
-  background: radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.03) 70%);
+  border-color: rgba(255, 255, 255, 0.14);
+  background: radial-gradient(circle at 32% 22%, rgba(60, 64, 110, 0.9), rgba(26, 29, 54, 0.82) 70%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 6px 16px -8px rgba(0, 0, 0, 0.6);
 }
 
-@media (min-width: 768px) {
+/* Makro şişeleri: üç dar cam şişe; sıvı yüksekliği hedefin yüzdesi, üstü dalgalı. Altında ad, değer ve hedef. */
+.vials {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  min-width: 0;
+}
+
+.vialCol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  text-align: center;
+}
+
+.vial {
+  --vial-top: #a595ff;
+  --vial-deep: #6d4aff;
+  position: relative;
+  display: block;
+  width: 30px;
+  height: 84px;
+  overflow: hidden;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.4));
+  box-shadow:
+    inset 0 0 0 1px rgba(23, 19, 58, 0.07),
+    inset 0 -8px 12px -8px rgba(23, 19, 58, 0.14),
+    0 10px 16px -10px rgba(38, 24, 110, 0.35);
+}
+
+.vial[data-tone="carbs"] {
+  --vial-top: #8fbaff;
+  --vial-deep: #4e8df7;
+}
+
+.vial[data-tone="fat"] {
+  --vial-top: #ffcb7d;
+  --vial-deep: #f6a23a;
+}
+
+.vialFill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, var(--vial-top), var(--vial-deep));
+  transition: height 1200ms var(--ease-premium);
+}
+
+.vialWave {
+  position: absolute;
+  left: 0;
+  top: -5px;
+  width: 64px;
+  height: 8px;
+  fill: var(--vial-top);
+  /* Dalga deseni 32 px'te tekrarlanır: bir tur tam bir desen kayar (yarım desen kayınca tur sonunda sıçrıyordu). */
+  animation: vialWave 5.6s linear infinite;
+}
+
+/* Camın sol kenarındaki dikey parlama. */
+.vialShine {
+  position: absolute;
+  left: 5px;
+  top: 9px;
+  width: 4px;
+  height: 34px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+:global(html[data-appearance="Karanlık"]) .vial {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
+  box-shadow:
+    inset 0 -8px 12px -8px rgba(0, 0, 0, 0.4),
+    0 10px 16px -10px rgba(0, 0, 0, 0.6);
+}
+
+:global(html[data-appearance="Karanlık"]) .vialShine {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+@keyframes vialWave {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-32px);
+  }
+}
+
+@media (max-width: 359px) {
+  .kcalHero {
+    gap: 8px;
+  }
+
   .ring {
-    width: 212px;
-    height: 212px;
+    width: 132px;
+    height: 132px;
   }
 
   .ringDisc {
-    inset: 26px;
+    inset: 22px;
+  }
+}
+
+@media (min-width: 768px) {
+  .kcalHero {
+    flex-direction: column;
+    align-items: stretch;
+    gap: calc(24px * var(--dS));
+  }
+
+  .vials {
+    flex: none;
+    gap: 12px;
+  }
+
+  .vial {
+    width: 36px;
+    height: 104px;
+    border-radius: 18px;
+  }
+
+  .ring {
+    align-self: center;
+    width: 196px;
+    height: 196px;
+  }
+
+  .ringDisc {
+    inset: 33px;
+  }
+}
+
+:global(html[data-reduce-transparency]) .ringDisc {
+  background: var(--bg2);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ringDisc {
+    background: var(--bg2);
   }
 }
 
@@ -180,24 +415,227 @@
   }
 }
 
-/* Makro, hedef ve haftalık çubukların dolgu geçişi. */
-.barFill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  transition: width 1200ms var(--ease-premium);
-}
-
 /* Açılış dolumu bitince (KcalSummaryCard) veri değişimi kısa ve sakin geçer; "Hareketi azalt" global kuralla 0s. */
 .settled .ringArc,
-.settled .barFill {
+.settled .ringShine,
+.settled .ringBead,
+.settled .vialFill {
   transition-duration: 600ms;
+}
+
+/* Hedef kurulmamışken boş cam halka (kalori halkasının yeri) ve yükleme iskeleti: aynı tüp, içi boş. */
+.emptyRing {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 108px;
+  height: 108px;
+  color: var(--ink2);
+  filter: drop-shadow(0 10px 14px rgba(38, 24, 110, 0.1));
+}
+
+.skeletonRing {
+  display: block;
+  flex: none;
+  width: 156px;
+  height: 156px;
+  border-radius: 999px;
+  border: 16px solid var(--track);
+}
+
+.skeletonVial {
+  display: block;
+  width: 30px;
+  height: 84px;
+  border-radius: 15px;
+  background: var(--track);
+}
+
+@media (max-width: 359px) {
+  .skeletonRing {
+    width: 132px;
+    height: 132px;
+  }
+}
+
+@media (min-width: 768px) {
+  .skeletonRing {
+    align-self: center;
+    width: 196px;
+    height: 196px;
+    border-width: 20px;
+  }
+
+  .skeletonVial {
+    width: 36px;
+    height: 104px;
+    border-radius: 18px;
+  }
+}
+
+/* ---------- Öğün ekle: dört cam küre ---------- */
+/* Şerit ya da kart değil: zeminde dört yuvarlak cam düğme. Her yolun rengi camın içinde yumuşak bir yıkamadır (söyle
+   gül, yaz mavi, kayıtlı kehribar); en zengin yol olan Kamera sıvı dolu mor küredir. Sıvı seviyesi burada bir değer
+   göstermez, o yüzden küreler ya dolu ya da yalnız renkli camdır. */
+.methods {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  min-width: 0;
+}
+
+.methodsThree {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.method {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 2px 6px;
+  border: none;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Cam küre: gövde ve kenar ortak .lm-vessel'den; burada yalnız renk yıkaması, parlama ve boyut. */
+.orb {
+  --orb-tone: var(--pri);
+  --orb-ink: var(--pri-text);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 999px;
+  color: var(--orb-ink);
+  background:
+    radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 58%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--orb-tone) 8%, rgba(255, 255, 255, 0.8)),
+      color-mix(in srgb, var(--orb-tone) 28%, rgba(255, 255, 255, 0.5))
+    );
+  transition: transform 260ms var(--ease-spring);
+}
+
+.orb[data-tone="rose"] {
+  --orb-tone: var(--rose);
+  --orb-ink: var(--rose-text);
+}
+
+.orb[data-tone="help"] {
+  --orb-tone: var(--help);
+  --orb-ink: var(--help-text);
+}
+
+.orb[data-tone="warn"] {
+  --orb-tone: var(--warn);
+  --orb-ink: var(--warn-text);
+}
+
+/* Camın sol üstündeki küçük parlama. */
+.orb::after {
+  content: "";
+  position: absolute;
+  left: 17%;
+  top: 13%;
+  width: 26%;
+  height: 12%;
+  border-radius: 999px;
+  background: var(--vessel-shine);
+  transform: rotate(-28deg);
+  pointer-events: none;
+}
+
+.orbSm {
+  width: 40px;
+  height: 40px;
+}
+
+:global(html[data-appearance="Karanlık"]) .orb {
+  background:
+    radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 58%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--orb-tone) 12%, transparent),
+      color-mix(in srgb, var(--orb-tone) 34%, transparent)
+    );
+}
+
+/* Sıvı dolu küre (birincil yol): iki temada da aynı mor sıvı, beyaz ikon. */
+.orb.orbFull,
+:global(html[data-appearance="Karanlık"]) .orb.orbFull {
+  color: #ffffff;
+  background:
+    radial-gradient(circle at 30% 18%, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0) 56%),
+    linear-gradient(180deg, #8f7bff, #6d4aff);
+}
+
+@media (min-width: 768px) {
+  .orb:not(.orbSm) {
+    width: 62px;
+    height: 62px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .method:hover .orb {
+    transform: translateY(-2px);
+  }
+}
+
+/* ---------- Makro dağılımı: üç sıvılı yatay cam tüp ---------- */
+/* Öğünün (ya da taslağın) enerjisi protein, karbonhidrat ve yağ arasında nasıl bölünüyor: tek tüpte üç sıvı dilimi.
+   Dilim genişliği o makronun kalori payıdır (4/4/9 kcal/g). Açılışta sıvı soldan dolar. */
+.macroTube {
+  width: 100%;
+  height: 14px;
+}
+
+.macroFlow {
+  display: flex;
+  gap: 2px;
+  width: 0;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  transition: width 1100ms var(--ease-premium);
+}
+
+.macroFlowReady {
+  width: 100%;
+}
+
+.macroSeg {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 999px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3);
+  transition: flex-grow 600ms var(--ease-premium);
+}
+
+.macroDot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
 }
 
 /* Gün değişirken yeni gün okunurken önceki günün içeriği soluk kalır. Opaklık cam yüzeye ya da atasına verilmez
    (atadaki opaklık backdrop-filter'ı bozar; kartların lm-rise dolgusu da opaklığı 1'de tutar): kartın içeriğine ve
    bölüm başlıklarına verilir. Kısa okumada yanıp sönmesin diye gecikmeyle başlar. */
 .dayStale :global(.glass-card) > *,
+.dayStale :global(.glass-control) > *,
+.dayStale .kcalHero > *,
 .dayStale h2 {
   animation: dayStaleDim 220ms ease 120ms both;
 }
@@ -209,19 +647,24 @@
 }
 
 /* ---------- Su bardağı ---------- */
+/* Ekranın imza göstergelerinden: cam bardak, içinde dalgalı su ve kabarcıklar. Sıvı seviyesi hedefin yüzdesidir. */
 .glass {
   position: relative;
   flex: none;
-  width: 58px;
+  width: 60px;
   height: 96px;
   overflow: hidden;
-  border-radius: 18px 18px 22px 22px;
-  border: 1px solid var(--glass-border);
-  background: var(--tint);
-  box-shadow: inset 0 1px 0 var(--glass-hi);
+  border-radius: 12px 12px 22px 22px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.36));
+  box-shadow:
+    inset 0 0 0 1px rgba(23, 19, 58, 0.07),
+    inset 0 -10px 14px -10px rgba(23, 19, 58, 0.16),
+    0 14px 20px -12px rgba(38, 72, 160, 0.4);
 }
 
 .glassFill {
+  --water-top: #8fc2ff;
   position: absolute;
   left: 0;
   right: 0;
@@ -235,37 +678,147 @@
   top: -6px;
   width: 128px;
   height: 12px;
+  fill: var(--water-top);
   animation: lmWaveS 2.6s linear infinite;
 }
 
+/* Su gövdesi: açık maviden derin maviye; iki küçük kabarcık (radyal leke). */
 .glassBody {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(78, 141, 247, 0.85), rgba(109, 74, 255, 0.85));
+  background:
+    radial-gradient(circle at 68% 34%, rgba(255, 255, 255, 0.55) 0 2.5px, transparent 3px),
+    radial-gradient(circle at 36% 62%, rgba(255, 255, 255, 0.45) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 60% 82%, rgba(255, 255, 255, 0.4) 0 1.5px, transparent 2px),
+    linear-gradient(180deg, var(--water-top), #4e8df7 60%, #3f6fe0);
 }
 
 .glassShine {
   position: absolute;
-  left: 8px;
+  left: 7px;
   top: 8px;
-  width: 8px;
-  height: 40px;
+  width: 6px;
+  height: 44px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.7);
+}
+
+:global(html[data-appearance="Karanlık"]) .glass {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
+  box-shadow:
+    inset 0 -10px 14px -10px rgba(0, 0, 0, 0.4),
+    0 14px 20px -12px rgba(0, 0, 0, 0.6);
+}
+
+:global(html[data-appearance="Karanlık"]) .glassShine {
+  background: rgba(255, 255, 255, 0.26);
 }
 
 @media (min-width: 768px) {
   .glass {
-    width: 64px;
+    width: 68px;
     height: 108px;
-    border-radius: 20px 20px 24px 24px;
+    border-radius: 14px 14px 24px 24px;
   }
 
   .glassShine {
-    left: 9px;
+    left: 8px;
     top: 9px;
-    height: 44px;
+    height: 50px;
   }
+}
+
+/* Hedefler panelindeki küçük su bardağı: aynı bardak, dalgasız (sıvının üstü düz). */
+.glass.glassMini {
+  width: 34px;
+  height: 58px;
+  border-radius: 7px 7px 13px 13px;
+}
+
+.glassMini .glassShine {
+  left: 5px;
+  top: 6px;
+  width: 4px;
+  height: 22px;
+}
+
+/* ---------- Çubuk grafikler (Son 7 gün ve hafta görünümü) ---------- */
+/* Çubuklar da aynı dildedir: her gün ince bir cam tüp, içindeki sıvı o günün kalorisi. Bugünün (ya da seçili günün)
+   tüpü dolu mor, diğerleri soluk mor; hedefi aşan gün turuncu. Hedef ince kesik çizgidir. Kolon = değer (16) + 6 +
+   tüp + 6 + gün adı (16): hedef çizgisi tüpün dibinden (22 px) tüp boyunun hedef oranı kadar yukarıdadır. */
+.chart {
+  --bar-h: 104px;
+  position: relative;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .chart {
+    --bar-h: 148px;
+  }
+}
+
+.barTrack {
+  display: flex;
+  align-items: flex-end;
+  width: 20px;
+  height: var(--bar-h);
+  overflow: hidden;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.4));
+  box-shadow:
+    inset 0 0 0 1px rgba(23, 19, 58, 0.08),
+    inset 0 -6px 10px -8px rgba(23, 19, 58, 0.16);
+}
+
+:global(html[data-appearance="Karanlık"]) .barTrack {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.bar {
+  display: block;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #c9bdff, #a493ff);
+  box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.35);
+  transition: height 1100ms var(--ease-premium);
+}
+
+@media (min-width: 768px) {
+  .barTrack {
+    width: 24px;
+  }
+}
+
+.barNow {
+  background: linear-gradient(180deg, #8670ff, #6d4aff);
+}
+
+.barOver {
+  background: linear-gradient(180deg, #ffcb7d, #f6a23a);
+}
+
+/* Kayıtsız (geçmiş) gün: tüp boş kalır; gelecek günde de öyle. */
+.barEmpty {
+  height: 0;
+}
+
+.chartTarget {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(22px + var(--bar-h) * var(--chart-target, 0));
+  border-top: 1px dashed color-mix(in srgb, var(--ink) 38%, transparent);
+  pointer-events: none;
+  transition: bottom 600ms var(--ease-premium);
+}
+
+.chartTargetKey {
+  flex: none;
+  width: 18px;
+  border-top: 1px dashed color-mix(in srgb, var(--ink) 38%, transparent);
 }
 
 /* ---------- Haftalık kalori (Son 7 gün) ---------- */
@@ -275,19 +828,52 @@
 }
 
 .weekChart {
-  margin-top: 18px;
+  margin-top: 16px;
+}
+
+/* Özet: kutu değil, ince çizgiyle ayrılmış üç sütun (≥768'de alt alta üç satır). */
+.weekStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 12px 0 0;
+}
+
+.weekStat {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  min-width: 0;
+  padding: 0 6px 0 12px;
+  border-left: 1px solid var(--line);
+}
+
+.weekStat:first-child {
+  padding-left: 0;
+  border-left: none;
 }
 
 @media (min-width: 768px) {
-  /* Geniş kartta özet solda (başlık + alt alta üç kutu), çubuklar sağda; çubuklar alta hizalı. */
+  /* Geniş kartta özet solda (başlık + alt alta üç satır), çubuklar sağda; çubuklar alta hizalı. */
   .weekCard {
     display: grid;
     grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
-    column-gap: calc(28px * var(--dS));
+    column-gap: calc(32px * var(--dS));
   }
 
   .weekStats {
     grid-template-columns: minmax(0, 1fr);
+    margin-top: 8px;
+  }
+
+  .weekStat,
+  .weekStat:first-child {
+    padding: 12px 0;
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+
+  .weekStat:first-child {
+    border-top: none;
   }
 
   .weekChart {
@@ -299,10 +885,8 @@
 }
 
 .weekBars {
-  position: relative;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 8px;
   align-items: end;
   margin: 0;
   padding: 0;
@@ -324,24 +908,6 @@
   line-height: 16px;
   font-weight: 600;
   white-space: nowrap;
-}
-
-.weekPill {
-  position: relative;
-  width: 26px;
-  height: 104px;
-  overflow: hidden;
-  border-radius: 999px;
-}
-
-.weekFill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border-radius: 999px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
-  transition: height 1100ms var(--ease-premium);
 }
 
 .weekDay {
@@ -368,20 +934,6 @@
   background: var(--pri-text);
 }
 
-/* 360 px altında dört basamaklı değer ("1.234", 12 px) 7 kolona sığsın diye aralık daralır. */
-@media (max-width: 359px) {
-  .weekBars {
-    gap: 4px;
-  }
-}
-
-@media (min-width: 768px) {
-  .weekPill {
-    width: 30px;
-    height: 168px;
-  }
-}
-
 /* ---------- Hafta görünümü ---------- */
 /* <768 kartlar alt alta; ≥768 kalori (geniş) ve kilo yan yana, eşit yükseklikte (grafikler kartın altına oturur). */
 .weekGrid {
@@ -400,21 +952,9 @@
   }
 }
 
-/* Kalori çubukları: kolon = değer (16) + 6 + çubuk + 6 + gün adı (16). Hedef çizgisi çubuk tabanından (22 px) çubuk
-   yüksekliğinin hedef oranı kadar yukarıdadır. Kolonlar aralıksız ve kart dolgusuna 10 px taşar: dokunma alanı ≥360 px
-   ekranda 44 px'tir (320'de ≈38 × 148 px; yedi gün tek satırda daha genişleyemez). */
-.wkChart {
-  --wk-pill: 104px;
-  position: relative;
-  min-width: 0;
-}
-
-@media (min-width: 768px) {
-  .wkChart {
-    --wk-pill: 148px;
-  }
-}
-
+/* Hafta görünümünün kalori çubukları (.chart dili): güne dokunulabildiği için kolonlar aralıksızdır ve kart dolgusuna
+   10 px taşar; dokunma alanı ≥360 px ekranda 44 px'tir (320'de ≈38 × 148 px; yedi gün tek satırda daha genişleyemez).
+   Taban ve hedef çizgisi de aynı taşmayla kolonların altından kesintisiz geçer. */
 .wkBars {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -434,7 +974,7 @@
   min-width: 0;
   padding: 0;
   border: none;
-  border-radius: 14px;
+  border-radius: 10px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -445,107 +985,92 @@ button.wkBar {
   -webkit-tap-highlight-color: transparent;
 }
 
-.wkPill {
-  position: relative;
-  width: 26px;
-  height: var(--wk-pill);
-  overflow: hidden;
-  border-radius: 999px;
-}
-
-@media (min-width: 768px) {
-  .wkPill {
-    width: 30px;
-  }
-}
-
-/* Gelecek gün: dolgusuz, kesik kenarlı (kayıtsız geçmiş gün dolu iç yüzeydir). */
-.wkPillFuture {
-  border: 1px dashed color-mix(in srgb, var(--ink) 30%, transparent);
-  background: transparent;
-}
-
 @media (hover: hover) and (pointer: fine) {
-  button.wkBar:hover .wkPill {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--pri) 40%, transparent);
+  button.wkBar:hover {
+    background: var(--tint);
   }
 }
 
 .wkTarget {
-  position: absolute;
   left: -10px;
   right: -10px;
-  bottom: calc(22px + var(--wk-pill) * var(--wk-target, 0));
-  border-top: 2px dashed color-mix(in srgb, var(--ink) 45%, transparent);
-  pointer-events: none;
-  transition: bottom 600ms var(--ease-premium);
 }
 
-.wkTargetKey {
-  flex: none;
-  width: 18px;
-  border-top: 2px dashed color-mix(in srgb, var(--ink) 45%, transparent);
-}
-
-/* Kilo eğilimi (12 hafta): seçili hafta bandı, taban çizgisi ve her haftanın yuvası; noktalar HTML'dir (yuvarlak kalır),
-   çizgi ölçeklenen SVG'dir (kalınlık sabit). */
-.wtChart {
-  position: relative;
+/* Kilo eğilimi (12 hafta): geniş bir cam tekne; sıvının yüzeyi haftalık ortalama kiloyu izler (kilo düştükçe seviye
+   iner). Kayıtsız haftada sıvı yoktur (ara değer uydurulmaz). Sıvı ve yüzey çizgisi ölçeklenen SVG'dir (çizgi kalınlığı
+   sabit); haftaların noktaları HTML'dir (yuvarlak kalır). Açılışta sıvı dipten yükselir, noktalar ardından belirir. */
+.wtTank {
   height: 112px;
+  border-radius: 18px;
 }
 
 @media (min-width: 768px) {
-  .wtChart {
+  .wtTank {
     height: 148px;
   }
 }
 
-.wtBand {
+.wtLiquid {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--pri) 13%, transparent);
-  transition: left 420ms var(--ease-premium);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: scaleY(0);
+  transform-origin: 50% 100%;
+  transition: transform 1100ms var(--ease-premium);
 }
 
-.wtBase {
+.wtDots {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  inset: 0;
+  opacity: 0;
+  transition: opacity 360ms ease 620ms;
 }
 
-.wtSlot {
+.wtReady .wtLiquid {
+  transform: none;
+}
+
+.wtReady .wtDots {
+  opacity: 1;
+}
+
+/* Teknenin üst kenarındaki yatay parlama (soldaki dikey parlama ilk haftanın noktasıyla çakışıyordu). */
+.wtShine {
   position: absolute;
-  bottom: -2px;
-  width: 5px;
-  height: 5px;
-  margin-left: -2.5px;
+  left: 14px;
+  top: 5px;
+  width: 22%;
+  max-width: 72px;
+  height: 3px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  background: var(--vessel-shine);
 }
 
 .wtDot {
   position: absolute;
-  width: 9px;
-  height: 9px;
-  margin: -4.5px 0 0 -4.5px;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
   border-radius: 999px;
   background: var(--pri);
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85);
 }
 
-/* Seçili hafta: büyük, zemin renginde halkalı nokta (renk dışında boyutla da ayrılır). */
+/* Seçili hafta: sıvının üstünde yüzen beyaz inci (kalori halkasının ucundaki gibi); renk dışında boyutla da ayrılır. */
 .wtDotSelected {
-  width: 18px;
-  height: 18px;
-  margin: -9px 0 0 -9px;
-  border: 4px solid var(--bg2);
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  background: #ffffff;
   box-shadow:
-    0 0 0 2px var(--pri),
-    0 6px 14px -6px rgba(65, 40, 130, 0.7);
+    0 0 0 2.5px var(--pri),
+    0 2px 5px rgba(23, 19, 58, 0.28);
+  transition: left 420ms var(--ease-premium), top 420ms var(--ease-premium);
+}
+
+:global(html[data-appearance="Karanlık"]) .wtDot:not(.wtDotSelected) {
+  box-shadow: 0 0 0 1.5px rgba(11, 14, 28, 0.7);
 }
 
 /* ---------- Kilo paneli kaydırıcısı ---------- */
@@ -555,23 +1080,24 @@ button.wkBar {
   margin-top: 4px;
 }
 
+/* Kaydırıcının izi yatay bir cam tüptür (.lm-vessel .lm-tube .lm-tube-h): sıvı tutamağın ortasına kadar dolar. Tutamak
+   13 px içeriden başlayıp 13 px içeride biter; sıvının genişliği buna göre hesaplanır (--range-fill 0–1). */
 .rangeTrack {
   position: absolute;
-  left: 13px;
-  right: 13px;
-  top: 18px;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--track);
+  left: 0;
+  right: 0;
+  top: 14px;
+  height: 16px;
   pointer-events: none;
 }
 
-.rangeFill {
-  display: block;
-  height: 8px;
+.rangeLiquid {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(13px + (100% - 26px) * var(--range-fill, 0));
   border-radius: 999px;
-  background: linear-gradient(90deg, #6d4aff, #4e8df7);
+  background: linear-gradient(90deg, var(--liq-a), var(--liq-b));
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3);
 }
 
 .rangeInput {
@@ -592,14 +1118,17 @@ button.wkBar {
   background: transparent;
 }
 
+/* Tutamaç: sıvının ucundaki beyaz inci; ince mürekkep kenarlı, küçük nötr gölge (mor halka ve ışıma yok). */
 .rangeInput::-webkit-slider-thumb {
   width: 26px;
   height: 26px;
   margin-top: 9px;
   border-radius: 999px;
-  border: 3px solid var(--pri);
+  border: 1px solid rgba(23, 19, 58, 0.16);
   background: #ffffff;
-  box-shadow: 0 6px 14px -6px rgba(65, 40, 130, 0.7);
+  box-shadow:
+    0 1px 2px rgba(23, 19, 58, 0.18),
+    0 3px 8px -3px rgba(23, 19, 58, 0.3);
   -webkit-appearance: none;
   appearance: none;
 }
@@ -610,12 +1139,14 @@ button.wkBar {
 }
 
 .rangeInput::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   border-radius: 999px;
-  border: 3px solid var(--pri);
+  border: 1px solid rgba(23, 19, 58, 0.16);
   background: #ffffff;
-  box-shadow: 0 6px 14px -6px rgba(65, 40, 130, 0.7);
+  box-shadow:
+    0 1px 2px rgba(23, 19, 58, 0.18),
+    0 3px 8px -3px rgba(23, 19, 58, 0.3);
 }
 
 .rangeInput:focus-visible {
@@ -668,13 +1199,12 @@ button.wkBar {
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  border: 2px solid rgba(109, 74, 255, 0.5);
+  border: 1.5px solid color-mix(in srgb, var(--pri) 45%, transparent);
   pointer-events: none;
   animation: lmRipple 1.8s ease-out infinite;
 }
 
 .micRipple + .micRipple {
-  border-color: rgba(78, 141, 247, 0.5);
   animation-delay: 0.9s;
 }
 
@@ -697,18 +1227,33 @@ button.wkBar {
   display: none;
 }
 
+/* Mikrofonun gövdesi sıvı dolu cam küredir ("Öğün ekle"deki Kamera küresiyle aynı malzeme). */
 .micCore {
   position: relative;
   display: grid;
   width: 72px;
   height: 72px;
   place-items: center;
+  overflow: hidden;
   border-radius: 999px;
-  background: var(--pri);
-  color: var(--on-pri);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 16px 30px -12px rgba(109, 74, 255, 0.9);
+  border: 1px solid var(--vessel-edge);
+  background:
+    radial-gradient(circle at 30% 18%, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0) 56%),
+    linear-gradient(180deg, #8f7bff, #6d4aff);
+  color: #ffffff;
+  box-shadow: var(--pri-shadow);
+}
+
+.micCore::after {
+  content: "";
+  position: absolute;
+  left: 17%;
+  top: 13%;
+  width: 26%;
+  height: 12%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.6);
+  transform: rotate(-28deg);
 }
 
 .voiceBars {
@@ -765,7 +1310,8 @@ button.wkBar {
 /* Dokunmatik cihaz: su bardağı dalgası iki tur akıp durur (sürekli kare, sabit cam katmanlarını her karede yeniden
    bulanıklaştırır). Desen 64 px'te tekrarlandığı için duruşta sıçrama olmaz. */
 @media (hover: none), (pointer: coarse) {
-  .glassWave {
+  .glassWave,
+  .vialWave {
     animation-iteration-count: 2;
   }
 }
@@ -891,8 +1437,7 @@ button.wkBar {
   top: 8px;
   height: 2px;
   border-radius: 999px;
-  background: #4e8df7;
-  box-shadow: 0 0 14px 3px rgba(78, 141, 247, 0.8);
+  background: #7fb0ff;
   animation: camScan 1.6s ease-in-out infinite;
 }
 
@@ -925,20 +1470,18 @@ button.wkBar {
   cursor: default;
 }
 
-/* Analiz (Lumi fotoğrafa/etikete bakarken, barkod aranırken): donmuş kare kısılır, kadrajdan marka renginde bir tarama
-   ışığı geçer, köşeler nefes alır. Animasyonlar yalnız yükleme süresince çalışır (dokunmatik kuralına uygun). */
+/* Analiz (Lumi fotoğrafa/etikete bakarken, barkod aranırken): donmuş kare kısılır, kadrajdan yumuşak bir tarama ışığı
+   geçer, köşeler nefes alır. Işıma ve pırıltı yok. Animasyonlar yalnız yükleme süresince çalışır (dokunmatik kuralına
+   uygun). */
 .analyzeDim {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(120% 70% at 50% 44%, rgba(109, 74, 255, 0.18), transparent 70%),
-    linear-gradient(180deg, rgba(8, 6, 20, 0.35), rgba(8, 6, 20, 0.6));
+  background: linear-gradient(180deg, rgba(8, 6, 20, 0.4), rgba(8, 6, 20, 0.62));
   animation: analyzeFade 320ms var(--ease-premium) both;
 }
 
 .analyzeFrame {
-  --cam-frame: #c9b8ff;
-  filter: drop-shadow(0 0 10px rgba(140, 110, 255, 0.75));
+  --cam-frame: #d6cbff;
   animation: analyzeBreathe 1.4s ease-in-out infinite alternate;
 }
 
@@ -954,12 +1497,7 @@ button.wkBar {
   inset-inline: 0;
   top: 0;
   height: 42%;
-  background: linear-gradient(
-    180deg,
-    rgba(109, 74, 255, 0) 0%,
-    rgba(109, 74, 255, 0.1) 60%,
-    rgba(120, 150, 255, 0.3) 100%
-  );
+  background: linear-gradient(180deg, rgba(190, 176, 255, 0) 0%, rgba(190, 176, 255, 0.22) 100%);
   animation: analyzeSweep 1.9s cubic-bezier(0.45, 0, 0.25, 1) infinite;
 }
 
@@ -968,54 +1506,56 @@ button.wkBar {
   position: absolute;
   inset-inline: 8%;
   bottom: 0;
-  height: 2px;
+  height: 1.5px;
   border-radius: 999px;
-  background: #e3e9ff;
-  box-shadow:
-    0 0 12px 3px rgba(130, 150, 255, 0.85),
-    0 0 28px 6px rgba(109, 74, 255, 0.45);
+  background: rgba(236, 232, 255, 0.9);
 }
 
-.analyzeSpark {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: #ffffff;
-  box-shadow: 0 0 10px 3px rgba(190, 170, 255, 0.9);
-  opacity: 0;
-  animation: analyzeSpark 2s ease-in-out infinite;
-}
-
+/* Bekleme göstergesi dolan cam küredir (.lm-vessel): sıvı her adımda biraz daha yükselir, üstü dalgalanır. Dalga
+   yalnız yükleme süresince akar; "Hareketi azalt"ta durur, seviye yine adımı gösterir. */
 .analyzeOrb {
-  position: relative;
   display: block;
   flex: none;
   width: 44px;
   height: 44px;
-  overflow: hidden;
   border-radius: 999px;
-  box-shadow:
-    0 0 22px rgba(140, 110, 255, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 
-.analyzeOrb > span {
+/* Kameranın koyu camında küre saydam kalır (açık temanın süt beyazı gövdesi koyu zeminde gri duruyordu). */
+.analyzeOrbDark {
+  border-color: rgba(255, 255, 255, 0.38);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06));
+  box-shadow: inset 0 -8px 12px -8px rgba(0, 0, 0, 0.4);
+}
+
+.analyzeLiquid {
   position: absolute;
-  inset: -8px;
-  background: conic-gradient(from 0deg, #6d4aff, #4e8df7, #f06aa6, #6d4aff);
-  animation: analyzeSpin 1.6s linear infinite;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transition: height 1500ms var(--ease-premium);
+}
+
+.analyzeWave {
+  position: absolute;
+  left: 0;
+  top: -6px;
+  width: 128px;
+  height: 12px;
+  fill: var(--liq-a);
+  animation: lmWaveS 2.2s linear infinite;
 }
 
 .analyzeOrb::after {
   content: "";
   position: absolute;
-  left: 9px;
-  top: 7px;
-  width: 15px;
-  height: 8px;
+  left: 8px;
+  top: 6px;
+  width: 12px;
+  height: 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.7);
+  transform: rotate(-28deg);
 }
 
 .analyzeStep {
@@ -1037,7 +1577,7 @@ button.wkBar {
   left: 0;
   width: 40%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #6d4aff, #4e8df7, #f06aa6);
+  background: var(--pri-mid);
   animation: analyzeBar 1.4s cubic-bezier(0.45, 0, 0.25, 1) infinite;
 }
 
@@ -1059,12 +1599,6 @@ button.wkBar {
   opacity: 0.55;
 }
 
-@keyframes analyzeSpin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @keyframes analyzeFade {
   from {
     opacity: 0;
@@ -1083,18 +1617,6 @@ button.wkBar {
   }
   100% {
     transform: translateY(240%);
-  }
-}
-
-@keyframes analyzeSpark {
-  0%,
-  100% {
-    opacity: 0;
-    transform: scale(0.4);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1);
   }
 }
 
@@ -1121,8 +1643,7 @@ button.wkBar {
     top: 50%;
   }
 
-  .analyzeSweep,
-  .analyzeSpark {
+  .analyzeSweep {
     display: none;
   }
 }
@@ -1152,6 +1673,24 @@ button.wkBar {
     "note note note note";
   column-gap: 10px;
   align-items: center;
+}
+
+/* Mükerrer (uyarı) ya da geçersiz (hata) kalem: satır panel dolgusuna 10 px taşan yumuşak zemin alır, çizgisi kalkar. */
+.composeRow.composeFlag,
+.composeRow.composeBad {
+  margin: 2px -10px;
+  padding-right: 10px;
+  padding-left: 10px;
+  border-color: transparent;
+  border-radius: 12px;
+}
+
+.composeRow.composeFlag {
+  background: var(--warn-soft);
+}
+
+.composeRow.composeBad {
+  background: var(--rose-soft);
 }
 
 .composeMain {
@@ -1237,4 +1776,24 @@ button.wkBar {
   100% {
     transform: scale(1);
   }
+}
+
+/* ---------- Hedefler paneli: dört küçük cam kap ---------- */
+/* Makro hedefleri üç küçük şişe, su hedefi küçük bir bardak; kutu ve çizgi yok. Şişelerin seviyesi makroların kalori
+   paylarını birbirine göre gösterir (protein ve karbonhidrat 4, yağ 9 kcal/g); bardak 3 litreye göre dolar. */
+.goalVessels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.goalVessel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  text-align: center;
 }

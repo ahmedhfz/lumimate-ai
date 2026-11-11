@@ -19,10 +19,10 @@ import { ShellCommandsContext, type ShellCommands } from "./shell-commands";
 import { GO_SEQUENCE_MS, goShortcutTarget, isTypingTarget, readShortcutsEnabled, shortcutLetter } from "./shortcuts";
 import { ShortcutsSheet } from "./ShortcutsSheet";
 import { Sidebar } from "./Sidebar";
-import { MobileTopBar, SearchButton } from "./Topbar";
+import { MobileTopBar } from "./Topbar";
 import styles from "./shell.module.css";
 
-// Kabuğun istemci tarafı: mobil üst bar + gooey alt nav (<1024), web kenar çubuğu + "Ara ⌘K" (≥1024),
+// Kabuğun istemci tarafı: mobil üst bar + gooey alt nav (<1024), web kenar rayı (içinde "Ara ⌘K"; ≥1024),
 // komut paleti (⌘K / Ctrl+K her genişlikte), "+" görev ekleme paneli, kabuğun görev detayı (palet ve Lumi önerisi
 // görevi bulunulan sayfada açar), klavye kısayolları (N, G + harf, ?), genel toast ve onboarding katmanı.
 // Onboarding katmanı açıkken (useOnboarding().active) mobil bar ve nav gizlenir, toast alta (24 px) iner.
@@ -243,11 +243,13 @@ export function ShellLayout({ children }: { children: ReactNode }) {
               </div>
             )}
             <div className={styles.frame}>
-              <Sidebar pathname={pathname} activeIndex={activeIndex} inert={introActive} />
+              <Sidebar
+                pathname={pathname}
+                activeIndex={activeIndex}
+                inert={introActive}
+                onOpenSearch={() => setPaletteOpen(true)}
+              />
               <div className={styles.content}>
-                <div className={styles.top}>
-                  <SearchButton onOpen={() => setPaletteOpen(true)} />
-                </div>
                 <div className={styles.page}>{children}</div>
               </div>
             </div>

@@ -7,7 +7,6 @@ import { taskHex } from "@/components/tasks/task-visuals";
 import { dayFlowHref } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { etaLabel } from "./today-model";
-import styles from "./today.module.css";
 
 type UpNextProps = {
   /** Odak dışındaki açık görevler, saat sırasıyla. */
@@ -17,96 +16,59 @@ type UpNextProps = {
   onOpenTask: (task: AppTask) => void;
 };
 
-/** 768 px ve üstünde listelenen en fazla satır (P3: 3 satır; kolonlar "Günün ilerlemesi" kartıyla dengede kalır). */
+/** Listelenen en fazla satır; kalanlar "N görev daha" ile Gün Akışı'nda. */
 const LIST_LIMIT = 3;
 
 /**
- * "Sonra · N" ve "Tümünü gör" (→ Gün Akışı). Mobilde (P2) önde sıradaki görev, arkasında en fazla iki dekoratif
- * plaka (deste); 768 px ve üstünde (P3) ilk üç açık görev liste, kalanlar "N görev daha" ile Gün Akışı'nda.
- * Başlıktaki sayı her zaman toplamdır; sıfırsa altına ayrıca "görev yok" yazılmaz. Satıra dokununca görev detayı açılır.
+ * "Sonra N" ve "Tümünü gör" (→ Gün Akışı). İlk üç açık görev tek kartta, ince çizgilerle ayrılmış satırlar olarak
+ * listelenir; kalanlar kartın altındaki "N görev daha" satırıyla Gün Akışı'na gider. Başlıktaki sayı her zaman
+ * toplamdır; sıfırsa altına ayrıca "görev yok" yazılmaz. Satıra dokununca görev detayı açılır.
  */
 export function UpNext({ tasks, nowMinutes, loading, onOpenTask }: UpNextProps) {
-  const next = tasks[0];
-  const plates = tasks.slice(1, 3);
-  const deckHeight = 68 + plates.length * 10;
   const listed = tasks.slice(0, LIST_LIMIT);
   const moreCount = tasks.length - listed.length;
 
   return (
     <section
       aria-label="Sonraki görevler"
-      className="lm-rise mt-d-18 flex flex-col gap-[8px] md:mt-0 md:gap-[12px]"
+      className="lm-rise flex flex-col gap-[10px]"
       style={{ animationDelay: "240ms" }}
     >
-      <div className="flex items-center justify-between gap-[10px]">
-        <h2 className="glass-card m-0 rounded-full px-[12px] py-[6px] text-lm-body font-semibold">
-          Sonra <span className="lm-mut font-medium">· {loading ? "…" : tasks.length}</span>
+      <div className="flex min-h-[32px] items-center justify-between gap-[10px] px-[4px]">
+        <h2 className="lm-h2">
+          Sonra <span className="ml-[2px] font-medium text-lm-ink3">{loading ? "…" : tasks.length}</span>
         </h2>
         <Link
           href={dayFlowHref}
-          className="lm-btn2 glass-control lm-hv gap-[2px] pl-[16px] pr-[12px] text-[var(--pri-text)] md:gap-[4px]"
+          className="-mr-[6px] inline-flex min-h-[44px] items-center gap-[2px] rounded-[10px] px-[6px] text-lm-footnote font-medium text-[var(--pri-text)]"
         >
           Tümünü gör
-          <SolarIcon name="alt-arrow-right" size={16} />
+          <SolarIcon name="alt-arrow-right" size={15} />
         </Link>
       </div>
 
       {loading ? (
-        <div aria-hidden="true" className="glass-card h-[68px] rounded-[22px] motion-safe:animate-pulse md:h-[72px]" />
-      ) : next ? (
-        <>
-          {/* Mobil deste */}
-          <div className={cn(styles.deck, "md:hidden")} style={{ height: deckHeight }}>
-            {plates.map((task, index) => {
-              const depth = index + 1;
-              return (
-                <span
-                  key={task.id}
-                  aria-hidden="true"
-                  className={cn("glass-card", styles.deckPlate)}
-                  style={{
-                    top: depth * 10,
-                    zIndex: 30 - depth,
-                    transform: `scale(${1 - depth * 0.045})`,
-                    opacity: 1 - depth * 0.12,
-                  }}
-                />
-              );
-            })}
-            <UpNextRow
-              task={next}
-              nowMinutes={nowMinutes}
-              onOpen={onOpenTask}
-              className="absolute left-0 top-0 z-30 h-[68px] w-full px-[calc(12px*var(--dS))] pl-[calc(16px*var(--dS))]"
-            />
-          </div>
-          {/* 768 px ve üstü: liste */}
-          <ul className="m-0 hidden list-none flex-col gap-[12px] p-0 md:flex">
-            {listed.map((task, index) => (
-              <li key={task.id} className="lm-rise" style={{ animationDelay: `${220 + index * 50}ms` }}>
-                <UpNextRow
-                  task={task}
-                  nowMinutes={nowMinutes}
-                  onOpen={onOpenTask}
-                  wide
-                  className="min-h-[72px] w-full py-[calc(10px*var(--dS))] pl-[calc(18px*var(--dS))] pr-[calc(14px*var(--dS))]"
-                />
-              </li>
-            ))}
-            {moreCount > 0 ? (
-              <li className="lm-rise flex justify-center" style={{ animationDelay: `${220 + listed.length * 50}ms` }}>
-                <Link
-                  href={dayFlowHref}
-                  aria-label={`${moreCount} görev daha: Gün Akışı'nda gör`}
-                  className="lm-btn2 glass-control lm-hv gap-[4px] pl-[16px] pr-[12px] text-[var(--pri-text)]"
-                >
-                  {moreCount} görev daha
-                  <SolarIcon name="alt-arrow-right" size={16} />
-                </Link>
-              </li>
-            ) : null}
-          </ul>
-        </>
+        <div aria-hidden="true" className="glass-card h-[128px] rounded-[20px] motion-safe:animate-pulse" />
+      ) : listed.length > 0 ? (
+        <ul className="glass-card m-0 list-none overflow-hidden rounded-[20px] p-0">
+          {listed.map((task, index) => (
+            <li key={task.id} className={cn(index > 0 && "border-t border-[var(--line)]")}>
+              <UpNextRow task={task} nowMinutes={nowMinutes} onOpen={onOpenTask} />
+            </li>
+          ))}
+          {moreCount > 0 ? (
+            <li className="border-t border-[var(--line)]">
+              <Link
+                href={dayFlowHref}
+                aria-label={`${moreCount} görev daha: Gün Akışı'nda gör`}
+                className="flex min-h-[46px] items-center justify-center gap-[2px] text-lm-footnote font-medium text-lm-ink2 transition-colors duration-200 hover:bg-[var(--tint)]"
+              >
+                {moreCount} görev daha
+                <SolarIcon name="alt-arrow-right" size={14} />
+              </Link>
+            </li>
+          ) : null}
+        </ul>
       ) : null}
     </section>
   );
@@ -116,55 +78,29 @@ function UpNextRow({
   task,
   nowMinutes,
   onOpen,
-  wide = false,
-  className,
 }: {
   task: AppTask;
   nowMinutes: number | null;
   onOpen: (task: AppTask) => void;
-  wide?: boolean;
-  className?: string;
 }) {
-  const hex = taskHex(task);
   const eta = nowMinutes === null ? "" : etaLabel(task, nowMinutes);
 
   return (
     <button
       type="button"
-      className={cn(
-        "glass-card lm-press lm-hv flex items-center gap-[12px] rounded-[22px] text-left text-lm-ink",
-        className,
-      )}
+      className="lm-press flex min-h-[62px] w-full items-center gap-[12px] px-d-16 py-d-10 text-left text-lm-ink transition-colors duration-200 hover:bg-[var(--tint)]"
       aria-label={`${task.title}, ${task.startTime}, ${task.category}${eta ? `, ${eta}` : ""}. Ayrıntıları aç`}
       onClick={() => onOpen(task)}
     >
-      <span
-        aria-hidden="true"
-        className="h-[10px] w-[10px] flex-none rounded-full"
-        style={{ background: hex, boxShadow: `0 0 10px ${hex}` }}
-      />
-      {wide ? (
-        <>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-lm-body font-semibold">{task.title}</span>
-            <span className="lm-mut mt-[2px] truncate text-lm-footnote font-medium">
-              {task.startTime} · {task.category}
-            </span>
-          </span>
-          {eta ? <span className="lm-mut flex-none text-lm-footnote font-medium">{eta}</span> : null}
-        </>
-      ) : (
-        <span className="block min-w-0 flex-1">
-          <span className="block truncate text-lm-body font-semibold">{task.title}</span>
-          <span className="mt-[2px] flex items-baseline gap-[10px] text-lm-footnote font-medium">
-            <span className="lm-mut min-w-0 flex-1 truncate">
-              {task.startTime} · {task.category}
-            </span>
-            {eta ? <span className="lm-mut flex-none whitespace-nowrap">{eta}</span> : null}
-          </span>
+      <span aria-hidden="true" className="h-[8px] w-[8px] flex-none rounded-full" style={{ background: taskHex(task) }} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-lm-body font-semibold">{task.title}</span>
+        <span className="lm-mut mt-[2px] truncate text-lm-footnote font-medium">
+          {task.startTime} · {task.category}
         </span>
-      )}
-      <SolarIcon name="alt-arrow-right" size={16} className="opacity-60" />
+      </span>
+      {eta ? <span className="lm-mut flex-none whitespace-nowrap text-lm-footnote font-medium">{eta}</span> : null}
+      <SolarIcon name="alt-arrow-right" size={15} className="flex-none opacity-40" />
     </button>
   );
 }

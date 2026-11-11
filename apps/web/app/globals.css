@@ -12,18 +12,12 @@
 html,
 html[data-appearance="Aydınlık"] {
   color-scheme: light;
-  --body-background:
-    radial-gradient(circle at 8% 10%, rgba(229, 218, 255, 0.8), transparent 26%),
-    radial-gradient(circle at 90% 4%, rgba(240, 232, 255, 0.9), transparent 28%),
-    linear-gradient(115deg, #ffffff 0%, #fbfaff 42%, #f8f5ff 100%);
+  --body-background: linear-gradient(180deg, #f7f3ff 0%, #f4effd 55%, #f0eafb 100%);
 }
 
 html[data-appearance="Karanlık"] {
   color-scheme: dark;
-  --body-background:
-    radial-gradient(circle at 12% 8%, rgba(83, 64, 172, 0.38), transparent 30%),
-    radial-gradient(circle at 86% 8%, rgba(42, 93, 169, 0.3), transparent 32%),
-    linear-gradient(135deg, #080b18 0%, #11162a 46%, #17122b 100%);
+  --body-background: linear-gradient(180deg, #0b0e1c 0%, #0d1022 55%, #100f26 100%);
 }
 
 /* ==========================================================================
@@ -36,7 +30,14 @@ html[data-appearance="Karanlık"] {
   --bg2: #f3edff;
   --bg3: #eee7ff;
   --ink: #17133a;
-  --ink2: rgba(23, 19, 58, 0.74);
+  --ink2: rgba(23, 19, 58, 0.68);
+  /* Üçüncül metin: yalnız büyük ya da süs niteliğinde (eksen etiketi, ayraç); 4.5:1 gerektiren metinde kullanılmaz. */
+  --ink3: rgba(23, 19, 58, 0.44);
+  /* İnce çizgi: kart kenarı, ayraç, ızgara çizgisi. */
+  --line: rgba(23, 19, 58, 0.08);
+  /* Kalkık nötr yüzey: segmented seçimi, kart içindeki beyaz hap. */
+  --raised: #ffffff;
+  --raised-shadow: 0 1px 2px rgba(23, 19, 58, 0.1), 0 1px 1px rgba(23, 19, 58, 0.04);
   --pri: #6d4aff;
   /* Mor metin (bağlantı, metin buton). Prototipteki #5a31e6 en doygun aurora lekesi üstünde 4.5:1'in altına iniyordu
      (ölçülen en kötü 3.58); aynı ton, daha koyu: en kötü arka planda ~5:1, beyazda 9.7:1. */
@@ -53,27 +54,36 @@ html[data-appearance="Karanlık"] {
   --rose: #f06aa6;
   --rose-text: #b8336f;
   /* Yumuşak vurgu zeminleri (ikon kutuları, rozetler); prototipte iki temada da aynı. */
-  --pri-soft: rgba(109, 74, 255, 0.12);
-  --ok-soft: rgba(55, 201, 120, 0.16);
-  --warn-soft: rgba(246, 162, 58, 0.16);
-  --help-soft: rgba(78, 141, 247, 0.16);
-  --rose-soft: rgba(240, 106, 166, 0.16);
+  --pri-soft: rgba(109, 74, 255, 0.1);
+  --ok-soft: rgba(55, 201, 120, 0.14);
+  --warn-soft: rgba(246, 162, 58, 0.14);
+  --help-soft: rgba(78, 141, 247, 0.14);
+  --rose-soft: rgba(240, 106, 166, 0.14);
   /* Birincil ara ton: gooey nav/kenar çubuğu damla rengi (prototip tints[1]; açıkta #8670FF, karanlıkta prototip --priT #A595FF). */
   --pri-mid: #8670ff;
-  /* Cam malzemeleri: control = .lgC, card = .lgF; border/hi/shadow ortak. */
-  --glass-control: linear-gradient(160deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.42));
-  --glass-card: linear-gradient(160deg, rgba(255, 255, 255, 0.76), rgba(255, 255, 255, 0.56));
+  /* Cam malzemeleri. Sakin cam: yüksek opaklık, ince mürekkep kenar, küçük gölge; parlak beyaz çerçeve ve mor
+     ışıma yok. control = kontrol camı, card = içerik camı; border/hi/shadow ortak. */
+  --glass-control: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.6));
+  --glass-card: linear-gradient(180deg, rgba(255, 255, 255, 0.84), rgba(255, 255, 255, 0.7));
   /* Dokunmatikte kalıcı sabit kabuğun (lm-glass-chrome) bulanıklıksız dolgusu: altından kayan yazı sızmaz. */
-  --glass-chrome: linear-gradient(160deg, rgba(255, 255, 255, 0.98), rgba(250, 248, 255, 0.96));
-  --glass-border: rgba(255, 255, 255, 0.82);
-  --glass-hi: rgba(255, 255, 255, 0.95);
-  --glass-shadow: 0 22px 50px -22px rgba(65, 40, 130, 0.45);
-  --tint: rgba(255, 255, 255, 0.64);
-  --track: rgba(23, 19, 58, 0.08);
+  --glass-chrome: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(251, 249, 255, 0.96));
+  --glass-border: rgba(23, 19, 58, 0.07);
+  --glass-hi: rgba(255, 255, 255, 0.9);
+  --glass-shadow: 0 1px 2px rgba(23, 19, 58, 0.04), 0 14px 32px -18px rgba(38, 24, 110, 0.22);
+  /* Cam içindeki iç yüzey: hafif mürekkep yıkaması (beyaz üstüne beyaz kutu değil, hafif çukur). */
+  --tint: rgba(23, 19, 58, 0.035);
+  --track: rgba(23, 19, 58, 0.07);
   /* Kapalı anahtarın (Switch) kenarı: iz zeminden ayırt edilsin (kartta ~3.3:1, WCAG 1.4.11). */
   --switch-edge: rgba(23, 19, 58, 0.45);
   --light: rgba(255, 255, 255, 0.7);
   --scrim: rgba(23, 19, 58, 0.16);
+  /* Cam kap (tüp, şişe, bardak): uygulamanın "cam kap + sıvı" imza dili (.lm-vessel). Genel cam malzemelerinden
+     bağımsızdır: parlak beyaz kenar ve derinlik burada bilinçlidir. */
+  --vessel-edge: rgba(255, 255, 255, 0.9);
+  --vessel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.4));
+  --vessel-shadow: inset 0 0 0 1px rgba(23, 19, 58, 0.07), inset 0 -8px 12px -8px rgba(23, 19, 58, 0.14),
+    0 10px 16px -10px rgba(38, 24, 110, 0.35);
+  --vessel-shine: rgba(255, 255, 255, 0.72);
   /* Aurora lekelerinin opaklık çarpanı (karanlıkta sönük). */
   --blob: 1;
   /* Onboarding figürleri (manken, avatar gölgesi). */
@@ -81,8 +91,8 @@ html[data-appearance="Karanlık"] {
   --fig-b: #d3c7ff;
   --fig-s: rgba(109, 74, 255, 0.3);
   /* Birincil buton gölgesi. */
-  --pri-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -3px 8px rgba(23, 19, 58, 0.18),
-    0 14px 28px -12px rgba(109, 74, 255, 0.7);
+  --pri-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 2px rgba(42, 20, 140, 0.3),
+    0 8px 18px -10px rgba(88, 56, 230, 0.55);
   /* Hareket eğrileri: ana eğri ve yay (prototip). */
   --ease-premium: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -95,7 +105,11 @@ html[data-appearance="Karanlık"] {
   --bg2: #0e1226;
   --bg3: #141832;
   --ink: #ecf0ff;
-  --ink2: rgba(236, 240, 255, 0.76);
+  --ink2: rgba(236, 240, 255, 0.72);
+  --ink3: rgba(236, 240, 255, 0.46);
+  --line: rgba(255, 255, 255, 0.09);
+  --raised: rgba(255, 255, 255, 0.16);
+  --raised-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   --pri: #8670ff;
   /* Prototip #a595ff açık kart zemininde (Sıradaki kartı) 4.0:1'di; aynı ton, daha açık: en kötü zeminde ~5.2:1. */
   --pri-text: #bcb1ff;
@@ -109,17 +123,23 @@ html[data-appearance="Karanlık"] {
   --rose: #f575ab;
   --rose-text: #f575ab;
   --pri-mid: #a595ff;
-  --glass-control: linear-gradient(160deg, rgba(48, 52, 92, 0.58), rgba(20, 25, 45, 0.38));
-  --glass-card: linear-gradient(160deg, rgba(40, 44, 80, 0.74), rgba(20, 25, 45, 0.6));
-  --glass-chrome: linear-gradient(160deg, rgba(44, 48, 86, 0.99), rgba(24, 29, 53, 0.97));
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --glass-hi: rgba(255, 255, 255, 0.2);
-  --glass-shadow: 0 22px 50px -22px rgba(0, 0, 0, 0.75);
-  --tint: rgba(255, 255, 255, 0.07);
+  --glass-control: linear-gradient(180deg, rgba(46, 49, 86, 0.66), rgba(30, 33, 62, 0.52));
+  --glass-card: linear-gradient(180deg, rgba(34, 37, 68, 0.78), rgba(24, 27, 52, 0.7));
+  --glass-chrome: linear-gradient(180deg, rgba(40, 43, 78, 0.99), rgba(26, 29, 54, 0.97));
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass-hi: rgba(255, 255, 255, 0.1);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 18px 40px -20px rgba(0, 0, 0, 0.7);
+  --tint: rgba(255, 255, 255, 0.055);
   --track: rgba(255, 255, 255, 0.1);
   --switch-edge: rgba(255, 255, 255, 0.32);
   --light: rgba(255, 255, 255, 0.12);
-  --scrim: rgba(0, 0, 0, 0.4);
+  --scrim: rgba(0, 0, 0, 0.5);
+  --pri-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 1px 2px rgba(0, 0, 0, 0.4),
+    0 8px 18px -10px rgba(134, 112, 255, 0.5);
+  --vessel-edge: rgba(255, 255, 255, 0.18);
+  --vessel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
+  --vessel-shadow: inset 0 -8px 12px -8px rgba(0, 0, 0, 0.4), 0 10px 16px -10px rgba(0, 0, 0, 0.6);
+  --vessel-shine: rgba(255, 255, 255, 0.26);
   --blob: 0.62;
   --fig-a: #e4e0ff;
   --fig-b: #8a80cf;
@@ -234,7 +254,6 @@ main[tabindex="-1"]:focus {
     border: 1px solid var(--glass-border);
     box-shadow:
       inset 0 1px 0 var(--glass-hi),
-      inset 0 -1px 1px rgba(255, 255, 255, 0.18),
       var(--glass-shadow);
   }
 
@@ -250,7 +269,179 @@ main[tabindex="-1"]:focus {
 
   .glass-tint {
     background: var(--tint);
-    border: 1px solid var(--glass-border);
+    border: 1px solid transparent;
+  }
+
+  /* --- Cam kap + sıvı: uygulamanın imza dili ---------------------------------
+     Bir değer, cam bir kabın içindeki sıvı seviyesi olarak gösterilir (Bugün'deki küre, Beslenme'deki halka, şişeler,
+     bardak). lm-vessel: kabın cam gövdesi. lm-liquid: sıvı; rengi data-tone ile (--liq-a üst, --liq-b dip).
+     lm-tube: tam yuvarlak uçlu tüp (LiquidTube bileşeni; dikey ya da lm-tube-h ile yatay). */
+  .lm-vessel {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--vessel-edge);
+    background: var(--vessel-bg);
+    box-shadow: var(--vessel-shadow);
+  }
+
+  .lm-liquid {
+    --liq-a: #a595ff;
+    --liq-b: #6d4aff;
+    background: linear-gradient(180deg, var(--liq-a), var(--liq-b));
+  }
+
+  .lm-liquid[data-tone="soft"] {
+    --liq-a: #d3caff;
+    --liq-b: #a898ff;
+  }
+
+  .lm-liquid[data-tone="help"] {
+    --liq-a: #8fbaff;
+    --liq-b: #4e8df7;
+  }
+
+  .lm-liquid[data-tone="warn"] {
+    --liq-a: #ffcb7d;
+    --liq-b: #f6a23a;
+  }
+
+  .lm-liquid[data-tone="ok"] {
+    --liq-a: #7fe3ab;
+    --liq-b: #2fbf7a;
+  }
+
+  .lm-liquid[data-tone="rose"] {
+    --liq-a: #f9a8c9;
+    --liq-b: #f06aa6;
+  }
+
+  .lm-tube {
+    display: block;
+    flex: none;
+    border-radius: 999px;
+  }
+
+  .lm-tube-fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border-radius: 999px;
+    box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.3);
+    transition:
+      height 1100ms var(--ease-premium),
+      width 1100ms var(--ease-premium);
+  }
+
+  .lm-tube-h > .lm-tube-fill {
+    top: 0;
+    right: auto;
+    background: linear-gradient(90deg, var(--liq-a), var(--liq-b));
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3);
+  }
+
+  .lm-tube-wave {
+    position: absolute;
+    left: 0;
+    top: -6px;
+    width: 128px;
+    height: 12px;
+    fill: var(--liq-a);
+    animation: lmWaveS 2.6s linear infinite;
+  }
+
+  /* Dalgalı sıvının üstü düzdür (dalga kendi yuvarlağını çizer). */
+  .lm-tube-fill:has(> .lm-tube-wave) {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  .lm-tube-shine {
+    position: absolute;
+    left: 5px;
+    top: 9px;
+    width: 4px;
+    height: 38%;
+    max-height: 44px;
+    border-radius: 999px;
+    background: var(--vessel-shine);
+  }
+
+  .lm-tube-h > .lm-tube-shine {
+    left: 9px;
+    top: 3px;
+    width: 30%;
+    max-width: 64px;
+    height: 3px;
+  }
+
+  /* --- Ekrana özel ortam ışığı ------------------------------------------------
+     Her ekranın kendi renk havası: sayfanın <main> öğesine lm-ambient ve data-mood verilir. Renkler içeriğin arkasında
+     yumuşak lekelerdir (radyal gradyan; blur filtresi ve hareket yok). Cam yüzeyler ve kaplar rengini buradan alır. */
+  .lm-ambient {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .lm-ambient::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    left: calc(var(--lm-gutter, 16px) * -1);
+    right: calc(var(--lm-gutter, 16px) * -1);
+    top: -40px;
+    height: 760px;
+    pointer-events: none;
+    background:
+      radial-gradient(62% 34% at 12% 30%, var(--amb-1, transparent), transparent 72%),
+      radial-gradient(58% 32% at 92% 22%, var(--amb-2, transparent), transparent 72%),
+      radial-gradient(60% 30% at 70% 74%, var(--amb-3, transparent), transparent 72%);
+    opacity: var(--blob);
+  }
+
+  /* ≥1024: içerik kenar rayının yanında başlar; ışık rayın altına doğru solarak uzanır (sert kenar görünmesin). */
+  @media (min-width: 1024px) {
+    .lm-ambient::before {
+      left: -140px;
+      right: -28px;
+      -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 160px);
+      mask-image: linear-gradient(90deg, transparent 0, #000 160px);
+    }
+  }
+
+  .lm-ambient[data-mood="today"] {
+    --amb-1: rgba(124, 92, 255, 0.26);
+    --amb-2: rgba(78, 141, 247, 0.24);
+    --amb-3: rgba(240, 106, 166, 0.14);
+  }
+
+  .lm-ambient[data-mood="plan"] {
+    --amb-1: rgba(78, 141, 247, 0.28);
+    --amb-2: rgba(124, 92, 255, 0.24);
+    --amb-3: rgba(55, 201, 120, 0.14);
+  }
+
+  .lm-ambient[data-mood="nutrition"] {
+    --amb-1: rgba(55, 201, 120, 0.3);
+    --amb-2: rgba(78, 141, 247, 0.3);
+    --amb-3: rgba(246, 162, 58, 0.2);
+  }
+
+  .lm-ambient[data-mood="progress"] {
+    --amb-1: rgba(246, 162, 58, 0.26);
+    --amb-2: rgba(240, 106, 166, 0.2);
+    --amb-3: rgba(124, 92, 255, 0.2);
+  }
+
+  .lm-ambient[data-mood="assistant"] {
+    --amb-1: rgba(240, 106, 166, 0.2);
+    --amb-2: rgba(124, 92, 255, 0.26);
+    --amb-3: rgba(78, 141, 247, 0.18);
+  }
+
+  .lm-ambient[data-mood="settings"] {
+    --amb-1: rgba(124, 92, 255, 0.18);
+    --amb-2: rgba(78, 141, 247, 0.14);
   }
 
   /* --- Tipografi ----------------------------------------------------------- */
@@ -262,6 +453,12 @@ main[tabindex="-1"]:focus {
     font-weight: 600;
     letter-spacing: -0.02em;
     color: var(--ink);
+  }
+
+  /* Büyük rakam (özet kartlarındaki yüzde, kcal, XP): Inter 600, tablo rakamı (sayaç zıplamaz). Punto ayrıca verilir. */
+  .lm-num {
+    font-weight: 600;
+    font-feature-settings: "tnum" 1, "cv11" 1;
   }
 
   .lm-h2 {
@@ -295,17 +492,17 @@ main[tabindex="-1"]:focus {
   }
 
   /* --- Butonlar ------------------------------------------------------------
-     lm-btn: birincil (52px). lm-btn2: ikincil hap (44px); zemini glass-control ya da glass-tint verir.
+     lm-btn: birincil (50px). lm-btn2: ikincil (44px, 14px köşe); zemini glass-control ya da glass-tint verir.
      lm-ib: 44px ikon buton. lm-chip: 36px (≥1024: 44px). lm-press: basınca küçülen yüzey. */
   .lm-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 10px;
-    height: 52px;
+    height: 50px;
     padding: 0 20px;
     border: none;
-    border-radius: 18px;
+    border-radius: 15px;
     background: var(--pri);
     color: var(--on-pri);
     font-size: 15px;
@@ -324,7 +521,7 @@ main[tabindex="-1"]:focus {
     gap: 8px;
     height: 44px;
     padding: 0 16px;
-    border-radius: 999px;
+    border-radius: 14px;
     color: var(--ink);
     font-size: 15px;
     line-height: 20px;
@@ -377,12 +574,13 @@ main[tabindex="-1"]:focus {
     inset: -4px 0;
   }
 
-  /* Seçili chip: cam sınıfı olmadan dolu birincil (kenarlık genişliği korunur, boyut zıplamaz). */
+  /* Seçili chip: cam sınıfı olmadan dolu mürekkep (kenarlık genişliği korunur, boyut zıplamaz). Mor yalnız birincil
+     eylemde ve gezinmede dolu kullanılır; seçim durumları nötrdür. */
   .lm-chip[aria-pressed="true"],
   .lm-chip[data-selected="true"] {
     border: 1px solid transparent;
-    background: var(--pri);
-    color: var(--on-pri);
+    background: var(--ink);
+    color: var(--bg1);
   }
 
   .lm-link {
@@ -407,8 +605,9 @@ main[tabindex="-1"]:focus {
     background: var(--rose-text);
     color: #ffffff;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.35),
-      0 14px 28px -12px rgba(184, 51, 111, 0.6);
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      0 1px 2px rgba(120, 20, 70, 0.3),
+      0 8px 18px -10px rgba(184, 51, 111, 0.55);
   }
 
   .lm-btn:active,
@@ -460,7 +659,7 @@ main[tabindex="-1"]:focus {
     align-items: center;
     height: 24px;
     padding: 0 7px;
-    border-radius: 8px;
+    border-radius: 7px;
     background: var(--track);
     color: var(--ink);
     font-size: 13px;
@@ -476,14 +675,15 @@ main[tabindex="-1"]:focus {
     gap: 10px;
     height: 56px;
     padding: 0 6px 0 16px;
-    border-radius: 18px;
+    border-radius: 15px;
+    border-color: var(--line);
     color: var(--ink2);
     transition: border-color 240ms ease, box-shadow 240ms ease;
   }
 
   .lm-field:focus-within {
     border-color: var(--pri);
-    box-shadow: 0 0 0 3px rgba(109, 74, 255, 0.18);
+    box-shadow: 0 0 0 3px rgba(109, 74, 255, 0.14);
   }
 
   .lm-field.lm-bad {
@@ -588,7 +788,7 @@ main[tabindex="-1"]:focus {
   .lm-seg {
     position: relative;
     height: 44px;
-    border-radius: 999px;
+    border-radius: 14px;
   }
 
   .lm-seg-thumb {
@@ -597,13 +797,10 @@ main[tabindex="-1"]:focus {
     bottom: 4px;
     left: calc(4px + (100% - 8px) * var(--seg-i) / var(--seg-n));
     width: calc((100% - 8px) / var(--seg-n));
-    border-radius: 999px;
-    background: var(--pri);
-    transition: left 520ms var(--ease-spring);
-  }
-
-  .glass-control.lm-seg .lm-seg-thumb {
-    box-shadow: 0 8px 18px -8px rgba(109, 74, 255, 0.8);
+    border-radius: 10px;
+    background: var(--raised);
+    box-shadow: var(--raised-shadow);
+    transition: left 460ms var(--ease-premium);
   }
 
   /* Düğmeler cam kenarlığının (1 px) üstüne taşar: kapsayıcı 44 px, dokunma hedefi de 44 px (görünüm değişmez). */
@@ -619,9 +816,9 @@ main[tabindex="-1"]:focus {
     min-width: 0;
     padding: 0 8px;
     border: none;
-    border-radius: 999px;
+    border-radius: 10px;
     background: transparent;
-    color: var(--ink);
+    color: var(--ink2);
     font-size: 15px;
     font-weight: 500;
     white-space: nowrap;
@@ -632,7 +829,7 @@ main[tabindex="-1"]:focus {
   }
 
   .lm-seg-items > button[aria-pressed="true"] {
-    color: var(--on-pri);
+    color: var(--ink);
   }
 
   /* --- Giriş animasyonu ve kaydırma yardımcıları ------------------------- */
@@ -753,7 +950,7 @@ main[tabindex="-1"]:focus {
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 10px 18px 20px;
-    border-radius: 34px;
+    border-radius: 28px;
     outline: none;
     transform: translateY(115%);
     transition: transform 560ms var(--ease-premium);
@@ -835,7 +1032,7 @@ main[tabindex="-1"]:focus {
     width: 100%;
     min-height: 56px;
     padding: 6px 6px 6px 12px;
-    border-radius: 22px;
+    border-radius: 18px;
     color: var(--ink);
     pointer-events: auto;
     opacity: 0;
@@ -896,7 +1093,7 @@ main[tabindex="-1"]:focus {
     height: 44px;
     padding: 0 16px;
     border: none;
-    border-radius: 16px;
+    border-radius: 12px;
     background: var(--pri);
     color: var(--on-pri);
     font-size: 15px;
@@ -1024,7 +1221,7 @@ main[tabindex="-1"]:focus {
       max-height: calc(100% - 48px);
       margin: 0;
       padding: 20px 24px 24px;
-      border-radius: 32px;
+      border-radius: 24px;
       opacity: 0;
       transform: translate(-50%, -47%) scale(0.96);
       transition:
@@ -1118,8 +1315,8 @@ main[tabindex="-1"]:focus {
 
     .lm-toast-undo {
       padding: 0 14px;
-      border-radius: 14px;
-      background: rgba(109, 74, 255, 0.14);
+      border-radius: 12px;
+      background: rgba(109, 74, 255, 0.12);
       color: var(--pri-text);
       font-weight: 600;
     }
@@ -1139,7 +1336,7 @@ main[tabindex="-1"]:focus {
     }
 
     .lm-hv:hover:not(:disabled) {
-      transform: translateY(-2px);
+      transform: translateY(-1px);
     }
 
     .lm-hv:active:not(:disabled) {
@@ -1149,31 +1346,28 @@ main[tabindex="-1"]:focus {
     .glass-control.lm-hv:hover:not(:disabled) {
       box-shadow:
         inset 0 1px 0 var(--glass-hi),
-        inset 0 -1px 1px rgba(255, 255, 255, 0.18),
-        inset 0 0 0 999px rgba(255, 255, 255, 0.12),
-        var(--glass-shadow);
+        inset 0 0 0 999px rgba(255, 255, 255, 0.16),
+        0 1px 2px rgba(23, 19, 58, 0.05),
+        0 16px 34px -18px rgba(38, 24, 110, 0.3);
     }
 
     .glass-card.lm-hv:hover {
       box-shadow:
         inset 0 1px 0 var(--glass-hi),
-        inset 0 0 0 999px rgba(255, 255, 255, 0.1),
-        0 30px 60px -24px rgba(65, 40, 130, 0.55);
+        0 1px 2px rgba(23, 19, 58, 0.05),
+        0 22px 44px -22px rgba(38, 24, 110, 0.32);
     }
 
     .glass-tint.lm-hv:hover:not(:disabled) {
-      box-shadow:
-        inset 0 1px 0 var(--glass-hi),
-        inset 0 0 0 999px rgba(255, 255, 255, 0.14),
-        0 10px 22px -14px rgba(65, 40, 130, 0.45);
+      background: color-mix(in srgb, var(--ink) 6%, transparent);
     }
 
     .lm-btn.lm-hv:hover:not(:disabled) {
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.4),
-        inset 0 -3px 8px rgba(23, 19, 58, 0.18),
-        inset 0 0 0 999px rgba(255, 255, 255, 0.1),
-        0 20px 34px -12px rgba(109, 74, 255, 0.8);
+        inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        inset 0 0 0 999px rgba(255, 255, 255, 0.08),
+        0 1px 2px rgba(42, 20, 140, 0.3),
+        0 12px 22px -10px rgba(88, 56, 230, 0.6);
     }
 
     .lm-link:hover:not(:disabled) {
@@ -1205,7 +1399,8 @@ main[tabindex="-1"]:focus {
 
 /* Dokunmatik cihaz performansı: herhangi bir animasyon ya da kaydırma karesinde tarayıcı her backdrop-filter yüzeyini
    yeniden bulanıklaştırır; telefonda bu GPU'yu doyurup kasmaya yol açıyordu (120 Hz'de 8,3 ms kare bütçesi).
-   - İçerik camı bulanıksızdır: arka plan zaten bulanık aurora olduğu için yarı saydam dolguyla aynı görünür.
+   - İçerik camı bulanıksızdır: arka plan zaten bulanık aurora olduğu ve cam yüksek opaklıkta olduğu için yarı saydam
+     dolguyla aynı görünür.
    - Kalıcı sabit kabuk (lm-glass-chrome: üst bar, Lumi adası, alt nav, Asistan yazma alanı) her kaydırma karesinde
      yeniden çizilirdi; bulanıklık yerine neredeyse opak dolgu alır ki altından kayan yazı sızmasın.
    - Geçici katmanlar (lm-glass-live: panel, toast, komut paleti) gerçek cam kalır: açıkken arkaları durgundur.
@@ -1237,6 +1432,11 @@ main[tabindex="-1"]:focus {
   .lm-aurora > [class^="lm-blob"] {
     animation: none;
     will-change: auto;
+  }
+
+  /* Cam tüpteki sıvı dalgası iki tur akıp durur (desen 64 px'te tekrarlanır; duruşta sıçrama olmaz). */
+  .lm-tube-wave {
+    animation-iteration-count: 2;
   }
 
   /* Üst bardaki küçük Lumi küresinin dönüşü tek başına her sayfayı saniyede 60 kare yeniden çizdiriyordu. */

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useState, type ChangeEvent, type CSSProperties } from "react";
 import type { MutationResult } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
 import { Button, Sheet } from "@/components/ui/glass";
 import { formatDateKey } from "@/lib/features/nutrition/labels";
 import { formatKg, formatSignedKg, weightDiffTone } from "@/lib/features/nutrition/view-model";
+import { cn } from "@/lib/utils";
 import { HoldStepButton } from "./HoldStepButton";
 import { WEIGHT_TONE_CLASS } from "./meal-visuals";
 import styles from "./nutrition.module.css";
@@ -27,10 +28,9 @@ type WeightSheetProps = {
   onSave: (weightKg: number) => Promise<MutationResult<void>>;
 };
 
-const stepClass = "lg:!h-11 lg:!w-11 lg:border lg:border-lm-glass-border lg:!bg-lm-tint lg:!text-lm-ink lg:!shadow-none";
-
-// Kilo ekle (P2 57, P3 p11): 0,1 kg adımlı ± (basılı tutunca hızlanır) ve kaydırıcı; bugünün kilosu olarak kaydedilir
-// (aynı gün yeniden kaydedilirse güncellenir). Haftalık fark canlı hesaplanır.
+// Kilo ekle (P2 57, P3 p11): 0,1 kg adımlı nötr ± (basılı tutunca hızlanır) ve kaydırıcı; bugünün kilosu olarak kaydedilir
+// (aynı gün yeniden kaydedilirse güncellenir). Haftalık fark canlı hesaplanır. Kaydırıcı "cam kap + sıvı" dilindedir:
+// izi yatay bir cam tüp, sıvı tutamağa kadar dolar (değer = sıvı seviyesi).
 export function WeightSheet({ open, initialKg, referenceKg, goal, todayKey, dayTitle = "Bugün", onClose, onSave }: WeightSheetProps) {
   // Panel alt satırı yalnız ölçümün günü: "Bugün, 30 Ekim", "Dün, 29 Ekim" ya da "28 Ekim Salı".
   const dayLine = dayTitle === "Bugün" || dayTitle === "Dün" ? `${dayTitle}, ${formatDateKey(todayKey)}` : dayTitle;
@@ -81,20 +81,19 @@ export function WeightSheet({ open, initialKg, referenceKg, goal, todayKey, dayT
       title="Kilo ekle"
       description={dayLine}
     >
-      <div className="glass-tint rounded-[22px] px-3 pb-[6px] pt-[14px] lg:px-4 lg:pb-3">
+      <div className="pt-[6px]">
         <div className="flex items-center justify-between gap-2">
           <HoldStepButton
-            variant="primary"
+            variant="tint"
             size={52}
             label="0,1 kg azalt"
             onStep={() => step(-1)}
             disabled={tenths <= minTenths || saving}
-            className={stepClass}
           >
             <SolarIcon name="minus" size={22} />
           </HoldStepButton>
           <div className="flex min-w-0 flex-col items-center">
-            <output aria-live="polite" className="text-lm-display font-semibold max-[359px]:text-lm-title1">
+            <output aria-live="polite" className="lm-num text-lm-display max-[359px]:text-lm-title1">
               {formatKg(kg)}
               <span className="lm-mut text-lm-headline font-medium"> kg</span>
             </output>
@@ -103,19 +102,24 @@ export function WeightSheet({ open, initialKg, referenceKg, goal, todayKey, dayT
             </span>
           </div>
           <HoldStepButton
-            variant="primary"
+            variant="tint"
             size={52}
             label="0,1 kg artır"
             onStep={() => step(1)}
             disabled={tenths >= maxTenths || saving}
-            className={stepClass}
           >
             <SolarIcon name="add" size={22} />
           </HoldStepButton>
         </div>
         <div className={styles.range}>
-          <span aria-hidden="true" className={styles.rangeTrack}>
-            <span className={styles.rangeFill} style={{ width: `${fillPct}%` }} />
+          {/* İz yatay bir cam tüp: sıvı tutamağa (beyaz inci) kadar dolar. */}
+          <span
+            aria-hidden="true"
+            className={cn("lm-vessel lm-tube lm-tube-h", styles.rangeTrack)}
+            style={{ "--range-fill": fillPct / 100 } as CSSProperties}
+          >
+            <span className={cn("lm-liquid", styles.rangeLiquid)} data-tone="pri" />
+            <span className="lm-tube-shine" />
           </span>
           <input
             type="range"
@@ -137,7 +141,7 @@ export function WeightSheet({ open, initialKg, referenceKg, goal, todayKey, dayT
         </p>
       ) : null}
       <div className="mt-4 flex gap-2">
-        <Button variant="tint" onClick={onClose} className="hidden h-[52px] flex-1 rounded-[18px] lg:inline-flex">
+        <Button variant="tint" size="lg" onClick={onClose} className="hidden flex-1 lg:inline-flex">
           Vazgeç
         </Button>
         <Button className="flex-1 lg:flex-[1.3]" onClick={save} loading={saving}>

@@ -67,7 +67,7 @@ export function BirthdayCard({ firstName, todayKey }: { firstName: string; today
   return (
     <section
       aria-label="Doğum günü"
-      className="glass-card lm-rise relative mt-[12px] flex items-center gap-[12px] overflow-hidden rounded-[24px] py-[12px] pl-[12px] pr-[6px] md:mt-0 lg:gap-[14px] lg:rounded-[26px] lg:py-[calc(14px*var(--dS))] lg:pl-[calc(16px*var(--dS))] lg:pr-[calc(8px*var(--dS))]"
+      className="glass-card lm-rise relative flex items-center gap-[12px] overflow-hidden rounded-[20px] py-[12px] pl-[12px] pr-[6px] lg:gap-[14px] lg:py-[calc(14px*var(--dS))] lg:pl-[calc(16px*var(--dS))] lg:pr-[calc(8px*var(--dS))]"
       style={{ animationDelay: "40ms" }}
     >
       <span aria-hidden="true" className="pointer-events-none absolute inset-0">

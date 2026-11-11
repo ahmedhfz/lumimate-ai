@@ -87,12 +87,12 @@ function PersonalRow({
       aria-label={`${label}: ${status}. Değiştir`}
       className={cn(
         "flex min-h-[52px] w-full items-center gap-[10px] border-0 bg-transparent p-0 text-left text-[var(--ink)] lg:min-h-[56px]",
-        divider && "border-t border-solid border-[var(--track)]",
+        divider && "border-t border-solid border-[var(--line)]",
       )}
     >
       <span className="min-w-0 flex-1 text-lm-body font-medium">{label}</span>
       {!loading && value ? <span className="lm-mut whitespace-nowrap text-lm-footnote font-medium">{value}</span> : null}
-      <SolarIcon name="alt-arrow-right" size={18} className="text-[var(--ink2)]" />
+      <SolarIcon name="alt-arrow-right" size={16} className="opacity-40" />
     </button>
   );
 }
@@ -142,7 +142,7 @@ function ProfileSheetBody({ onClose, onEditPersonal }: { onClose: () => void; on
       <div className="flex items-center gap-[14px] lg:justify-center">
         <span
           aria-hidden="true"
-          className="grid size-[64px] flex-none place-items-center rounded-full bg-[var(--pri)] text-lm-title3 font-semibold text-[var(--on-pri)] shadow-[0_12px_24px_-10px_rgba(109,74,255,0.8)] lg:mb-[6px] lg:size-[72px] lg:text-lm-title2 lg:shadow-[0_14px_28px_-12px_rgba(109,74,255,0.8),inset_0_1px_0_rgba(255,255,255,0.4)]"
+          className="grid size-[64px] flex-none place-items-center rounded-full bg-[var(--pri-soft)] text-lm-title3 font-semibold text-[var(--pri-text)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--pri)_18%,transparent)] lg:mb-[6px] lg:size-[72px] lg:text-lm-title2"
         >
           {formatInitials(getInitials(name, email))}
         </span>
@@ -162,7 +162,7 @@ function ProfileSheetBody({ onClose, onEditPersonal }: { onClose: () => void; on
         </label>
         <div
           className={cn(
-            "lm-field glass-tint mt-[8px] lg:mt-0 lg:h-[58px] lg:items-stretch lg:rounded-[16px] lg:pl-[16px]",
+            "lm-field glass-tint mt-[8px] lg:mt-0 lg:h-[58px] lg:items-stretch lg:pl-[16px]",
             error && "lm-bad",
           )}
         >
@@ -194,7 +194,7 @@ function ProfileSheetBody({ onClose, onEditPersonal }: { onClose: () => void; on
         E-posta
       </p>
       {/* Uzun adres dar ekranda kırpılmaz, alan yükselir (salt okunur; tamamı görünmeli). */}
-      <div className="lm-field glass-tint mt-[8px] h-auto min-h-[56px] py-[15px] lg:min-h-[58px] lg:flex-col lg:items-stretch lg:justify-center lg:gap-[2px] lg:rounded-[16px] lg:px-[16px] lg:py-[8px]">
+      <div className="lm-field glass-tint mt-[8px] h-auto min-h-[56px] py-[15px] lg:min-h-[58px] lg:flex-col lg:items-stretch lg:justify-center lg:gap-[2px] lg:px-[16px] lg:py-[8px]">
         <SolarIcon name="letter" size={20} className="flex-none lg:hidden" />
         <span className="sr-only lg:not-sr-only lg:text-lm-caption lg:font-medium lg:text-[var(--ink2)]">E-posta</span>
         <span className="flex min-h-[26px] min-w-0 flex-1 items-center gap-[8px] lg:flex-none">
@@ -207,7 +207,7 @@ function ProfileSheetBody({ onClose, onEditPersonal }: { onClose: () => void; on
       </div>
 
       <p className="lm-cap mt-[16px]">Kişisel bilgiler</p>
-      <div className="glass-tint mt-[8px] rounded-[18px] pl-[16px] pr-[8px]">
+      <div className="glass-tint mt-[8px] rounded-[15px] pl-[16px] pr-[12px]">
         <PersonalRow
           label="Cinsiyet"
           value={info.sex ? SEX_LABELS[info.sex] : null}
@@ -224,7 +224,7 @@ function ProfileSheetBody({ onClose, onEditPersonal }: { onClose: () => void; on
       </div>
 
       <div className="mt-[18px] flex gap-[10px] lg:mt-[20px]">
-        <Button variant="tint" size="lg" className="hidden flex-[1_1_auto] rounded-[18px] lg:inline-flex" onClick={onClose}>
+        <Button variant="tint" size="lg" className="hidden flex-[1_1_auto] lg:inline-flex" onClick={onClose}>
           Vazgeç
         </Button>
         <Button type="submit" className="w-full flex-[2_1_auto] lg:w-auto" loading={saving} disabled={!name}>
