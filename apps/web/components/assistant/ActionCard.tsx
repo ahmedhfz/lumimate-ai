@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { SolarIcon } from "@/components/icons/solar";
+import { OnlineRequiredNote } from "@/components/offline/PendingMark";
 import { Button } from "@/components/ui/glass";
 import type { ActionView } from "@/lib/ai/tools/action-view";
 import { cn } from "@/lib/utils";
@@ -232,6 +233,8 @@ function CardBody({
         <Warnings warnings={model.warnings} />
         <Reason text={model.reason} />
         {model.buttons.length ? <DecisionButtons buttons={model.buttons} onPress={onPress} /> : null}
+        {/* Uygulamanın diğer yazma düğmeleri gibi: çevrimdışıyken kapalı ve altında "İnternet gerekli". */}
+        {model.offline ? <OnlineRequiredNote className="mt-[8px]" /> : null}
       </div>
     );
   }
@@ -291,6 +294,7 @@ function ActionRow({
     now: new Date(now),
     op: state.ops.get(view.id) ?? null,
     note: state.notes.get(view.id) ?? null,
+    offline: state.offline,
   });
   const titleId = useId();
   const descriptionId = useId();

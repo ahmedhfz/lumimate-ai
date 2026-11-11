@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ui/glass";
 import { actionStatusLabel, type ActionView, type ToolDomain } from "@/lib/ai/tools/action-view";
 import { invalidateCache } from "@/lib/offline/read-cache";
+import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import {
   cachePrefixesForDomains,
   eventsForDomains,
@@ -33,6 +34,8 @@ export type AssistantActionsState = {
   /** Son isteği başarısız olan kartın kısa notu (kart id → metin); yeni istekte kalkar. */
   notes: ReadonlyMap<string, string>;
   run: (view: ActionView, op: ActionOp) => void;
+  /** İnternet yok ya da oturum yenilenmeli: kart düğmeleri kapalı görünür ("İnternet gerekli"). */
+  offline: boolean;
 };
 
 type UseAssistantActionsOptions = {
@@ -70,6 +73,7 @@ async function requestActionOp(id: string, op: ActionOp): Promise<ActionOpOutcom
 
 export function useAssistantActions({ onAction, announce }: UseAssistantActionsOptions): AssistantActionsState {
   const { showToast } = useToast();
+  const offline = !useCanWriteOnline();
   const [ops, setOps] = useState<ReadonlyMap<string, ActionOp>>(() => new Map());
   const [notes, setNotes] = useState<ReadonlyMap<string, string>>(() => new Map());
   // Eşzamanlı ikinci istek engeli (state güncellemesi bir sonraki çizimi bekler; çift dokunuş aynı karede gelir).
@@ -118,5 +122,5 @@ export function useAssistantActions({ onAction, announce }: UseAssistantActionsO
     void execute();
   }, []);
 
-  return { ops, notes, run };
+  return { ops, notes, run, offline };
 }

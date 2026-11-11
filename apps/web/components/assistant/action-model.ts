@@ -14,6 +14,7 @@ import {
   type ToolDomain,
 } from "@/lib/ai/tools/action-view";
 import { NUTRITION_CHANGED_EVENT, PROFILE_CHANGED_EVENT } from "@/lib/events";
+import { ONLINE_REQUIRED } from "@/lib/offline/messages";
 import type { ChatMessage } from "./types";
 
 /** Kart düğmelerinin uç noktaya gönderdiği işlem. */
@@ -192,7 +193,7 @@ export type ActionButtonModel = {
   name: string;
   /** Bu düğmenin isteği sürüyor (spinner, aria-busy). */
   busy: boolean;
-  /** Kartta başka bir istek sürüyor: basılamaz (odak kaybolmasın diye aria-disabled). */
+  /** Kartta başka bir istek sürüyor ya da internet yok: basılamaz (odak kaybolmasın diye aria-disabled). */
   disabled: boolean;
 };
 
@@ -218,6 +219,8 @@ export type ActionCardModel = {
   /** Kısa neden ("Yapılamadı · Kayıt bulunamadı."); yoksa null. */
   reason: string | null;
   buttons: ActionButtonModel[];
+  /** Düğmeler internet olmadığı için kapalı: kart "İnternet gerekli" notunu gösterir (uygulamanın diğer yazmaları gibi). */
+  offline: boolean;
   /** Ekran okuyucu için durum özeti (kartın aria-describedby'ı). */
   description: string;
 };
@@ -262,11 +265,12 @@ export function displayActionStatus(view: ActionView, now: Date): ActionStatus {
 
 /**
  * Kartın görünüşü. `op`: kartta süren istek (Onayla / Vazgeç / Geri al); `note`: son isteğin başarısızlık notu (durum
- * değişmediyse kartta gösterilir).
+ * değişmediyse kartta gösterilir); `offline`: internet yok ya da oturum yenilenmeli (`useCanWriteOnline` false): düğmeler
+ * kapalı görünür, süren istek varsa onun düğmesi yerinde kalır.
  */
 export function actionCardModel(
   view: ActionView,
-  { now, op = null, note = null }: { now: Date; op?: ActionOp | null; note?: string | null },
+  { now, op = null, note = null, offline = false }: { now: Date; op?: ActionOp | null; note?: string | null; offline?: boolean },
 ): ActionCardModel {
   const status = displayActionStatus(view, now);
   const controls = getActionControls(view, now);
@@ -277,7 +281,7 @@ export function actionCardModel(
     label: BUTTON_LABELS[buttonOp],
     name: `${BUTTON_LABELS[buttonOp]}: ${view.title}`,
     busy: op === buttonOp,
-    disabled: op !== null && op !== buttonOp,
+    disabled: op !== null ? op !== buttonOp : offline,
   });
 
   // Süren isteğin düğmeleri, durum bu arada değişse de (ör. onay süresi doldu) cevap gelene kadar yerinde kalır.
@@ -289,7 +293,10 @@ export function actionCardModel(
   const statusReason =
     status === "failed" || status === "undo_failed" ? `${statusLabel} · ${actionErrorMessage(view.errorCode)}` : null;
   const reason = statusReason ?? (kind === "quiet" || kind === "working" ? null : note);
-  const description = [statusReason ? null : statusLabel, reason].filter(Boolean).join(". ");
+  const offlineBlocked = offline && op === null && buttons.length > 0;
+  const description = [statusReason ? null : statusLabel, reason, offlineBlocked ? ONLINE_REQUIRED : null]
+    .filter(Boolean)
+    .join(". ");
 
   // Uygulanan sonucun özeti (sunucu `resultSummary`): satırları liste, uyarıları yapıldı kartında da görünür.
   const summary = kind === "done" && view.resultSummary === true;
@@ -306,6 +313,7 @@ export function actionCardModel(
     warnings: kind === "pending" || summary ? view.warnings : [],
     reason,
     buttons,
+    offline: offlineBlocked,
     description,
   };
 }

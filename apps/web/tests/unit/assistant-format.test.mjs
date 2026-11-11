@@ -6,6 +6,7 @@ import {
   DEFAULT_THREAD_LABEL,
   buildGreeting,
   canRegenerateReply,
+  composerSendBlock,
   formatThreadTime,
   groupThreadsByDate,
   threadLabel,
@@ -252,4 +253,29 @@ test("upsertThreadInOrder: istek başladıktan sonra yeniden adlandırılan sohb
   assert.equal(kept.title, "Sabah planı");
   assert.equal(kept.updatedAt, "2026-10-23T09:00:00Z");
   assert.equal(upsertThreadInOrder([renamed], fromDoneEvent)[0].title, "Bugün ne yapayım");
+});
+
+test("gönder düğmesi: çevrimdışıyken her mesajda kapalı; hak bitince yalnız bellek komutu dışındakiler", () => {
+  assert.deepEqual(composerSendBlock({ canWrite: true, limitReached: false, draftAllowed: true }), {
+    blocked: false,
+    offline: false,
+    limit: false,
+  });
+  assert.deepEqual(composerSendBlock({ canWrite: false, limitReached: false, draftAllowed: true }), {
+    blocked: true,
+    offline: true,
+    limit: false,
+  });
+  // Hak bitti ama bellek komutu ("Bunu hatırla") gönderilebilir; çevrimdışıyken o da kapalı.
+  assert.deepEqual(composerSendBlock({ canWrite: true, limitReached: true, draftAllowed: true }).blocked, false);
+  assert.deepEqual(composerSendBlock({ canWrite: true, limitReached: true, draftAllowed: false }), {
+    blocked: true,
+    offline: false,
+    limit: true,
+  });
+  assert.deepEqual(composerSendBlock({ canWrite: false, limitReached: true, draftAllowed: false }), {
+    blocked: true,
+    offline: true,
+    limit: true,
+  });
 });

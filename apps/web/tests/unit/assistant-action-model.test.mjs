@@ -147,6 +147,35 @@ test("Çalışıyor: kartta istek sürerken basılan düğme meşgul, diğeri de
   assert.deepEqual(undoing.buttons.map(({ op, busy }) => [op, busy]), [["undo", true]]);
 });
 
+test("Çevrimdışı: Onayla / Vazgeç / Geri al kapalı ve kart \"İnternet gerekli\" der; süren isteğin düğmesi yerinde kalır", () => {
+  const pending = actionCardModel(pendingView(), { now: NOW, offline: true });
+  assert.deepEqual(pending.buttons.map(({ op, busy, disabled }) => [op, busy, disabled]), [
+    ["approve", false, true],
+    ["reject", false, true],
+  ]);
+  assert.equal(pending.offline, true);
+  assert.match(pending.description, /İnternet gerekli$/);
+
+  const applied = actionCardModel(view(), { now: NOW, offline: true });
+  assert.deepEqual(applied.buttons.map(({ op, disabled }) => [op, disabled]), [["undo", true]]);
+  assert.equal(applied.offline, true);
+
+  // İstek sürerken bağlantı düştü: basılan düğme meşgul kalır, kart notu göstermez (cevap ya da hata gelecek).
+  const approving = actionCardModel(pendingView(), { now: NOW, op: "approve", offline: true });
+  assert.deepEqual(approving.buttons.map(({ op, busy, disabled }) => [op, busy, disabled]), [
+    ["approve", true, false],
+    ["reject", false, true],
+  ]);
+  assert.equal(approving.offline, false);
+
+  // Düğmesiz kart (vazgeçildi, sunucuda sürüyor) not göstermez; çevrimiçiyken hiçbir şey değişmez.
+  assert.equal(actionCardModel(view({ status: "rejected" }), { now: NOW, offline: true }).offline, false);
+  const online = actionCardModel(pendingView(), { now: NOW });
+  assert.equal(online.offline, false);
+  assert.ok(online.buttons.every((button) => !button.disabled));
+  assert.doesNotMatch(online.description, /İnternet/);
+});
+
 test("Sunucuda iş sürüyor (running / undoing): düğme yok, dönen gösterge", () => {
   for (const [status, label] of [
     ["running", "Uygulanıyor"],

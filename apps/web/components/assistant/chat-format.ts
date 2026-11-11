@@ -146,6 +146,25 @@ type MemoryActionResponse = {
 };
 
 /**
+ * Gönder düğmesi neden kapalı: internet yok ya da oturum yenilenmeli (`useCanWriteOnline`; uygulamanın diğer yazma
+ * düğmeleri gibi "İnternet gerekli") ve/veya günlük AI hakkı bitti (bellek komutu hariç; `draftAllowed`). İkisi birden
+ * olabilir; düğme ikisinin notuyla da açıklanır. Yazma alanı her durumda açık kalır (taslak kaybolmaz).
+ */
+export function composerSendBlock({
+  canWrite,
+  limitReached,
+  draftAllowed,
+}: {
+  canWrite: boolean;
+  limitReached: boolean;
+  draftAllowed: boolean;
+}): { blocked: boolean; offline: boolean; limit: boolean } {
+  const offline = !canWrite;
+  const limit = limitReached && !draftAllowed;
+  return { blocked: offline || limit, offline, limit };
+}
+
+/**
  * "Yeniden yanıtla" bu cevapta sunulabilir mi. Bellek komutunun cevabı ve eylem kartı taşıyan cevap yeniden üretilmez:
  * yeni cevap aynı işi (görev ekleme, su yazma…) ikinci kez yapabilirdi. Akan cevap da bitmeden yeniden üretilmez.
  */
