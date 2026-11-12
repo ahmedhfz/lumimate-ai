@@ -32,6 +32,10 @@ const nextConfig: NextConfig = {
     // gezilebilir. Hiç açılmamış sekme bağlantı gelince açılır (Next dinamik sayfayı önceden yüklemez).
     staleTimes: { dynamic: 14_400 },
   },
+  // İngilizce alışkanlıkla yazılan adres gizlilik politikasına kalıcı (308) yönlenir; Google'a verilen adres /gizlilik.
+  async redirects() {
+    return [{ source: "/privacy", destination: "/gizlilik", permanent: true }];
+  },
   async headers() {
     return [
       {

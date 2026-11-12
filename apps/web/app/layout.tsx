@@ -51,9 +51,17 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-// Görünüm ayarlarının uygulandığı rotalar: SettingsApplier'ı bağlayan kabuklar (DashboardShell ve AuthShell).
-// Yeni bir kabuk SettingsApplier'ı bağladığında önekini buraya da ekleyin.
-const themedPathPrefixes = ["/dashboard", "/login", "/signup", "/verify-email", "/forgot-password", "/reset-password"];
+// Görünüm ayarlarının uygulandığı rotalar: SettingsApplier'ı bağlayan kabuklar (DashboardShell, AuthShell ve gizlilik
+// sayfası). Yeni bir kabuk SettingsApplier'ı bağladığında önekini buraya da ekleyin.
+const themedPathPrefixes = [
+  "/dashboard",
+  "/login",
+  "/signup",
+  "/verify-email",
+  "/forgot-password",
+  "/reset-password",
+  "/gizlilik",
+];
 
 // Ön-boyama betiğinin theme-color etiketi. Büyük harf bilinçli: React 19, Next'in theme-color etiketlerini sahiplenirken
 // DOM'daki etiketleri content + name ile eşler; farklı yazım bu etiketin onların yerine sahiplenilip kaldırılmasını önler.

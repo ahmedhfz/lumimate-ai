@@ -1,0 +1,141 @@
+/* Gizlilik politikası (/gizlilik): girişsiz açılan, tek kolonlu okuma sayfası.
+   Başlık zeminde durur; metin tek cam kartta, bölümler ince çizgiyle ayrılır (Ayarlar'daki grup kartıyla aynı malzeme).
+   Telefon önce: 16 px yan boşluk, ≥640'ta 24 px; metin kolonu en fazla 720 px (Ayarlar ile aynı). */
+
+.root {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+
+.main {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 768px;
+  margin: 0 auto;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(40px + env(safe-area-inset-bottom, 0px));
+  /* Düz metinde tablo rakamı kapalı (auth ekranlarıyla aynı); "12 Kasım" gibi metin rakamları doğal aralıkta kalır. */
+  font-feature-settings: "cv11" 1;
+}
+
+/* "‹ LumiMate" cam hapı: uygulamaya döner (oturum varsa Bugün, yoksa giriş). iOS ana ekran uygulamasında tek geri yoludur. */
+.back {
+  gap: 6px;
+  padding: 0 14px 0 8px;
+  color: var(--ink);
+}
+
+.backArrow {
+  color: var(--pri-text);
+}
+
+.backLogo {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  object-fit: contain;
+}
+
+.head {
+  margin-top: 24px;
+}
+
+.lead {
+  margin: 12px 0 0;
+  max-width: 62ch;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--ink2);
+}
+
+/* Metin kartı: içerik camı, 24 px köşe. Bölümler kartın içinde dikey akar. */
+.doc {
+  margin-top: 20px;
+  padding: 4px 20px;
+  border-radius: 24px;
+}
+
+.section {
+  padding: 20px 0;
+  /* Bağlantıdan (#google-takvim) gelince başlık sayfanın tepesine yapışmasın. */
+  scroll-margin-top: 16px;
+}
+
+.section + .section {
+  border-top: 1px solid var(--line);
+}
+
+.section p,
+.section ul {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--ink);
+}
+
+.section ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.section li {
+  padding-left: 2px;
+}
+
+.section li::marker {
+  color: var(--ink2);
+}
+
+/* Bölüm içi alt başlık (Google Takvim): headline değil, gövde puntosunda yarı kalın. */
+.sub {
+  margin: 16px 0 0;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.section strong {
+  font-weight: 600;
+}
+
+/* Metin içi bağlantı: satır akışını bozmadan mor ve altı çizili (uzun adres dar ekranda kırılır). */
+.link {
+  color: var(--pri-text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .main {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .main {
+    padding-top: 40px;
+    padding-bottom: 64px;
+  }
+
+  .head {
+    margin-top: 28px;
+  }
+
+  .doc {
+    margin-top: 24px;
+    padding: 8px 32px;
+  }
+
+  .section {
+    padding: 24px 0;
+  }
+}

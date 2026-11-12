@@ -40,6 +40,7 @@ const PUBLIC_ROUTES = [
   "/forgot-password",
   "/reset-password",
   "/verify-email",
+  "/gizlilik",
 ];
 
 // /dashboard/streak, /reports ve /suggestions İlerleme'ye yönlendiği için matriste yok (yönlendirme testte hata sayılır).
@@ -64,7 +65,7 @@ const viewports = VIEWPORTS.filter((viewport) => !viewportFilter || viewportFilt
 let cachedAuthState: StorageState | undefined;
 
 test.describe("responsive layout", () => {
-  // 12 route × 11 viewport (~132 test, birkaç dakika); hosted release smoke'u uzatmamak için açıkça istenince koşar.
+  // 13 route × 11 viewport (~143 test, birkaç dakika); hosted release smoke'u uzatmamak için açıkça istenince koşar.
   test.skip(process.env.RESPONSIVE_E2E !== "1", "Responsive matris yalnız RESPONSIVE_E2E=1 ile koşar.");
 
   test.describe("public routes", () => {

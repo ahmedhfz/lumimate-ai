@@ -41,6 +41,12 @@ export function AuthShell({ screen, label, children }: AuthShellProps) {
             <div className={cn("glass-card lg:animate-lm-rise", styles.panel)} style={{ animationDelay: "90ms" }}>
               {children}
             </div>
+            {/* Her giriş ekranının dibinde: ana sayfa (giriş) gizlilik politikasına bağlanır (Google OAuth onay ekranı şartı). */}
+            <p className={cn(styles.legal, "animate-lm-fade")} style={{ animationDelay: "320ms" }}>
+              <Link href="/gizlilik" className={styles.legalLink}>
+                Gizlilik politikası
+              </Link>
+            </p>
           </div>
         </main>
       </ToastProvider>
