@@ -6,7 +6,7 @@
 // - start: istek kabul edildi (kota tüketildi, kullanıcı mesajı kaydedildi); sohbet ve kalan hak.
 // - delta: cevabın yeni metin parçası (yalnız text block'ları; thinking gelmez).
 // - tool_start: asistan bir araç çalıştırmaya başladı; `label` kullanıcıya gösterilecek kısa Türkçe durum
-//   ("Görevlere bakıyor…"). Yalnız bilgi amaçlıdır.
+//   ("Görevlere bakıyor…", web araması için "Web'de arıyor…"). Yalnız bilgi amaçlıdır.
 // - action: bir eylem kartı eklendi ya da güncellendi (uygulandı / onay bekliyor / başarısız). Aynı `action.id`
 //   birden çok kez gelebilir; istemci id ile tekilleştirir.
 // - done:  cevap kaydedildi; tam metin ve kaydın id'si. Akış bununla biter.
@@ -14,6 +14,7 @@
 // Akış başlamadan önceki hatalar (401, 400, 429, 500, 502) JSON döner; akış yalnız sağlayıcı bağlandıktan sonra açılır.
 
 import type { ActionView, ToolDomain } from "./tools/action-view.ts";
+import type { WebSource } from "./web-sources.ts";
 
 export const CHAT_SSE_CONTENT_TYPE = "text/event-stream";
 
@@ -48,6 +49,8 @@ export type ChatStreamEventMap = {
     actions?: ActionView[];
     /** Bu turda verisi değişen ekranlar; istemci ilgili veriyi yeniler. */
     changed?: ToolDomain[];
+    /** Cevap web aramasına dayanıyorsa kaynakları (cevabın altında "Kaynaklar"). Yoksa alan gelmez. */
+    sources?: WebSource[];
   };
   error: { error: string; status: number };
 };

@@ -44,11 +44,13 @@ import {
   WEB_SEARCH_TOOL_NAME,
   carriesExternalContent,
   countWebSearches,
+  createWebSourceCollector,
   isServerToolBlock,
   isWebSearchTool,
   pairedServerToolUseIds,
 } from "./server-tools.ts";
 import type { ToolCallAnchors, ToolContext, ToolDb } from "./types.ts";
+import type { WebSource } from "../web-sources.ts";
 
 /** Döngü başlangıcından itibaren toplam süre (route `maxDuration` 300 sn; kayıt ve log için pay kalır). */
 export const LOOP_TIME_BUDGET_MS = 230_000;
@@ -125,6 +127,8 @@ export type LoopServerToolSummary = {
   pauseContinuations: number;
   /** İlk istek sunucu aracıyla 400 aldı ve tur sunucu aracı olmadan yeniden denendi. */
   serverToolsRejected: boolean;
+  /** Cevabın altında gösterilecek kaynaklar (alıntılar; alıntı yoksa ilk sonuçlar). Web araması yoksa boş. */
+  webSources: WebSource[];
 };
 
 export type LoopTelemetry = {
@@ -286,7 +290,8 @@ export async function runAssistantLoop(input: AssistantLoopInput): Promise<Assis
   const actions = new Map<string, ActionView>();
   const telemetry = { toolCalls: 0, toolWrites: 0, toolFailures: 0 };
   const usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
-  const server: LoopServerToolSummary = { webSearchRequests: 0, pauseContinuations: 0, serverToolsRejected: false };
+  const server = { webSearchRequests: 0, pauseContinuations: 0, serverToolsRejected: false };
+  const sources = createWebSourceCollector();
   let servedModel: string | null = null;
   let lastMessage: AssistantLoopResult["lastMessage"] = null;
   let streamed = "";
@@ -298,7 +303,7 @@ export async function runAssistantLoop(input: AssistantLoopInput): Promise<Assis
     lastMessage,
     actions: [...actions.values()],
     telemetry: { ...telemetry, iterations: ctx.turn.modelRequests },
-    server: { ...server },
+    server: { ...server, webSources: sources.list() },
   });
 
   try {
@@ -397,6 +402,7 @@ export async function runAssistantLoop(input: AssistantLoopInput): Promise<Assis
         ctx.turn.tainted = true;
         ctx.turn.externalRead = true;
       }
+      sources.add(message.content);
 
       // İçerik okunmadan önce bitiş nedeni: red ve kesilmede metin kısmidir, araç girdisi yarım olabilir.
       if (message.stop_reason === "refusal") {
