@@ -62,6 +62,7 @@ Sentry event scrubber şu verileri drop/redact eder:
 - `Authorization`, `Cookie` ve `Set-Cookie` değerleri.
 - Recovery code ve email adresleri.
 - OAuth dönüşündeki `code`, `state`, `code_verifier`, `code_challenge` sorgu değerleri (Google Takvim bağlama); metnin ortasındaki bir URL'de ya da ayrı sorgu alanında geçse de.
+- WhatsApp bağlantılarının (`wa.me`, `api.whatsapp.com`, `web.whatsapp.com`, `whatsapp://`) yolu ve sorgusu: asistanın taslak kartında alıcı numarası yolda, mesaj metni sorgudadır; metnin ortasında geçse de `wa.me/[Filtered]` olur. Kart bağlantısı numara ya da metni `aria-label`/`title`'a koymaz (tık kırıntısı bu öznitelikleri alır).
 
 Scrubber client, server ve edge `Sentry.init` çağrılarında hem `beforeSend` (error) hem `beforeSendTransaction` (performans/transaction) yoluna bağlıdır; transaction event'leri `beforeSend`'den geçmediği için ikisi ayrı ayrı tanımlanır. Ek olarak `dataCollection: { urlQueryParams: false }` ile SDK URL query parametrelerini hiçbir event'e toplamaz.
 

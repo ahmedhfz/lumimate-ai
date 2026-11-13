@@ -1,6 +1,6 @@
 # AI Observability
 
-Son güncelleme: 2026-11-11
+Son güncelleme: 2026-11-13
 
 Bu dosya `ai_logs` kapsamını ve sohbet route sözleşmesini özetler. Runtime exception monitoring `SENTRY_MONITORING.md`, asistan araçlarının işleyişi `AI_TOOL_CALLING_PLAN.md` içindedir.
 
@@ -32,7 +32,7 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - `latency_ms`
 - `success`, `error_type`, `error_message`
 - `memory_count`, `context_unavailable_count`, `has_enough_signal`
-- Araç döngüsü sayaçları (migration `20261111160000`, yalnız sayı): `tool_calls` (çalıştırılan araç çağrısı), `tool_writes` (uygulanan yazma; onay bekleyen kart sayılmaz), `tool_failures` (hata dönen çağrı), `iterations` (yapılan model isteği). Sohbet turunun logu dördünü de yazar; araçsız kayıtlarda (bellek, doğrulama) boştur.
+- Araç döngüsü sayaçları (migration `20261111160000`, yalnız sayı): `tool_calls` (çalıştırılan araç çağrısı), `tool_writes` (uygulanan yazma; onay bekleyen kart ve WhatsApp taslağı sayılmaz), `tool_failures` (hata dönen çağrı), `iterations` (yapılan model isteği). Sohbet turunun logu dördünü de yazar; araçsız kayıtlarda (bellek, doğrulama) boştur.
 
 Örnek route type'lar:
 
@@ -159,10 +159,10 @@ Memory command:
 Aktif prompt version:
 
 ```ts
-TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v4.0"
+TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v4.1"
 ```
 
-Prompt contract değişirse bu constant güncellenmelidir. `v4.0` (2026-11-11): "read-only" sınırı kalktı, yerine araç kullanımını anlatan eylem politikası geldi; bağlama `clock`, takma adlı `today.tasks`, takvim notu ve `ACTION_LEDGER` eklendi.
+Prompt contract değişirse bu constant güncellenmelidir. `v4.0` (2026-11-11): "read-only" sınırı kalktı, yerine araç kullanımını anlatan eylem politikası geldi; bağlama `clock`, takma adlı `today.tasks`, takvim notu ve `ACTION_LEDGER` eklendi. `v4.1` (2026-11-13): WhatsApp taslağı; Lumi WhatsApp mesajı göndermez, `draft_ready`'de "gönderdim" demez, metni cevapta tekrar yazmaz, numarayı yalnız kullanıcının kendi mesajından alır.
 
 ## Kapsam Dışı
 
