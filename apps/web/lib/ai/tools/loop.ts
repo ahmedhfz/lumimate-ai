@@ -22,7 +22,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { toTokenUsage } from "../anthropic-client.ts";
-import { actionStatusLabel, type ActionStatus, type ActionView, type ToolDomain } from "./action-view.ts";
+import { actionViewStatusLabel, type ActionStatus, type ActionView, type ToolDomain } from "./action-view.ts";
 import { parseToolCallRow, toActionView } from "./actions-store.ts";
 import { TOOL_ERROR } from "./constants.ts";
 import { runToolCall } from "./executor.ts";
@@ -88,7 +88,7 @@ export type LoopEnd =
 export type LoopTelemetry = {
   /** Çalıştırılan araç çağrısı. */
   toolCalls: number;
-  /** Uygulanan (doğrudan) yazma; onay bekleyen kart sayılmaz. */
+  /** Uygulanan (doğrudan) yazma; onay bekleyen kart ve bağlantı kartı (WhatsApp taslağı) sayılmaz. */
   toolWrites: number;
   /** Hata dönen araç çağrısı. */
   toolFailures: number;
@@ -113,6 +113,7 @@ const READ_LABELS: Record<ToolDomain, string> = {
   tasks: "Görevlere bakıyor…",
   nutrition: "Beslenme kayıtlarına bakıyor…",
   calendar: "Takvime bakıyor…",
+  messaging: "Hazırlanıyor…",
   weather: "Hava durumuna bakıyor…",
 };
 
@@ -120,7 +121,9 @@ const READ_LABELS: Record<ToolDomain, string> = {
 export function toolStartLabel(registry: ToolRegistry, name: string): string {
   const tool = registry.get(name);
   if (!tool) return "Hazırlanıyor…";
-  return tool.kind === "write" ? "Kaydediyor…" : READ_LABELS[tool.domain];
+  if (tool.kind === "read") return READ_LABELS[tool.domain];
+  // Bağlantı aracı (WhatsApp taslağı) bir şey kaydetmez.
+  return tool.effect === "client_link" ? "Taslak hazırlıyor…" : "Kaydediyor…";
 }
 
 const CACHEABLE_TAIL = new Set(["text", "tool_result"]);
@@ -337,10 +340,14 @@ export function hasSideEffects(actions: readonly ActionView[]): boolean {
 
 const CHANGED_STATUSES = new Set<ActionStatus>(["applied", "undoing", "undone", "undo_failed"]);
 
-/** Verisi değişmiş (ya da değişmiş olabilecek) ekranlar, tekil; istemci bunları yeniler. */
+/**
+ * Verisi değişmiş (ya da değişmiş olabilecek) ekranlar, tekil; istemci bunları yeniler. Bağlantı kartı (WhatsApp
+ * taslağı) sunucuda veri değiştirmez, sayılmaz.
+ */
 export function changedDomains(actions: readonly ActionView[]): ToolDomain[] {
   const domains = new Set<ToolDomain>();
   for (const action of actions) {
+    if (action.clientLink) continue;
     if (CHANGED_STATUSES.has(action.status) || mayHaveWritten(action)) domains.add(action.domain);
   }
   return [...domains];
@@ -349,10 +356,10 @@ export function changedDomains(actions: readonly ActionView[]): ToolDomain[] {
 /**
  * Model metni olmadan biten yan etkili tur için deterministik kısa özet: cevap yarıda kaldıysa (sağlayıcı hatası, red,
  * süre; `interrupted`) bunu söyler, model yalnız metin yazmadan bittiyse söylemez. Yalnız kart başlıkları ve durum
- * etiketleri; "Yapıldı" yalnız uygulanan eylemde görünür.
+ * etiketleri; "Yapıldı" yalnız uygulanan eylemde görünür, taslak kartında "Taslak hazır".
  */
 export function buildActionSummaryReply(actions: readonly ActionView[], { interrupted = true }: { interrupted?: boolean } = {}): string {
-  const lines = actions.map((action) => `• ${action.title}: ${actionStatusLabel(action.status)}`);
+  const lines = actions.map((action) => `• ${action.title}: ${actionViewStatusLabel(action, action.status)}`);
   const pending = actions.some((action) => action.status === "pending");
   return [
     interrupted ? "Cevabımı tamamlayamadım; bu mesajda şu işlemler kaydedildi:" : "Bu mesajda şu işlemler kaydedildi:",

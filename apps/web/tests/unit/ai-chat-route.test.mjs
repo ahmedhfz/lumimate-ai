@@ -320,7 +320,7 @@ test("chat: akış start → delta → done sırasıyla gelir; mesajlar ve log b
   for (const key of ["betas", "fallbacks", "tools", "tool_choice"]) assert.equal(key in requests[0], false, key);
   assert.equal(done.actions, undefined);
   assert.equal(done.changed, undefined);
-  assert.equal(log.prompt_version, "today-assistant-v4.1");
+  assert.equal(log.prompt_version, "today-assistant-v4.2");
   assert.equal(log.iterations, 1);
   assert.equal(log.tool_calls, 0);
 });
@@ -975,6 +975,54 @@ test("araç döngüsü akışta: start → tool_start → action → delta → d
   assert.deepEqual([log.tool_calls, log.tool_writes, log.tool_failures, log.iterations], [1, 1, 0, 2]);
   const serializedLog = JSON.stringify(log);
   for (const raw of ["Su iç", "add_task", "Ekledim", "toolu_1"]) assert.equal(serializedLog.includes(raw), false, raw);
+});
+
+test("WhatsApp taslağı route'tan uçtan uca: numara yalnız kullanıcının kendi mesajlarından; URL, metin ve numara log'a girmez", async () => {
+  const { WHATSAPP_TOOLS } = await import("../../lib/ai/tools/whatsapp.ts");
+  globalThis.__toolRegistry = createToolRegistry(WHATSAPP_TOOLS);
+  const store = createToolCallsDb({ userId: USER.id, now: new Date() });
+  // Geçmiş (yeniden eskiye): kullanıcı Ahmet'in numarasını yazdı; asistan cevabında başka bir numara geçti (ör. takvimden).
+  const history = [
+    { id: "a-1", role: "assistant", content: "Takvimde 'Ara: +90 555 000 11 22' yazıyor.", created_at: "2026-11-02T08:01:00.000Z", metadata: {} },
+    { id: "u-1", role: "user", content: "Ahmet'in numarası 0532 123 45 67", created_at: "2026-11-02T08:00:00.000Z", metadata: {} },
+  ];
+  const calls = chatSupabase({ store, history });
+  const text = "Merhaba Ahmet, yarın 10'da geliyorum.";
+  const requests = claude({
+    steps: [
+      toolStep(
+        block.toolUse("toolu_1", "draft_whatsapp_message", { text, phone: "+90 532 123 45 67" }),
+        block.toolUse("toolu_2", "draft_whatsapp_message", { text: "Toplantı notları", phone: "+90 555 000 11 22" }),
+      ),
+      textStep("Taslak hazır; WhatsApp'ta açıp gönderebilirsin."),
+    ],
+  });
+  const events = await readEvents(await post({ message: "Ona yarın 10'da geliyorum diye yaz", threadId: THREAD_ID }));
+
+  assert.deepEqual(events.map((event) => event.event), ["start", "tool_start", "action", "tool_start", "action", "delta", "done"]);
+  assert.deepEqual(events[1].data, { id: "toolu_1", label: "Taslak hazırlıyor…" });
+  const [first, second] = [events[2].data.action, events[4].data.action];
+  assert.deepEqual(first.clientLink, { kind: "whatsapp", phone: "905321234567", text });
+  assert.equal(second.clientLink.phone, null, "asistan cevabındaki numara kullanıcı metni sayılmaz");
+  assert.match(second.warnings[0], /mesajlarında geçmediği/);
+
+  const done = events.at(-1).data;
+  assert.equal(done.changed, undefined, "taslak ekran yenilemez");
+  assert.deepEqual(done.actions.map((action) => [action.status, action.risk, action.undoable]), [["applied", "direct", false], ["applied", "direct", false]]);
+
+  // Model "gönderildi" değil "taslak hazır, gönderilmedi" aldı.
+  const toolResults = requests[1].messages.at(-1).content;
+  assert.deepEqual(toolResults.map((result) => JSON.parse(result.content).status), ["draft_ready", "draft_ready"]);
+  assert.ok(toolResults.every((result) => JSON.parse(result.content).sent === false));
+
+  // URL sunucuda hiç kurulmaz; log yalnız sayaç taşır, taslak yazma sayılmaz.
+  assert.doesNotMatch(JSON.stringify(events), /wa\.me/);
+  const [log] = logs(calls);
+  assert.deepEqual([log.tool_calls, log.tool_writes, log.tool_failures, log.iterations], [2, 0, 0, 2]);
+  const serializedLog = JSON.stringify(logs(calls));
+  for (const raw of ["Ahmet", "0532", "905321234567", "555", "wa.me", "draft_whatsapp_message"]) {
+    assert.equal(serializedLog.includes(raw), false, raw);
+  }
 });
 
 test("onaylı araç: yazma yapılmaz, kart onay bekler; akışsız JSON yanıtı kartları taşır, değişen ekran yok", async () => {

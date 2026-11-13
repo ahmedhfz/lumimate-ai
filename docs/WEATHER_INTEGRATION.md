@@ -36,7 +36,7 @@ Sağlayıcı [Open-Meteo](https://open-meteo.com/): anahtarsız, ücretsiz REST 
 - Sonuç: `location` (ad, il, ülke, `source: saved_city | search`, varsa `otherMatches`), `now` (bugün dahilse şu anki saatin sıcaklığı ve durumu), `days[]` (tarih, gün adı, bugün/yarın, durum, en düşük/en yüksek °C, yağış olasılığı %, yağış mm, en kuvvetli rüzgâr km/sa), `hourly` (istenirse). Saat dilimi turun `timeZone`'udur (Europe/Istanbul); yurt dışı şehirde de günler İstanbul gününe göre bölünür.
 - Arama sırası: Open-Meteo nüfus ağırlıklı önek eşleşmesi döner ("Kemer" → önce Rusya'daki Kemerovo). Adı tam eşleşenler öne alınır; aralarında kayıtlı şehrin ülkesi (yoksa Türkiye), sonra nüfus. Aynı adlı başka kayda değer yerler (nüfusu seçilenin en az %10'u ya da nüfus bilinmiyorsa idari merkez) `otherMatches` olarak döner; model hangi yere baktığını söyler.
 - Hatalar: `weather_location_missing`, `weather_location_unavailable`, `weather_place_not_found`, `weather_out_of_range`, `weather_rate_limited`, `weather_unavailable`, `invalid_input`. İstek başına 5 sn, araç aşaması 12 sn.
-- Sistem talimatı: hava yalnız sorulduğunda ya da önerilen planda dışarıda yapılacak iş varsa okunur; tahmin kesin bilgi gibi sunulmaz (`today-assistant-v4.1`). Bağlama her turda hava eklenmez.
+- Sistem talimatı: hava yalnız sorulduğunda ya da önerilen planda dışarıda yapılacak iş varsa okunur; tahmin kesin bilgi gibi sunulmaz (`today-assistant-v4.2`). Bağlama her turda hava eklenmez.
 
 ## Kirlilik kararı
 

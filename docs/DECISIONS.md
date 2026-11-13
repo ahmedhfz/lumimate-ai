@@ -157,7 +157,12 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Model gerçek kimlik görmez; kayıtlar tur içi takma adlarla anılır.
   - Takvim metni güvenilmeyen harici içeriktir: temizlenmiş ve işaretli olarak modele gider; okunduğu turda ve okunduğu cevap sohbet geçmişi penceresinde (son 10 mesaj) kaldıkça bütün yazmalar onaya düşer. İşaret zincirlenmez (kalıcı zincir istenmedi): cevap pencereden çıkınca küçük işler yeniden doğrudan yapılır.
   - Kendi araçlarımız yazıldı; hazır entegrasyon katmanı ya da yeni bağımlılık eklenmedi.
-  - Hedef ve alışkanlık araçları yok (yazma RPC'leri yok). Tekrar kuralı kuran araç, WhatsApp taslağı ve Notion/Todoist sonraki adımdır. Yürütücü zamanlanmış kaynaktan çağrılmaya hazırdır (o kaynakta her yazma onaya düşer) ama bağlanmadı.
+  - Hedef ve alışkanlık araçları yok (yazma RPC'leri yok). Tekrar kuralı kuran araç ve Notion/Todoist sonraki adımdır (WhatsApp taslağı 2026-11-13'te eklendi, aşağıda). Yürütücü zamanlanmış kaynaktan çağrılmaya hazırdır (o kaynakta her yazma onaya düşer) ama bağlanmadı.
+- 2026-11-13 WhatsApp taslağı (işleyiş `AI_TOOL_CALLING_PLAN.md` > WhatsApp taslağı):
+  - Gerçek WhatsApp API'si kullanılmaz (ücretli, kişisel numarayla olmaz). Lumi metni hazırlar; kart metnin tamamını ve alıcıyı gösterir, "WhatsApp'ta aç" `wa.me` bağlantısını açar. Gönderen her zaman kullanıcıdır; Lumi "gönderdim" demez.
+  - Taslak onay kartına düşmez (kirli turda da): sunucuda yan etkisi yok, bağlantıyı açıp WhatsApp'ta göndermek zaten onaydır. Kirli turda kart "metni ve alıcıyı kontrol et" uyarısı taşır.
+  - Numara yalnız kullanıcının bu turda modele giden kendi mesajlarından alınabilir (normalleştirilmiş eşleşme); aksi halde düşer ve WhatsApp kişi seçicisi açılır. Kişi rehberi ve numara saklama yok.
+  - URL tarayıcıda kurulur; sunucuda yönlendirme yok. Metin ve numara kartın kendi kaydında (`ai_tool_calls`, RLS'li) durur; log ve Sentry'ye girmez.
 - 2026-11-11 Google Takvim (ayrıntı `GOOGLE_CALENDAR_INTEGRATION.md`):
   - Kullanıcının Google'da görünen bütün takvimleri okunur; yazma her zaman onaylıdır. Davetli eklenmez, yazmalar `sendUpdates=none` ile gider. Kullanıcının düzenleyebildiği katılımcılı etkinlik onayla değiştirilebilir ve silinebilir. Basit tekrar oluşturulabilir. Silme, tekrarlı oluşturma ve not değişikliği geri alınamaz. Eşitleme/webhook yoktur: takvim istenince okunur.
   - Bağlantı ayrı bir GCP projesindeki ayrı OAuth client'ıyla kurulur; giriş client'ına ve Supabase `provider_token` yoluna dokunulmaz. Neden: Google'ın iptal uç noktası projedeki bütün izinleri düşürür; aynı projede takvimi kesmek girişi de bozabilirdi.

@@ -172,6 +172,8 @@ test("ACTION_LEDGER: sohbetin son eylemleri eskiden yeniye, güncel durumla; ham
     toolCalls: {
       data: [
         // Sorgu yeniden eskiye döner; defter eskiden yeniye çevirir.
+        // WhatsApp taslağı: "uygulandı" değil, gönderilmedi (model sonraki turda "gönderdim" demesin).
+        toolCallRow({ id: "00000000-0000-4000-8000-000000000005", tool_name: "draft_whatsapp_message", status: "applied", created_at: "2026-11-11T08:05:00.000Z", preview: { title: "WhatsApp taslağı", lines: ["Alıcı: +90 532 123 45 67"], warnings: [], undoable: false, domain: "messaging", clientLink: { kind: "whatsapp", phone: "905321234567", text: "Geliyorum" } } }),
         toolCallRow({ id: "00000000-0000-4000-8000-000000000004", tool_name: "delete_task", risk: "approval", status: "pending", expires_at: "2026-11-11T08:30:00.000Z", preview: { title: "Görevi sil: Rapor", lines: [], warnings: [], undoable: false, domain: "tasks" }, created_at: "2026-11-11T08:04:00.000Z" }),
         toolCallRow({ id: "00000000-0000-4000-8000-000000000003", tool_name: "delete_task", risk: "approval", status: "applied", created_at: "2026-11-11T08:03:00.000Z", preview: { title: "Görevi sil: Eski", lines: [], warnings: [], undoable: false, domain: "tasks" } }),
         toolCallRow({ id: "00000000-0000-4000-8000-000000000002", status: "undone", created_at: "2026-11-11T08:02:00.000Z" }),
@@ -187,7 +189,14 @@ test("ACTION_LEDGER: sohbetin son eylemleri eskiden yeniye, güncel durumla; ham
     { tool: "add_task", title: "Görev ekle: Su iç", status: "geri alındı" },
     { tool: "delete_task", title: "Görevi sil: Eski", status: "onaylandı ve uygulandı" },
     { tool: "delete_task", title: "Görevi sil: Rapor", status: "onay süresi doldu (yapılmadı)" },
+    {
+      tool: "draft_whatsapp_message",
+      title: "WhatsApp taslağı",
+      status: "taslak hazırlandı (Lumi göndermedi; kullanıcı WhatsApp'ta kendisi gönderir)",
+    },
   ]);
+  // Defter taslağın metnini ve numarasını modele yeniden taşımaz (yalnız başlık ve durum).
+  assert.doesNotMatch(JSON.stringify(ledger), /Geliyorum|905321234567/);
   assert.doesNotMatch(JSON.stringify(ledger), /GİZLİ_ARG|00000000-/);
   const query = calls.find((call) => call.table === "ai_tool_calls");
   assert.deepEqual(query.ops.filter(([op]) => op === "eq"), [["eq", "user_id", "user-1"], ["eq", "thread_id", "thread-1"]]);

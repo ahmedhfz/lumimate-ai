@@ -534,3 +534,100 @@ test("uç nokta: başarısız işlem veriyi değiştirmiş olabilir (zaman aşı
   assert.equal(timedOut.note, "Onaylanamadı · İşlem zamanında tamamlanmadı; sonucu kontrol et.");
   assert.deepEqual(readActionOpResponse("approve", { httpStatus: 410, body: {} }).domains, []);
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// WhatsApp taslağı (bağlantı kartı)
+
+function draftView(overrides = {}) {
+  return view({
+    id: "w1",
+    tool: "draft_whatsapp_message",
+    domain: "messaging",
+    title: "WhatsApp taslağı",
+    lines: ["Alıcı: +90 532 123 45 67"],
+    undoable: false,
+    undoExpiresAt: undefined,
+    clientLink: { kind: "whatsapp", phone: "905321234567", text: "Merhaba Ahmet,\nyarın 10'da geliyorum." },
+    ...overrides,
+  });
+}
+
+test("taslak kartı: 'Taslak hazır · gönderilmedi', metnin tamamı ve tarayıcıda kurulan wa.me bağlantısı; onay ve geri al yok", () => {
+  const model = actionCardModel(draftView(), { now: NOW });
+
+  assert.equal(model.kind, "link");
+  assert.equal(model.status, "applied");
+  assert.equal(model.statusLabel, "Taslak hazır · gönderilmedi");
+  assert.doesNotMatch(model.statusLabel, /Yapıldı/);
+  assert.equal(model.glyph, "draft");
+  assert.equal(model.title, "WhatsApp taslağı");
+  assert.deepEqual(model.lines, ["Alıcı: +90 532 123 45 67"]);
+  assert.deepEqual(model.buttons, []);
+  assert.equal(model.reason, null);
+  assert.match(model.description, /henüz gönderilmedi/);
+  assert.deepEqual(model.link, {
+    kind: "whatsapp",
+    href: `https://wa.me/905321234567?text=${encodeURIComponent("Merhaba Ahmet,\nyarın 10'da geliyorum.")}`,
+    text: "Merhaba Ahmet,\nyarın 10'da geliyorum.",
+    hasRecipient: true,
+  });
+
+  // Numarasız: kişi seçicisi.
+  const picker = actionCardModel(draftView({ clientLink: { kind: "whatsapp", phone: null, text: "Selam" } }), { now: NOW });
+  assert.equal(picker.link.href, "https://wa.me/?text=Selam");
+  assert.equal(picker.link.hasRecipient, false);
+
+  // Bağlantı bizim sunucumuza gitmez: çevrimdışıyken de açık (uygulamanın sunucu isteyen düğmeleri kapanır).
+  const offline = actionCardModel(draftView(), { now: NOW, offline: true });
+  assert.equal(offline.offline, false);
+  assert.equal(offline.kind, "link");
+
+  // Kirli tur ve düşen numara uyarıları kartta görünür.
+  const warned = actionCardModel(draftView({ warnings: ["Kontrol et."] }), { now: NOW });
+  assert.deepEqual(warned.warnings, ["Kontrol et."]);
+
+  // Diğer kartlarda bağlantı yok.
+  assert.equal(actionCardModel(view(), { now: NOW }).link, null);
+});
+
+test("taslak kartının diğer durumları 'Yapıldı/Yapılamadı' demez; bağlantı yalnız hazır kartta", () => {
+  const failed = actionCardModel(draftView({ status: "failed", errorCode: "action_store_failed" }), { now: NOW });
+  assert.equal(failed.kind, "failed");
+  assert.equal(failed.link, null);
+  assert.equal(failed.reason, "Hazırlanamadı · İşlem kaydı güncellenemedi. Tekrar dene.");
+
+  const running = actionCardModel(draftView({ status: "running" }), { now: NOW });
+  assert.equal(running.kind, "working");
+  assert.equal(running.statusLabel, "Hazırlanıyor");
+});
+
+test("taslak kartı ayrıştırma: bağlantı verisi korunur (satır sonu dahil), bozuksa düşer", () => {
+  const parsed = parseActionView(draftView());
+  assert.deepEqual(parsed.clientLink, { kind: "whatsapp", phone: "905321234567", text: "Merhaba Ahmet,\nyarın 10'da geliyorum." });
+  assert.equal(parsed.domain, "messaging");
+
+  const bad = parseActionView(draftView({ clientLink: { kind: "whatsapp", phone: "+90 532", text: "x" } }));
+  assert.equal(bad.clientLink, undefined);
+  assert.equal(actionCardModel(bad, { now: NOW }).kind, "done", "bağlantısız kart düz yapıldı kartına döner");
+  assert.equal(parseActionView(draftView({ clientLink: "https://wa.me/905321234567" })).clientLink, undefined);
+});
+
+test("taslak kartı kendi yüzeyinde; özet 'taslak hazır' der; ekran yenilemez", () => {
+  const a = view({ id: "a" });
+  const b = view({ id: "b" });
+  const draft = draftView();
+  assert.deepEqual(
+    groupActionRuns([a, draft, b]).map((run) => run.actions.map((item) => item.id)),
+    [["a"], ["w1"], ["b"]],
+  );
+  assert.deepEqual(
+    groupActionRuns([a, b, draftView({ id: "w2" }), draftView({ id: "w3" })]).map((run) => run.actions.map((item) => item.id)),
+    [["a", "b"], ["w2"], ["w3"]],
+  );
+
+  assert.equal(actionsSummary([a, draft], NOW), "1 işlem yapıldı, 1 taslak hazır");
+  assert.equal(replyAnnouncement("Taslak hazır.", [draft], NOW), "Lumi: Taslak hazır. 1 taslak hazır.");
+  assert.deepEqual(appliedDomains([draft]), []);
+  assert.deepEqual(appliedDomains([draft, a]), ["tasks"]);
+  assert.deepEqual(parseChangedDomains(["messaging", "tasks"]), ["tasks"]);
+});
