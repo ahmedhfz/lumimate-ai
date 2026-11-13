@@ -12,7 +12,7 @@ registerRouteHooks();
 const { actionErrorMessage, hasActionErrorMessage } = await import("../../lib/ai/tools/action-view.ts");
 const { TOOL_ERROR } = await import("../../lib/ai/tools/constants.ts");
 
-const SOURCES = ["task-tools.ts", "nutrition-tools.ts", "calendar.ts", "refs.ts", "validate.ts"];
+const SOURCES = ["task-tools.ts", "nutrition-tools.ts", "calendar.ts", "weather.ts", "refs.ts", "validate.ts"];
 const CODE = "([a-z][a-z0-9_]*)";
 const PATTERNS = [
   new RegExp(`\\bfail\\(\\s*"${CODE}"`, "g"),
@@ -65,6 +65,9 @@ test("araç dosyalarının ürettiği her hata kodunun kartta metni var", () => 
     "unknown_ref",
     "invalid_input",
     "tool_failed",
+    "weather_location_missing",
+    "weather_out_of_range",
+    "weather_rate_limited",
   ]) {
     assert.ok(codes.has(known), `toplayıcı ${known} kodunu bulamadı`);
   }

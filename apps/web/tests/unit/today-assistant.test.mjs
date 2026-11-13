@@ -310,8 +310,9 @@ test("buildTodayAssistantRequest araçları yalnız varken, tool_choice'u yalnı
   assert.equal("tool_choice" in noTools, false);
 });
 
-test("sistem talimatı v4.0: eylem politikası var, read-only sınırı kalktı", () => {
-  assert.equal(TODAY_ASSISTANT_PROMPT_VERSION, "today-assistant-v4.0");
+test("sistem talimatı v4.1: eylem politikası var, read-only sınırı kalktı, hava durumu yalnız gerektiğinde", () => {
+  assert.equal(TODAY_ASSISTANT_PROMPT_VERSION, "today-assistant-v4.1");
+  assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /Hava durumuna yalnız kullanıcı sorduğunda ya da önerdiğin planda dışarıda/);
   assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /Her zaman Türkçe cevap ver/);
   assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /Eylem politikası/);
   assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /awaiting_user_approval/);

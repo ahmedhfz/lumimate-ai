@@ -320,7 +320,7 @@ test("chat: akış start → delta → done sırasıyla gelir; mesajlar ve log b
   for (const key of ["betas", "fallbacks", "tools", "tool_choice"]) assert.equal(key in requests[0], false, key);
   assert.equal(done.actions, undefined);
   assert.equal(done.changed, undefined);
-  assert.equal(log.prompt_version, "today-assistant-v4.0");
+  assert.equal(log.prompt_version, "today-assistant-v4.1");
   assert.equal(log.iterations, 1);
   assert.equal(log.tool_calls, 0);
 });

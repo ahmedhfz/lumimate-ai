@@ -16,11 +16,12 @@ import { STRICT_STRING_FORMATS, STRICT_TOOL_LIMITS, TOOL_NAME_PATTERN } from "./
 import { NUTRITION_TOOLS } from "./nutrition-tools.ts";
 import { TASK_TOOLS } from "./task-tools.ts";
 import type { AnyToolDefinition, JsonSchema, ToolContext } from "./types.ts";
+import { WEATHER_TOOLS } from "./weather.ts";
 
 // =====================================================================================================================
-// TOPLAMA NOKTASI: araç dosyalarının dizileri buraya, sabit sırayla eklenir (görev, beslenme, takvim).
+// TOPLAMA NOKTASI: araç dosyalarının dizileri buraya, sabit sırayla eklenir (görev, beslenme, takvim, hava durumu).
 // =====================================================================================================================
-const REGISTERED_TOOLS: readonly AnyToolDefinition[] = [...TASK_TOOLS, ...NUTRITION_TOOLS, ...CALENDAR_TOOLS];
+const REGISTERED_TOOLS: readonly AnyToolDefinition[] = [...TASK_TOOLS, ...NUTRITION_TOOLS, ...CALENDAR_TOOLS, ...WEATHER_TOOLS];
 
 export type ToolRegistry = {
   /** Kayıt sırasıyla bütün araçlar. */
@@ -28,7 +29,7 @@ export type ToolRegistry = {
   get(name: string): AnyToolDefinition | undefined;
 };
 
-const DOMAINS = new Set(["tasks", "nutrition", "calendar"]);
+const DOMAINS = new Set(["tasks", "nutrition", "calendar", "weather"]);
 const EFFECTS = new Set(["internal", "external", "client_link"]);
 
 // ---------------------------------------------------------------------------------------------------------------------

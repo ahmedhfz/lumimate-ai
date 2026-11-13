@@ -122,6 +122,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - `ai_tool_calls` log değil sohbet verisidir: sohbet ya da kullanıcı mesajı silinince satır da gider. Kullanıcı `ai_messages`'a Data API'den yazabildiği için eylem durumunun doğruluk kaynağı bu tablodur; authenticated yalnız select eder, yazmalar `app_private` RPC'leri ve durum makinesiyle yapılır. Ham `args`/`undo` tembel temizlenir (ayrı zamanlanmış iş yok).
   - Takvim bağlantısı `app_private.google_calendar_connections`'tadır: Data API rollerine kapalı, yalnız oturum sahibinin kendi satırına dokunan security definer RPC'ler (`20261019120000` deseni).
   - Yeni araç migration istemez (`tool_name` enum değil).
+- 2026-11-13 hava durumu şehri (`20261113100000_add_weather_locations`): mevcut tercih tabloları uymadığı için (`user_preferences` yalnız tanışma cevapları, `user_settings`'e yazma kapalı) ayrı, kullanıcı başına tek satırlı `public.weather_locations`. authenticated yalnız kendi satırını select eder; yazma `save_weather_location` / `delete_weather_location` RPC'leriyle. Sunucu kaydetmeden önce yeri Open-Meteo'dan kimlikle yeniden çözer.
 
 ## AI
 
@@ -162,6 +163,10 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Bağlantı ayrı bir GCP projesindeki ayrı OAuth client'ıyla kurulur; giriş client'ına ve Supabase `provider_token` yoluna dokunulmaz. Neden: Google'ın iptal uç noktası projedeki bütün izinleri düşürür; aynı projede takvimi kesmek girişi de bozabilirdi.
   - Kişisel kullanım (100 kullanıcıdan az) olduğu için Google doğrulaması yapılmaz; yayın durumu "In production" olmalıdır ("Testing"de refresh token 7 günde düşer).
   - Refresh token uygulamada AES-256-GCM ile şifrelenir (kullanıcıya bağlı AAD) ve `app_private` tablosunda tutulur; service-role ve Supabase Vault kullanılmaz; access token saklanmaz.
+- 2026-11-13 hava durumu (ayrıntı `WEATHER_INTEGRATION.md`):
+  - Kaynak Open-Meteo'nun ücretsiz, ticari olmayan API'sidir (anahtarsız, kişisel ve reklamsız kullanım). Uygulama ücretli ya da reklamlı olursa ticari plan gerekir.
+  - Cihaz konumu alınmaz: şehir Ayarlar'da seçilir ve şehir düzeyinde (2 ondalık koordinat) `weather_locations`'ta tutulur; model başka bir yer söylerse o an aranır.
+  - `get_weather` turu kirletmez: sonuç yalnız sayılar, bizim Türkçe metinlerimiz ve sıkı temizlenmiş kısa yer adından kurulur; hava okuması sonrası küçük yazmalar doğrudan kalır. Kalan risk (kurala uyan kısa bir yer adının talimat gibi okunması) kabul edildi.
 
 ## Teknik
 

@@ -113,6 +113,7 @@ const READ_LABELS: Record<ToolDomain, string> = {
   tasks: "Görevlere bakıyor…",
   nutrition: "Beslenme kayıtlarına bakıyor…",
   calendar: "Takvime bakıyor…",
+  weather: "Hava durumuna bakıyor…",
 };
 
 /** `tool_start` olayının kısa Türkçe etiketi (aracın domain/kind bilgisinden). */
