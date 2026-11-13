@@ -71,6 +71,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY
 ANTHROPIC_API_KEY
 ANTHROPIC_MODEL
 ANTHROPIC_NUTRITION_MODEL
+AI_WEB_SEARCH_ENABLED              (opsiyonel; varsayılan kapalı)
 NEXT_PUBLIC_SENTRY_DSN
 SENTRY_AUTH_TOKEN
 SENTRY_ORG
@@ -95,6 +96,8 @@ Service worker notu: `NEXT_PUBLIC_OFFLINE_DISABLED=1` (opsiyonel, normalde tanı
 Bildirim notu: dört push anahtarı (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `PUSH_DISPATCH_SECRET`) opsiyoneldir; hiçbiri yoksa bildirimler kullanılamaz görünür, biri tanımlıysa `env:check:*` hepsini ister. `VAPID_PRIVATE_KEY` ve `PUSH_DISPATCH_SECRET` yalnız sunucudadır (`NEXT_PUBLIC_`/`EXPO_PUBLIC_` adlarıyla yasak). `VAPID_SUBJECT` `mailto:` ya da `https://` ile başlar ve repoya yazılmaz. `PUSH_DISPATCH_SECRET` Vault'taki `lumimate_push_dispatch_secret` ile aynı olmalı (en az 32 karakter). `NEXT_PUBLIC_PUSH_DISABLED=1` kapatma yoludur: yayından sonra istemciler service worker kaydını ve önbelleklerini siler (çevrimdışı açılış ve fotoğraf paylaşımı da kalkar; aşağıdaki service worker notu). Public anahtar derlemede gömülür; değişince yeniden yayın gerekir (istemciler açılışta yeni anahtarla yeniden abone olur). Yayın kurulumu: aşağıda "Bildirimler (hosted kurulum)".
 
 Claude geçişi notu: `ANTHROPIC_API_KEY` Vercel production'da tanımlı (2026-10-19). Preview'da tanımlı değil; preview deploy'larında chat `missing_provider_config` ile `500` döner. Release smoke için GitHub Actions secret'ı `ANTHROPIC_API_KEY` eklenene kadar `env:check:release` fail eder. `ANTHROPIC_MODEL` opsiyoneldir (Vercel env / GitHub `vars`); boşsa chat için kodun varsayılanı kullanılır (main'de `claude-sonnet-5-5`; `feat/agentik-asistan` ile `claude-haiku-5-5`). `ANTHROPIC_NUTRITION_MODEL` da opsiyoneldir; boşsa öğün, tabak ve etiket ayrıştırma `claude-opus-5-5` kullanır. Eski Gemini key'leri artık okunmaz.
+
+Web araması notu (2026-11-13): `AI_WEB_SEARCH_ENABLED` opsiyoneldir ve Vercel'de TANIMLI DEĞİL; özellik kapalıdır. Yalnız `1` açar (`0`/boş kapalı; başka değeri `env:check:*` reddeder). Yalnız sunucudadır (`NEXT_PUBLIC_`/`EXPO_PUBLIC_` önekli adı `env:check:*` reddeder). Açmadan önce: (1) migration `20261113180000_add_ai_web_search_usage` hosted'a uygulanmış olmalı (uygulanmadıysa sayaç okunamaz ve arama kapalı kalır, fail-closed); (2) Anthropic Console > Settings > Capabilities'te web aramasının açık olduğu kontrol edilmeli (kapalıysa araçlı istek 400 alır; kod turu aramasız yeniden dener ve aracı 10 dk kapatır, Sentry'ye `web_search_rejected` düşer). Arama başı ~0,01 USD; sınırlar ve gözlem `AI_TOOL_CALLING_PLAN.md` > Web araması, `AI_OBSERVABILITY.md` > Web Araması Maliyeti. Console'da aylık harcama limiti önerilir.
 
 Beslenme dış bağımlılığı: barkod araması sunucudan Open Food Facts API v2'ye gider (anahtarsız; tanımlayıcı User-Agent; ürün okumada IP başına dakikada ~15 istek sınırı, aşılırsa kullanıcıya 503 döner). Beslenme migration'ları (`20261020120000_add_nutrition`, `20261020130000_allow_nutrition_ai_log_routes`) hosted'da uygulandı (2026-10-30'da `list_migrations` ile doğrulandı).
 
@@ -149,6 +152,14 @@ Asistan eylemleri ve Google Takvim: iki migration hosted'a uygulandı (2026-11-1
 - Sıra: main'in migration'larından (`20261111120000`, `20261111140000`, `20261111150000`) sonra, dosya adı sırasıyla. `20261111150000_add_idempotent_offline_writes`'in hosted durumu bu belgede kayıtlı değil; uygulamadan önce `supabase migration list` ile kontrol edilir.
 - Web deploy'undan ÖNCE uygulanmalı. Yeni kod `ai_logs`'a yeni kolonlarla ve `ai_action` route_type'ıyla yazar, `ai_tool_calls`'ı okur ve RPC'lerini çağırır; migration'sız yayında log yazımı ve eylemler başarısız olur ("Yeniden yanıtla" eylem denetimi okunamadığı için 500 döner). Takvim migration'ı yalnız takvim env'leri tanımlanınca kullanılır ama aynı yayında uygulanır.
 
+Web araması (bekleyen, hosted'a UYGULANMADI):
+
+```txt
+20261113180000_add_ai_web_search_usage             (ai_usage_daily.web_search_count, get_ai_web_search_usage, record_ai_web_searches; ai_logs.web_search_requests)
+```
+
+- Geriye uyumlu: yalnız kolon ve RPC ekler, mevcut RPC'leri değiştirmez. Bayrak kapalıyken yeni kod bu migration'a hiç dokunmaz; bayrak açıkken migration yoksa arama kapalı kalır. Yine de bayrak açılmadan ÖNCE uygulanır; sıra dosya adı sırasıdır (aynı gün açılan diğer dalların `20261113…` migration'larından sonra).
+
 ### Bildirimler (hosted kurulum)
 
 Migration `pg_cron` (pg_catalog), `pg_net` (extensions) ve `supabase_vault` uzantılarını `if not exists` ile açar ve üç cron işi kurar: `lumimate-push-tick` (her dakika), `lumimate-recurring-tasks` (21:05 UTC = 00:05 İstanbul, `generate_recurring_tasks_for_all_users(7)`), `lumimate-push-cleanup` (00:20 UTC). Vault'a sır yazmaz; sırlar yokken tick hiçbir istek atmaz. Gönderimi açmak için iki Vault sırrı gerekir (değerler yazılmaz):
@@ -199,4 +210,4 @@ Important:
 
 ## .env.local.example
 
-Lokal örnek dosyada app'in kullandığı key adları ve E2E key'leri tutulur. Supabase SMTP, Google OAuth (giriş), Site URL ve redirect URL ayarları dashboard/Vercel tarafındadır; app runtime env'i gibi yazılmamalıdır. Google Takvim'in dört (+1) anahtarı ise app runtime env'idir ve örnek dosyada yer alır (yerel dönüş adresi `http://localhost:3000/api/integrations/google-calendar/callback`).
+Lokal örnek dosyada app'in kullandığı key adları ve E2E key'leri tutulur. Supabase SMTP, Google OAuth (giriş), Site URL ve redirect URL ayarları dashboard/Vercel tarafındadır; app runtime env'i gibi yazılmamalıdır. Google Takvim'in dört (+1) anahtarı ve web araması bayrağı (`AI_WEB_SEARCH_ENABLED`) ise app runtime env'idir ve örnek dosyada yer alır (yerel dönüş adresi `http://localhost:3000/api/integrations/google-calendar/callback`).

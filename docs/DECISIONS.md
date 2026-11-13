@@ -122,6 +122,9 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - `ai_tool_calls` log değil sohbet verisidir: sohbet ya da kullanıcı mesajı silinince satır da gider. Kullanıcı `ai_messages`'a Data API'den yazabildiği için eylem durumunun doğruluk kaynağı bu tablodur; authenticated yalnız select eder, yazmalar `app_private` RPC'leri ve durum makinesiyle yapılır. Ham `args`/`undo` tembel temizlenir (ayrı zamanlanmış iş yok).
   - Takvim bağlantısı `app_private.google_calendar_connections`'tadır: Data API rollerine kapalı, yalnız oturum sahibinin kendi satırına dokunan security definer RPC'ler (`20261019120000` deseni).
   - Yeni araç migration istemez (`tool_name` enum değil).
+- 2026-11-13 web araması sayacı (`20261113180000_add_ai_web_search_usage`):
+  - Günlük arama sayacı `ai_usage_daily.web_search_count`'tadır ve yalnız security definer `record_ai_web_searches` ile atomik, yalnız artarak değişir (iade/sıfırlama RPC'si yok; kullanıcı sayacını düşüremez). `ai_logs`'tan toplamak yerine bu yol seçildi: `ai_logs`'a kullanıcı istediği satırı yazabilir ve log yazımı hatayı yutar; sınırın kaynağı olamaz. `ai_logs.web_search_requests` yalnız gözlem ve maliyet içindir.
+  - Veritabanı yalnız kademeyi (`privileged`/`standard`) ve sayacı verir; sınırların sayıları uygulamada tek yerdedir (`WEB_SEARCH_LIMITS`), migration'sız değişsin diye.
 
 ## AI
 
@@ -157,6 +160,13 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Takvim metni güvenilmeyen harici içeriktir: temizlenmiş ve işaretli olarak modele gider; okunduğu turda ve okunduğu cevap sohbet geçmişi penceresinde (son 10 mesaj) kaldıkça bütün yazmalar onaya düşer. İşaret zincirlenmez (kalıcı zincir istenmedi): cevap pencereden çıkınca küçük işler yeniden doğrudan yapılır.
   - Kendi araçlarımız yazıldı; hazır entegrasyon katmanı ya da yeni bağımlılık eklenmedi.
   - Hedef ve alışkanlık araçları yok (yazma RPC'leri yok). Tekrar kuralı kuran araç, WhatsApp taslağı ve Notion/Todoist sonraki adımdır. Yürütücü zamanlanmış kaynaktan çağrılmaya hazırdır (o kaynakta her yazma onaya düşer) ama bağlanmadı.
+- 2026-11-13 web araması (kullanıcı ve orkestratör kararları; işleyiş `AI_TOOL_CALLING_PLAN.md` > Web araması):
+  - Anthropic'in sunucu tarafı `web_search_20250305` aracı (doğrudan çağrı). Dinamik filtrelemeli sürümler seçilmedi: kod içinden yapılan aramalar `max_uses`'a sayılmaz ve ZDR dışıdır.
+  - Varsayılan kapalı (`AI_WEB_SEARCH_ENABLED=1` açar); kapalıyken istek bugünküyle aynıdır. Canlıda açmak ayrıca kullanıcı onayıdır.
+  - Kademeli sınırlar: allowlist (rol limitinin üstünde override) ve tester/admin hesapları mesaj başına 5, günde 40; diğerleri mesaj başına 2, günde 3 arama. Günlük kalan 0 ise araç o turda hiç verilmez; sayaç okunamazsa arama kapalı (fail-closed).
+  - Web sonucu takvim metni gibi güvenilmeyen harici içeriktir: yanıtta görüldüğü anda (aynı yanıttaki araçlardan önce) tur kirlenir, yazmalar onaya düşer, geçmiş penceresi kuralı aynen işler.
+  - Kaynak gösterimi zorunludur (Anthropic koşulu): cevabın altında "Kaynaklar" (başlık + alan adı), yalnız http(s), saklanır ve geçmişten de görünür. Sorgu, URL ve sonuç metni loglanmaz.
+  - Kapsam dışı: web fetch, dinamik filtreleme, MCP.
 - 2026-11-11 Google Takvim (ayrıntı `GOOGLE_CALENDAR_INTEGRATION.md`):
   - Kullanıcının Google'da görünen bütün takvimleri okunur; yazma her zaman onaylıdır. Davetli eklenmez, yazmalar `sendUpdates=none` ile gider. Kullanıcının düzenleyebildiği katılımcılı etkinlik onayla değiştirilebilir ve silinebilir. Basit tekrar oluşturulabilir. Silme, tekrarlı oluşturma ve not değişikliği geri alınamaz. Eşitleme/webhook yoktur: takvim istenince okunur.
   - Bağlantı ayrı bir GCP projesindeki ayrı OAuth client'ıyla kurulur; giriş client'ına ve Supabase `provider_token` yoluna dokunulmaz. Neden: Google'ın iptal uç noktası projedeki bütün izinleri düşürür; aynı projede takvimi kesmek girişi de bozabilirdi.
