@@ -5,29 +5,49 @@
 // ADIM (tryBeginModelRequest ile en fazla MAX_MODEL_REQUESTS_PER_TURN):
 //   1. İstek: `system` ve `tools` tur boyunca bayt bayt aynıdır; mesajlar append-only büyür. Son izinli istekte
 //      `tool_choice: { type: "none" }` (Sonnet 5.5 / Opus 5.5 zorlanmış seçimi 400'ler; yalnız auto/none kullanılır).
-//      Araç varken son bloğa `cache_control` konur: sonraki adım bu öneki önbellekten okur.
+//      Araç varken son kullanıcı mesajının son bloğuna `cache_control` konur: sonraki adım bu öneki önbellekten okur.
 //   2. `client.beta.messages.stream(...)`: text delta'ları `onText`'e akar (adımlar arasında boş satır), sonra
-//      `finalMessage()`.
-//   3. `stop_reason === "tool_use"` ise her `tool_use` sırayla `runToolCall` ile çalışır; bütün `tool_result`'lar tek
-//      user mesajında, `tool_use` sırasıyla döner. Asistan içeriği (thinking blokları dahil) değiştirilmeden geri
-//      gönderilir. Tek istisna referanstaki fallback kuralı: sunucu tarafı fallback yanıt ortasında model değiştirdiyse
-//      son `fallback` bloğundan önceki thinking / redacted_thinking / tool_use blokları atılır, blok yerinde kalır ve
-//      yalnız ondan sonraki `tool_use`'lar çalışır.
-//   4. `refusal` / `max_tokens` / `pause_turn` ve diğer bitişlerde gelen araç çağrıları ÇALIŞTIRILMAZ.
+//      `finalMessage()`. Adıma döngü bütçesinin kalanı kadar iptal sinyali verilir (SDK zaman aşımı yalnız yanıt
+//      başlıklarına kadardır; uzun aramalı bir adım route süresini aşmasın). İptal `incomplete`/`deadline` biter.
+//   3. Yanıt geldiğinde, bitiş nedenine bakılmadan ve araç çalıştırılmadan ÖNCE bütün içerik sunucu aracı sonuçları için
+//      taranır: harici içerik (sonuçlu web araması) modele girdiyse tur kirlenir (`tainted`, `externalRead`). Tek yanıtta
+//      "önce ara, sonra yazma aracı çağır" gelebildiği için tarama yanıt düzeyindedir.
+//   4. `stop_reason === "tool_use"` ise her `tool_use` sırayla `runToolCall` ile çalışır; bütün `tool_result`'lar tek
+//      user mesajında, `tool_use` sırasıyla döner. Asistan içeriği (thinking ve sunucu aracı blokları dahil)
+//      değiştirilmeden geri gönderilir. Yanıtta sonucu olmayan `server_tool_use` varsa (karışık tur: arama ve istemci
+//      aracı aynı grupta) API aramayı bir sonraki istekte yapar; user mesajı yine yalnız `tool_result`'tur, `tools` aynı.
+//      Tek istisna referanstaki fallback kuralı: sunucu tarafı fallback yanıt ortasında model değiştirdiyse son `fallback`
+//      bloğundan önceki thinking / redacted_thinking / connector_text / tool_use blokları ve sonucu olmayan
+//      `server_tool_use` atılır, blok yerinde kalır ve yalnız ondan sonraki `tool_use`'lar çalışır.
+//   5. `pause_turn` (sunucu aracı döngüsü yineleme sınırında durdu): duraklamış asistan içeriği aynen eklenir, yeni
+//      kullanıcı mesajı EKLENMEZ, aynı `tools` ile devam edilir. Devam bir model isteğidir; en fazla
+//      MAX_PAUSE_CONTINUATIONS kez. `pause_turn` istemci `tool_use`'u bırakmaz; bırakırsa araç çalışmaz, tur yarıda biter.
+//   6. `refusal` / `max_tokens` ve diğer bitişlerde gelen araç çağrıları ÇALIŞTIRILMAZ.
 // SÜRE: döngü başlangıcından LOOP_TIME_BUDGET_MS; yeni model isteği için en az MIN_MODEL_REQUEST_WINDOW_MS kalmalı.
 // Kalmadıysa döngü `incomplete` biter (route yan etki varsa deterministik özet yazar). Araç çağrısı bütçe dolduktan
 // sonra başlatılmaz.
+// SUNUCU ARACI REDDİ: ilk istek (henüz hiçbir şey akmadan) sunucu aracı tanımlıyken 400 alırsa (ör. web araması
+// Console'da kapalı) tur aynı mesajlarla sunucu aracı olmadan bir kez yeniden denenir; hata metni eşleştirilmez.
 //
-// Döngü kayıt (ai_messages / ai_logs) yazmaz; sonucu route işler. Ham argüman, sonuç ya da araç metni loglanmaz.
+// Döngü kayıt (ai_messages / ai_logs) yazmaz; sonucu route işler. Ham argüman, sonuç, arama sorgusu, URL ya da araç
+// metni loglanmaz.
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { toTokenUsage } from "../anthropic-client.ts";
 import { actionStatusLabel, type ActionStatus, type ActionView, type ToolDomain } from "./action-view.ts";
 import { parseToolCallRow, toActionView } from "./actions-store.ts";
-import { TOOL_ERROR } from "./constants.ts";
+import { MAX_PAUSE_CONTINUATIONS, TOOL_ERROR } from "./constants.ts";
 import { runToolCall } from "./executor.ts";
 import { modelRequestsLeft, tryBeginModelRequest } from "./policy.ts";
 import { toAnthropicTools, toolRegistry, type ToolRegistry } from "./registry.ts";
+import {
+  WEB_SEARCH_TOOL_NAME,
+  carriesExternalContent,
+  countWebSearches,
+  isServerToolBlock,
+  isWebSearchTool,
+  pairedServerToolUseIds,
+} from "./server-tools.ts";
 import type { ToolCallAnchors, ToolContext, ToolDb } from "./types.ts";
 
 /** Döngü başlangıcından itibaren toplam süre (route `maxDuration` 300 sn; kayıt ve log için pay kalır). */
@@ -38,8 +58,14 @@ export const MIN_MODEL_REQUEST_WINDOW_MS = 65_000;
 /** Adımların metni arasındaki ayraç: akışta ve kaydedilen cevapta aynı. */
 const STEP_SEPARATOR = "\n\n";
 
+/** Model web araması başlatınca `tool_start` etiketi. */
+export const WEB_SEARCH_LABEL = "Web'de arıyor…";
+
+type LoopStreamEvent = Anthropic.Beta.BetaRawMessageStreamEvent;
+
 type LoopStream = {
   on(event: "text", listener: (delta: string) => void): unknown;
+  on(event: "streamEvent", listener: (event: LoopStreamEvent) => void): unknown;
   withResponse(): Promise<unknown>;
   finalMessage(): Promise<Anthropic.Beta.BetaMessage>;
 };
@@ -48,14 +74,15 @@ type LoopStream = {
 export type LoopClient = {
   beta: {
     messages: {
-      stream(params: Anthropic.Beta.MessageCreateParamsNonStreaming): LoopStream;
+      stream(params: Anthropic.Beta.MessageCreateParamsNonStreaming, options?: { signal?: AbortSignal }): LoopStream;
     };
   };
 };
 
 export type LoopRequestInput = {
   messages: Anthropic.Beta.BetaMessageParam[];
-  tools: Anthropic.Beta.BetaTool[];
+  /** İstemci araçları ve (açıksa) web araması; tur boyunca aynı dizi. */
+  tools: Anthropic.Beta.BetaToolUnion[];
   toolChoice: Anthropic.Beta.BetaToolChoiceNone | undefined;
 };
 
@@ -69,10 +96,12 @@ export type AssistantLoopInput = {
   anchors: ToolCallAnchors;
   registry?: ToolRegistry;
   /** Önceden hesaplanmış araç dizisi (route bağlamla paralel hazırlar); verilmezse `toAnthropicTools(ctx)`. */
-  tools?: Anthropic.Beta.BetaTool[];
+  tools?: Anthropic.Beta.BetaToolUnion[];
   onText?(text: string): void;
   onToolStart?(event: { id: string; label: string }): void;
   onAction?(action: ActionView): void;
+  /** İlk istek sunucu aracıyla 400 aldı; tur sunucu aracı olmadan yeniden deneniyor (route geçici olarak kapatır). */
+  onServerToolsRejected?(): void;
   /** Süre bütçesi için saat (test). */
   clock?(): number;
 };
@@ -82,8 +111,21 @@ export type LoopEnd =
   | { kind: "refusal"; category: string | null }
   | { kind: "max_tokens" }
   | { kind: "provider_error"; error: unknown }
-  | { kind: "incomplete"; reason: "deadline" | "request_limit" }
+  | { kind: "incomplete"; reason: "deadline" | "request_limit" | "pause_limit" | "invalid_pause" }
   | { kind: "internal_error"; error: unknown };
+
+/** Sunucu aracı (web araması) özeti: sayılar log ve günlük sayaç içindir; sorgu ve URL taşımaz. */
+export type LoopServerToolSummary = {
+  /**
+   * Faturalanan web araması: her adımda `usage.server_tool_use.web_search_requests` ile içerikteki başarılı sonuç
+   * bloklarının büyüğü; yarıda kalan (iptal, bağlantı hatası) adımda akıştan sayılan başarılı sonuçlar.
+   */
+  webSearchRequests: number;
+  /** `pause_turn` devamı sayısı. */
+  pauseContinuations: number;
+  /** İlk istek sunucu aracıyla 400 aldı ve tur sunucu aracı olmadan yeniden denendi. */
+  serverToolsRejected: boolean;
+};
 
 export type LoopTelemetry = {
   /** Çalıştırılan araç çağrısı. */
@@ -107,6 +149,7 @@ export type AssistantLoopResult = {
   /** Bu turda oluşan eylem kartları, ilk görülme sırasıyla, en son bilinen durumlarıyla. */
   actions: ActionView[];
   telemetry: LoopTelemetry;
+  server: LoopServerToolSummary;
 };
 
 const READ_LABELS: Record<ToolDomain, string> = {
@@ -125,40 +168,72 @@ export function toolStartLabel(registry: ToolRegistry, name: string): string {
 const CACHEABLE_TAIL = new Set(["text", "tool_result"]);
 
 /**
- * Son mesajın son bloğuna `cache_control` eklenmiş kopya (saklanan mesajlar değişmez). Kesme noktası her adımda sona
- * taşınır; önceki adımın yazdığı önek okunur. System bloğundaki kesme noktasıyla birlikte istek başına en fazla 2.
+ * Son kullanıcı mesajının son bloğuna `cache_control` eklenmiş kopya (saklanan mesajlar değişmez). Kesme noktası her
+ * adımda sona taşınır; önceki adımın yazdığı önek okunur. System bloğundaki kesme noktasıyla birlikte istek başına en
+ * fazla 2. `pause_turn` devamında son mesaj duraklamış asistan içeriğidir: ona dokunulmaz (aynen gönderilir), kesme
+ * noktası ondan önceki kullanıcı mesajında kalır.
  */
 function withTailCacheBreakpoint(messages: Anthropic.Beta.BetaMessageParam[]): Anthropic.Beta.BetaMessageParam[] {
-  const last = messages.at(-1);
-  if (!last || typeof last.content === "string" || last.content.length === 0) return [...messages];
-  const blocks = [...last.content];
+  const index = messages.findLastIndex((message) => message.role === "user");
+  const target = messages[index];
+  if (!target || typeof target.content === "string" || target.content.length === 0) return [...messages];
+  const blocks = [...target.content];
   const tail = blocks[blocks.length - 1];
   if (!CACHEABLE_TAIL.has(tail.type)) return [...messages];
   blocks[blocks.length - 1] = { ...tail, cache_control: { type: "ephemeral" } } as Anthropic.Beta.BetaContentBlockParam;
-  return [...messages.slice(0, -1), { ...last, content: blocks }];
+  const copy = [...messages];
+  copy[index] = { ...target, content: blocks };
+  return copy;
 }
 
-const DROPPED_BEFORE_FALLBACK = new Set(["thinking", "redacted_thinking", "tool_use"]);
+const DROPPED_BEFORE_FALLBACK = new Set(["thinking", "redacted_thinking", "connector_text", "tool_use"]);
 
 type ToolUse = Extract<Anthropic.Beta.BetaContentBlock, { type: "tool_use" }>;
 
 /**
  * Geri gönderilecek asistan içeriği ve çalıştırılacak `tool_use`'lar. Fallback bloğu yoksa içerik olduğu gibi döner.
- * Varsa (yanıt ortasında model değişti) son fallback bloğundan önceki thinking / redacted_thinking / tool_use atılır,
- * fallback bloğu yerinde kalır; yalnız sonraki `tool_use`'lar çalışır (reddeden modelin yarım çağrısı çalışmaz).
+ * Varsa (yanıt ortasında model değişti) son fallback bloğundan önceki thinking / redacted_thinking / connector_text /
+ * tool_use atılır; sunucu aracı çağrısı sonucuyla eşliyse kalır, eşsizse atılır (resmi doküman: refusals-and-fallback,
+ * "Continuing the conversation"). Fallback bloğu yerinde kalır; yalnız sonraki `tool_use`'lar çalışır (reddeden modelin
+ * yarım çağrısı çalışmaz).
  */
 export function splitAssistantContent(content: readonly Anthropic.Beta.BetaContentBlock[]) {
   const boundary = content.findLastIndex((block) => block.type === "fallback");
-  const echo = boundary === -1 ? [...content] : content.filter((block, index) => index > boundary || !DROPPED_BEFORE_FALLBACK.has(block.type));
   const toolUses = content.slice(boundary + 1).filter((block): block is ToolUse => block.type === "tool_use");
+  if (boundary === -1) return { echo: [...content], toolUses };
+
+  const paired = pairedServerToolUseIds(content);
+  const echo = content.filter((block, index) => {
+    if (index > boundary) return true;
+    if (DROPPED_BEFORE_FALLBACK.has(block.type)) return false;
+    if (block.type === "server_tool_use" || block.type === "mcp_tool_use") return paired.has(block.id);
+    return true;
+  });
   return { echo, toolUses };
 }
 
+/**
+ * Yanıtın metni. Alıntılı cevap birden çok `text` bloğuna bölünür (cümle ortasından): bloklar araya bir şey konmadan
+ * birleşir. Araya sunucu aracı bloğu (arama ve sonucu) girdiyse sonraki metin yeni paragraftır.
+ */
 function textOf(content: readonly Anthropic.Beta.BetaContentBlock[]) {
-  return content
-    .flatMap((block) => (block.type === "text" ? [block.text] : []))
-    .join("")
-    .trim();
+  let text = "";
+  let gap = false;
+  for (const block of content) {
+    if (block.type === "text") {
+      if (gap && text.trim() && !/\s$/.test(text)) text += STEP_SEPARATOR;
+      gap = false;
+      text += block.text;
+    } else if (isServerToolBlock(block)) {
+      gap = true;
+    }
+  }
+  return text.trim();
+}
+
+/** Sağlayıcının 400 cevabı (SDK `BadRequestError`; durum koduyla, hata metni okunmadan). */
+function isBadRequest(error: unknown) {
+  return typeof error === "object" && error !== null && (error as { status?: unknown }).status === 400;
 }
 
 function skippedToolResult(toolUseId: string): Anthropic.Beta.BetaToolResultBlockParam {
@@ -170,20 +245,29 @@ function skippedToolResult(toolUseId: string): Anthropic.Beta.BetaToolResultBloc
   };
 }
 
+type StepHooks = {
+  onDelta?: (delta: string) => void;
+  onEvent: (event: LoopStreamEvent) => void;
+  /** Döngü bütçesinin kalanı dolunca iptal edilir. */
+  signal: AbortSignal;
+};
+
 async function requestStep(
   client: LoopClient,
   params: Anthropic.Beta.MessageCreateParamsNonStreaming,
-  onDelta: ((delta: string) => void) | undefined,
+  hooks: StepHooks,
 ): Promise<Anthropic.Beta.BetaMessage> {
-  const stream = client.beta.messages.stream(params);
+  const stream = client.beta.messages.stream(params, { signal: hooks.signal });
   const finalMessage = stream.finalMessage();
   // Hata aşağıda (bağlanırken ya da akış sonunda) ele alınır; erken reddedilen söz sahipsiz kalmasın.
   finalMessage.catch(() => undefined);
+  const { onDelta } = hooks;
   if (onDelta) {
     stream.on("text", (delta) => {
       if (delta) onDelta(delta);
     });
   }
+  stream.on("streamEvent", hooks.onEvent);
   await stream.withResponse();
   return finalMessage;
 }
@@ -202,6 +286,7 @@ export async function runAssistantLoop(input: AssistantLoopInput): Promise<Assis
   const actions = new Map<string, ActionView>();
   const telemetry = { toolCalls: 0, toolWrites: 0, toolFailures: 0 };
   const usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+  const server: LoopServerToolSummary = { webSearchRequests: 0, pauseContinuations: 0, serverToolsRejected: false };
   let servedModel: string | null = null;
   let lastMessage: AssistantLoopResult["lastMessage"] = null;
   let streamed = "";
@@ -213,11 +298,13 @@ export async function runAssistantLoop(input: AssistantLoopInput): Promise<Assis
     lastMessage,
     actions: [...actions.values()],
     telemetry: { ...telemetry, iterations: ctx.turn.modelRequests },
+    server: { ...server },
   });
 
   try {
-    const tools = input.tools ?? (await toAnthropicTools(ctx, registry));
-    const hasTools = tools.length > 0;
+    // Tur boyunca aynı dizi. Tek istisna: ilk istek sunucu aracıyla 400 aldıysa (henüz hiçbir içerik yok) dizi sunucu
+    // aracı çıkarılarak yeniden kurulur; bu yeni bir tur başlangıcıdır, bekleyen `server_tool_use` yoktur.
+    let tools = input.tools ?? (await toAnthropicTools(ctx, registry));
     let steps = 0;
 
     while (true) {
@@ -228,6 +315,7 @@ export async function runAssistantLoop(input: AssistantLoopInput): Promise<Assis
       steps += 1;
 
       // Son izinli istek: model araç isteyemez, sonucu işlenemezdi.
+      const hasTools = tools.length > 0;
       const lastAllowed = modelRequestsLeft(ctx.turn) === 0;
       const params = input.buildRequest({
         messages: hasTools ? withTailCacheBreakpoint(messages) : [...messages],
@@ -236,6 +324,10 @@ export async function runAssistantLoop(input: AssistantLoopInput): Promise<Assis
       });
 
       let stepStarted = false;
+      // Bu adımda metinden sonra sunucu aracı bloğu başladı: sonraki metin yeni paragraftır (kaydedilen metinle aynı).
+      let serverGap = false;
+      let stepEvents = 0;
+      let streamedSearches = 0;
       const onText = input.onText;
       const onDelta = onText
         ? (delta: string) => {
@@ -245,17 +337,47 @@ export async function runAssistantLoop(input: AssistantLoopInput): Promise<Assis
                 streamed += STEP_SEPARATOR;
                 onText(STEP_SEPARATOR);
               }
+            } else if (serverGap && streamed.trim() && !/\s$/.test(streamed)) {
+              streamed += STEP_SEPARATOR;
+              onText(STEP_SEPARATOR);
             }
+            serverGap = false;
             streamed += delta;
             onText(delta);
           }
         : undefined;
+      const onEvent = (event: LoopStreamEvent) => {
+        stepEvents += 1;
+        if (event.type !== "content_block_start") return;
+        const block = event.content_block;
+        if (!isServerToolBlock(block)) return;
+        if (stepStarted) serverGap = true;
+        // Sonuç bloğu akışta tek parça gelir: yarıda kalan adımda faturalanan aramalar buradan sayılır.
+        streamedSearches += countWebSearches([block]);
+        if (block.type === "server_tool_use" && block.name === WEB_SEARCH_TOOL_NAME) {
+          input.onToolStart?.({ id: block.id, label: WEB_SEARCH_LABEL });
+        }
+      };
 
+      // Adım içi süre: SDK zaman aşımı yalnız yanıt başlıklarına kadardır; akış (uzun arama) döngü bütçesini aşmasın.
+      const deadline = new AbortController();
+      const timer = setTimeout(() => deadline.abort(), Math.max(0, LOOP_TIME_BUDGET_MS - (clock() - startedAt)));
       let message: Anthropic.Beta.BetaMessage;
       try {
-        message = await requestStep(input.client, params, onDelta);
+        message = await requestStep(input.client, params, { onDelta, onEvent, signal: deadline.signal });
       } catch (error) {
+        server.webSearchRequests += streamedSearches;
+        if (deadline.signal.aborted) return finish({ kind: "incomplete", reason: "deadline" });
+        // Sunucu aracı reddedildi (ör. Console'da kapalı): ilk istekte, hiçbir şey akmadan geldiyse araçsız bir kez daha.
+        if (steps === 1 && stepEvents === 0 && !streamed && isBadRequest(error) && tools.some(isWebSearchTool)) {
+          tools = tools.filter((tool) => !isWebSearchTool(tool));
+          server.serverToolsRejected = true;
+          input.onServerToolsRejected?.();
+          continue;
+        }
         return finish({ kind: "provider_error", error });
+      } finally {
+        clearTimeout(timer);
       }
 
       lastMessage = { id: message.id, stopReason: message.stop_reason ?? null };
@@ -264,6 +386,17 @@ export async function runAssistantLoop(input: AssistantLoopInput): Promise<Assis
       usage.inputTokens += stepUsage.inputTokens;
       usage.outputTokens += stepUsage.outputTokens;
       usage.totalTokens += stepUsage.totalTokens;
+      server.webSearchRequests += Math.max(
+        message.usage?.server_tool_use?.web_search_requests ?? 0,
+        countWebSearches(message.content),
+      );
+
+      // Kirlilik: bitiş nedeninden ve araç çalıştırmadan ÖNCE, bütün yanıt üzerinde. Harici içerik modele girdiyse bu
+      // turun sonraki bütün yazmaları onaya düşer ve cevap işaretlenir (geçmiş penceresinden devralınır).
+      if (carriesExternalContent(message.content)) {
+        ctx.turn.tainted = true;
+        ctx.turn.externalRead = true;
+      }
 
       // İçerik okunmadan önce bitiş nedeni: red ve kesilmede metin kısmidir, araç girdisi yarım olabilir.
       if (message.stop_reason === "refusal") {
@@ -275,6 +408,19 @@ export async function runAssistantLoop(input: AssistantLoopInput): Promise<Assis
       if (stepText) texts.push(stepText);
 
       const { echo, toolUses } = splitAssistantContent(message.content);
+
+      if (message.stop_reason === "pause_turn") {
+        // Sunucu döngüsü yineleme sınırında durdu (sonu sonucu olmayan `server_tool_use` olabilir). Duraklamış içerik
+        // aynen eklenir, yeni kullanıcı mesajı eklenmez, aynı `tools` ile devam edilir. Doküman `pause_turn`'ün
+        // istemci `tool_use`'u bırakmadığını söyler; bırakırsa sonucu gönderilemez: çalıştırılmaz, tur yarıda biter.
+        if (toolUses.length > 0) return finish({ kind: "incomplete", reason: "invalid_pause" });
+        if (server.pauseContinuations >= MAX_PAUSE_CONTINUATIONS) return finish({ kind: "incomplete", reason: "pause_limit" });
+        if (lastAllowed) return finish({ kind: "incomplete", reason: "request_limit" });
+        server.pauseContinuations += 1;
+        messages.push({ role: "assistant", content: echo as Anthropic.Beta.BetaContentBlockParam[] });
+        continue;
+      }
+
       if (message.stop_reason !== "tool_use" || toolUses.length === 0) {
         return finish({ kind: "completed", text: texts.join(STEP_SEPARATOR) });
       }

@@ -81,9 +81,10 @@ export type TurnState = {
   toolCalls: number;
   directWrites: number;
   /**
-   * Yazma politikasının kirlilik bayrağı: güvenilmeyen harici içerik bu turda modele verildi ya da sohbet geçmişi
-   * penceresindeki işaretli bir cevaptan devralındı (`createTurnState({ tainted: true })`). Sonraki bütün yazmalar onaya
-   * düşer.
+   * Yazma politikasının kirlilik bayrağı: güvenilmeyen harici içerik (takvim metni, web araması sonucu) bu turda modele
+   * verildi ya da sohbet geçmişi penceresindeki işaretli bir cevaptan devralındı (`createTurnState({ tainted: true })`).
+   * Sonraki bütün yazmalar onaya düşer. Harici okuma aracı yürütücüde, web araması sonucu döngüde (yanıt geldiğinde,
+   * araçlar çalışmadan önce) koyar.
    */
   tainted: boolean;
   /**

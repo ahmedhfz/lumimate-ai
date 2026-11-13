@@ -672,7 +672,7 @@ function reportTurnFailure(failure: TurnFailure, loop: AssistantLoopResult, cont
 type PreparedTurn = {
   client: LoopClient;
   ctx: ToolContext;
-  tools: Anthropic.Beta.BetaTool[];
+  tools: Anthropic.Beta.BetaToolUnion[];
   messages: Anthropic.Beta.BetaMessageParam[];
   replyContext: ReplyContext;
 };

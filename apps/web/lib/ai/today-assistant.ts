@@ -179,7 +179,7 @@ export function buildActionLedgerMessage(entries: readonly ActionLedgerEntry[]):
 
 export type TodayAssistantRequestOptions = {
   /** Tur boyunca aynı dizi (bayt bayt): boşsa istekte `tools` ve `tool_choice` hiç gönderilmez. */
-  tools?: Anthropic.Beta.BetaTool[];
+  tools?: Anthropic.Beta.BetaToolUnion[];
   /** Yalnız `auto` (varsayılan, gönderilmez) ya da `none`; Sonnet 5.5 / Opus 5.5 zorlanmış seçimde 400 verir. */
   toolChoice?: Anthropic.Beta.BetaToolChoiceAuto | Anthropic.Beta.BetaToolChoiceNone;
 };

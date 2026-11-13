@@ -1137,7 +1137,7 @@ function createConversation() {
   };
 }
 
-const UNTRUSTED_NOTE = "Bu sohbette yakın zamanda takvim gibi harici bir kaynaktan içerik okunduğu için değişiklikler onayla yapılır.";
+const UNTRUSTED_NOTE = "Bu sohbette yakın zamanda takvim ya da web araması gibi harici bir kaynaktan içerik okunduğu için değişiklikler onayla yapılır.";
 const readCalendarSteps = () => [toolStep(block.toolUse("toolu_r", "read_calendar")), textStep("Yarın 10:00'da toplantın var.")];
 const addTaskSteps = (title) => [toolStep(block.toolUse("toolu_w", "add_task", { title })), textStep("Tamam.")];
 const chatSteps = () => [textStep("Rica ederim.")];

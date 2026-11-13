@@ -7,6 +7,11 @@ export const MAX_MODEL_REQUESTS_PER_TURN = 4;
 export const MAX_TOOL_CALLS_PER_TURN = 8;
 /** Bir turda en fazla bu kadar yazma doğrudan uygulanır; fazlası onay kartına düşer. */
 export const MAX_DIRECT_WRITES_PER_TURN = 5;
+/**
+ * Sunucu aracı döngüsü (web araması) duraklarsa (`pause_turn`) tur en fazla bu kadar kez devam ettirilir. Her devam bir
+ * model isteğidir ve `MAX_MODEL_REQUESTS_PER_TURN` bütçesinden düşer.
+ */
+export const MAX_PAUSE_CONTINUATIONS = 2;
 
 /** Onay kartı bu süre geçerlidir; sonra `expired` sayılır (tembel: satır okunurken). */
 export const APPROVAL_TTL_MS = 30 * 60 * 1000;
