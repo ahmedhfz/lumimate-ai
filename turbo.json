@@ -3,11 +3,17 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/validate-env.mjs"],
       "outputs": [".next/**", "!.next/cache/**"],
       "env": [
         "ANTHROPIC_API_KEY",
         "ANTHROPIC_MODEL",
         "ANTHROPIC_NUTRITION_MODEL",
+        "GOOGLE_CALENDAR_CLIENT_ID",
+        "GOOGLE_CALENDAR_CLIENT_SECRET",
+        "GOOGLE_CALENDAR_REDIRECT_URI",
+        "INTEGRATION_TOKEN_KEY",
+        "INTEGRATION_TOKEN_KEY_PREVIOUS",
         "LUMIMATE_BUILD_ID",
         "NEXT_PUBLIC_OFFLINE_DISABLED",
         "NEXT_PUBLIC_PUSH_DISABLED",

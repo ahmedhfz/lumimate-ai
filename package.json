@@ -17,7 +17,6 @@
     "build": "turbo build",
     "preview:web": "npm --workspace apps/web run preview",
     "start:web": "npm --workspace apps/web run start",
-    "prebuild": "npm run env:check:build",
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
     "test": "turbo test",
