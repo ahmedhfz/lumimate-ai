@@ -1,6 +1,6 @@
 # Environment Status
 
-Son güncelleme: 2026-11-11
+Son güncelleme: 2026-11-13
 
 Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerleri hiçbir zaman yazılmaz.
 
@@ -31,6 +31,7 @@ Monorepo sonrası deploy notu:
 
 - Vercel root directory `apps/web` (2026-10-30 production build log'uyla doğrulandı); proje düzeyindeki Vercel ayarları (`vercel.json`) bu yüzden `apps/web` altında durur.
 - Install ve build komutları Vercel'in Turbo varsayılanıdır: install `npm install --prefix=../..` (repo kökü), build `turbo run build` (scope `@lumimate/web`).
+- Env denetimi web derlemesinin parçasıdır: `apps/web` `build` komutu `next build`'den önce `scripts/validate-env.mjs build` çalıştırır; Vercel, CI ve yereldeki `npm run build` aynı yoldan geçer (kök `package.json` pre-script'leri Vercel'de çalışmaz; 2026-11-12'de geçersiz `INTEGRATION_TOKEN_KEY` bu yüzden fark edilmeden canlıya çıkmıştı). Geçersiz ya da yarım env'le (ör. Takvim dörtlüsünden biri eksik, anahtar 32 bayt değil, push dörtlüsü yarım, public adla sır) derleme düşer ve canlı önceki yayında kalır. `build` modu hiçbir değişkeni zorunlu tutmaz; değişkensiz Preview derlemesi geçer. Turbo strict env modunda denetim yalnız `turbo.json` `tasks.build.env`'deki değişkenleri (ve Next.js çıkarımıyla `NEXT_PUBLIC_*`'ı) görür: denetime yeni bir sunucu değişkeni eklenirse oraya da eklenir (`apps/web/tests/unit/build-env-gate.test.mjs` bunu denetler).
 - Env variable key isimleri değişmemeli.
 
 ## Canlı Smoke Notları
@@ -87,7 +88,7 @@ INTEGRATION_TOKEN_KEY              (yalnız Production)
 INTEGRATION_TOKEN_KEY_PREVIOUS     (opsiyonel, yalnız anahtar döndürürken)
 ```
 
-Google Takvim notu (2026-11-11): beş anahtarın hiçbiri Vercel'de henüz TANIMLI DEĞİL; özellik kapalıdır. Yalnız Production scope'una eklenecek; preview ve development deploy'larında tanımlanmaz, orada özellik kapalı kalır (Ayarlar'da bölüm görünmez, asistana takvim aracı sunulmaz). Dördü birlikte tanımlanmalıdır; biri eksik ya da geçersizse özellik kapalı kalır ve `env:check:*` hata verir. Hepsi yalnız sunucudadır (`NEXT_PUBLIC_`/`EXPO_PUBLIC_` adlarıyla yasak). Dönüş adresi `https://app.lumimateai.com/api/integrations/google-calendar/callback`. Değerler, GCP kurulumu ve anahtar döndürme sırası: `GOOGLE_CALENDAR_INTEGRATION.md`.
+Google Takvim notu (2026-11-13): dört anahtar Vercel Production'da tanımlı (`INTEGRATION_TOKEN_KEY_PREVIOUS` yok); özellik production'da açık. Preview ve development deploy'larında tanımlanmaz, orada özellik kapalı kalır (Ayarlar'da bölüm görünmez, asistana takvim aracı sunulmaz). Dördü birlikte tanımlanmalıdır; biri eksik ya da geçersizse özellik kapalı kalır ve `env:check:*` hata verir. Hepsi yalnız sunucudadır (`NEXT_PUBLIC_`/`EXPO_PUBLIC_` adlarıyla yasak). Dönüş adresi `https://app.lumimateai.com/api/integrations/google-calendar/callback`. Değerler, GCP kurulumu ve anahtar döndürme sırası: `GOOGLE_CALENDAR_INTEGRATION.md`.
 
 Service worker notu: `NEXT_PUBLIC_OFFLINE_DISABLED=1` (opsiyonel, normalde tanımsız) yalnız çevrimdışı önbelleği ve paylaş menüsünün worker'da yakalanmasını kapatır: sonraki açılışta worker önbellekleri siler ve istekleri ağa bırakır, bildirimler sürer. `NEXT_PUBLIC_PUSH_DISABLED=1` tam kapatmadır (worker kaydı ve bütün `lumimate-*` önbellekleri silinir; bildirim, çevrimdışı açılış ve fotoğraf paylaşımı birlikte kalkar). İkisi de yayın gerektirir ve istemciye uygulamanın bir sonraki açılışında ulaşır. Yayın kimliği (`LUMIMATE_BUILD_ID`) Vercel'de commit SHA'sından kendiliğinden üretilir; tanımlanması gerekmez.
 
