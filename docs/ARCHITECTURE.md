@@ -57,7 +57,8 @@ Public beta aktif route'ları:
 - `/dashboard/companion`: Asistan (AI sohbeti).
 - `/dashboard/nutrition`: Beslenme; `?add=meal` öğün ekleme panelini, `&method=camera` ile kamerayı açar.
 - `/dashboard/progress`: İlerleme (seri, rank/XP, son 7 gün, içgörüler, bellek).
-- `/dashboard/settings`: Ayarlar, Genel ve AI sekmeleri. `?tab=ai-memory` (ya da `ai`) AI sekmesini açar; diğer eski `?tab=` değerleri Genel'e düşer. `&calendar=<sonuç>` Google Takvim bağlanma dönüşünü bir kez toast olarak gösterir ve adresten silinir.
+- `/dashboard/settings`: Ayarlar, Genel ve AI sekmeleri. `?tab=ai-memory` (ya da `ai`) AI sekmesini açar; diğer eski `?tab=` değerleri Genel'e düşer. `&calendar=<sonuç>` Google Takvim bağlanma dönüşünü bir kez toast olarak gösterir ve adresten silinir. AI > Bağlantılar'da Google Takvim ve "Ana ekran kısayolları" (kişisel API anahtarları) satırları durur.
+- `/api/v1/tasks`, `/api/v1/water` (POST): kişisel API; oturumsuz, `Authorization: Bearer <kişisel anahtar>`. Sözleşme ve güvenlik modeli `PERSONAL_API.md`.
 
 `/dashboard/streak`, `/dashboard/reports` ve `/dashboard/suggestions` eski bağlantılar için korunur ve `/dashboard/progress`'e yönlenir.
 
@@ -96,7 +97,7 @@ Tasarım sistemi ve UI kuralları `DESIGN_SYSTEM.md` içindedir.
 
 ## Auth
 
-- Aynı-köken denetimi (CSRF): şu route'lar isteğin `Origin` başlığını ister (`lib/security/same-origin.ts`; yoksa ya da farklıysa 403): `POST /api/ai/chat` (oturumdan sonra, kota ve kayıttan önce), `/api/ai/actions/[id]`, `/api/integrations/google-calendar` (DELETE) ve `.../connect` (POST; ikisi env'deki dönüş adresinin kökenini de kabul eder). Bildirim eylemi kendi denetimini kullanır (`lib/push/request-guard.ts`). Çerezli oturumla durum değiştiren diğer route'lar bu denetimi henüz yapmaz: `/api/ai/chat/threads` (POST/PATCH/DELETE), `/api/ai/memories` (POST/PATCH/DELETE), `/api/user-preferences` (PATCH), `/api/nutrition/parse` (POST), `/api/onboarding/complete` (POST), `/api/product-events` (POST).
+- Aynı-köken denetimi (CSRF): şu route'lar isteğin `Origin` başlığını ister (`lib/security/same-origin.ts`; yoksa ya da farklıysa 403): `POST /api/ai/chat` (oturumdan sonra, kota ve kayıttan önce), `/api/ai/actions/[id]`, `/api/integrations/google-calendar` (DELETE) ve `.../connect` (POST; ikisi env'deki dönüş adresinin kökenini de kabul eder). Bildirim eylemi kendi denetimini kullanır (`lib/push/request-guard.ts`). Kişisel API (`/api/v1/*`) bilerek köken denetimsizdir: çerez taşımaz, kimlik başlıktaki anahtardır; `proxy.ts` matcher'ı bu yolları dışarıda bırakır (`PERSONAL_API.md`). Çerezli oturumla durum değiştiren diğer route'lar bu denetimi henüz yapmaz: `/api/ai/chat/threads` (POST/PATCH/DELETE), `/api/ai/memories` (POST/PATCH/DELETE), `/api/user-preferences` (PATCH), `/api/nutrition/parse` (POST), `/api/onboarding/complete` (POST), `/api/product-events` (POST).
 - Supabase server/browser client'ları `apps/web/lib/supabase/server.ts` ve `apps/web/lib/supabase/client.ts` içindedir.
 - Mobile Supabase React Native client `apps/mobile/src/lib/supabase.ts` içindedir.
 - `apps/web/proxy.ts` Supabase auth cookie refresh akışını yönetir; `getClaims()` süresi dolmuş token'ı yeniler ve ES256 access token'ı önbellekteki JWKS ile yerelde doğrular.
@@ -164,6 +165,7 @@ Web, bağlantı koparsa ya da zayıfken son verileri gösterir ve basit yazmalar
 - `ai_threads`, `ai_messages`
 - `ai_tool_calls`: asistanın eylemleri (onay bekleyen, uygulanan, geri alınan); sohbet ve kullanıcı mesajıyla cascade silinir. authenticated yalnız kendi satırlarını select eder; yazma yalnız RPC'lerle, durum makinesine göre (`AI_TOOL_CALLING_PLAN.md`).
 - `app_private.google_calendar_connections`: kullanıcı başına Google Takvim bağlantısı (şifreli refresh token, `key_id`, durum). Data API rollerine kapalı; erişim oturum sahibinin kendi satırına dokunan security definer RPC'lerle (`GOOGLE_CALENDAR_INTEGRATION.md`).
+- `app_private.personal_api_keys` (anahtarın yalnız SHA-256 özeti, ön ek, ad, zamanlar) ve `app_private.personal_api_rate_limits` (kullanıcı başına dakika/gün sayacı): Data API rollerine kapalı (`PERSONAL_API.md`).
 - `user_memories`
 - `ai_logs`
 - `ai_usage_daily`
@@ -181,7 +183,8 @@ Web, bağlantı koparsa ya da zayıfken son verileri gösterir ve basit yazmalar
 - `restore_task_with_progress`
 - `list_tasks_in_date_range` (tekrar özeti kolonlarını da döner: `recurrence_id`, `occurrence_date`, `recurrence_kind`, `recurrence_weekdays`, `recurrence_month_day`, `recurrence_ends_on`, `recurrence_active`)
 - Tekrar: `create_recurring_task`, `update_task_recurrence`, `stop_task_recurrence`, `ensure_recurring_tasks` (`app_private` security definer gövde + public security invoker wrapper). `app_private.generate_recurring_tasks_for_all_users` yalnız veritabanı sahibi rolündedir (anon/authenticated/service_role çalıştıramaz).
-- Çevrimdışı kuyruğun idempotent yazmaları: `create_task_with_id`, `add_water_log_with_id` (kimliği istemci verir; aynı kullanıcı aynı kimlikle yeniden çağırırsa mevcut kayıt döner, başka kullanıcının kimliği `23505` ile reddedilir; aynı desen). Eski `create_task_with_label` ve `add_water_log` mobil ve AI araçları için değişmeden kalır.
+- Çevrimdışı kuyruğun idempotent yazmaları: `create_task_with_id`, `add_water_log_with_id` (kimliği istemci verir; aynı kullanıcı aynı kimlikle yeniden çağırırsa mevcut kayıt döner, başka kullanıcının kimliği `23505` ile reddedilir; aynı desen). Gövdeleri kullanıcıyı parametre alan, API rollerine kapalı çekirdeklerdedir (`app_private.create_task_with_id_for_user`, `add_water_log_with_id_for_user`); kişisel API de aynı çekirdekleri kullanır. Eski `create_task_with_label` ve `add_water_log` mobil ve AI araçları için değişmeden kalır.
+- Kişisel API (`PERSONAL_API.md`): yönetim `create_personal_api_key`, `list_personal_api_keys`, `revoke_personal_api_key` (authenticated; `app_private` security definer gövde + public security invoker wrapper); yakalama `personal_api_create_task`, `personal_api_add_water` (yalnız anon; gövdeler API'ye açık olmayan `app_api` şemasında, her çağrıda anahtarı doğrular, hız sınırını ve son kullanımı işler).
 - `get_task_dashboard_analytics`
 - `consume_ai_daily_usage`
 - Asistan eylemleri: `ai_record_tool_call`, `ai_claim_tool_call`, `ai_finish_tool_call`, `ai_link_tool_calls` (`app_private` security definer gövde + public security invoker wrapper).

@@ -51,8 +51,10 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
+// /api/v1/* (kişisel API) çerezsizdir ve kimliği Authorization başlığındaki anahtardır: oturum yenilemesi gerekmez,
+// proxy bu isteklere hiç girmez.
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|webmanifest)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/v1/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|webmanifest)$).*)",
   ],
 };

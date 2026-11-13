@@ -4,8 +4,9 @@ const FILTERED = "[Filtered]";
 const MAX_DEPTH = 8;
 const HIGH_RISK_TEXT_PATTERN =
   /(CURRENT_USER_CONTEXT|USER_MEMORY_CONTEXT|LATEST_USER_MESSAGE|raw[ _-]?prompt|raw[ _-]?user[ _-]?message|memory[ _-]?content|userContext|buildUserAIContextMessage|buildUserMemoryContextMessage|recovery[ _-]?code)/i;
+// Son seçenek: kişisel API anahtarı ("lm_" + base64url; docs/PERSONAL_API.md) metnin herhangi bir yerinde geçerse.
 const CREDENTIAL_TEXT_PATTERN =
-  /(api\s*key|x-api-key|anthropic_api_key|sentry_auth_token|authorization|bearer|cookie|set-cookie|token|password|passphrase|secret|private\s*key|service\s*role|jwt|şifre|sifre|parola)/i;
+  /(api\s*key|x-api-key|anthropic_api_key|sentry_auth_token|authorization|bearer|cookie|set-cookie|token|password|passphrase|secret|private\s*key|service\s*role|jwt|şifre|sifre|parola|\blm_[A-Za-z0-9_-]{20,})/i;
 const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 // OAuth dönüşündeki tek kullanımlık yetki kodu ve state (Google Takvim bağlama): metnin ortasındaki bir URL'de ya da
 // ayrı bir sorgu alanında (ör. span verisindeki `url.query`: "?code=…&state=…") geçebilir. Yalnız sorgu bağlamında

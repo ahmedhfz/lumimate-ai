@@ -5,17 +5,20 @@ import { useEntryReady } from "@/components/progress/use-entry-ready";
 import { Button, ErrorNotice, LiquidTube, useRetry } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import { CalendarConnectionSection } from "./CalendarConnectionSection";
+import { PersonalApiRow } from "./PersonalApiRow";
 import { preferenceDefs, preferenceOptionLabel, type PreferenceKey } from "./settings-data";
 import { RowChevron, SettingsSection } from "./settings-ui";
 import { aiUsageValue, useAiUsage } from "./use-ai-usage";
 import type { CalendarConnectionApi } from "./use-calendar-connection";
+import type { PersonalApiKeysApi } from "./use-personal-api-keys";
 import type { useMemories, usePreferences } from "./use-settings-data";
 import styles from "./settings.module.css";
 
-// Ayarlar → AI: AI ve Bellek (günlük AI hakkı yatay cam tüpte, kayıtlı bilgiler), Bağlantılar (Google Takvim;
-// CalendarConnectionSection), AI tercihleri (6 satır → seçenek paneli). Her genişlikte tek kolon; satırlar kartın
-// kenarına uzanır, ince çizgiyle ayrılır. Prototipteki "Lumi'yi kişiselleştir" giriş kartı yalnız başlık ve açıklama
-// taşıdığı için kaldırıldı (sekme ve sayfa başlığı aynı şeyi söyler).
+// Ayarlar → AI: AI ve Bellek (günlük AI hakkı yatay cam tüpte, kayıtlı bilgiler), Bağlantılar (Google Takvim:
+// CalendarConnectionSection; ana ekran kısayollarının kişisel API anahtarları: PersonalApiRow), AI tercihleri (6 satır →
+// seçenek paneli). Her genişlikte tek kolon; satırlar kartın kenarına uzanır, ince çizgiyle ayrılır. Prototipteki
+// "Lumi'yi kişiselleştir" giriş kartı yalnız başlık ve açıklama taşıdığı için kaldırıldı (sekme ve sayfa başlığı aynı
+// şeyi söyler).
 // "Belleği kullan" anahtarı backend'de olmadığı için yok (SPEC §8); bunun yerine Lumi'nin ne zaman kaydettiği tek
 // cümleyle grubun altında yazılır (panelde tekrar edilmez).
 
@@ -24,8 +27,10 @@ const visibleChipCount = 6;
 type AiSettingsProps = {
   memories: ReturnType<typeof useMemories>;
   preferences: ReturnType<typeof usePreferences>;
-  /** Google Takvim bağlantısı ("Bağlantılar" bölümü; özellik kapalıysa bölüm gizli). */
+  /** Google Takvim bağlantısı ("Bağlantılar" bölümü; özellik kapalıysa takvim satırı gizli). */
   calendar: CalendarConnectionApi;
+  /** Ana ekran kısayollarının kişisel API anahtarları ("Bağlantılar" bölümü). */
+  personalApi: PersonalApiKeysApi;
   /** focusAdd: boş durumdaki "Bilgi ekle" (panel ekleme alanına odaklı açılır). */
   onOpenMemory: (focusAdd?: boolean) => void;
   onOpenPreference: (key: PreferenceKey) => void;
@@ -170,7 +175,7 @@ function UsageRow() {
   );
 }
 
-export function AiSettings({ memories, preferences, calendar, onOpenMemory, onOpenPreference }: AiSettingsProps) {
+export function AiSettings({ memories, preferences, calendar, personalApi, onOpenMemory, onOpenPreference }: AiSettingsProps) {
   return (
     <div className="mt-d-22 flex min-w-0 flex-col gap-d-20">
       <SettingsSection
@@ -183,7 +188,9 @@ export function AiSettings({ memories, preferences, calendar, onOpenMemory, onOp
         <MemoryOverview memories={memories} onOpenMemory={onOpenMemory} />
       </SettingsSection>
 
-      <CalendarConnectionSection calendar={calendar} delay={80} />
+      <CalendarConnectionSection calendar={calendar} delay={80}>
+        <PersonalApiRow api={personalApi} />
+      </CalendarConnectionSection>
 
       <SettingsSection id="settings-ai-preferences" title="AI tercihleri" delay={100}>
         <PreferenceRows preferences={preferences} onOpenPreference={onOpenPreference} />

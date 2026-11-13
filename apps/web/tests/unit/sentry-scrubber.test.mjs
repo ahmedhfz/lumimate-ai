@@ -148,6 +148,21 @@ test("Google Takvim OAuth dönüşündeki code ve state değerleri hiçbir aland
   assert.deepEqual(event.extra, { error: { code: "23505" }, note: "error code=23505" });
 });
 
+test("kişisel API anahtarı (lm_…) hangi alanda geçerse geçsin Sentry'ye gitmez", () => {
+  const key = `lm_${"Ab3_-x".repeat(7)}Q`;
+  const event = sanitizeSentryEvent({
+    request: { method: "POST", url: "https://app.lumimateai.com/api/v1/water", headers: { authorization: `Bearer ${key}` } },
+    exception: { values: [{ type: "Error", value: `unexpected value ${key}` }] },
+    breadcrumbs: [{ category: "console", message: `key=${key}` }],
+    extra: { note: "api/v1 rpc_failed 54000", raw: key },
+  });
+  const serialized = JSON.stringify(event);
+
+  assert.equal(serialized.includes(key), false, "anahtar sızdı");
+  assert.equal(serialized.includes(key.slice(3)), false, "anahtarın gizli kısmı sızdı");
+  assert.equal(event.extra.note, "api/v1 rpc_failed 54000");
+});
+
 test("üç Sentry.init de transaction event'lerini temizler ve URL query toplamaz", () => {
   for (const file of ["instrumentation-client.ts", "sentry.server.config.ts", "sentry.edge.config.ts"]) {
     const source = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");

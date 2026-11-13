@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useRef, useState, type RefObject } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { SolarIcon } from "@/components/icons/solar";
 import { Button, ErrorNotice, useRetry } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
@@ -11,8 +11,9 @@ import { SettingsSection } from "./settings-ui";
 import { useCalendarReturnNotice, type CalendarConnectionApi } from "./use-calendar-connection";
 import styles from "./settings.module.css";
 
-// Ayarlar → AI → Bağlantılar: Google Takvim satırı (ikon, ad + durum, eylem düğmesi). Özellik kapalıysa bölüm hiç
-// gösterilmez (backend'i olmayan kontrol yok). Yüklenirken satır iskeleti, okunamazsa kompakt hata notu ("Tekrar dene")
+// Ayarlar → AI → Bağlantılar: Google Takvim satırı (ikon, ad + durum, eylem düğmesi) ve altında bölümün diğer satırları
+// (children: ana ekran kısayolları). Takvim özelliği kapalıysa takvim satırı hiç gösterilmez (backend'i olmayan kontrol
+// yok); başka satır da yoksa bölüm gizlenir. Yüklenirken satır iskeleti, okunamazsa kompakt hata notu ("Tekrar dene")
 // görünür (AI tercihleri ile aynı desen). "Bağla" önce kısa bilgilendirme panelini açar; "Bağlantıyı kes" onay ister.
 // "Yeniden bağlanmalı" durumunda "Yeniden bağla"nın yanında ikincil, sakin "Bağlantıyı kaldır" metin düğmesi kaydı
 // tamamen kaldırmak için aynı onay panelini açar. OAuth dönüşündeki ?calendar= sonucu bir kez toast olarak gösterilir.
@@ -120,7 +121,16 @@ function RevokeNote() {
   );
 }
 
-export function CalendarConnectionSection({ calendar, delay = 0 }: { calendar: CalendarConnectionApi; delay?: number }) {
+export function CalendarConnectionSection({
+  calendar,
+  delay = 0,
+  children,
+}: {
+  calendar: CalendarConnectionApi;
+  delay?: number;
+  /** Bölümün diğer bağlantı satırları (ör. ana ekran kısayolları); takvim kapalıyken bölüm yalnız bunlarla görünür. */
+  children?: ReactNode;
+}) {
   const { status, connection, revokeFailed, reload, connect, disconnect } = calendar;
   const { retrying, retry } = useRetry(reload);
   const [sheet, setSheet] = useState<OpenSheet>(null);
@@ -130,14 +140,14 @@ export function CalendarConnectionSection({ calendar, delay = 0 }: { calendar: C
 
   useCalendarReturnNotice(openConnect);
 
-  const hidden = status === "ready" && !connection?.enabled;
+  const calendarHidden = status === "ready" && !connection?.enabled;
   const showError = status === "error" || (retrying && status === "loading");
 
   return (
     <>
-      {hidden ? null : (
+      {calendarHidden && !children ? null : (
         <SettingsSection id="settings-ai-connections" title="Bağlantılar" delay={delay}>
-          {showError ? (
+          {calendarHidden ? null : showError ? (
             <ErrorNotice
               compact
               surface="none"
@@ -151,7 +161,8 @@ export function CalendarConnectionSection({ calendar, delay = 0 }: { calendar: C
           ) : (
             <CalendarRowSkeleton />
           )}
-          {revokeFailed && !showError ? <RevokeNote /> : null}
+          {revokeFailed && !showError && !calendarHidden ? <RevokeNote /> : null}
+          {children}
         </SettingsSection>
       )}
 
