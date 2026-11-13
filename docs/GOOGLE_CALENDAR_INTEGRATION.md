@@ -1,10 +1,10 @@
 # Google Takvim Entegrasyonu
 
-Son güncelleme: 2026-11-12
+Son güncelleme: 2026-11-13
 
 Asistanın Google Takvim bağlantısının kanonik belgesi: akış, kapsamlar, token saklama, hata durumları, güvenlik ve kurulum. Araç sisteminin genel kuralları `AI_TOOL_CALLING_PLAN.md`, kararların gerekçesi `DECISIONS.md` > AI, env ve hosted durumu `ENVIRONMENT_STATUS.md`, elle doğrulama listesi `AI_QA_PLAYWRIGHT.md` içindedir. Kullanıcıya gösterilen gizlilik metni `apps/web/app/gizlilik/page.tsx` (`https://app.lumimateai.com/gizlilik`); kapsam, saklama ya da sağlayıcı değişirse o sayfa da güncellenir.
 
-Durum (2026-11-12): kod `main`'de (#71). İki migration (`20261111160000_create_ai_tool_calls`, `20261111160100_add_google_calendar_connections`) hosted'a uygulandı. GCP projesi `lumimate-takvim` açıldı. Bekleyenler: onay ekranının Branding'i ve yayına alınması ("In production"; gizlilik sayfası bunun için eklendi), Vercel env'leri ve deploy. Gerçek Google hesabıyla doğrulama env'ler tanımlandıktan sonra yapılacak.
+Durum (2026-11-13): kod `main`'de (#71, #72). İki migration (`20261111160000_create_ai_tool_calls`, `20261111160100_add_google_calendar_connections`) hosted'da. GCP projesi `lumimate-takvim`: Branding (ana sayfa, `/gizlilik`, yetkili alan adı `lumimateai.com`) dolu, yayın durumu "In production"; uygulama Google doğrulamasından geçmedi, bu yüzden 100 kullanıcı tavanı geçerli. Dört env Vercel Production'da tanımlı. 2026-11-13'te gerçek Google hesabıyla bağlantı kuruldu ve çalıştı. Asistanın takvim okuma/yazma araçları gerçek hesapta henüz denenmedi.
 
 Kod: `apps/web/lib/integrations/google-calendar/` (OAuth, şifreleme, REST istemcisi, temizleme), `apps/web/app/api/integrations/google-calendar/` (route'lar), `apps/web/lib/ai/tools/calendar.ts` (asistan araçları), `apps/web/components/settings/Calendar*` (Ayarlar arayüzü). Migration `20261111160100_add_google_calendar_connections`.
 
