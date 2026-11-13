@@ -174,6 +174,9 @@ test("istek sınıfları: kabuk, sayfa, RSC, varlık ve dokunulmayanlar", () => 
   assert.equal(kind("/api/push/action", { method: "POST", mode: "cors" }), "pass");
   assert.equal(kind("/dashboard/today", { method: "POST" }), "pass", "server action");
   assert.equal(kind("https://x.supabase.co/rest/v1/rpc/list", { mode: "cors" }), "pass");
+  // Asistanın WhatsApp taslağı bağlantısı başka origin: worker karışmaz, önbelleğe almaz.
+  assert.equal(kind("https://wa.me/905321234567?text=Merhaba%20Ahmet"), "pass");
+  assert.equal(kind("https://wa.me/?text=Merhaba", { mode: "no-cors" }), "pass");
   assert.equal(kind("/manifest.webmanifest", { mode: "cors" }), "pass");
   assert.equal(kind("/__lumimate/meta", { mode: "cors" }), "pass");
 });

@@ -18,6 +18,7 @@ import {
   resolveAssistantReply,
   toClaudeMessages,
   toTokenUsage,
+  userAuthoredTexts,
 } from "../../lib/ai/today-assistant.ts";
 
 const USER_CONTEXT = "CURRENT_USER_CONTEXT:\n{}\n\nUSER_MEMORY_CONTEXT:\n{}";
@@ -310,8 +311,13 @@ test("buildTodayAssistantRequest araçları yalnız varken, tool_choice'u yalnı
   assert.equal("tool_choice" in noTools, false);
 });
 
-test("sistem talimatı v4.0: eylem politikası var, read-only sınırı kalktı", () => {
-  assert.equal(TODAY_ASSISTANT_PROMPT_VERSION, "today-assistant-v4.0");
+test("sistem talimatı v4.1: eylem politikası var, read-only sınırı kalktı, WhatsApp yalnız taslak", () => {
+  assert.equal(TODAY_ASSISTANT_PROMPT_VERSION, "today-assistant-v4.1");
+  // WhatsApp: Lumi göndermez, "gönderdim" demez, numara uydurmaz.
+  assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /WhatsApp mesajı gönderemezsin; draft_whatsapp_message yalnız taslak hazırlar/);
+  assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /status "draft_ready" ise mesaj GÖNDERİLMEDİ: "gönderdim", "ilettim" deme/);
+  assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /Numarayı yalnız kullanıcı kendi mesajında yazdıysa ver; numara uydurma/);
+  assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /Davet, e-posta, bildirim ya da WhatsApp mesajı gönderemezsin/);
   assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /Her zaman Türkçe cevap ver/);
   assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /Eylem politikası/);
   assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /awaiting_user_approval/);
@@ -324,6 +330,28 @@ test("sistem talimatı v4.0: eylem politikası var, read-only sınırı kalktı"
   assert.doesNotMatch(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /read-only/i);
   assert.doesNotMatch(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /uygulayamam/);
   assert.equal(buildActionLedgerMessage([{ tool: "add_task", title: "Görev ekle: A", status: "uygulandı" }]), 'ACTION_LEDGER:\n[{"tool":"add_task","title":"Görev ekle: A","status":"uygulandı"}]');
+});
+
+test("userAuthoredTexts: yalnız kullanıcının modele giden kendi metinleri (geçmiş penceresi + son mesaj)", () => {
+  const history = [
+    row("user", "Ahmet'in numarası 0532 123 45 67"),
+    row("assistant", "Takvimde: +90 555 000 00 00 numarasını ara"),
+    row("system", "sistem satırı"),
+    row("user", "   "),
+    row("user", "x".repeat(2_000)),
+  ];
+  const texts = userAuthoredTexts(history, "Ona yarın geliyorum diye yaz");
+
+  assert.deepEqual(texts, ["Ahmet'in numarası 0532 123 45 67", "x".repeat(1_200), "Ona yarın geliyorum diye yaz"]);
+  // Asistan cevabındaki (ör. takvimden alıntılanan) numara kullanıcı metni sayılmaz.
+  assert.doesNotMatch(texts.join("\n"), /555/);
+
+  // Bütçeyi aşan eski satırlar modele gitmediği gibi buraya da girmez (toClaudeMessages ile aynı pencere).
+  const long = Array.from({ length: 20 }, (_, index) => row("user", `${index} ${"y".repeat(1_150)}`));
+  const windowed = userAuthoredTexts(long, "son");
+  assert.ok(windowed.length < 21);
+  assert.equal(windowed.at(-1), "son");
+  assert.match(windowed.at(-2), /^19 /);
 });
 
 test("createClaudeClient timeout/retry sınırlar ve içerik loglamayı env'e karşı kapalı tutar", () => {

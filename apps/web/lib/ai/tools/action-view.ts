@@ -1,7 +1,8 @@
 // Eylem kartı modeli: sunucunun istemciye gönderdiği `ActionView` ve durumdan arayüz durumuna giden saf yardımcılar.
 //
 // İSTEMCİ DE İÇE AKTARIR: bu dosya sunucuya özel hiçbir şey (Supabase, Anthropic, node:crypto, registry) içe aktarmaz;
-// yalnız `constants.ts`'e dayanır. Kart bileşeni şuradan alır: `import { ... } from "@/lib/ai/tools/action-view"`.
+// yalnız `constants.ts` ve `client-link.ts`'e dayanır. Kart bileşeni şuradan alır:
+// `import { ... } from "@/lib/ai/tools/action-view"`.
 //
 // Yaşam döngüsü (`ai_tool_calls.status`):
 //   doğrudan yazma : running → applied | failed ;  applied → undoing → undone | undo_failed (undo_failed → undoing)
@@ -9,6 +10,7 @@
 // `expired` tembeldir: satır `pending` kalır, `expires_at <= now` ise görünümde `expired` sayılır. Takılı kalan
 // `running` / `undoing` da görünümde `failed` / `undo_failed` + `interrupted` sayılır (bkz. `effectiveActionStatus`).
 
+import type { ClientLink } from "./client-link.ts";
 import { STALE_RUNNING_MS, TOOL_ERROR } from "./constants.ts";
 
 export const ACTION_STATUSES = [
@@ -25,8 +27,11 @@ export const ACTION_STATUSES = [
 
 export type ActionStatus = (typeof ACTION_STATUSES)[number];
 
-/** Aracın ait olduğu ekran: istemci eylem uygulanınca/geri alınınca hangi veriyi yenileyeceğini buradan bilir. */
-export type ToolDomain = "tasks" | "nutrition" | "calendar";
+/**
+ * Aracın ait olduğu ekran: istemci eylem uygulanınca/geri alınınca hangi veriyi yenileyeceğini buradan bilir.
+ * `messaging`: mesaj taslağı (WhatsApp); uygulamada yenilenecek veri yok.
+ */
+export type ToolDomain = "tasks" | "nutrition" | "calendar" | "messaging";
 
 /** Çağrının nasıl yürüdüğü: `direct` hemen uygulandı (geri al sunulur), `approval` onay kartı bekledi. */
 export type ActionMode = "direct" | "approval";
@@ -52,6 +57,11 @@ export type ActionPreview = {
   warnings: string[];
   /** Bu çağrı uygulandıktan sonra geri alınabilir mi (aracın `undo`'su varsa bile çağrıya göre false olabilir). */
   undoable: boolean;
+  /**
+   * Yalnız `client_link` araçlarında: kullanıcının kendi açacağı bağlantının verisi (WhatsApp alıcısı ve metnin
+   * tamamı). URL'i istemci kurar (`client-link.ts`); kart metni ve alıcıyı olduğu gibi gösterir.
+   */
+  clientLink?: ClientLink;
 };
 
 /**
@@ -90,6 +100,11 @@ export type ActionView = {
    * bir listedir (her biri ayrı satırda gösterilir) ve uyarılar uygulanmış kartta da görünür.
    */
   resultSummary?: true;
+  /**
+   * Kullanıcının kendi açacağı bağlantı (WhatsApp taslağı). Varsa eylem sunucuda hiçbir şey değiştirmedi: `applied`
+   * "taslak hazır, gönderilmedi" demektir ("Yapıldı" değil); kart metni, alıcıyı ve bağlantıyı gösterir.
+   */
+  clientLink?: ClientLink;
 };
 
 export function isActionStatus(value: unknown): value is ActionStatus {
@@ -180,6 +195,21 @@ const STATUS_LABELS: Record<ActionStatus, string> = {
 
 export function actionStatusLabel(status: ActionStatus): string {
   return STATUS_LABELS[status];
+}
+
+/**
+ * Bağlantı kartının (WhatsApp taslağı) durumları: sunucuda bir şey yapılmadı, kullanıcı mesajı kendisi gönderir.
+ * "Yapıldı" denmez. Diğer durumlar (bekleme, geri alma) bu araçta oluşmaz; olursa genel etiket kullanılır.
+ */
+const CLIENT_LINK_STATUS_LABELS: Partial<Record<ActionStatus, string>> = {
+  running: "Hazırlanıyor",
+  applied: "Taslak hazır",
+  failed: "Hazırlanamadı",
+};
+
+/** Kartın durum etiketi: bağlantı kartında "Taslak hazır", diğerlerinde `actionStatusLabel`. */
+export function actionViewStatusLabel(view: Pick<ActionView, "clientLink">, status: ActionStatus): string {
+  return (view.clientLink ? CLIENT_LINK_STATUS_LABELS[status] : undefined) ?? STATUS_LABELS[status];
 }
 
 /**

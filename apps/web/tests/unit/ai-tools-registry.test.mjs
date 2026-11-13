@@ -76,6 +76,7 @@ const CALENDAR_NAMES = [
   "calendar_update_event",
   "calendar_delete_event",
 ];
+const WHATSAPP_NAMES = ["draft_whatsapp_message"];
 
 test("uygulamanın gerçek araç defteri bütün kurallardan geçer", () => {
   assert.deepEqual(checkToolDefinitions(toolRegistry.tools), []);
@@ -89,27 +90,33 @@ test("uygulamanın gerçek araç defteri bütün kurallardan geçer", () => {
   }
 });
 
-test("gerçek defter: görev, beslenme ve takvim araçları sabit sırayla kayıtlı; strict bütçesi sınırların altında", () => {
+test("gerçek defter: görev, beslenme, takvim ve WhatsApp taslağı araçları sabit sırayla kayıtlı; strict bütçesi sınırların altında", () => {
   assert.deepEqual(
     toolRegistry.tools.map((tool) => tool.name),
-    [...TASK_NAMES, ...NUTRITION_NAMES, ...CALENDAR_NAMES],
+    [...TASK_NAMES, ...NUTRITION_NAMES, ...CALENDAR_NAMES, ...WHATSAPP_NAMES],
   );
   // Anthropic istek başına sınır: 20 strict araç, 24 opsiyonel, 16 birleşik tipli parametre.
-  assert.deepEqual(strictBudget(toolRegistry.tools), { tools: 6, optionalParams: 14, unionParams: 0 });
+  assert.deepEqual(strictBudget(toolRegistry.tools), { tools: 7, optionalParams: 15, unionParams: 0 });
   assert.deepEqual(
     toolRegistry.tools.filter((tool) => tool.strict).map((tool) => tool.name),
-    ["create_task", "set_task_done", "update_task", "log_water", "log_weight", "add_meal"],
+    ["create_task", "set_task_done", "update_task", "log_water", "log_weight", "add_meal", "draft_whatsapp_message"],
   );
-  // Yazma araçlarında geri alma kuralı: ya undo ya açıkça undoable:false (yalnız takvim silmesi).
+  // Yazma araçlarında geri alma kuralı: ya undo ya açıkça undoable:false (takvim silmesi ve taslak).
   const notUndoable = toolRegistry.tools.filter((tool) => tool.kind === "write" && tool.undoable === false).map((tool) => tool.name);
-  assert.deepEqual(notUndoable, ["calendar_delete_event"]);
+  assert.deepEqual(notUndoable, ["calendar_delete_event", "draft_whatsapp_message"]);
   // Dışarı giden her yazma onaylıdır.
   for (const tool of toolRegistry.tools) {
     if (tool.kind === "write" && tool.effect === "external") assert.equal(tool.risk, "approval", tool.name);
   }
+  // Bağlantı aracı yalnız WhatsApp taslağıdır: doğrudan, geri alınamaz, kendi ekranında (veri yenilemez).
+  const links = toolRegistry.tools.filter((tool) => tool.effect === "client_link");
+  assert.deepEqual(
+    links.map((tool) => [tool.name, tool.kind, tool.risk, tool.domain]),
+    [["draft_whatsapp_message", "write", "direct", "messaging"]],
+  );
 });
 
-test("gerçek defter: takvim kapalıyken (env yok) modele yalnız görev ve beslenme araçları gider, veritabanına gidilmez", async () => {
+test("gerçek defter: takvim kapalıyken (env yok) modele yalnız görev, beslenme ve taslak araçları gider, veritabanına gidilmez", async () => {
   for (const key of ["GOOGLE_CALENDAR_CLIENT_ID", "GOOGLE_CALENDAR_CLIENT_SECRET", "GOOGLE_CALENDAR_REDIRECT_URI", "INTEGRATION_TOKEN_KEY"]) {
     delete process.env[key];
   }
@@ -119,10 +126,17 @@ test("gerçek defter: takvim kapalıyken (env yok) modele yalnız görev ve besl
   const tools = await toAnthropicTools(context);
   assert.deepEqual(
     tools.map((tool) => tool.name),
-    [...TASK_NAMES, ...NUTRITION_NAMES],
+    [...TASK_NAMES, ...NUTRITION_NAMES, ...WHATSAPP_NAMES],
   );
   assert.deepEqual(rpcCalls, []);
-  assert.equal(tools.filter((tool) => tool.strict).length, 6);
+  assert.equal(tools.filter((tool) => tool.strict).length, 7);
+
+  // Zamanlanmış işte taslağı açacak kullanıcı yok: taslak aracı sunulmaz.
+  const scheduled = await toAnthropicTools({ ...context, origin: "scheduled", turn: createTurnState() });
+  assert.deepEqual(
+    scheduled.map((tool) => tool.name),
+    [...TASK_NAMES, ...NUTRITION_NAMES],
+  );
 });
 
 test("geçerli tanımlar kayıt sırasını korur ve ada göre bulunur", () => {
@@ -155,6 +169,15 @@ test("ad, sürüm, undo beyanı ve dış etki kuralları denetlenir", () => {
   assert.match(problems([writeTool({ effect: "external" })]), /risk: "approval" olmalı/);
   assert.deepEqual(checkToolDefinitions([writeTool({ effect: "external", risk: "approval" })]), []);
   assert.match(problems([writeTool({ execute: undefined })]), /execute fonksiyonu yok/);
+
+  // Bağlantı aracı (client_link): yazma türünde, doğrudan ve geri alınamaz olmalı.
+  assert.match(problems([readTool({ effect: "client_link" })]), /bağlantı aracı \(effect: client_link\) yazma türünde/);
+  assert.match(problems([writeTool({ effect: "client_link" })]), /risk: "direct" ve undoable: false/);
+  assert.match(
+    problems([writeTool({ effect: "client_link", risk: "approval", undo: undefined, undoable: false })]),
+    /risk: "direct" ve undoable: false/,
+  );
+  assert.deepEqual(checkToolDefinitions([writeTool({ effect: "client_link", domain: "messaging", undo: undefined, undoable: false })]), []);
 
   assert.throws(() => createToolRegistry([readTool(), readTool()]), /Geçersiz araç tanımları/);
 });

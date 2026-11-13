@@ -122,7 +122,7 @@ test.describe("authenticated AI chat QA", () => {
       expect(latestLog).toBeTruthy();
       expect(latestLog?.success).toBeTruthy();
       expect(latestLog?.route).toBe("/api/ai/chat");
-      expect(latestLog?.prompt_version).toBe("today-assistant-v4.0");
+      expect(latestLog?.prompt_version).toBe("today-assistant-v4.1");
       expect(latestLog?.latency_ms ?? 0).toBeGreaterThanOrEqual(0);
       expect(latestLog?.memory_count ?? 0).toBeGreaterThanOrEqual(0);
       expect(latestLog?.context_unavailable_count ?? 0).toBeGreaterThanOrEqual(0);
@@ -305,7 +305,7 @@ test.describe("authenticated AI chat QA", () => {
       expect(latestLog).toBeTruthy();
       expect(latestLog?.success).toBeTruthy();
       expect(latestLog?.model).toBeNull();
-      expect(latestLog?.prompt_version).toBe("today-assistant-v4.0");
+      expect(latestLog?.prompt_version).toBe("today-assistant-v4.1");
       expectNoRawAILogLeak(latestLog, [content]);
     }
 
