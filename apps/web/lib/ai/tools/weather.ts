@@ -71,8 +71,9 @@ const input = object({
     string({
       max: 80,
       description:
-        "Yalnız yer adı, eksiz: 'İzmir', 'Kadıköy', 'Kemer, Antalya', 'Paris'. Kullanıcı başka bir yer söylemediyse " +
-        "verme (kayıtlı şehir kullanılır)",
+        "Yalnız yer adı, eksiz: 'İzmir', 'Kadıköy', 'Paris'. Kullanıcının söylediği adı olduğu gibi yaz; il ya da ülkeyi " +
+        "yalnız kullanıcı söylediyse ekle ('Kemer, Antalya'), kendin tahmin edip ekleme (aynı adlı yerler otherMatches " +
+        "olarak döner). Kullanıcı başka bir yer söylemediyse verme (kayıtlı şehir kullanılır)",
     }),
   ),
   from: optional(dateKey({ description: "İlk gün; yoksa bugün" })),
