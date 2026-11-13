@@ -6,6 +6,7 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/validate-env.mjs"],
       "outputs": [".next/**", "!.next/cache/**"],
       "env": [
+        "AI_WEB_SEARCH_ENABLED",
         "ANTHROPIC_API_KEY",
         "ANTHROPIC_MODEL",
         "ANTHROPIC_NUTRITION_MODEL",
