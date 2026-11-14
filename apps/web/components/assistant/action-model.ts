@@ -205,6 +205,19 @@ export type ActionLinkModel = {
 };
 export type ActionTone = "ok" | "pri" | "rose" | "muted";
 
+/** Başlığın önündeki marka logosu (`components/icons/brand.tsx` adlarıyla aynı). */
+export type ActionBrand = "google-calendar" | "whatsapp";
+
+/**
+ * Eylem dış bir hizmete gidiyorsa onun logosu: Google Takvim eylemleri ve WhatsApp taslağı. Uygulama içi eylemlerde
+ * (görev, beslenme) null. Logo durumu söylemez; durum soldaki dairededir.
+ */
+export function actionBrand(view: Pick<ActionView, "domain" | "clientLink">): ActionBrand | null {
+  if (view.clientLink?.kind === "whatsapp") return "whatsapp";
+  if (view.domain === "calendar") return "google-calendar";
+  return null;
+}
+
 export type ActionButtonModel = {
   op: ActionOp;
   label: string;
@@ -223,6 +236,8 @@ export type ActionCardModel = {
   statusLabel: string;
   glyph: ActionGlyph;
   tone: ActionTone;
+  /** Başlığın önündeki marka logosu (her durumda aynı); uygulama içi eylemde null. */
+  brand: ActionBrand | null;
   title: string;
   /** Ayrıntı satırları (yapıldı ve onay bekliyor kartlarında). */
   lines: string[];
@@ -308,6 +323,7 @@ export function actionCardModel(
       statusLabel: LINK_STATUS_LINE,
       glyph: "draft",
       tone: "pri",
+      brand: actionBrand(view),
       title: view.title,
       lines: view.lines,
       linesAsList: true,
@@ -360,6 +376,7 @@ export function actionCardModel(
     status,
     statusLabel,
     ...GLYPH[status],
+    brand: actionBrand(view),
     title: view.title,
     lines: kind === "done" || kind === "pending" ? view.lines : [],
     linesAsList: kind === "pending" || summary,
