@@ -1,7 +1,13 @@
+import { OFFLINE_ART_PATH } from "./rules";
+
 // Çevrimdışı sayfası: önbellekte bu adresin kabuğu yokken (ilk kurulumdan hemen sonra ağsız açılış, hiç açılmamış
 // sayfa, giriş ekranı) tarayıcının hata sayfası yerine gösterilir. Worker üretir; kendi içinde tamdır (satır içi stil,
-// ikon önbellekten). Uygulamanın stil dosyaları önbellekte varsa yalnız yazı tipi için bağlanır (Inter); yoksa sistem
-// yazı tipiyle açılır. Görünüm ayarı (Aydınlık/Karanlık/Sistem) ilk boyama betiğiyle aynı kuralla okunur.
+// görsel önbellekten: `OFFLINE_ART_PATH` ön önbellektedir; yoksa yeri boş kalır, düzen kaymaz). Uygulamanın stil
+// dosyaları önbellekte varsa yalnız yazı tipi için bağlanır (Inter); yoksa sistem yazı tipiyle açılır. Görünüm ayarı
+// (Aydınlık/Karanlık/Sistem) ilk boyama betiğiyle aynı kuralla okunur.
+//
+// Görsel kopuk sinyal kavisleridir (3D, iki temada aynı): 136 css px genişlikte gösterilir; daha küçükte "Wi-Fi açık"
+// gibi okunabiliyordu.
 //
 // "Yeniden dene" aynı adrese bağlantıdır (JS gerekmez); bağlantı gelince (`online` olayı) sayfa kendiliğinden yenilenir.
 
@@ -56,8 +62,8 @@ html[data-theme="dark"]{--o-bg:linear-gradient(180deg,#0b0e1c 0%,#0d1022 55%,#10
 html,body{margin:0;min-height:100%}
 body{min-height:100vh;min-height:100dvh;background:var(--o-bg);background-attachment:fixed;color:var(--o-ink);font-family:var(--font-inter,Inter),ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;display:flex;align-items:center;justify-content:center;padding:calc(24px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px))}
 main{width:100%;max-width:360px;display:flex;flex-direction:column;align-items:center;text-align:center}
-.mark{width:72px;height:72px;border-radius:20px;box-shadow:0 10px 30px -14px rgba(88,56,230,.45)}
-h1{margin:22px 0 0;font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.01em}
+.art{display:block;width:136px;height:auto;aspect-ratio:408/311}
+h1{margin:18px 0 0;font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.01em}
 p{margin:8px 0 0;font-size:15px;line-height:21px;color:var(--o-ink2)}
 .actions{margin-top:24px;width:100%;display:flex;flex-direction:column;gap:10px}
 .btn{display:flex;align-items:center;justify-content:center;height:50px;border-radius:15px;font-size:15px;line-height:20px;font-weight:600;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:transform 220ms cubic-bezier(.16,1,.3,1)}
@@ -94,7 +100,7 @@ ${links}<style>${STYLE}</style>
 </head>
 <body>
 <main>
-<img class="mark" src="/icons/icon-192.png" width="72" height="72" alt="">
+<img class="art" src="${OFFLINE_ART_PATH}" width="136" height="104" alt="">
 <h1>Çevrimdışısın</h1>
 <p>${message}</p>
 <div class="actions">

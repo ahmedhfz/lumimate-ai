@@ -238,6 +238,13 @@
   margin-top: 1px;
 }
 
+/* Marka logosu (Google Takvim): dolu, renkli kare. 20 px'lik çizgi ikonlarla aynı optik ağırlıkta dursun diye 18 px;
+   ikon sütununda ortalı, merkezi 20 px'lik ikonlarınkiyle aynı yükseklikte (ad satırıyla hizalı). */
+.connectionLogo {
+  justify-self: center;
+  margin-top: 2px;
+}
+
 .connectionLabel {
   display: block;
   font-size: 15px;

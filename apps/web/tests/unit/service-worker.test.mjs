@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { registerRouteHooks } from "./helpers/route-hooks.mjs";
 
@@ -168,8 +169,9 @@ test("istek sınıfları: kabuk, sayfa, RSC, varlık ve dokunulmayanlar", () => 
   assert.equal(kind("/_next/static/chunks/a1b2.js", { mode: "no-cors" }), "asset");
   assert.equal(kind("/_next/static/media/inter.woff2", { mode: "cors" }), "asset");
   assert.equal(kind("/_next/static/service-worker/sw.js", { mode: "same-origin" }), "pass");
-  assert.equal(kind("/icons/icon-192.png", { mode: "no-cors" }), "asset");
-  assert.equal(kind("/icons/icon-512.png", { mode: "no-cors" }), "pass");
+  assert.equal(kind("/assets/offline-signal.webp", { mode: "no-cors" }), "asset", "çevrimdışı sayfasının görseli");
+  assert.equal(kind("/icons/icon-192.png", { mode: "no-cors" }), "pass");
+  assert.equal(kind("/icons/badge-96.png", { mode: "no-cors" }), "pass");
   assert.equal(kind("/api/nutrition/parse", { mode: "cors" }), "pass");
   assert.equal(kind("/api/push/action", { method: "POST", mode: "cors" }), "pass");
   assert.equal(kind("/dashboard/today", { method: "POST" }), "pass", "server action");
@@ -306,6 +308,7 @@ test("çevrimdışı sayfası: kaçışlı yeniden dene adresi, özetle izinli t
   assert.match(page, /<link rel="stylesheet" href="\/_next\/static\/chunks\/a.css">/);
   assert.doesNotMatch(page, /evil\.example|\.\.\/x\.css/);
   assert.match(page, /class="__variable_1 script"/);
+  assert.match(page, /<img class="art" src="\/assets\/offline-signal\.webp" width="136" height="104" alt="">/);
   assert.equal(offlinePage.safeAppHref("//evil.example/x"), "/dashboard/today");
 
   const expected = `'sha256-${createHash("sha256").update(offlinePage.OFFLINE_PAGE_SCRIPT, "utf8").digest("base64")}'`;
@@ -576,6 +579,28 @@ test("kabuk hazır: sekmeler ve parçaları arka planda bir kez önbelleğe alı
   const fetched = net.calls.length;
   await core.handleMessage({ type: "lumimate:shell-ready", userId: USER_A });
   assert.equal(net.calls.length, fetched, "aynı yayın ve kullanıcıda yeniden indirilmez");
+});
+
+test("çevrimdışı sayfasının görseli ısıtmada önbelleğe alınır, ağsızken önbellekten gelir; dosya saydam 3x WebP", async () => {
+  const routes = warmRoutes("A");
+  routes[rules.OFFLINE_ART_PATH] = () => new Response("webp", { headers: { "content-type": "image/webp" } });
+  const { core, caches, net } = await setup({ routes });
+  await core.handleMessage({ type: "lumimate:shell-ready", userId: USER_A });
+  assert.ok(caches.urls("lumimate-assets-b2").includes(rules.OFFLINE_ART_PATH));
+
+  net.setOffline(true);
+  const page = await serve(core, request("/dashboard/yeni-sayfa"));
+  assert.equal(page.status, 503);
+  assert.match(await page.text(), new RegExp(`src="${rules.OFFLINE_ART_PATH.replaceAll(".", "\\.")}"`));
+  const art = await serve(core, request(rules.OFFLINE_ART_PATH, { mode: "no-cors" }));
+  assert.equal(await art.text(), "webp", "sayfanın görseli ağ olmadan önbellekten");
+
+  // Gerçek dosya: WebP (VP8X, alfa bayrağı açık), 136 css px gösterimin 3 katı genişlik.
+  const bytes = readFileSync(new URL(`../../public${rules.OFFLINE_ART_PATH}`, import.meta.url));
+  assert.equal(`${bytes.subarray(0, 4)}${bytes.subarray(8, 16)}`, "RIFFWEBPVP8X");
+  assert.ok(bytes[20] & 0x10, "alfa kanalı var");
+  assert.equal(1 + bytes.readUIntLE(24, 3), 408);
+  assert.ok(bytes.length < 24 * 1024, "ön önbelleğe giren dosya küçük kalır");
 });
 
 test("ısıtma oturum yoksa (yönlendirme) ya da ağ düşerse durur, kabuk saklamaz", async () => {

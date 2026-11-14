@@ -6,6 +6,7 @@ import { registerRouteHooks } from "./helpers/route-hooks.mjs";
 registerRouteHooks();
 
 const {
+  actionBrand,
   actionCardModel,
   actionsSummary,
   appliedDomains,
@@ -610,6 +611,24 @@ test("taslak kartı ayrıştırma: bağlantı verisi korunur (satır sonu dahil)
   assert.equal(bad.clientLink, undefined);
   assert.equal(actionCardModel(bad, { now: NOW }).kind, "done", "bağlantısız kart düz yapıldı kartına döner");
   assert.equal(parseActionView(draftView({ clientLink: "https://wa.me/905321234567" })).clientLink, undefined);
+});
+
+test("marka logosu: Google Takvim eylemleri ve WhatsApp taslağı her durumda; uygulama içi eylemde yok", () => {
+  // Takvim (ekle/değiştir/sil): bekliyor, uygulanıyor, yapıldı, yapılamadı, vazgeçildi, süresi doldu, geri alındı.
+  for (const status of ["pending", "running", "applied", "failed", "rejected", "expired", "undone"]) {
+    assert.equal(actionCardModel(pendingView({ status }), { now: NOW }).brand, "google-calendar", status);
+  }
+  assert.equal(actionCardModel(view({ tool: "calendar_create_event", domain: "calendar" }), { now: NOW }).brand, "google-calendar");
+
+  // WhatsApp taslağı: hazır, hazırlanıyor, hazırlanamadı.
+  for (const status of ["applied", "running", "failed"]) {
+    assert.equal(actionCardModel(draftView({ status }), { now: NOW }).brand, "whatsapp", status);
+  }
+
+  // Görev ve beslenme: logo yok. Bağlantısı düşen taslak (WhatsApp'a gidilecek bir şey yok) da logosuz.
+  assert.equal(actionCardModel(view(), { now: NOW }).brand, null);
+  assert.equal(actionCardModel(view({ tool: "log_water", domain: "nutrition" }), { now: NOW }).brand, null);
+  assert.equal(actionBrand({ domain: "messaging" }), null);
 });
 
 test("taslak kartı kendi yüzeyinde; özet 'taslak hazır' der; ekran yenilemez", () => {
