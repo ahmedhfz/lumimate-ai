@@ -60,6 +60,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Kalıcı ilkeler: tipografi değişmez; imza görseller (küre, alev, Lumi küresi, Gün Akışı dalgası) korunur; her şey karta konmaz; büyük görsel değişiklik önce tek ekranda onaylanır; tasarım önce telefonda (≈390 px) yapılır ve doğrulanır; zemin soldurulmaz; bir kabın sıvısı tek renk ailesindendir ve renk anlam taşır.
   - Web kabuğunda cam kenar çubuğu, zeminle bütünleşen kenar rayına dönüştü ve "Ara" raya taşındı (2026-10-22 bilgi mimarisi kaydındaki "cam kenar çubuğu"nun yerine geçer).
   - Kurallar `DESIGN_SYSTEM.md` > Redesign Policy ve Cam Kap + Sıvı.
+- 2026-11-14: Seri rengi mor (görev rengi). Seri görevlerden hesaplanır; alev zaten mordu, ama kandilin sıvısı, boncuklar, bugünün halkası ve Bugün'deki seri ikonu turuncuydu. Kullanıcı alevi mor bıraktı, serinin geri kalanı da mora çekildi; turuncu yağın (beslenme) rengi olarak kaldı. Seri kırıkken alev CSS ile soldurulmaz, aynı kaidede sönük bir köz görseli gösterilir (`DESIGN_SYSTEM.md` > Raster Görseller).
 
 ## Auth
 

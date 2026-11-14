@@ -75,7 +75,7 @@
   animation: lmBreath 6s ease-in-out infinite;
 }
 
-/* Doğum günü kartının hediye ikonu (BirthdayCard). */
+/* Doğum günü kartının hediye kutusu (BirthdayCard; 3D görsel). Hareketi azalt'ta global kural animasyonu kapatır. */
 .birthdayBreath {
   animation: lmBreath 3.6s ease-in-out infinite;
 }

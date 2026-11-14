@@ -6,7 +6,7 @@ export type LiquidTone = "pri" | "help" | "warn" | "ok" | "rose" | "soft";
 type LiquidTubeProps = {
   /** Doluluk yüzdesi (0–100). */
   value: number;
-  /** Sıvının rengi: pri görev/protein, help su/karbonhidrat, warn yağ/seri/aşım, ok beslenme, rose hata, soft soluk mor. */
+  /** Sıvının rengi: pri görev/seri/protein, help su/karbonhidrat, warn yağ/aşım, ok beslenme, rose hata, soft soluk mor. */
   tone?: LiquidTone;
   /** vertical: dipten yukarı dolar (şişe, çubuk). horizontal: soldan sağa dolar (ilerleme tüpü). */
   orientation?: "vertical" | "horizontal";

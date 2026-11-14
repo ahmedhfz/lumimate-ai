@@ -1,5 +1,6 @@
 // PWA ikonlarını ve uygulama içi raster logoları apps/web/public/assets/logo-icon.svg kaynağından, ana ekran kısayolu
-// ikonlarını uygulamanın Solar ikon verisinden (apps/web/components/icons/solar-data.ts) üretir.
+// ikonlarını uygulamanın Solar ikon verisinden (apps/web/components/icons/solar-data.ts), bildirim rozetini
+// apps/web/public/assets/notification-badge.svg kaynağından üretir.
 // Çalıştırma: node scripts/generate-pwa-icons.mjs (Node'un TypeScript tip silmesiyle .ts veri dosyası doğrudan okunur)
 // sharp, Next'in optional dependency'si olarak node_modules'ta bulunur; ayrı bağımlılık eklenmez.
 import { mkdir } from "node:fs/promises";
@@ -147,6 +148,17 @@ for (const shortcut of SHORTCUT_ICONS) {
     }
   }
 }
+
+// Android bildirim rozeti (service worker `badge`): logonun tek renk beyaz silueti, saydam zemin. Sistem yalnız alfa
+// kanalını kullanır ve durum çubuğunda 24 dp'de gösterir; 96 px (4x). Kaynak elle çizilmiş SVG'dir (logo-icon.svg
+// raster gömdüğü için siluet ondan türetilemez): apps/web/public/assets/notification-badge.svg.
+const BADGE_SOURCE = fileURLToPath(new URL("../apps/web/public/assets/notification-badge.svg", import.meta.url));
+const BADGE_SIZE = 96;
+await sharp(BADGE_SOURCE, { density: 72 * SHORTCUT_SUPERSAMPLE })
+  .resize(BADGE_SIZE, BADGE_SIZE, { kernel: "lanczos3" })
+  .png({ compressionLevel: 9, adaptiveFiltering: true })
+  .toFile(`${outputDir}badge-${BADGE_SIZE}.png`);
+console.log(`badge-${BADGE_SIZE}.png ${BADGE_SIZE}x${BADGE_SIZE}`);
 
 // Kırpılmış logonun merkezinden en uzak görünür piksele uzaklık (maskable daire sığdırması için).
 async function farthestOpaquePixelDistance(input, width, height) {

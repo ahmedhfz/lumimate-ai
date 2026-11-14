@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useId, useRef, useState, type RefObject } from "react";
+import { BrandLogo } from "@/components/icons/brand";
 import { SolarIcon } from "@/components/icons/solar";
 import { Button, ErrorNotice, useRetry } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
@@ -10,7 +11,7 @@ import { calendarRowView, calendarServiceName, googlePermissionsUrl, type Calend
 import { useCalendarReturnNotice, type CalendarConnectionApi } from "./use-calendar-connection";
 import styles from "./settings.module.css";
 
-// Ayarlar → AI → Bağlantılar: Google Takvim satırı (ikon, ad + durum, eylem düğmesi). Özellik kapalıysa satır hiç
+// Ayarlar → AI → Bağlantılar: Google Takvim satırı (logo, ad + durum, eylem düğmesi). Özellik kapalıysa satır hiç
 // gösterilmez (backend'i olmayan kontrol yok; bölümde hava durumu satırı kalır). Yüklenirken satır iskeleti, okunamazsa
 // kompakt hata notu ("Tekrar dene") görünür (AI tercihleri ile aynı desen). "Bağla" önce kısa bilgilendirme panelini
 // açar; "Bağlantıyı kes" onay ister.
@@ -19,14 +20,15 @@ import styles from "./settings.module.css";
 
 type OpenSheet = "connect" | "disconnect" | null;
 
-function CalendarIcon() {
-  return <SolarIcon name="calendar" size={20} className={cn(styles.rowIcon, styles.connectionIcon)} />;
+// Google Takvim'in resmi logosu (marka logosu istisnası, DESIGN_SYSTEM.md › İkonlar); her durumda ve iskelette aynı.
+function CalendarLogo() {
+  return <BrandLogo name="google-calendar" size={18} className={styles.connectionLogo} />;
 }
 
 function CalendarRowSkeleton() {
   return (
     <div className={cn(styles.item, styles.connection)} aria-busy="true">
-      <CalendarIcon />
+      <CalendarLogo />
       <div className="min-w-0">
         <span className={styles.connectionLabel}>{calendarServiceName}</span>
         <span className="sr-only">Bağlantı durumu yükleniyor</span>
@@ -51,7 +53,7 @@ function CalendarRow({
   const warn = view.tone === "warn";
   return (
     <div className={cn(styles.item, styles.connection)}>
-      <CalendarIcon />
+      <CalendarLogo />
       <div className="min-w-0">
         <span className={styles.connectionLabel}>{calendarServiceName}</span>
         <p className={styles.connectionDetail} data-tone={warn ? "warn" : undefined}>

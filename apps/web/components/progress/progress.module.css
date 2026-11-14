@@ -107,8 +107,9 @@
   gap: 14px;
 }
 
-/* Kandil: alev (özgün 3D görsel) cam bir haznenin üstünde yanar. Haznedeki turuncu sıvı serinin yakıtıdır: seviye =
-   seri / rekor (rekoru yakalayınca hazne dolar). Alevin kaidesi haznenin ağzını örter. */
+/* Kandil: alev (özgün 3D görsel) cam bir haznenin üstünde yanar; seri yokken yerinde aynı kaidede köz durur. Haznedeki
+   mor sıvı (görev rengi) serinin yakıtıdır: seviye = seri / rekor (rekoru yakalayınca hazne dolar). Kaide haznenin
+   ağzını örter. */
 .lamp {
   position: relative;
   flex: none;
@@ -124,11 +125,6 @@
   height: 84px;
   object-fit: contain;
   filter: drop-shadow(0 4px 5px rgba(38, 24, 110, 0.14));
-}
-
-.flame[data-active="false"] {
-  filter: grayscale(0.85) drop-shadow(0 4px 5px rgba(23, 19, 58, 0.1));
-  opacity: 0.72;
 }
 
 /* Hazne (LiquidTube'un gövdesi; tüp yerine bodur kavanoz biçimi). */
@@ -186,20 +182,21 @@
   padding-top: 5px;
 }
 
-/* Bağlantı çubuğu: bu boncuğun sağ kenarından bir sonrakinin sol kenarına. */
-.dot:not(:last-child)::before {
-  content: "";
+/* Bağlantı çubuğu: bu boncuğun sağ kenarından bir sonrakinin sol kenarına. Boş cam iz (::before); iki dolu gün arasında
+   üstünde sıvı (.dotLink, rengi .lm-liquid'den: boncuklarla aynı mor). */
+.dot:not(:last-child)::before,
+.dotLink {
   position: absolute;
   top: calc(5px + var(--bead) / 2 - 2px);
   left: calc(50% + var(--bead) / 2 - 1px);
   width: calc(100% - var(--bead) + 2px);
   height: 4px;
   border-radius: 999px;
-  background: var(--track);
 }
 
-.dot[data-linked="true"]:not(:last-child)::before {
-  background: linear-gradient(180deg, #ffcb7d, #f6a23a);
+.dot:not(:last-child)::before {
+  content: "";
+  background: var(--track);
 }
 
 /* Boncuk: LiquidTube gövdesi (tam yuvarlak); sıvı girişte sırayla dolar. Küçük kapta gölge kısa tutulur. */
@@ -237,7 +234,7 @@
 
 /* Bugün: boncuğun çevresinde ince halka (dolgu durumu yine boncuktan okunur). */
 .dot[data-today="true"] .bead {
-  outline: 1.5px solid var(--warn);
+  outline: 1.5px solid var(--pri);
   outline-offset: 2.5px;
 }
 
