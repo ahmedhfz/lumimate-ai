@@ -15,6 +15,7 @@ import {
 import { SolarIcon } from "@/components/icons/solar";
 import { ShellBottomDock } from "@/components/layout/shell-actions";
 import { useSpeechCapture, useVoiceInputAvailable } from "@/components/nutrition/use-voice-input";
+import { fitTextareaFallback } from "@/lib/field-sizing";
 import { cn } from "@/lib/utils";
 import { CHAT_MESSAGE_MAX_LENGTH } from "./chat-format";
 import styles from "./assistant.module.css";
@@ -26,18 +27,10 @@ const LINE_HEIGHT = 22;
 const MAX_LINES = 5;
 // Tek satırda alan 56 px hap: (56 - 22) / 2 dikey dolgu.
 const FIELD_PADDING_Y = 17;
-// Alanın en az (1 satır) ve en çok (5 satır) yüksekliği; hem CSS'e (style) hem yedek ölçüme buradan gider.
+// Alanın en az (1 satır) ve en çok (5 satır) yüksekliği alanın style'ına gider; yedek ölçüm de bu sınırlara uyar.
 const FIELD_MIN_HEIGHT = LINE_HEIGHT + FIELD_PADDING_Y * 2;
 const FIELD_MAX_HEIGHT = LINE_HEIGHT * MAX_LINES + FIELD_PADDING_Y * 2;
 const VOICE_ERROR_MS = 6_000;
-
-// field-sizing desteği bir kez sorulur. Yalnız layout effect'ten çağrılır (sunucuda çalışmaz); CSS nesnesi olmayan
-// ortamda yedek ölçüm devreye girer.
-let fieldSizingSupported: boolean | undefined;
-function supportsFieldSizing() {
-  fieldSizingSupported ??= typeof CSS !== "undefined" && CSS.supports("field-sizing", "content");
-  return fieldSizingSupported;
-}
 
 type ChatComposerProps = {
   value: string;
@@ -95,15 +88,10 @@ export function ChatComposer({
 
   // Kendiliğinden büyüme: içerik yüksekliği 5 satıra kadar alanı uzatır, sonrası alanın içinde kayar. Destekleyen
   // tarayıcıda bunu CSS yapar (field-sizing: content, sınırlar alanın style'ında): her tuşta zorunlu yerleşim ölçümü
-  // olmaz, genişlik değişince de kendiliğinden uyar. Desteklemeyen tarayıcıda (Safari < 26.2, Firefox < 152) aşağıdaki
-  // ölçüm yedek olarak çalışır; destek varken satır içi height/overflow yazılmaz (yazılsa field-sizing'i ezerdi).
+  // olmaz, genişlik değişince de kendiliğinden uyar. Desteklemeyen tarayıcıda (Safari < 26.2, Firefox < 152) ortak
+  // yedek ölçüm çalışır; destek varken satır içi height/overflow yazılmaz (yazılsa field-sizing'i ezerdi).
   useLayoutEffect(() => {
-    const field = inputRef.current;
-    if (!field || supportsFieldSizing()) return;
-    field.style.height = "auto";
-    const next = Math.min(field.scrollHeight, FIELD_MAX_HEIGHT);
-    field.style.height = `${next}px`;
-    field.style.overflowY = field.scrollHeight > FIELD_MAX_HEIGHT ? "auto" : "hidden";
+    if (inputRef.current) fitTextareaFallback(inputRef.current);
   }, [value]);
 
   // Dinlerken söylenenler canlı olarak alana yazılır (dinleme başladığındaki metnin sonuna eklenir).

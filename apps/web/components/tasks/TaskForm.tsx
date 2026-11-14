@@ -23,6 +23,7 @@ import {
 import { SolarIcon } from "@/components/icons/solar";
 import { OnlineRequiredNote } from "@/components/offline/PendingMark";
 import { Button, Chip } from "@/components/ui/glass";
+import { fitTextareaFallback } from "@/lib/field-sizing";
 import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import { categoryDefaultColor, categoryOptions, priorityOptions, taskColorOptions } from "@/lib/features/tasks/constants";
 import type { QuickToken } from "@/lib/features/tasks/quick-parse";
@@ -201,6 +202,7 @@ export function TaskFormBody({
   const dateGroupRef = useRef<HTMLDivElement>(null);
   const timeGroupRef = useRef<HTMLDivElement>(null);
   const repeatGroupRef = useRef<HTMLDivElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const idPrefix = useId();
   const ids = {
     date: `${idPrefix}-date`,
@@ -287,6 +289,12 @@ export function TaskFormBody({
     group?.scrollIntoView({ block: "nearest" });
     setFocusSection(null);
   }, [focusSection, detailsOpen]);
+
+  // Açıklama alanı yazıya göre büyür: destekleyen tarayıcıda CSS (field-sizing: content, sınırlar alanın sınıflarında),
+  // desteklemeyende ortak yedek ölçüm. Alan "Ayrıntılar" açılınca kurulduğu için o an da ölçülür.
+  useLayoutEffect(() => {
+    if (descriptionRef.current) fitTextareaFallback(descriptionRef.current);
+  }, [values.description, detailsOpen]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -400,6 +408,7 @@ export function TaskFormBody({
             <span className="sr-only">Açıklama</span>
             <SolarIcon name="document-text" size={18} className="mt-[16px] lg:hidden" />
             <textarea
+              ref={descriptionRef}
               rows={1}
               className="lm-in h-auto max-h-[152px] min-h-[50px] resize-none py-[13px] text-lm-input [field-sizing:content] lg:min-h-[72px] lg:py-3"
               placeholder="Açıklama (opsiyonel)"
