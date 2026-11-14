@@ -26,7 +26,18 @@ const LINE_HEIGHT = 22;
 const MAX_LINES = 5;
 // Tek satırda alan 56 px hap: (56 - 22) / 2 dikey dolgu.
 const FIELD_PADDING_Y = 17;
+// Alanın en az (1 satır) ve en çok (5 satır) yüksekliği; hem CSS'e (style) hem yedek ölçüme buradan gider.
+const FIELD_MIN_HEIGHT = LINE_HEIGHT + FIELD_PADDING_Y * 2;
+const FIELD_MAX_HEIGHT = LINE_HEIGHT * MAX_LINES + FIELD_PADDING_Y * 2;
 const VOICE_ERROR_MS = 6_000;
+
+// field-sizing desteği bir kez sorulur. Yalnız layout effect'ten çağrılır (sunucuda çalışmaz); CSS nesnesi olmayan
+// ortamda yedek ölçüm devreye girer.
+let fieldSizingSupported: boolean | undefined;
+function supportsFieldSizing() {
+  fieldSizingSupported ??= typeof CSS !== "undefined" && CSS.supports("field-sizing", "content");
+  return fieldSizingSupported;
+}
 
 type ChatComposerProps = {
   value: string;
@@ -82,15 +93,17 @@ export function ChatComposer({
   const canSend = !busy && !sendBlocked && !empty && !listening;
   const showCounter = value.length >= COUNTER_FROM;
 
-  // Kendiliğinden büyüme: içerik yüksekliği 5 satıra kadar alanı uzatır, sonrası alanın içinde kayar.
+  // Kendiliğinden büyüme: içerik yüksekliği 5 satıra kadar alanı uzatır, sonrası alanın içinde kayar. Destekleyen
+  // tarayıcıda bunu CSS yapar (field-sizing: content, sınırlar alanın style'ında): her tuşta zorunlu yerleşim ölçümü
+  // olmaz, genişlik değişince de kendiliğinden uyar. Desteklemeyen tarayıcıda (Safari < 26.2, Firefox < 152) aşağıdaki
+  // ölçüm yedek olarak çalışır; destek varken satır içi height/overflow yazılmaz (yazılsa field-sizing'i ezerdi).
   useLayoutEffect(() => {
     const field = inputRef.current;
-    if (!field) return;
-    const max = LINE_HEIGHT * MAX_LINES + FIELD_PADDING_Y * 2;
+    if (!field || supportsFieldSizing()) return;
     field.style.height = "auto";
-    const next = Math.min(field.scrollHeight, max);
+    const next = Math.min(field.scrollHeight, FIELD_MAX_HEIGHT);
     field.style.height = `${next}px`;
-    field.style.overflowY = field.scrollHeight > max ? "auto" : "hidden";
+    field.style.overflowY = field.scrollHeight > FIELD_MAX_HEIGHT ? "auto" : "hidden";
   }, [value]);
 
   // Dinlerken söylenenler canlı olarak alana yazılır (dinleme başladığındaki metnin sonuna eklenir).
@@ -185,10 +198,13 @@ export function ChatComposer({
         }}
         id={inputId}
         rows={1}
+        // h-auto: sabit yükseklik field-sizing'i ezer. Genişlik flex-1'den gelir (içerikle oynamaz); form items-end
+        // olduğu için alan dikeyde gerilmez, yüksekliği içeriği belirler. 5 satırı aşınca alanın içinde kayar.
         className={cn(
-          "lm-in h-auto min-w-0 flex-1 resize-none bg-transparent py-[17px] leading-[22px] [overflow-wrap:anywhere] [scrollbar-width:thin] focus-visible:outline-none",
+          "lm-in h-auto min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-[17px] leading-[22px] [field-sizing:content] [overflow-wrap:anywhere] [scrollbar-width:thin] focus-visible:outline-none",
           listening && "caret-transparent",
         )}
+        style={{ minBlockSize: FIELD_MIN_HEIGHT, maxBlockSize: FIELD_MAX_HEIGHT }}
         placeholder={listening ? "Dinliyorum…" : "Bugün ne yapayım?"}
         value={value}
         readOnly={listening}
