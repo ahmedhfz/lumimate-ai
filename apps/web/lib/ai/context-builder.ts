@@ -8,6 +8,7 @@ import type { ActionStatus } from "@/lib/ai/tools/action-view";
 import { parseToolCallRow, toActionView } from "@/lib/ai/tools/actions-store";
 import type { CalendarAvailability } from "@/lib/ai/tools/calendar";
 import { aliasFor, type RefTable } from "@/lib/ai/tools/refs";
+import { clockFromTimestamp } from "@/lib/ai/tools/task-format";
 
 export type RiskLevel = "low" | "medium" | "high";
 export type CompletionTrend =
@@ -346,17 +347,15 @@ function compareTasksForContext(left: TaskContextRow, right: TaskContextRow) {
   return safeText(left.title, TASK_TITLE_LIMIT).localeCompare(safeText(right.title, TASK_TITLE_LIMIT), "tr");
 }
 
-/** "10:00:00" → "10:00"; bitiş varsa "10:00-11:30". */
+/**
+ * `tasks.start_time` / `end_time` `timestamptz`'dir; PostgREST ISO döndürür ("2026-10-29T09:30:00+00:00"). Görev saat
+ * dilimindeki (Europe/Istanbul) "HH:MM"'ye çevrilir (görev araçlarıyla aynı yardımcı); bitiş varsa "12:30-13:00".
+ */
 function formatTaskTime(start: string | null, end: string | null) {
-  const startText = shortTime(start);
+  const startText = clockFromTimestamp(start);
   if (!startText) return null;
-  const endText = shortTime(end);
+  const endText = clockFromTimestamp(end);
   return endText ? `${startText}-${endText}` : startText;
-}
-
-function shortTime(value: string | null) {
-  const match = typeof value === "string" ? /^(\d{2}):(\d{2})/.exec(value) : null;
-  return match ? `${match[1]}:${match[2]}` : null;
 }
 
 const WEEKDAY_FORMAT = new Intl.DateTimeFormat("tr-TR", { weekday: "long", timeZone: TASK_TIME_ZONE });

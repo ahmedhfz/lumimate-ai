@@ -63,8 +63,9 @@ function toolCallRow(overrides) {
 test("bugünkü görevler takma kimlik, saat ve durumla verilir; sıra saat → öncelik; gerçek kimlik modele gitmez", async () => {
   const { supabase } = contextSupabase({
     tasks: [
-      { ...TASK_ROW, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", title: "Öğle yürüyüşü", start_time: "12:30:00", end_time: "13:00:00", priority: "low" },
-      { ...TASK_ROW, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", title: "Sabah raporu", start_time: "09:00:00", status: "done" },
+      // timestamptz, PostgREST'in döndürdüğü biçimde (UTC): İstanbul saatine çevrilir.
+      { ...TASK_ROW, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", title: "Öğle yürüyüşü", start_time: "2026-10-29T09:30:00+00:00", end_time: "2026-10-29T10:00:00+00:00", priority: "low" },
+      { ...TASK_ROW, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", title: "Sabah raporu", start_time: "2026-10-29T06:00:00+00:00", status: "done" },
       TASK_ROW,
       { ...TASK_ROW, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", title: "Arşiv", status: "archived" },
     ],
@@ -85,6 +86,29 @@ test("bugünkü görevler takma kimlik, saat ve durumla verilir; sıra saat → 
   // Takma ad tablosu verilmezse liste eklenmez (eski sözleşme).
   const plain = await buildUserAIContext({ supabase, userId: "user-1", date: DATE, calendarEnabled: false });
   assert.equal("tasks" in plain.today, false);
+});
+
+test("görev saati UTC günü farklı olsa da İstanbul saatiyle verilir; bozuk saat boş kalır", async () => {
+  const { supabase } = contextSupabase({
+    tasks: [
+      // 23:30-00:30 (İstanbul): başlangıç ve bitişin UTC günleri farklı değil ama bitiş ertesi güne taşar.
+      { ...TASK_ROW, id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", title: "Gece nöbeti", start_time: "2026-10-29T20:30:00+00:00", end_time: "2026-10-29T21:30:00+00:00" },
+      // 01:00 (İstanbul) = önceki günün 22:00 UTC'si.
+      { ...TASK_ROW, id: "ffffffff-ffff-4fff-8fff-ffffffffffff", title: "Erken uçuş", start_time: "2026-10-28T22:00:00Z", end_time: null },
+      { ...TASK_ROW, id: "abababab-abab-4bab-8bab-abababababab", title: "Bozuk", start_time: "saat yok", end_time: null },
+    ],
+  });
+  const context = await buildUserAIContext({
+    supabase,
+    userId: "user-1",
+    date: DATE,
+    refs: createRefTable(),
+    now: new Date("2026-10-29T07:15:00.000Z"),
+    calendarEnabled: false,
+  });
+
+  const times = Object.fromEntries(context.today.tasks.map((task) => [task.title, task.time]));
+  assert.deepEqual(times, { "Gece nöbeti": "23:30-00:30", "Erken uçuş": "01:00", Bozuk: null });
 });
 
 test("clock İstanbul saatine göre bugünün tarihini, haftanın gününü ve saatini verir", async () => {
