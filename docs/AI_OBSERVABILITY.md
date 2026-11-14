@@ -159,10 +159,10 @@ Memory command:
 Aktif prompt version:
 
 ```ts
-TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v4.1"
+TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v4.2"
 ```
 
-Prompt contract değişirse bu constant güncellenmelidir. `v4.0` (2026-11-11): "read-only" sınırı kalktı, yerine araç kullanımını anlatan eylem politikası geldi; bağlama `clock`, takma adlı `today.tasks`, takvim notu ve `ACTION_LEDGER` eklendi. `v4.1` (2026-11-13): WhatsApp taslağı; Lumi WhatsApp mesajı göndermez, `draft_ready`'de "gönderdim" demez, metni cevapta tekrar yazmaz, numarayı yalnız kullanıcının kendi mesajından alır.
+Prompt contract değişirse bu constant güncellenmelidir. `v4.0` (2026-11-11): "read-only" sınırı kalktı, yerine araç kullanımını anlatan eylem politikası geldi; bağlama `clock`, takma adlı `today.tasks`, takvim notu ve `ACTION_LEDGER` eklendi. `v4.1` (2026-11-13): WhatsApp taslağı; Lumi WhatsApp mesajı göndermez, `draft_ready`'de "gönderdim" demez, metni cevapta tekrar yazmaz, numarayı yalnız kullanıcının kendi mesajından alır. `v4.2` (2026-11-13): hava durumu; hava yalnız sorulduğunda ya da önerilen planda dışarıda yapılacak iş varsa okunur, tahmin kesin bilgi gibi sunulmaz, yağış olasılığıyla söylenir.
 
 ## Kapsam Dışı
 

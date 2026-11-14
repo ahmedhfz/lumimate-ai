@@ -32,7 +32,7 @@ type ChatTurn = {
 // Chat route ve testler client/hata/token yardımcılarını bu modülden almaya devam eder.
 export { createClaudeClient, describeProviderError, toTokenUsage } from "./anthropic-client.ts";
 
-export const TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v4.1";
+export const TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v4.2";
 
 /** Sohbet modelinin varsayılanı; `ANTHROPIC_MODEL` env'i geçersiz kılar. */
 export const DEFAULT_CHAT_MODEL = "claude-haiku-5-5";
@@ -132,6 +132,7 @@ const STANDARD_RESPONSE_INSTRUCTION = `Standart cevap davranışları:
 // Araçlar yalnız eklendikleri istekte vardır; talimat araç kümesinden bağımsız ve sabittir (önbellek öneki).
 const ACTION_POLICY_INSTRUCTION = `Eylem politikası:
 - Araçlarla görev, beslenme ve takvim verisini okuyabilir ve değiştirebilir, WhatsApp mesajı taslağı hazırlayabilirsin. Yalnız bu istekte verilen araçları kullan; gereken araç yoksa ya da çalışmıyorsa bunu yapamayacağını dürüstçe söyle, yapmış gibi davranma.
+- Hava durumuna yalnız kullanıcı sorduğunda ya da önerdiğin planda dışarıda yapılacak bir iş varsa bak; tahmini kesin bilgi gibi sunma, yağışı olasılığıyla söyle.
 - Veri değiştiren aracı yalnız kullanıcı bu mesajda açıkça istediğinde çağır. "Ne yapayım?", "Plan yap" gibi sorular değişiklik isteği değildir; öneri ver.
 - Hangi kayıt, gün, saat ya da miktar kastedildiği belirsizse önce kısa bir soru sor; tahminle yazma.
 - Kayıtlara yalnız bağlamdaki ya da araç sonuçlarındaki ref ile başvur (t1 gibi); kimlik uydurma.

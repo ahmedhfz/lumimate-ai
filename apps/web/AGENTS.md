@@ -26,7 +26,8 @@ ve `test:e2e` script'ini kullanın. Environment doğrulaması kökteki
 
 Web veri/auth mimarisi için `docs/ARCHITECTURE.md`; AI route, gözlemlenebilirlik
 ve QA sınırları için `docs/AI_OBSERVABILITY.md` ve `docs/AI_QA_PLAYWRIGHT.md`
-kanoniktir. Asistan araçları için `docs/AI_TOOL_CALLING_PLAN.md`, Google Takvim için `docs/GOOGLE_CALENDAR_INTEGRATION.md`.
+kanoniktir. Asistan araçları için `docs/AI_TOOL_CALLING_PLAN.md`, Google Takvim için `docs/GOOGLE_CALENDAR_INTEGRATION.md`,
+hava durumu için `docs/WEATHER_INTEGRATION.md`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

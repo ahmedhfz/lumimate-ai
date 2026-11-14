@@ -77,6 +77,7 @@ const CALENDAR_NAMES = [
   "calendar_delete_event",
 ];
 const WHATSAPP_NAMES = ["draft_whatsapp_message"];
+const WEATHER_NAMES = ["get_weather"];
 
 test("uygulamanın gerçek araç defteri bütün kurallardan geçer", () => {
   assert.deepEqual(checkToolDefinitions(toolRegistry.tools), []);
@@ -90,10 +91,10 @@ test("uygulamanın gerçek araç defteri bütün kurallardan geçer", () => {
   }
 });
 
-test("gerçek defter: görev, beslenme, takvim ve WhatsApp taslağı araçları sabit sırayla kayıtlı; strict bütçesi sınırların altında", () => {
+test("gerçek defter: görev, beslenme, takvim, WhatsApp taslağı ve hava durumu araçları sabit sırayla kayıtlı; strict bütçesi sınırların altında", () => {
   assert.deepEqual(
     toolRegistry.tools.map((tool) => tool.name),
-    [...TASK_NAMES, ...NUTRITION_NAMES, ...CALENDAR_NAMES, ...WHATSAPP_NAMES],
+    [...TASK_NAMES, ...NUTRITION_NAMES, ...CALENDAR_NAMES, ...WHATSAPP_NAMES, ...WEATHER_NAMES],
   );
   // Anthropic istek başına sınır: 20 strict araç, 24 opsiyonel, 16 birleşik tipli parametre.
   assert.deepEqual(strictBudget(toolRegistry.tools), { tools: 7, optionalParams: 15, unionParams: 0 });
@@ -116,7 +117,7 @@ test("gerçek defter: görev, beslenme, takvim ve WhatsApp taslağı araçları 
   );
 });
 
-test("gerçek defter: takvim kapalıyken (env yok) modele yalnız görev, beslenme ve taslak araçları gider, veritabanına gidilmez", async () => {
+test("gerçek defter: takvim kapalıyken (env yok) modele yalnız görev, beslenme, taslak ve hava durumu araçları gider, veritabanına gidilmez", async () => {
   for (const key of ["GOOGLE_CALENDAR_CLIENT_ID", "GOOGLE_CALENDAR_CLIENT_SECRET", "GOOGLE_CALENDAR_REDIRECT_URI", "INTEGRATION_TOKEN_KEY"]) {
     delete process.env[key];
   }
@@ -126,16 +127,16 @@ test("gerçek defter: takvim kapalıyken (env yok) modele yalnız görev, beslen
   const tools = await toAnthropicTools(context);
   assert.deepEqual(
     tools.map((tool) => tool.name),
-    [...TASK_NAMES, ...NUTRITION_NAMES, ...WHATSAPP_NAMES],
+    [...TASK_NAMES, ...NUTRITION_NAMES, ...WHATSAPP_NAMES, ...WEATHER_NAMES],
   );
   assert.deepEqual(rpcCalls, []);
   assert.equal(tools.filter((tool) => tool.strict).length, 7);
 
-  // Zamanlanmış işte taslağı açacak kullanıcı yok: taslak aracı sunulmaz.
+  // Zamanlanmış işte taslağı açacak kullanıcı yok: taslak aracı sunulmaz (hava okuması kalır).
   const scheduled = await toAnthropicTools({ ...context, origin: "scheduled", turn: createTurnState() });
   assert.deepEqual(
     scheduled.map((tool) => tool.name),
-    [...TASK_NAMES, ...NUTRITION_NAMES],
+    [...TASK_NAMES, ...NUTRITION_NAMES, ...WEATHER_NAMES],
   );
 });
 

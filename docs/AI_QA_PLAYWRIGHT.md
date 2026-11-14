@@ -16,7 +16,7 @@ Playwright smoke seti şunları yakalamak için var:
 - Duplicate/ambiguous/sensitive memory guard'ları.
 - Chat history ve deterministic thread title davranışı. "Yeni sohbet" sunucuya istek atmaz; thread ilk mesajla oluşur ve listeye o zaman girer.
 - Chat cevabının SSE akışı. Spec cevabı akıştan okur (`start` olayındaki thread, `done` olayındaki cevap, `actions` ve `changed`, `error` olayındaki `status`); akış öncesi hatalar ve bellek komutları JSON'dur.
-- `ai_logs` minimal ve güvenli kayıtları (`prompt_version` `today-assistant-v4.1`).
+- `ai_logs` minimal ve güvenli kayıtları (`prompt_version` `today-assistant-v4.2`).
 - Auth session redirect davranışı.
 - AI usage limit RPC entegrasyonu.
 

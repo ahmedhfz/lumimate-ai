@@ -6,14 +6,14 @@ import { Button, ErrorNotice, useRetry } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import { CalendarConnectSheet } from "./CalendarConnectSheet";
 import { CalendarDisconnectSheet } from "./CalendarDisconnectSheet";
-import { calendarRowView, calendarServiceName, googlePermissionsUrl, type CalendarConnection } from "./calendar-connection-model";
-import { SettingsSection } from "./settings-ui";
+import { calendarRowView, calendarServiceName, googlePermissionsUrl, type CalendarConnection as CalendarConnectionState } from "./calendar-connection-model";
 import { useCalendarReturnNotice, type CalendarConnectionApi } from "./use-calendar-connection";
 import styles from "./settings.module.css";
 
-// Ayarlar → AI → Bağlantılar: Google Takvim satırı (ikon, ad + durum, eylem düğmesi). Özellik kapalıysa bölüm hiç
-// gösterilmez (backend'i olmayan kontrol yok). Yüklenirken satır iskeleti, okunamazsa kompakt hata notu ("Tekrar dene")
-// görünür (AI tercihleri ile aynı desen). "Bağla" önce kısa bilgilendirme panelini açar; "Bağlantıyı kes" onay ister.
+// Ayarlar → AI → Bağlantılar: Google Takvim satırı (ikon, ad + durum, eylem düğmesi). Özellik kapalıysa satır hiç
+// gösterilmez (backend'i olmayan kontrol yok; bölümde hava durumu satırı kalır). Yüklenirken satır iskeleti, okunamazsa
+// kompakt hata notu ("Tekrar dene") görünür (AI tercihleri ile aynı desen). "Bağla" önce kısa bilgilendirme panelini
+// açar; "Bağlantıyı kes" onay ister.
 // "Yeniden bağlanmalı" durumunda "Yeniden bağla"nın yanında ikincil, sakin "Bağlantıyı kaldır" metin düğmesi kaydı
 // tamamen kaldırmak için aynı onay panelini açar. OAuth dönüşündeki ?calendar= sonucu bir kez toast olarak gösterilir.
 
@@ -43,7 +43,7 @@ function CalendarRow({
   actionRef,
   onAction,
 }: {
-  connection: CalendarConnection;
+  connection: CalendarConnectionState;
   actionRef: RefObject<HTMLButtonElement | null>;
   onAction: (sheet: Exclude<OpenSheet, null>) => void;
 }) {
@@ -120,7 +120,8 @@ function RevokeNote() {
   );
 }
 
-export function CalendarConnectionSection({ calendar, delay = 0 }: { calendar: CalendarConnectionApi; delay?: number }) {
+/** Google Takvim satırları (ve panelleri); "Bağlantılar" bölümünün içinde çizilir (ConnectionsSection). */
+export function CalendarConnection({ calendar }: { calendar: CalendarConnectionApi }) {
   const { status, connection, revokeFailed, reload, connect, disconnect } = calendar;
   const { retrying, retry } = useRetry(reload);
   const [sheet, setSheet] = useState<OpenSheet>(null);
@@ -136,7 +137,7 @@ export function CalendarConnectionSection({ calendar, delay = 0 }: { calendar: C
   return (
     <>
       {hidden ? null : (
-        <SettingsSection id="settings-ai-connections" title="Bağlantılar" delay={delay}>
+        <>
           {showError ? (
             <ErrorNotice
               compact
@@ -152,10 +153,10 @@ export function CalendarConnectionSection({ calendar, delay = 0 }: { calendar: C
             <CalendarRowSkeleton />
           )}
           {revokeFailed && !showError ? <RevokeNote /> : null}
-        </SettingsSection>
+        </>
       )}
 
-      {/* Paneller bölümden bağımsız bağlıdır: bölüm gizlense de (ör. özellik kapandı) açık panel kapanış geçişini oynar. */}
+      {/* Paneller satırdan bağımsız bağlıdır: satır gizlense de (ör. özellik kapandı) açık panel kapanış geçişini oynar. */}
       <CalendarConnectSheet open={sheet === "connect"} onClose={closeSheet} connect={connect} returnFocusFallbackRef={actionRef} />
       <CalendarDisconnectSheet
         open={sheet === "disconnect"}

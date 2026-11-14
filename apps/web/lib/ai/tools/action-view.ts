@@ -29,9 +29,10 @@ export type ActionStatus = (typeof ACTION_STATUSES)[number];
 
 /**
  * Aracın ait olduğu ekran: istemci eylem uygulanınca/geri alınınca hangi veriyi yenileyeceğini buradan bilir.
- * `messaging`: mesaj taslağı (WhatsApp); uygulamada yenilenecek veri yok.
+ * `messaging`: mesaj taslağı (WhatsApp); uygulamada yenilenecek veri yok. `weather` yalnız okuma aracıdır (kart ve
+ * değişen veri üretmez); domain araç durum etiketini ("Hava durumuna bakıyor…") seçer.
  */
-export type ToolDomain = "tasks" | "nutrition" | "calendar" | "messaging";
+export type ToolDomain = "tasks" | "nutrition" | "calendar" | "messaging" | "weather";
 
 /** Çağrının nasıl yürüdüğü: `direct` hemen uygulandı (geri al sunulur), `approval` onay kartı bekledi. */
 export type ActionMode = "direct" | "approval";
@@ -257,6 +258,13 @@ const ERROR_MESSAGES: Record<string, string> = {
   calendar_conflict: "Etkinlik Google Takvim'deki bir kayıtla çakıştı; Google Takvim'den kontrol et.",
   calendar_rate_limited: "Google Takvim şu an yoğun; biraz sonra yeniden dene.",
   calendar_unavailable: "Google Takvim'e şu an ulaşılamıyor; biraz sonra yeniden dene.",
+  // Hava durumu (yalnız okuma: kartta görünmez, model ve telemetri kodu görür; liste bütünlüğü için burada)
+  weather_location_missing: "Hava durumu için şehir seçilmemiş; Ayarlar › AI › Bağlantılar'dan seçebilirsin.",
+  weather_location_unavailable: "Kayıtlı şehir okunamadı; biraz sonra yeniden dene.",
+  weather_place_not_found: "Bu adla bir yer bulunamadı.",
+  weather_out_of_range: "Tahmin yalnız bugün ve sonraki 6 gün için var.",
+  weather_rate_limited: "Hava durumu servisi şu an yoğun; biraz sonra yeniden dene.",
+  weather_unavailable: "Hava durumu servisine şu an ulaşılamıyor; biraz sonra yeniden dene.",
 };
 
 /** Kartta metni tanımlı hata kodları (test: araçların ürettiği her kodun metni olmalı). */

@@ -311,8 +311,9 @@ test("buildTodayAssistantRequest araçları yalnız varken, tool_choice'u yalnı
   assert.equal("tool_choice" in noTools, false);
 });
 
-test("sistem talimatı v4.1: eylem politikası var, read-only sınırı kalktı, WhatsApp yalnız taslak", () => {
-  assert.equal(TODAY_ASSISTANT_PROMPT_VERSION, "today-assistant-v4.1");
+test("sistem talimatı v4.2: eylem politikası var, read-only sınırı kalktı, WhatsApp yalnız taslak, hava yalnız gerektiğinde", () => {
+  assert.equal(TODAY_ASSISTANT_PROMPT_VERSION, "today-assistant-v4.2");
+  assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /Hava durumuna yalnız kullanıcı sorduğunda ya da önerdiğin planda dışarıda/);
   // WhatsApp: Lumi göndermez, "gönderdim" demez, numara uydurmaz.
   assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /WhatsApp mesajı gönderemezsin; draft_whatsapp_message yalnız taslak hazırlar/);
   assert.match(TODAY_ASSISTANT_SYSTEM_INSTRUCTION, /status "draft_ready" ise mesaj GÖNDERİLMEDİ: "gönderdim", "ilettim" deme/);
