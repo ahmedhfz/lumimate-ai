@@ -242,6 +242,7 @@ function SignupForm() {
               clearOnChange("name");
             }}
           />
+          {/* Hesap kimliği e-postadır: autocomplete="username" şifre yöneticisinin yeni kaydı bu hesapla eşlemesi içindir. */}
           <TextField
             ref={emailRef}
             label="E-posta"
@@ -249,7 +250,7 @@ function SignupForm() {
             name="email"
             type="email"
             inputMode="email"
-            autoComplete="email"
+            autoComplete="username"
             placeholder="E-Posta"
             value={email}
             error={fieldErrors.email}

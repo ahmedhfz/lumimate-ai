@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useIstanbulNowMinutes, usePostponeTasks } from "@/components/dashboard/today/today-hooks";
 import { useOptionalToast } from "@/components/tasks/task-toast";
 import { Chip } from "@/components/ui/glass";
+import { watchCloseRequest } from "@/components/ui/glass/close-request";
 import { buildSuggestions, type Suggestion, type SuggestionAction } from "@/lib/dashboard-data";
 import { categoryDefaultColor } from "@/lib/features/tasks/constants";
 import { taskFailureToastText } from "@/lib/features/tasks/feedback";
@@ -390,21 +391,29 @@ export function LumiIsland({
     onOpenChange?.(open);
   }, [open, onOpenChange]);
 
+  // Esc, Android geri hareketi (close-request.ts) ve dışarı dokunma kapatır; Esc ve geride odak ada düğmesine döner.
   useEffect(() => {
     if (!open) return;
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+    const close = () => {
       setOpen(false);
       toggleRef.current?.focus();
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // preventDefault: Esc kapatma isteği (CloseWatcher) olarak ikinci kez işlenmez.
+      event.preventDefault();
+      close();
     };
     const handlePointer = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
     document.addEventListener("keydown", handleKey);
     document.addEventListener("pointerdown", handlePointer);
+    const releaseCloseRequest = watchCloseRequest(close);
     return () => {
       document.removeEventListener("keydown", handleKey);
       document.removeEventListener("pointerdown", handlePointer);
+      releaseCloseRequest();
     };
   }, [open]);
 

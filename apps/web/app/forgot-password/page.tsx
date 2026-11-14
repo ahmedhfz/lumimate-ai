@@ -357,6 +357,7 @@ function ForgotPasswordFlow() {
           {step === "password" ? (
             <form className={styles.form} onSubmit={handlePasswordSubmit} noValidate aria-label="Yeni şifre belirle">
               <NewPasswordFields
+                username={cleanEmail}
                 password={password}
                 confirm={confirmPassword}
                 errors={passwordErrors}

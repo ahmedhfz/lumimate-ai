@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SolarIcon } from "@/components/icons/solar";
+import { watchCloseRequest } from "@/components/ui/glass/close-request";
 import { lockPageScroll, unlockPageScroll } from "@/components/ui/glass/scroll-lock";
 import { getTodayDateKey } from "@/lib/task-data";
 import { useDashboardTasks } from "@/lib/use-dashboard-data";
@@ -76,6 +77,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     const input = inputRef.current;
     const count = flat.length;
     if (event.key === "Escape") {
+      // preventDefault: Esc kapatma isteği (CloseWatcher) olarak ikinci kez işlenmez.
       event.preventDefault();
       onClose();
     } else if (event.key === "Tab") {
@@ -91,6 +93,9 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     }
   });
 
+  // Android geri hareketi paleti kapatır (close-request.ts); Esc yukarıdaki dinleyicide.
+  const handleCloseRequest = useEffectEvent(() => onClose());
+
   // Odak: açılınca arama alanı; kapanınca açan kontrol. Sayfa kaydırması kilitli.
   // visibility:hidden öğe odak almaz ve focus() sessizce başarısız olur; görünürlük geçişi bir kare gecikirse
   // (bkz. globals.css "Hareketi azalt") odak birkaç kare yeniden denenir.
@@ -98,6 +103,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     if (!open) return;
     returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     lockPageScroll(baseId);
+    const releaseCloseRequest = watchCloseRequest(() => handleCloseRequest());
     let frame = 0;
     let attempts = 0;
     const focusInput = () => {
@@ -112,6 +118,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     return () => {
       window.cancelAnimationFrame(frame);
       document.removeEventListener("keydown", onKeyDown);
+      releaseCloseRequest();
       unlockPageScroll(baseId);
       const target = returnFocusRef.current;
       if (target?.isConnected) target.focus({ preventScroll: true });

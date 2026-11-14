@@ -39,6 +39,8 @@ const resetMessages = {
 function ResetPasswordForm() {
   const router = useRouter();
   const [sessionState, setSessionState] = useState<SessionState>("checking");
+  // Kurtarma oturumunun hesabı: şifre yöneticisi yeni şifreyi bu hesaba kaydeder (NewPasswordFields gizli alanı).
+  const [accountEmail, setAccountEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [errors, setErrors] = useState<PasswordErrors>({});
@@ -73,6 +75,7 @@ function ResetPasswordForm() {
         return;
       }
 
+      setAccountEmail(data.session?.user.email ?? "");
       setSessionState(data.session ? "ready" : "invalid");
     }
 
@@ -142,6 +145,7 @@ function ResetPasswordForm() {
         ) : (
           <form className={styles.form} onSubmit={handleSubmit} noValidate aria-label="Yeni şifre belirle">
             <NewPasswordFields
+              username={accountEmail}
               password={password}
               confirm={confirmPassword}
               errors={errors}

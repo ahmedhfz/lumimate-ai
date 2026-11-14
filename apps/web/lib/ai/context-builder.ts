@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { TASK_TIME_ZONE } from "@lumimate/shared";
-import { getDateKey, getTodayDateKey, parseDateKey } from "@/lib/features/date/today-key";
+import { TASK_TIME_ZONE, isTaskDateKey, type TaskDateKey } from "@lumimate/shared";
+import { addDaysToDateKey, getDateKey, getTodayDateKey } from "@/lib/features/date/today-key";
 import { buildPreferenceContext, mapPreferenceRow } from "@/lib/onboarding/preferences";
 import { isGoogleCalendarEnabled } from "@/lib/integrations/google-calendar/config";
 import { readGoogleCalendarStatus, type GoogleCalendarDb } from "@/lib/integrations/google-calendar/store";
@@ -809,17 +809,12 @@ function buildContextMeta(context: {
   };
 }
 
+// Takvim günü aritmetiği (UTC gün anahtarı): sonuç sunucunun saat dilimine bağlı değildir.
 function getDateRange(endDate: string, days: number): string[] {
   const safeDays = Math.max(0, Math.floor(days));
-  const normalizedEndDate = normalizeDateKey(endDate);
-  const end = parseDateKey(normalizedEndDate);
-  end.setHours(12, 0, 0, 0);
+  const end = normalizeDateKey(endDate);
 
-  return Array.from({ length: safeDays }, (_, index) => {
-    const date = new Date(end);
-    date.setDate(end.getDate() - (safeDays - 1 - index));
-    return getDateKey(date);
-  });
+  return Array.from({ length: safeDays }, (_, index) => addDaysToDateKey(end, index - (safeDays - 1)));
 }
 
 function safeText(value: unknown, maxLength: number) {
@@ -835,21 +830,9 @@ function limitList<T>(items: T[], limit: number) {
   return items.slice(0, Math.max(0, limit));
 }
 
-function normalizeDateKey(date?: string) {
+function normalizeDateKey(date?: string): TaskDateKey {
   const candidate = safeText(date, 10);
-
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(candidate)) {
-    return getTodayDateKey();
-  }
-
-  const [year, month, day] = candidate.split("-").map(Number);
-  const parsed = new Date(year, month - 1, day);
-
-  if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
-    return getTodayDateKey();
-  }
-
-  return candidate;
+  return isTaskDateKey(candidate) ? candidate : getTodayDateKey();
 }
 
 function compareGoalsByDeadline(left: GoalContextRow, right: GoalContextRow) {

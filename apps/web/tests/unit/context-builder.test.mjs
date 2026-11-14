@@ -261,3 +261,29 @@ test("analytics satırı yoksa seri bilinmiyor kalır", async () => {
   assert.equal(context.gamification.taskStreak, null);
   assert.equal(context.unavailableSections.includes("streak_context_unavailable"), false);
 });
+
+test("haftalık eğilim aralığı sunucunun saat diliminden bağımsızdır (ay sınırı ve yaz saati geçişi dahil)", async () => {
+  const cases = [
+    ["2026-10-29", "2026-10-23"],
+    ["2026-03-02", "2026-02-24"],
+    ["2026-03-29", "2026-03-23"],
+    ["2026-11-01", "2026-10-26"],
+  ];
+  const previousTz = process.env.TZ;
+  try {
+    for (const timeZone of ["UTC", "Pacific/Kiritimati", "Etc/GMT+12", "America/Los_Angeles", "Europe/Istanbul"]) {
+      process.env.TZ = timeZone;
+      for (const [date, start] of cases) {
+        const { calls, supabase } = contextSupabase();
+        const context = await buildUserAIContext({ supabase, userId: "user-1", date, calendarEnabled: false });
+        const weekly = calls.find((call) => call.table === "tasks" && call.ops.some(([op, column]) => op === "gte" && column === "due_date"));
+        const range = weekly.ops.filter(([op]) => op === "gte" || op === "lte");
+        assert.deepEqual(range, [["gte", "due_date", start], ["lte", "due_date", date]], `${timeZone} ${date}`);
+        assert.equal(context.weeklyTrend.daysAnalyzed, 7);
+      }
+    }
+  } finally {
+    if (previousTz === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTz;
+  }
+});
