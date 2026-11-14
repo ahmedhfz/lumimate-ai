@@ -22,6 +22,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 | `docs/AI_TOOL_CALLING_PLAN.md` | Asistan araç çağırma: araçlar, yazma politikası, onay/geri al durum makinesi, tavanlar, yeni araç ekleme | Asistan araçları, eylem kartları, `/api/ai/actions` veya `ai_tool_calls` işlerinde | Araç, politika, tavan, durum makinesi veya kart sözleşmesi değişince |
 | `docs/GOOGLE_CALENDAR_INTEGRATION.md` | Google Takvim bağlantısı: OAuth akışı, kapsamlar, token şifreleme ve anahtar döndürme, takvim araçlarının kuralları, GCP/Vercel kurulumu | Takvim bağlantısı, `lib/integrations/google-calendar` veya takvim araçları işlerinde | Akış, kapsam, token saklama, kurulum adımı veya takvim davranışı değişince |
 | `docs/WEATHER_INTEGRATION.md` | Hava durumu: Open-Meteo koşulları ve kotaları, şehir ayarı ve `weather_locations`, `get_weather` aracı, kirlilik kararı, önbellek, atıf | Hava aracı, `lib/integrations/weather`, `/api/weather/*` ya da Bağlantılar'daki hava satırı işlerinde | Sağlayıcı, kota/koşul, saklanan konum, araç davranışı veya atıf değişince |
+| `docs/PERSONAL_API.md` | Kişisel API (ana ekran kısayolları): `/api/v1/tasks` ve `/api/v1/water` sözleşmesi, anahtar, güvenlik modeli ve tehdit modeli, hız sınırı, HTTP Shortcuts kurulumu | `/api/v1/*`, `lib/personal-api`, kişisel anahtar RPC'leri veya Ayarlar'daki kısayol paneli işlerinde | Uç, sınır, anahtar biçimi, güvenlik modeli veya kurulum adımı değişince |
 | `docs/AI_READ_ONLY_INSIGHTS_PLAN.md` | AI read-only insight planı | AI öneri/insight davranışı planlanırken | Read-only insight contract, veri kaynağı veya QA planı değişince |
 | `docs/AI_OBSERVABILITY.md` | `ai_logs` ürün içi AI observability | AI logging, route_type, token/context sinyali işlerinde | `ai_logs` schema veya log güvenliği değişince |
 | `docs/AI_QA_PLAYWRIGHT.md` | Playwright AI smoke/E2E kapsamı | AI davranışı doğrulaması istendiğinde | E2E test kapsamı veya env gereksinimi değişince |
@@ -47,6 +48,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 - AI araç çağırma: `AI_TOOL_CALLING_PLAN.md`
 - Google Takvim entegrasyonu: `GOOGLE_CALENDAR_INTEGRATION.md`
 - Hava durumu (Open-Meteo): `WEATHER_INTEGRATION.md`
+- Kişisel API (ana ekran kısayolları): `PERSONAL_API.md`
 - AI read-only insights planı: `AI_READ_ONLY_INSIGHTS_PLAN.md`
 - AI logs: `AI_OBSERVABILITY.md`
 - Runtime monitoring: `SENTRY_MONITORING.md`
