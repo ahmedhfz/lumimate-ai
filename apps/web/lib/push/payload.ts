@@ -16,6 +16,14 @@ export const PUSH_ACTION_TITLES: Record<PushAction, string> = {
   postpone: "Yarına ertele",
 };
 
+/** Bildirimin büyük ikonu: renkli uygulama logosu. */
+export const NOTIFICATION_ICON = "/icons/icon-192.png";
+/**
+ * Android durum çubuğu rozeti: logonun tek renk beyaz silueti, saydam zemin, 96 px (sistem yalnız alfa kanalını kullanır,
+ * 24 dp'de gösterir; verilmezse Chrome kendi genel ikonunu koyar). Kaynak `public/assets/notification-badge.svg`.
+ */
+export const NOTIFICATION_BADGE = "/icons/badge-96.png";
+
 export type PushPayload = {
   v: 1;
   kind: PushKind;
