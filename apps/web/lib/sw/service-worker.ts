@@ -1,4 +1,12 @@
-import { isAppPath, isTaskId, parsePushPayload, PUSH_ACTION_TITLES, type PushAction } from "../push/payload";
+import {
+  isAppPath,
+  isTaskId,
+  NOTIFICATION_BADGE,
+  NOTIFICATION_ICON,
+  parsePushPayload,
+  PUSH_ACTION_TITLES,
+  type PushAction,
+} from "../push/payload";
 import { createWorkerCore, type CacheStorageLike, type WorkerFetchEvent } from "./worker-core";
 
 // LumiMate service worker'ı. Üç iş:
@@ -118,7 +126,8 @@ async function showPush(event: PushEventLike) {
   const options: NotificationOptionsWithActions = {
     body: payload.body,
     tag: payload.tag,
-    icon: "/icons/icon-192.png",
+    icon: NOTIFICATION_ICON,
+    badge: NOTIFICATION_BADGE,
     lang: "tr",
     timestamp: Date.now(),
     data,

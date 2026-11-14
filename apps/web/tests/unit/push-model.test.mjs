@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   classifyPushStatus,
@@ -8,7 +9,13 @@ import {
   readBearerToken,
   secretsMatch,
 } from "../../lib/push/delivery.ts";
-import { buildPushPayload, parsePushPayload, taskUrl } from "../../lib/push/payload.ts";
+import {
+  buildPushPayload,
+  NOTIFICATION_BADGE,
+  NOTIFICATION_ICON,
+  parsePushPayload,
+  taskUrl,
+} from "../../lib/push/payload.ts";
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   isInQuietHours,
@@ -21,6 +28,23 @@ import {
 // karşılaştırması, push servisi yanıtının sonuca eşlenmesi ve tercih modeli.
 
 const TASK_ID = "91000000-0000-0000-0000-000000000001";
+
+function publicPng(path) {
+  const bytes = readFileSync(new URL(`../../public${path}`, import.meta.url));
+  assert.equal(bytes.subarray(1, 4).toString("ascii"), "PNG", path);
+  return { bytes, width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20), colorType: bytes[25] };
+}
+
+test("bildirim ikonu renkli logo; Android rozeti 96 px saydam PNG (durum çubuğu yalnız alfa kanalını kullanır)", () => {
+  assert.equal(NOTIFICATION_ICON, "/icons/icon-192.png");
+  assert.equal(publicPng(NOTIFICATION_ICON).width, 192);
+  assert.equal(NOTIFICATION_BADGE, "/icons/badge-96.png");
+  const badge = publicPng(NOTIFICATION_BADGE);
+  assert.equal(`${badge.width}x${badge.height}`, "96x96");
+  // PNG renk tipi 6 = RGBA (saydam zemin), 4 = gri + alfa.
+  assert.ok([4, 6].includes(badge.colorType), `renk tipi ${badge.colorType}`);
+  assert.ok(badge.bytes.length < 4096, "rozet küçük kalır");
+});
 
 test("görev saati bildirimi başlık, saat, görev adresi ve iki eylem taşır", () => {
   const payload = buildPushPayload("task_due", { taskId: TASK_ID, title: "Spor", dueDate: "2027-03-10", time: "09:00" });

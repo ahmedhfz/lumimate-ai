@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <!-- Android bildirim rozeti: logonun ("L" + dört köşeli yıldız) tek renk silueti. Sistem yalnız alfa kanalını kullanır;
+       24 dp'de okunsun diye kalın ve sade çizildi (logo-icon.svg oranlarından elle). PNG: scripts/generate-pwa-icons.mjs -->
+  <path fill="#fff" d="M12 22.5A14.5 14.5 0 0 1 41 22.5V59A6 6 0 0 0 47 65H69.5A11.5 11.5 0 0 1 69.5 88H25A13 13 0 0 1 12 75Z"/>
+  <path fill="#fff" d="M70 22.5Q74 34 84 38Q74 42 70 53.5Q66 42 56 38Q66 34 70 22.5Z"/>
+</svg>
