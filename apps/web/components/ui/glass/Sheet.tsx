@@ -13,8 +13,8 @@ import { createPortal } from "react-dom";
 import { SolarIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { handleTrapTab } from "./focus-trap";
+import { isTopLayer, pushLayer, removeLayer } from "./overlay-stack";
 import { useLmReducedMotion } from "./reduced-motion";
-import { lockPageScroll, unlockPageScroll } from "./scroll-lock";
 
 type SheetProps = {
   open: boolean;
@@ -41,46 +41,28 @@ type SheetProps = {
   children: ReactNode;
 };
 
-// Açık panel yığını: Esc yalnız en üstteki paneli kapatır; html[data-sheet-open] son panel kapanınca kalkar.
-// Kaydırma kilidi komut paletiyle ortak yardımcıdadır (scroll-lock.ts).
-const openStack: string[] = [];
-
-function lockPage(id: string) {
-  if (openStack.includes(id)) return;
-  if (openStack.length === 0) document.documentElement.dataset.sheetOpen = "true";
-  openStack.push(id);
-  lockPageScroll(id);
-}
-
-function unlockPage(id: string) {
-  const index = openStack.indexOf(id);
-  if (index < 0) return;
-  openStack.splice(index, 1);
-  if (openStack.length === 0) delete document.documentElement.dataset.sheetOpen;
-  unlockPageScroll(id);
-}
-
 /**
- * Panel olmayan tam ekran katman (ör. öğün kamerası) açık panel yığınına katılır: Esc yalnız en üstteki katmanı
- * kapatır, alttaki panelin Tab tuzağı devre dışı kalır ve odak katmanın içinde (ve açık toast'ın "Geri al"ında) döner.
- * Bu katmanın üstünde açılan panel `elevated` verilir.
+ * Panel olmayan tam ekran katman (ör. öğün kamerası) açık panel yığınına katılır (overlay-stack.ts): Esc ve Android geri
+ * hareketi yalnız en üstteki katmanı kapatır (`onClose`), alttaki panelin Tab tuzağı devre dışı kalır ve odak katmanın
+ * içinde (ve açık toast'ın "Geri al"ında) döner. Bu katmanın üstünde açılan panel `elevated` verilir.
  */
-export function useOverlayLayer(open: boolean, onEscape: () => void, containerRef: RefObject<HTMLElement | null>) {
+export function useOverlayLayer(open: boolean, onClose: () => void, containerRef: RefObject<HTMLElement | null>) {
   const layerId = useId();
-  const onEscapeRef = useRef(onEscape);
+  const onCloseRef = useRef(onClose);
 
   useEffect(() => {
-    onEscapeRef.current = onEscape;
-  }, [onEscape]);
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
-    lockPage(layerId);
+    pushLayer(layerId, () => onCloseRef.current());
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (openStack[openStack.length - 1] !== layerId) return;
+      if (!isTopLayer(layerId)) return;
       if (event.key === "Escape") {
+        // preventDefault: Esc kapatma isteği (CloseWatcher) olarak ikinci kez işlenmez.
         event.preventDefault();
-        onEscapeRef.current();
+        onCloseRef.current();
         return;
       }
       const container = containerRef.current;
@@ -90,7 +72,7 @@ export function useOverlayLayer(open: boolean, onEscape: () => void, containerRe
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      unlockPage(layerId);
+      removeLayer(layerId);
     };
   }, [open, layerId, containerRef]);
 }
@@ -108,8 +90,8 @@ function focusFallback(fallbackRef: RefObject<HTMLElement | null> | undefined) {
 }
 
 // Panel: <1024 alttan cam panel (tutamaç + scrim, aşağı sürükleyince kapanır), ≥1024 ortalı cam diyalog.
-// body'ye portal, role="dialog" + aria-modal, odak tuzağı (açık toast'ın "Geri al"ı dahil), Esc kapatır, kapanınca odak
-// geri döner.
+// body'ye portal, role="dialog" + aria-modal, odak tuzağı (açık toast'ın "Geri al"ı dahil), Esc ve Android geri hareketi
+// (overlay-stack.ts) kapatır, kapanınca odak geri döner.
 export function Sheet({
   open,
   onClose,
@@ -162,7 +144,7 @@ export function Sheet({
     return () => window.cancelAnimationFrame(frame);
   }, [open, mounted]);
 
-  // Odak, Esc, Tab tuzağı ve sayfa kaydırma kilidi (yalnız açıkken).
+  // Odak, Esc, geri hareketi, Tab tuzağı ve sayfa kaydırma kilidi (yalnız açıkken).
   useEffect(() => {
     if (!open || !mounted) return;
     const panel = panelRef.current;
@@ -171,12 +153,13 @@ export function Sheet({
     // body odak dönüş hedefi sayılmaz; kapanışta yedek hedefe (sayfanın <main>'i) gidilir.
     const active = document.activeElement;
     returnFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
-    lockPage(stackId);
+    pushLayer(stackId, () => onCloseRef.current());
     (initialFocusRef?.current ?? panel).focus({ preventScroll: true });
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (openStack[openStack.length - 1] !== stackId) return;
+      if (!isTopLayer(stackId)) return;
       if (event.key === "Escape") {
+        // preventDefault: Esc kapatma isteği (CloseWatcher) olarak ikinci kez işlenmez.
         event.preventDefault();
         onCloseRef.current();
         return;
@@ -192,7 +175,7 @@ export function Sheet({
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      unlockPage(stackId);
+      removeLayer(stackId);
       // Odak açan öğeye döner. O öğe aynı commit'te kalktıysa (ör. iyimser silinen görev satırı) ya da artık
       // odaklanamıyorsa odak yedek hedefe gider; kapanmakta olan (inert) panelde ya da body'de kalmaz.
       const target = returnFocusRef.current;
@@ -201,8 +184,8 @@ export function Sheet({
     };
   }, [open, mounted, stackId, initialFocusRef, returnFocusFallbackRef]);
 
-  // Bileşen açıkken kaldırılırsa kilit kalmasın.
-  useEffect(() => () => unlockPage(stackId), [stackId]);
+  // Bileşen açıkken kaldırılırsa kilit (ve geri hareketi izleyicisi) kalmasın.
+  useEffect(() => () => removeLayer(stackId), [stackId]);
 
   // Mobil: tutamaçtan aşağı sürükleyince kapanır (96px ya da hızlı fırlatma).
   const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {

@@ -172,9 +172,9 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
   - Sol kenar rayı (232 px): kart değildir, zeminle bütünleşir. İçinde logo, "Ara" düğmesi (komut paletini açar; kısayol rozeti "⌘K", Apple dışında "Ctrl K"), gooey gezinme (satır 44 px) ve dipte profil satırı ile ayarlar dişlisi vardır. Pencere boyunca uzanır ve yapışkandır; pencere 680 px'ten kısaysa normal akışa döner.
   - İçeriğin üstünde ayrı bir arama satırı yoktur. İçerik en fazla 1120 px; sayfanın üst ve alt dolgusu 28 px.
   - Prototipteki 880 px altı yatay sekme çubuğu yoktur; 1024 altında mobil kabuk kullanılır.
-- Lumi adası kural tabanlı önerileri (`buildSuggestions`) bugünün görevlerinden (`todayRangeTasks`) gösterir. Her önerinin uygun hedef varsa tek dokunuşluk eylemi vardır (bkz. Ekran Kuralları). Ada Esc ya da dışarı dokunmayla kapanır. Dar ekranda selam kademeli kısalır, kırpılmış metin gösterilmez.
+- Lumi adası kural tabanlı önerileri (`buildSuggestions`) bugünün görevlerinden (`todayRangeTasks`) gösterir. Her önerinin uygun hedef varsa tek dokunuşluk eylemi vardır (bkz. Ekran Kuralları). Ada Esc, Android geri hareketi ya da dışarı dokunmayla kapanır. Dar ekranda selam kademeli kısalır, kırpılmış metin gösterilmez.
 - Komut paleti ⌘K / Ctrl+K ile her genişlikte açılır; panel ya da onboarding açıkken kısayol çalışmaz.
-  - Eylemleri ("Görev ekle", "Öğün ekle", "Klavye kısayolları"), sayfaları ve görevleri arar; combobox + listbox desenidir. ↑/↓, Enter ve Esc document seviyesinde işlenir. Sonuç modeli `command-palette-model.ts`'tedir.
+  - Eylemleri ("Görev ekle", "Öğün ekle", "Klavye kısayolları"), sayfaları ve görevleri arar; combobox + listbox desenidir. ↑/↓, Enter ve Esc document seviyesinde işlenir; Android geri hareketi de paleti kapatır. Sonuç modeli `command-palette-model.ts`'tedir.
   - Başlık eşleşmesi açıklama/kategori eşleşmesinin önüne geçer; gruplar en iyi eşleşmelerine göre dizilir.
   - Sorgu varken her zaman "+ Görev ekle: “…”" satırı vardır ve görev ekleme panelini o başlıkla açar. Hiçbir başlık eşleşmiyorsa en üsttedir, eşleşen varsa en sondadır.
   - Görev seçimi detayı bulunulan sayfada açar: kabuk kendi `TaskDetailSheet`'ini taşır (`shell-commands.ts`). "Öğün ekle" Beslenme'de değilse oraya gider ve sayfanın kaydettiği "Öğün ekle" eylemini çalıştırır.
@@ -217,6 +217,7 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
   - <1024 alttan cam paneldir: en fazla 560 px, 28 px köşe, perdeli. Tutamacın vuruş alanı 44 px; aşağı sürükleyince kapanır.
   - ≥1024 ortalı diyalogdur: 520 px, `size="lg"` ile 640 px; 24 px köşe.
   - body'ye portal edilir; `role="dialog"` ve `aria-modal` taşır, odağı içinde tutar. Açık toast'ın düğmeleri Tab tuzağına panelden sonra gelen ikinci bölge olarak katılır (`focus-trap.ts`); panel açıkken çıkan "Geri al" klavyeyle de erişilebilir. Aynı kural `useOverlayLayer` ve onboarding katmanı için de geçerlidir. Esc yalnız en üstteki paneli kapatır.
+  - Android geri hareketi (tuşu) de yalnız en üstteki katmanı (panel, `useOverlayLayer`) kapatır; sayfadan çıkılmaz, kökte PWA kapanmaz (`overlay-stack.ts`, `close-request.ts`). `CloseWatcher` olan tarayıcıda çalışır (Chrome/Edge 120+); Safari/iOS'ta davranış değişmez. Esc keydown dinleyicide işlenip iptal edilir, kapatma isteği olarak ikinci kez işlenmez. Kullanıcı etkileşimi olmadan art arda açılan iki katmanı Chrome aynı gruba koyar ve tek geri ikisini birden kapatır; dokunarak açılan katmanlar birer birer kapanır. Onboarding katmanı bu yığına katılmaz.
   - Kapanış geçişinde `inert` olur. Odak açan öğeye döner; o öğe DOM'dan kalktıysa `returnFocusFallbackRef`'e, o da yoksa `<main>`'e gider.
 - Kaydırma kilidi `lockPageScroll`: yığına duyarlıdır; kilit `body`'ye verilir, kaydırma çubuğu genişliği telafi edilir. `html`'e kilit verilmez, verilirse yapışkan kenar rayı ekrandan çıkar.
 - Toast (tek, `useToast`; 18 px köşe):

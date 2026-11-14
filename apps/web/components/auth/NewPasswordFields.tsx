@@ -7,6 +7,11 @@ import { confirmError } from "./auth-validation";
 // Yeni şifre + tekrar (şifremi unuttum 3. adım ve bağlantıyla sıfırlama). Tekrar alanı doluyken eşleşme canlı denetlenir.
 
 type NewPasswordFieldsProps = {
+  /**
+   * Şifresi değişen hesabın e-postası. Formda görünür bir hesap alanı yok; şifre yöneticisi yeni şifreyi hangi kayda
+   * yazacağını bu gizli alandan okur. Bilinmiyorsa verilmez (alan eklenmez).
+   */
+  username?: string;
   password: string;
   confirm: string;
   onPasswordChange: (value: string) => void;
@@ -18,6 +23,7 @@ type NewPasswordFieldsProps = {
 };
 
 export function NewPasswordFields({
+  username,
   password,
   confirm,
   onPasswordChange,
@@ -31,6 +37,20 @@ export function NewPasswordFields({
 
   return (
     <>
+      {/* Görsel olarak gizli ama DOM'da ve görüntülenen (display:none alanı bazı şifre yöneticileri yok sayar); salt
+          okunur, sekme sırasına girmez, ekran okuyucu atlar. */}
+      {username ? (
+        <input
+          type="email"
+          name="email"
+          autoComplete="username"
+          value={username}
+          readOnly
+          tabIndex={-1}
+          aria-hidden="true"
+          className="sr-only"
+        />
+      ) : null}
       <TextField
         ref={passwordRef}
         label="Yeni şifre"
