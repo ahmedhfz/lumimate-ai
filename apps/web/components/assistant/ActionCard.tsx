@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { BrandLogo } from "@/components/icons/brand";
 import { SolarIcon } from "@/components/icons/solar";
 import { OnlineRequiredNote } from "@/components/offline/PendingMark";
 import { Button, buttonClassName } from "@/components/ui/glass";
@@ -11,6 +12,7 @@ import {
   actionCardModel,
   groupActionRuns,
   nextActionChangeAt,
+  type ActionBrand,
   type ActionButtonModel,
   type ActionCardModel,
   type ActionGlyph,
@@ -145,11 +147,23 @@ function DecisionButtons({
   );
 }
 
-function Title({ id, children }: { id: string; children: ReactNode }) {
+/**
+ * Dış hizmetin logosu (Google Takvim, WhatsApp), başlığın önünde metinle aynı satırda akar (uzun başlık altına sarar);
+ * ilk satırın büyük harf ortasına hizalı. Dekoratiftir: anlamı başlık metni, durumu soldaki daire taşır.
+ */
+function TitleLogo({ brand, small = false }: { brand: ActionBrand | null; small?: boolean }) {
+  if (!brand) return null;
+  return <BrandLogo name={brand} size={small ? 14 : 16} className="mr-[6px] inline-block align-[-2.5px]" />;
+}
+
+function Title({ id, brand, children }: { id: string; brand: ActionBrand | null; children: ReactNode }) {
   return (
     <p id={id} className="m-0 flex min-h-[28px] items-center text-lm-body font-medium text-[var(--ink)] [overflow-wrap:anywhere]">
       {/* "Geri al" ile aynı satırı paylaşır: çok uzun başlık dar telefonda sütuna dönüşmesin diye 3 satırda kesilir. */}
-      <span className="line-clamp-3 min-w-0">{children}</span>
+      <span className="line-clamp-3 min-w-0">
+        <TitleLogo brand={brand} />
+        {children}
+      </span>
     </p>
   );
 }
@@ -263,6 +277,7 @@ function CardBody({
           {model.statusLabel}
         </p>
         <p id={titleId} className="m-0 text-lm-body font-medium text-[var(--ink)] [overflow-wrap:anywhere]">
+          <TitleLogo brand={model.brand} />
           {model.title}
         </p>
         <Lines lines={model.lines} asList={model.linesAsList} />
@@ -278,6 +293,7 @@ function CardBody({
     return (
       <p className="m-0 flex min-h-[28px] min-w-0 items-center text-lm-footnote text-[var(--ink2)] [overflow-wrap:anywhere]">
         <span className="min-w-0">
+          <TitleLogo brand={model.brand} small />
           <span id={titleId}>{model.title}</span>
           <span aria-hidden="true"> · {model.statusLabel}</span>
         </span>
@@ -292,6 +308,7 @@ function CardBody({
           {model.statusLabel}
         </p>
         <p id={titleId} className="m-0 text-lm-body font-medium text-[var(--ink)] [overflow-wrap:anywhere]">
+          <TitleLogo brand={model.brand} />
           {model.title}
         </p>
         <Lines lines={model.lines} asList={model.linesAsList} />
@@ -319,7 +336,9 @@ function CardBody({
   if (model.kind === "working") {
     return (
       <div className="min-w-0">
-        <Title id={titleId}>{model.title}</Title>
+        <Title id={titleId} brand={model.brand}>
+          {model.title}
+        </Title>
         <p className="m-0 text-lm-footnote text-[var(--ink2)]" aria-hidden="true">
           {model.statusLabel}…
         </p>
@@ -330,7 +349,9 @@ function CardBody({
   if (model.kind === "failed") {
     return (
       <div className="min-w-0">
-        <Title id={titleId}>{model.title}</Title>
+        <Title id={titleId} brand={model.brand}>
+          {model.title}
+        </Title>
         <Reason text={model.reason} />
       </div>
     );
@@ -342,7 +363,9 @@ function CardBody({
   const undo = model.buttons.find((button) => button.op === "undo");
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-[8px]">
-      <Title id={titleId}>{model.title}</Title>
+      <Title id={titleId} brand={model.brand}>
+        {model.title}
+      </Title>
       {undo ? <UndoButton button={undo} onPress={() => onPress("undo")} /> : null}
       <div className="col-span-2 min-w-0">
         <Lines lines={model.lines} asList={model.linesAsList} />

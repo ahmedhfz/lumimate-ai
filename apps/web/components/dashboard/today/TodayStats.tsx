@@ -73,7 +73,8 @@ export function StatStrip({ stats, countReady }: StatsProps) {
     <div className="lm-rise mt-d-4 grid w-full grid-cols-3" style={{ animationDelay: "120ms" }}>
       <Link href={progressHref} className={cellClass} aria-label={streakAria(streak)}>
         <span className={valueClass}>
-          <SolarIcon name="flame" variant="duotone" size={16} color="var(--warn)" />
+          {/* Seri görevlerden hesaplanır: görev rengi (mor), İlerleme'deki alev ve kandille aynı. */}
+          <SolarIcon name="flame" variant="duotone" size={16} color="var(--pri)" />
           {streak.status === "ready" ? formatCount(streak.current) : <PendingValue state={streak} className="w-[20px]" />}
         </span>
         <span className={labelClass}>gün seri</span>
