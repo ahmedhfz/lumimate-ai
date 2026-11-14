@@ -1573,6 +1573,50 @@ export type Database = {
           },
         ]
       }
+      weather_locations: {
+        Row: {
+          country_code: string | null
+          created_at: string
+          latitude: number
+          longitude: number
+          name: string
+          place_id: number
+          region: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          country_code?: string | null
+          created_at?: string
+          latitude: number
+          longitude: number
+          name: string
+          place_id: number
+          region?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          country_code?: string | null
+          created_at?: string
+          latitude?: number
+          longitude?: number
+          name?: string
+          place_id?: number
+          region?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weather_locations_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       weight_logs: {
         Row: {
           created_at: string
@@ -1962,6 +2006,7 @@ export type Database = {
         Returns: undefined
       }
       delete_water_log: { Args: { p_log_id: string }; Returns: undefined }
+      delete_weather_location: { Args: never; Returns: boolean }
       delete_weight_log: { Args: { p_logged_on: string }; Returns: undefined }
       enqueue_test_push: { Args: { p_endpoint: string }; Returns: number }
       ensure_recurring_tasks: {
@@ -2118,6 +2163,17 @@ export type Database = {
           p_google_sub: string
           p_key_id: string
           p_scopes: string[]
+        }
+        Returns: undefined
+      }
+      save_weather_location: {
+        Args: {
+          p_country_code?: string | null
+          p_latitude: number
+          p_longitude: number
+          p_name: string
+          p_place_id: number
+          p_region?: string | null
         }
         Returns: undefined
       }

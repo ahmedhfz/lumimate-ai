@@ -34,6 +34,7 @@ import {
   describeProviderError,
   describeReplyFailure,
   toClaudeMessages,
+  userAuthoredTexts,
 } from "@/lib/ai/today-assistant";
 import type { ActionView, ToolDomain } from "@/lib/ai/tools/action-view";
 import { linkToolCalls, listToolCallsForThread, toActionView, type ToolCallRow } from "@/lib/ai/tools/actions-store";
@@ -683,7 +684,11 @@ type PreparedTurn = {
  */
 async function prepareTurn(job: ReplyJob, apiKey: string): Promise<PreparedTurn> {
   const now = new Date();
-  const turn = createTurnState({ tainted: hasUntrustedHistory(job.historyRows) });
+  // Kullanıcının kendi metinleri (modelin gördüğü pencereyle aynı): WhatsApp taslağının numara koruması bunlara bakar.
+  const turn = createTurnState({
+    tainted: hasUntrustedHistory(job.historyRows),
+    userTexts: userAuthoredTexts(job.historyRows, job.message),
+  });
   const ctx: ToolContext = { db: job.supabase, userId: job.userId, now, timeZone: TASK_TIME_ZONE, origin: "chat", turn };
 
   // App state, memory ve eylem defteri ayrı builder'lardan gelir; biri düşerse diğerleri chat akışını bozmaz. Takvim

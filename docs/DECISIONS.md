@@ -122,6 +122,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - `ai_tool_calls` log değil sohbet verisidir: sohbet ya da kullanıcı mesajı silinince satır da gider. Kullanıcı `ai_messages`'a Data API'den yazabildiği için eylem durumunun doğruluk kaynağı bu tablodur; authenticated yalnız select eder, yazmalar `app_private` RPC'leri ve durum makinesiyle yapılır. Ham `args`/`undo` tembel temizlenir (ayrı zamanlanmış iş yok).
   - Takvim bağlantısı `app_private.google_calendar_connections`'tadır: Data API rollerine kapalı, yalnız oturum sahibinin kendi satırına dokunan security definer RPC'ler (`20261019120000` deseni).
   - Yeni araç migration istemez (`tool_name` enum değil).
+- 2026-11-13 hava durumu şehri (`20261113100000_add_weather_locations`): mevcut tercih tabloları uymadığı için (`user_preferences` yalnız tanışma cevapları, `user_settings`'e yazma kapalı) ayrı, kullanıcı başına tek satırlı `public.weather_locations`. authenticated yalnız kendi satırını select eder; yazma `save_weather_location` / `delete_weather_location` RPC'leriyle. Sunucu kaydetmeden önce yeri Open-Meteo'dan kimlikle yeniden çözer.
 
 ## AI
 
@@ -156,12 +157,21 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Model gerçek kimlik görmez; kayıtlar tur içi takma adlarla anılır.
   - Takvim metni güvenilmeyen harici içeriktir: temizlenmiş ve işaretli olarak modele gider; okunduğu turda ve okunduğu cevap sohbet geçmişi penceresinde (son 10 mesaj) kaldıkça bütün yazmalar onaya düşer. İşaret zincirlenmez (kalıcı zincir istenmedi): cevap pencereden çıkınca küçük işler yeniden doğrudan yapılır.
   - Kendi araçlarımız yazıldı; hazır entegrasyon katmanı ya da yeni bağımlılık eklenmedi.
-  - Hedef ve alışkanlık araçları yok (yazma RPC'leri yok). Tekrar kuralı kuran araç, WhatsApp taslağı ve Notion/Todoist sonraki adımdır. Yürütücü zamanlanmış kaynaktan çağrılmaya hazırdır (o kaynakta her yazma onaya düşer) ama bağlanmadı.
+  - Hedef ve alışkanlık araçları yok (yazma RPC'leri yok). Tekrar kuralı kuran araç ve Notion/Todoist sonraki adımdır (WhatsApp taslağı 2026-11-13'te eklendi, aşağıda). Yürütücü zamanlanmış kaynaktan çağrılmaya hazırdır (o kaynakta her yazma onaya düşer) ama bağlanmadı.
+- 2026-11-13 WhatsApp taslağı (işleyiş `AI_TOOL_CALLING_PLAN.md` > WhatsApp taslağı):
+  - Gerçek WhatsApp API'si kullanılmaz (ücretli, kişisel numarayla olmaz). Lumi metni hazırlar; kart metnin tamamını ve alıcıyı gösterir, "WhatsApp'ta aç" `wa.me` bağlantısını açar. Gönderen her zaman kullanıcıdır; Lumi "gönderdim" demez.
+  - Taslak onay kartına düşmez (kirli turda da): sunucuda yan etkisi yok, bağlantıyı açıp WhatsApp'ta göndermek zaten onaydır. Kirli turda kart "metni ve alıcıyı kontrol et" uyarısı taşır.
+  - Numara yalnız kullanıcının bu turda modele giden kendi mesajlarından alınabilir (normalleştirilmiş eşleşme); aksi halde düşer ve WhatsApp kişi seçicisi açılır. Kişi rehberi ve numara saklama yok.
+  - URL tarayıcıda kurulur; sunucuda yönlendirme yok. Metin ve numara kartın kendi kaydında (`ai_tool_calls`, RLS'li) durur; log ve Sentry'ye girmez.
 - 2026-11-11 Google Takvim (ayrıntı `GOOGLE_CALENDAR_INTEGRATION.md`):
   - Kullanıcının Google'da görünen bütün takvimleri okunur; yazma her zaman onaylıdır. Davetli eklenmez, yazmalar `sendUpdates=none` ile gider. Kullanıcının düzenleyebildiği katılımcılı etkinlik onayla değiştirilebilir ve silinebilir. Basit tekrar oluşturulabilir. Silme, tekrarlı oluşturma ve not değişikliği geri alınamaz. Eşitleme/webhook yoktur: takvim istenince okunur.
   - Bağlantı ayrı bir GCP projesindeki ayrı OAuth client'ıyla kurulur; giriş client'ına ve Supabase `provider_token` yoluna dokunulmaz. Neden: Google'ın iptal uç noktası projedeki bütün izinleri düşürür; aynı projede takvimi kesmek girişi de bozabilirdi.
   - Kişisel kullanım (100 kullanıcıdan az) olduğu için Google doğrulaması yapılmaz; yayın durumu "In production" olmalıdır ("Testing"de refresh token 7 günde düşer).
   - Refresh token uygulamada AES-256-GCM ile şifrelenir (kullanıcıya bağlı AAD) ve `app_private` tablosunda tutulur; service-role ve Supabase Vault kullanılmaz; access token saklanmaz.
+- 2026-11-13 hava durumu (ayrıntı `WEATHER_INTEGRATION.md`):
+  - Kaynak Open-Meteo'nun ücretsiz, ticari olmayan API'sidir (anahtarsız, kişisel ve reklamsız kullanım). Uygulama ücretli ya da reklamlı olursa ticari plan gerekir.
+  - Cihaz konumu alınmaz: şehir Ayarlar'da seçilir ve şehir düzeyinde (2 ondalık koordinat) `weather_locations`'ta tutulur; model başka bir yer söylerse o an aranır.
+  - `get_weather` turu kirletmez: sonuç yalnız sayılar, bizim Türkçe metinlerimiz ve sıkı temizlenmiş kısa yer adından kurulur; hava okuması sonrası küçük yazmalar doğrudan kalır. Kalan risk (kurala uyan kısa bir yer adının talimat gibi okunması) kabul edildi.
 
 ## Teknik
 
@@ -204,7 +214,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Anahtar veritabanında üretilir (256 bit) ve yalnız bir kez gösterilir; tabloda SHA-256 özeti durur. RPC anahtarın kendisini alır ve özeti kendisi hesaplar: route özeti gönderseydi saklanan özet kimlik yerine geçerdi (veritabanı okuması API erişimi verirdi). Rastgele 256 bitlik anahtarda pepper/HMAC kazanç sağlamadığı için ek sunucu sırrı (yeni env) eklenmedi.
   - Yazma mevcut çekirdeklerden geçer: `create_task_with_id` / `add_water_log_with_id` gövdeleri kullanıcıyı parametre alan, API rollerine kapalı çekirdeklere taşındı (eski RPC'lerin imza ve davranışı aynı). Definer içinde `auth.uid()` taklit etmek (`request.jwt.claim.sub` yazmak) Supabase'in iç ayrıntısına dayandığı için seçilmedi.
   - İsteğe bağlı `Idempotency-Key` ayrı tablo tutmaz: satır kimliği anahtar özeti + uç + istek kimliğinden türetilir ve çevrimdışı kuyruğun "aynı kimlik tek kayıt" yolu kullanılır.
-  - Arayüz Ayarlar > AI > Bağlantılar'dadır (Google Takvim'in yanında; takvim kapalıyken bölüm yalnız bu satırla görünür).
+  - Arayüz Ayarlar > AI > Bağlantılar'dadır (Google Takvim ve hava durumu satırlarından sonra).
   - Kapatma yolları iki kademelidir: `NEXT_PUBLIC_PUSH_DISABLED=1` worker'ı ve önbellekleri tamamen kaldırır; `NEXT_PUBLIC_OFFLINE_DISABLED=1` yalnız önbelleği ve paylaşım yakalamayı kapatır, bildirimler sürer.
 - 2026-10-22: `theme-color` sistem temasını değil uygulamanın görünüm ayarını izler; ilk boyama betiği geçerli temaya göre ekler ve günceller. Media sorgulu çift yalnız JS'siz yedektir.
 - 2026-10-22: iOS `statusBarStyle` `default` kalır. `black-translucent` modunda durum çubuğu ikonları her zaman beyaz çizilir ve açık temada okunmaz.

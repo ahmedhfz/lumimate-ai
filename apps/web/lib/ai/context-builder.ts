@@ -438,6 +438,9 @@ const LEDGER_STATUS: Record<ActionStatus, string> = {
   undo_failed: "geri alınamadı (uygulanmış durumda)",
 };
 
+/** Hazırlanmış taslak (bağlantı kartı): gönderilip gönderilmediğini bilemeyiz; gönderen kullanıcıdır. */
+const CLIENT_LINK_LEDGER_STATUS = "taslak hazırlandı (Lumi göndermedi; kullanıcı WhatsApp'ta kendisi gönderir)";
+
 /**
  * Bu sohbetin son 10 eylemi, eskiden yeniye, güncel durumlarıyla (onay, ret, geri alma sonradan uç noktadan gelir; model
  * önceki turda ne olduğunu buradan bilir). Okunamazsa null (bölüm atlanır). Ham DB hatası loglanmaz, yalnız kodu.
@@ -468,8 +471,10 @@ export async function buildActionLedger(params: {
         const row = parseToolCallRow(item);
         if (!row) return [];
         const view = toActionView(row, now);
+        // Taslak kartı (WhatsApp) sunucuda bir şey yapmadı: "uygulandı" denirse model sonraki turda "gönderdim" diyebilir.
+        const drafted = view.clientLink && view.status === "applied" ? CLIENT_LINK_LEDGER_STATUS : null;
         const applied = view.status === "applied" && view.risk === "approval" ? "onaylandı ve uygulandı" : null;
-        return [{ tool: view.tool, title: view.title, status: applied ?? LEDGER_STATUS[view.status] }];
+        return [{ tool: view.tool, title: view.title, status: drafted ?? applied ?? LEDGER_STATUS[view.status] }];
       })
       .reverse();
   } catch {

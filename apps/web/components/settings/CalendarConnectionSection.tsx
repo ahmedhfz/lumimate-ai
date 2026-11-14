@@ -1,20 +1,19 @@
 "use client";
 
-import { useCallback, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useId, useRef, useState, type RefObject } from "react";
 import { SolarIcon } from "@/components/icons/solar";
 import { Button, ErrorNotice, useRetry } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import { CalendarConnectSheet } from "./CalendarConnectSheet";
 import { CalendarDisconnectSheet } from "./CalendarDisconnectSheet";
-import { calendarRowView, calendarServiceName, googlePermissionsUrl, type CalendarConnection } from "./calendar-connection-model";
-import { SettingsSection } from "./settings-ui";
+import { calendarRowView, calendarServiceName, googlePermissionsUrl, type CalendarConnection as CalendarConnectionState } from "./calendar-connection-model";
 import { useCalendarReturnNotice, type CalendarConnectionApi } from "./use-calendar-connection";
 import styles from "./settings.module.css";
 
-// Ayarlar → AI → Bağlantılar: Google Takvim satırı (ikon, ad + durum, eylem düğmesi) ve altında bölümün diğer satırları
-// (children: ana ekran kısayolları). Takvim özelliği kapalıysa takvim satırı hiç gösterilmez (backend'i olmayan kontrol
-// yok); başka satır da yoksa bölüm gizlenir. Yüklenirken satır iskeleti, okunamazsa kompakt hata notu ("Tekrar dene")
-// görünür (AI tercihleri ile aynı desen). "Bağla" önce kısa bilgilendirme panelini açar; "Bağlantıyı kes" onay ister.
+// Ayarlar → AI → Bağlantılar: Google Takvim satırı (ikon, ad + durum, eylem düğmesi). Özellik kapalıysa satır hiç
+// gösterilmez (backend'i olmayan kontrol yok; bölümde hava durumu satırı kalır). Yüklenirken satır iskeleti, okunamazsa
+// kompakt hata notu ("Tekrar dene") görünür (AI tercihleri ile aynı desen). "Bağla" önce kısa bilgilendirme panelini
+// açar; "Bağlantıyı kes" onay ister.
 // "Yeniden bağlanmalı" durumunda "Yeniden bağla"nın yanında ikincil, sakin "Bağlantıyı kaldır" metin düğmesi kaydı
 // tamamen kaldırmak için aynı onay panelini açar. OAuth dönüşündeki ?calendar= sonucu bir kez toast olarak gösterilir.
 
@@ -44,7 +43,7 @@ function CalendarRow({
   actionRef,
   onAction,
 }: {
-  connection: CalendarConnection;
+  connection: CalendarConnectionState;
   actionRef: RefObject<HTMLButtonElement | null>;
   onAction: (sheet: Exclude<OpenSheet, null>) => void;
 }) {
@@ -121,16 +120,8 @@ function RevokeNote() {
   );
 }
 
-export function CalendarConnectionSection({
-  calendar,
-  delay = 0,
-  children,
-}: {
-  calendar: CalendarConnectionApi;
-  delay?: number;
-  /** Bölümün diğer bağlantı satırları (ör. ana ekran kısayolları); takvim kapalıyken bölüm yalnız bunlarla görünür. */
-  children?: ReactNode;
-}) {
+/** Google Takvim satırları (ve panelleri); "Bağlantılar" bölümünün içinde çizilir (ConnectionsSection). */
+export function CalendarConnection({ calendar }: { calendar: CalendarConnectionApi }) {
   const { status, connection, revokeFailed, reload, connect, disconnect } = calendar;
   const { retrying, retry } = useRetry(reload);
   const [sheet, setSheet] = useState<OpenSheet>(null);
@@ -140,14 +131,14 @@ export function CalendarConnectionSection({
 
   useCalendarReturnNotice(openConnect);
 
-  const calendarHidden = status === "ready" && !connection?.enabled;
+  const hidden = status === "ready" && !connection?.enabled;
   const showError = status === "error" || (retrying && status === "loading");
 
   return (
     <>
-      {calendarHidden && !children ? null : (
-        <SettingsSection id="settings-ai-connections" title="Bağlantılar" delay={delay}>
-          {calendarHidden ? null : showError ? (
+      {hidden ? null : (
+        <>
+          {showError ? (
             <ErrorNotice
               compact
               surface="none"
@@ -161,12 +152,11 @@ export function CalendarConnectionSection({
           ) : (
             <CalendarRowSkeleton />
           )}
-          {revokeFailed && !showError && !calendarHidden ? <RevokeNote /> : null}
-          {children}
-        </SettingsSection>
+          {revokeFailed && !showError ? <RevokeNote /> : null}
+        </>
       )}
 
-      {/* Paneller bölümden bağımsız bağlıdır: bölüm gizlense de (ör. özellik kapandı) açık panel kapanış geçişini oynar. */}
+      {/* Paneller satırdan bağımsız bağlıdır: satır gizlense de (ör. özellik kapandı) açık panel kapanış geçişini oynar. */}
       <CalendarConnectSheet open={sheet === "connect"} onClose={closeSheet} connect={connect} returnFocusFallbackRef={actionRef} />
       <CalendarDisconnectSheet
         open={sheet === "disconnect"}

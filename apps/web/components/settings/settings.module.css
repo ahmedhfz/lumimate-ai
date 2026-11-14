@@ -315,6 +315,60 @@
   padding-top: 0;
 }
 
+/* Hava durumu verisinin kaynağı ve lisansı (CC BY 4.0 atfı): satırın ve şehir panelinin altında küçük, sakin metin.
+   Bağlantılar altı çizili mürekkep rengindedir; görsel küçük kalır, vuruş alanı ::after ile 44 px'e büyür. */
+.sources {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+
+.sourceLink {
+  position: relative;
+  color: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ink2) 45%, transparent);
+  text-underline-offset: 2px;
+  white-space: nowrap;
+  border-radius: 4px;
+}
+
+.sourceLink::after {
+  content: "";
+  position: absolute;
+  inset: -14px -4px;
+}
+
+.sourceLink:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sourceLink:hover {
+    color: var(--ink);
+  }
+}
+
+/* Şehir paneli: arama sonuçları (tercih seçenekleriyle aynı .opt satırı; seçili şehir tikli). */
+.placeList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.placeList + .sources,
+.placeList ~ .sources {
+  margin-top: 14px;
+}
+
 /* Kayıtlı bilgi chip'i: uzun metin tek satırda kısalır. */
 .memChip {
   display: inline-block;

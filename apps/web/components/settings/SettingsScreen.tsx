@@ -15,6 +15,7 @@ import { aiTabQueryValue, normalizeSettingsTab, type PreferenceKey, type Setting
 import { useCalendarConnection } from "./use-calendar-connection";
 import { usePersonalApiKeys } from "./use-personal-api-keys";
 import { useMemories, usePreferences } from "./use-settings-data";
+import { useWeatherLocation } from "./use-weather-location";
 
 // Ayarlar ekranı: Genel | AI sekmeleri (URL ?tab=), paneller (profil, kayıtlı bilgiler, AI tercihi, çıkış).
 // Düzen: her genişlikte tek kolon; geniş ekranda içerik en fazla 720 px (ayar satırları uzayıp dağılmasın).
@@ -57,6 +58,7 @@ export function SettingsScreen() {
   const memories = useMemories(tab === "ai");
   const preferences = usePreferences(tab === "ai");
   const calendar = useCalendarConnection(tab === "ai");
+  const weather = useWeatherLocation(tab === "ai");
   const personalApi = usePersonalApiKeys(tab === "ai");
 
   useEffect(() => () => window.clearTimeout(personalTimer.current), []);
@@ -139,6 +141,7 @@ export function SettingsScreen() {
               memories={memories}
               preferences={preferences}
               calendar={calendar}
+              weather={weather}
               personalApi={personalApi}
               onOpenMemory={(focusAdd = false) => {
                 setMemoryFocusAdd(focusAdd);

@@ -59,7 +59,7 @@ LumiMate AI, generic chatbot değil; kullanıcının gününü sadeleştiren, co
 - `ai_logs` product-level AI sinyali içindir.
 - Sentry runtime exception içindir.
 - Raw prompt, raw context, raw user message, raw memory content, araç argümanı/sonucu, takvim metni ve secret loglanmaz.
-- Prompt version değişirse `TODAY_ASSISTANT_PROMPT_VERSION` güncellenir (2026-11-11: `today-assistant-v4.0`).
+- Prompt version değişirse `TODAY_ASSISTANT_PROMPT_VERSION` güncellenir (2026-11-11: `today-assistant-v4.0`; güncel: `today-assistant-v4.2`, `AI_OBSERVABILITY.md`).
 
 ## Evaluation
 
