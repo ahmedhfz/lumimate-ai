@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { isOnboardingAnswers } from "@lumimate/shared";
 import { mapPreferenceRow } from "@/lib/onboarding/preferences";
+import { rejectCrossOriginRequest } from "@/lib/security/same-origin";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/supabase/session-user";
+
+// AI tercihleri. GET okur; PATCH çerezli oturumla yazar: gövde ve oturumdan sonra, RPC'den önce aynı köken istenir
+// (yoksa 403).
 
 function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
@@ -63,6 +67,9 @@ export async function PATCH(request: Request) {
   if (!user) {
     return errorResponse("Oturum bulunamadı.", 401);
   }
+
+  const crossOrigin = rejectCrossOriginRequest(request);
+  if (crossOrigin) return crossOrigin;
 
   const { error } = await supabase.rpc("update_user_preferences", {
     p_ai_tone: preferences.aiTone,

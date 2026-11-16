@@ -7,11 +7,13 @@ import {
   getThreadDateKey,
   renameChatThread,
 } from "@/lib/ai/chat-threads";
+import { rejectCrossOriginRequest } from "@/lib/security/same-origin";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/supabase/session-user";
 
 // Sohbet listesi yönetimi. POST boş sohbet açar (web istemcisi artık sohbeti ilk mesajda /api/ai/chat ile açar; uç geriye
 // uyumluluk için kalır). PATCH yeniden adlandırır, DELETE siler. Satır sahipliği user_id filtresi ve RLS ile korunur.
+// Üçü de çerezli oturumla yazar: oturumdan sonra, gövde ve yazmadan önce aynı köken istenir (yoksa 403).
 
 function isAuthSessionMissingError(error: unknown) {
   if (!(error instanceof Error)) {
@@ -47,6 +49,9 @@ export async function POST(request: Request) {
     return errorResponse("Oturum bulunamadı.", 401);
   }
 
+  const crossOrigin = rejectCrossOriginRequest(request);
+  if (crossOrigin) return crossOrigin;
+
   const body = await request.json().catch(() => null);
   const dateKey = getThreadDateKey(body?.date);
   const { thread, error } = await createChatThread(supabase, user.id, dateKey);
@@ -65,6 +70,9 @@ export async function PATCH(request: Request) {
   if (!user) {
     return errorResponse("Oturum bulunamadı.", 401);
   }
+
+  const crossOrigin = rejectCrossOriginRequest(request);
+  if (crossOrigin) return crossOrigin;
 
   const body = await request.json().catch(() => null);
   const threadId = cleanThreadId(body?.threadId);
@@ -98,6 +106,9 @@ export async function DELETE(request: Request) {
   if (!user) {
     return errorResponse("Oturum bulunamadı.", 401);
   }
+
+  const crossOrigin = rejectCrossOriginRequest(request);
+  if (crossOrigin) return crossOrigin;
 
   const threadId = cleanThreadId(new URL(request.url).searchParams.get("threadId"));
 

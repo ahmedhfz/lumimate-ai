@@ -7,6 +7,8 @@ import { NextResponse } from "next/server";
  * değiştiremez); `allowedOrigins` ile env'den gelen kanonik köken de eklenebilir.
  *
  * Yalnız çerezli oturumla yetkilendirilen POST/PATCH/DELETE route'larında kullanın; GET durum değiştirmemelidir.
+ * Hangi route'un denetlendiği ve hangisinin neden muaf olduğu `tests/unit/same-origin-routes.test.mjs` envanterindedir;
+ * yeni route o tabloya eklenmeden test kırılır.
  */
 export function isSameOriginRequest(request: Request, allowedOrigins: readonly string[] = []): boolean {
   const origin = request.headers.get("origin");

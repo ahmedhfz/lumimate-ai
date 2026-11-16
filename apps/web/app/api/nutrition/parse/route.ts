@@ -12,6 +12,7 @@ import { NUTRITION_MEAL_PROMPT_VERSION, parseMealText, type MealParseResult } fr
 import { NUTRITION_PLATE_PROMPT_VERSION, parsePlatePhoto } from "@/lib/ai/nutrition/plate-parser";
 import { MAX_NUTRITION_REQUEST_BYTES, resolveMealParseDay, validateNutritionParseBody } from "@/lib/ai/nutrition/request-body";
 import { getReferenceIndex } from "@/lib/nutrition-reference/dataset";
+import { rejectCrossOriginRequest } from "@/lib/security/same-origin";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/supabase/session-user";
 
@@ -112,6 +113,11 @@ export async function POST(request: Request) {
   if (!user) {
     return errorResponse("Oturum bulunamadı.", 401);
   }
+
+  // Kotayı tüketen ve sağlayıcıyı (ücretli) çağıran uç: CSRF'e karşı istek uygulamanın kendi kökeninden gelmeli.
+  // Oturumdan sonra (/api/ai/chat ile aynı sıra); gövde, log, bağlam, kota ve sağlayıcıdan önce: 403 `{ error }`.
+  const crossOrigin = rejectCrossOriginRequest(request);
+  if (crossOrigin) return crossOrigin;
 
   const body = await request.json().catch(() => null);
   const validation = validateNutritionParseBody(body);
