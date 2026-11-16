@@ -84,11 +84,17 @@ function parseSupabase({ user = USER, usage = allowedUsage, day = nutritionDay, 
   });
 }
 
+/** Uygulamanın kendi kökeni: tarayıcı fetch'i POST'ta Origin gönderir. `{ Origin: undefined }` başlığı hiç göndermez. */
+const ORIGIN = "http://localhost";
+
 function post(body, headers = {}) {
+  const allHeaders = Object.fromEntries(
+    Object.entries({ "Content-Type": "application/json", Origin: ORIGIN, ...headers }).filter(([, value]) => value !== undefined),
+  );
   return parseRoute.POST(
     new Request("http://localhost/api/nutrition/parse", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
+      headers: allHeaders,
       body: JSON.stringify(body),
     }),
   );
@@ -110,6 +116,43 @@ test("parse: oturum yoksa 401, AI ve kota çağrılmaz", async () => {
   assert.equal(response.status, 401);
   assert.deepEqual(rpcNames(calls), []);
   assert.equal(requests.length, 0);
+});
+
+test("parse: köken doğrulanamazsa 403 (başka site, Origin yok, 'null'); log, bağlam, kota ve AI'a gidilmez", async () => {
+  for (const origin of ["https://evil.example", "http://localhost:3000", undefined, "null"]) {
+    for (const body of [
+      { kind: "meal", text: "2 yumurta" },
+      { kind: "plate", image: { media_type: "image/png", data: PNG_BASE64 } },
+      { kind: "label", image: { media_type: "image/png", data: PNG_BASE64 } },
+      { kind: "meal", text: "" },
+    ]) {
+      const calls = parseSupabase();
+      const requests = claude({ items: [mealItem()], notes: null });
+      const response = await post(body, { Origin: origin });
+      const label = `${origin} ${body.kind}`;
+
+      assert.equal(response.status, 403, label);
+      assert.deepEqual(await response.json(), { error: "İstek kaynağı doğrulanamadı." }, label);
+      assert.equal(response.headers.get("cache-control"), "no-store", label);
+      // Oturum okunur (401 önce gelir); ai_logs, bağlam, porsiyon ve kota (consume_ai_daily_usage) dahil hiçbir yere gidilmez.
+      assert.deepEqual(calls, [], label);
+      assert.equal(requests.length, 0, label);
+    }
+  }
+
+  parseSupabase({ user: null });
+  assert.equal((await post({ kind: "meal", text: "yumurta" }, { Origin: "https://evil.example" })).status, 401);
+});
+
+test("parse: Vercel önizleme ya da yerel ağ adresinde Origin, Host başlığıyla eşleşince kabul edilir", async () => {
+  // next start: request.url localhost görünür; tarayıcı siteye başka host'la girmiştir.
+  parseSupabase();
+  claude({ items: [mealItem()], notes: null });
+  const response = await post(
+    { kind: "meal", text: "2 yumurta" },
+    { Origin: "https://lumimate-git-ozellik.vercel.app", "X-Forwarded-Host": "lumimate-git-ozellik.vercel.app" },
+  );
+  assert.equal(response.status, 200);
 });
 
 test("parse: büyük gövde JSON okunmadan 413 döner", async () => {

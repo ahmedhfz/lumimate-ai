@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { createUserMemory, listUserMemories, softDeleteUserMemory, updateUserMemory } from "@/lib/ai/memory-service";
 import type { UserMemoryType } from "@/lib/ai/memory-builder";
+import { rejectCrossOriginRequest } from "@/lib/security/same-origin";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/supabase/session-user";
+
+// Kullanıcının kayıtlı bilgileri (Ayarlar > AI). GET okur; POST/PATCH/DELETE çerezli oturumla yazar: oturumdan sonra,
+// yazmadan önce aynı köken istenir (yoksa 403).
 
 const MEMORY_TYPES = new Set<UserMemoryType>([
   "preference",
@@ -63,6 +67,9 @@ export async function POST(request: Request) {
     return errorResponse("Oturum bulunamadı.", 401);
   }
 
+  const crossOrigin = rejectCrossOriginRequest(request);
+  if (crossOrigin) return crossOrigin;
+
   const result = await createUserMemory({
     supabase,
     userId: user.id,
@@ -90,6 +97,9 @@ export async function PATCH(request: Request) {
   if (!user) {
     return errorResponse("Oturum bulunamadı.", 401);
   }
+
+  const crossOrigin = rejectCrossOriginRequest(request);
+  if (crossOrigin) return crossOrigin;
 
   if (typeof body !== "object" || body === null) {
     return errorResponse("İstek gövdesi geçersiz.", 400);
@@ -134,6 +144,9 @@ export async function DELETE(request: Request) {
   if (!user) {
     return errorResponse("Oturum bulunamadı.", 401);
   }
+
+  const crossOrigin = rejectCrossOriginRequest(request);
+  if (crossOrigin) return crossOrigin;
 
   const memoryId = new URL(request.url).searchParams.get("id") ?? "";
   const result = await softDeleteUserMemory(supabase, user.id, memoryId);

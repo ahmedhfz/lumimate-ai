@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
+import { rejectCrossOriginRequest } from "@/lib/security/same-origin";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/supabase/session-user";
+
+// Ürün olayları. Çerezli oturumla yazar: gövde ve oturumdan sonra, RPC'den önce aynı köken istenir (yoksa 403).
 
 // İstemcinin bildirebileceği türler; track_product_event RPC'sinin kabul ettiği türlerin alt kümesidir.
 const allowedEvents = new Set([
@@ -103,6 +106,9 @@ export async function POST(request: Request) {
   if (userError || !user) {
     return errorResponse("Oturum bulunamadı.", 401);
   }
+
+  const crossOrigin = rejectCrossOriginRequest(request);
+  if (crossOrigin) return crossOrigin;
 
   const { error } = await supabase.rpc("track_product_event", {
     p_event_type: eventType,
