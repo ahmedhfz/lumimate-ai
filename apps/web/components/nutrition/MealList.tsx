@@ -29,7 +29,7 @@ const METHODS: { method: MealAddMethod; label: string; ariaLabel: string; icon: 
   // Erişilebilir ad görünür kelimeyle başlar (sesli komutla "Söyle"ye basılabilsin).
   { method: "voice", label: "Söyle", ariaLabel: "Söyle: sesle ekle", icon: "microphone", tone: "rose" },
   { method: "type", label: "Yaz", ariaLabel: "Yazarak ekle", icon: "pen", tone: "help" },
-  { method: "saved", label: "Kayıtlı", ariaLabel: "Kayıtlı öğünlerden ekle", icon: "bookmark", tone: "warn" },
+  { method: "saved", label: "Kayıtlı", ariaLabel: "Kayıtlı öğün, tarif ya da üründen ekle", icon: "bookmark", tone: "warn" },
 ];
 
 // "Öğün ekle" yöntemleri: zeminde dört yuvarlak cam düğme (kart ya da şerit değil), altında adı; her biri paneli o

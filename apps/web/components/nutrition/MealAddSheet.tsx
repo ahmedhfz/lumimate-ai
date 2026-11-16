@@ -55,10 +55,12 @@ import {
   type LibraryFoodRecord,
 } from "@/lib/features/nutrition/services/client";
 import { fromRecipe, type RecipeRecord, type RecipeSnapshot } from "@/lib/features/nutrition/recipes";
+import { fromSavedMeal, type SavedMealRecord } from "@/lib/features/nutrition/saved-meals";
 import { fetchFatPreferences } from "@/lib/features/nutrition/services/fat-preferences";
 import { requestMealParse } from "@/lib/features/nutrition/services/parse";
 import { fetchRecentMealRows, RECENT_MEAL_ROW_LIMIT } from "@/lib/features/nutrition/services/recent-meals";
 import { fetchRecipes, saveRecipe } from "@/lib/features/nutrition/services/recipes";
+import { deleteSavedMeal, fetchSavedMeals, saveSavedMeal } from "@/lib/features/nutrition/services/saved-meals";
 import { requestBarcodeLookup, requestFoodSearch } from "@/lib/features/nutrition/services/search";
 import { addedMessage, daysBeforeToday, formatInteger, formatMacroLine } from "@/lib/features/nutrition/view-model";
 import { fitTextareaFallback } from "@/lib/field-sizing";
@@ -72,7 +74,7 @@ import { MealCamera, type CameraAddition, type CameraMode } from "./MealCamera";
 import { MealComposeList } from "./MealComposeList";
 import { ComposeSlotPicker, LumiNote, StepError } from "./MealAddSteps";
 import { RecipeSheet } from "./RecipeSheet";
-import { RecipesSection } from "./SavedLists";
+import { RecipesSection, savedMealComboId, SavedMealsSection } from "./SavedLists";
 import { useSpeechCapture } from "./use-voice-input";
 import styles from "./nutrition.module.css";
 
@@ -189,6 +191,9 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   const [fatPreferences, setFatPreferences] = useState<ReadonlyMap<string, MealFatLevel>>(() => new Map());
   // Ev yemeği tarifleri ve tarif paneli (açıkken öğün paneli gizlenir; kapanınca taslakla geri gelir).
   const [recipes, setRecipes] = useState<RecipeRecord[]>([]);
+  // Kayıtlı öğünler (öğün detayından adlandırılıp kaydedilenler): tek dokunuşla bütün kalemleri taslağa ekler.
+  const [savedMeals, setSavedMeals] = useState<SavedMealRecord[]>([]);
+  const [savedMealError, setSavedMealError] = useState("");
   const [recipeEditor, setRecipeEditor] = useState<{ open: boolean; recipe: RecipeRecord | null }>({ open: false, recipe: null });
   const [showAllSaved, setShowAllSaved] = useState(false);
   // "Paketli ürünler" düzenleme kipi: satırlar eklemez, her satırda sil düğmesi çıkar (yanlışlıkla silme olmasın).
@@ -293,6 +298,9 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     });
     void fetchRecipes(supabase).then((result) => {
       if (!cancelled && result.status === "ready") setRecipes(result.data);
+    });
+    void fetchSavedMeals(supabase).then((result) => {
+      if (!cancelled && result.status === "ready") setSavedMeals(result.data);
     });
     void Promise.all([fetchLibraryFoods(supabase, SAVED_LIMIT), fetchRecentMealRows(supabase)]).then(([library, recent]) => {
       if (cancelled) return;
@@ -671,6 +679,43 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   // Yağ sorusunun cevabı: kalemin kalorisi ve yağı hemen değişir (satır, toplam ve kaydet düğmesi).
   const chooseFatLevel = (key: string, level: MealFatLevel) =>
     setItems((current) => current.map((item) => (item.key === key ? withFatLevel(item, level) : item)));
+
+  // ---------- Kayıtlı öğünler ----------
+  // Satır öğünün bütün kalemlerini aynı miktarlarla seçili öğüne ekler; ikinci dokunuş çıkarır ("Son öğünler" gibi).
+  const toggleSavedMeal = (meal: SavedMealRecord) => {
+    const comboId = savedMealComboId(meal.id);
+    const present = (combos[comboId] ?? []).filter((key) => items.some((item) => item.key === key));
+    if (present.length > 0) {
+      removeItems(present);
+      return;
+    }
+    const added = fromSavedMeal(meal, nextKey);
+    appendItems(added);
+    setCombos((current) => ({ ...current, [comboId]: added.map((item) => item.key) }));
+  };
+
+  // Silme hemen yazılır (satır kalkar); hata olursa satır geri gelir. "Geri al" aynı ad ve kalemlerle yeniden kaydeder.
+  const removeSavedMeal = async (meal: SavedMealRecord) => {
+    const index = savedMeals.findIndex((item) => item.id === meal.id);
+    if (index < 0) return;
+    setSavedMealError("");
+    setSavedMeals((current) => current.filter((item) => item.id !== meal.id));
+    const result = await deleteSavedMeal(createClient(), meal.id);
+    if (!result.ok) {
+      setSavedMeals((current) => [...current.slice(0, index), meal, ...current.slice(index)]);
+      setSavedMealError(result.error);
+      return;
+    }
+    showToast({
+      text: `${meal.name} kayıtlı öğünlerden silindi`,
+      kind: "delete",
+      onUndo: () =>
+        void saveSavedMeal(createClient(), { id: null, name: meal.name, items: meal.items }).then((restored) => {
+          if (restored.ok) setSavedMeals((current) => [...current.slice(0, index), restored.data, ...current.slice(index)]);
+          else showToast({ text: restored.error, kind: "info" });
+        }),
+    });
+  };
 
   // ---------- Ev yemeği tarifleri ----------
   // Tarif kütüphane kalemidir (`lib:` kaynağı): listeden ya da aramadan eklenmesi aynı kalemi işaretler.
@@ -1170,6 +1215,10 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
               deleteButtonsRef={savedDeleteButtonsRef}
               onToggleEditing={toggleSavedEditing}
               onDeleteSaved={(food) => void deleteSaved(food)}
+              savedMeals={savedMeals}
+              savedMealError={savedMealError}
+              onToggleSavedMeal={toggleSavedMeal}
+              onDeleteSavedMeal={(meal) => void removeSavedMeal(meal)}
               recipes={recipes}
               onToggleRecipe={toggleRecipe}
               onRecipeGrams={(key, grams) => setGrams(key, String(grams))}
@@ -1291,6 +1340,11 @@ type HomeSuggestionsProps = {
   deleteButtonsRef: RefObject<Map<string, HTMLButtonElement>>;
   onToggleEditing: () => void;
   onDeleteSaved: (food: LibraryFoodRecord) => void;
+  /** Kayıtlı öğünler: satır bütün kalemleri ekler, "Düzenle" kipi siler. */
+  savedMeals: SavedMealRecord[];
+  savedMealError: string;
+  onToggleSavedMeal: (meal: SavedMealRecord) => void;
+  onDeleteSavedMeal: (meal: SavedMealRecord) => void;
   /** Ev yemeği tarifleri: satır kendi birimiyle ekler, "Düzenle" kipi tarif panelini açar. */
   recipes: RecipeRecord[];
   onToggleRecipe: (recipe: RecipeRecord) => void;
@@ -1329,6 +1383,10 @@ function HomeSuggestions({
   deleteButtonsRef,
   onToggleEditing,
   onDeleteSaved,
+  savedMeals,
+  savedMealError,
+  onToggleSavedMeal,
+  onDeleteSavedMeal,
   recipes,
   onToggleRecipe,
   onRecipeGrams,
@@ -1391,8 +1449,16 @@ function HomeSuggestions({
         </>
       ) : null}
 
-      {/* Kayıtlılar: ev yemeği tarifleri. "Kayıtlı" kartıyla açılınca buraya kaydırılır. */}
+      {/* Kayıtlılar: kayıtlı öğünler ve ev yemeği tarifleri. "Kayıtlı" kartıyla açılınca buraya kaydırılır. */}
       <div ref={savedRef} className="scroll-mt-4">
+        <SavedMealsSection
+          meals={savedMeals}
+          combos={combos}
+          items={items}
+          onToggle={onToggleSavedMeal}
+          onDelete={onDeleteSavedMeal}
+          error={savedMealError}
+        />
         <RecipesSection
           recipes={recipes}
           sources={sources}
