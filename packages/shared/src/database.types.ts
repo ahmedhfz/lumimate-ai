@@ -1910,6 +1910,20 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      calendar_feed_events: {
+        Args: { p_token: string }
+        Returns: {
+          task_completed_at: string | null
+          task_created_at: string
+          task_date: string
+          task_end: string | null
+          task_id: string
+          task_start: string | null
+          task_status: string
+          task_title: string
+          task_updated_at: string
+        }[]
+      }
       claim_push_deliveries: {
         Args: { p_limit?: number; p_secret: string }
         Returns: {
@@ -1936,6 +1950,15 @@ export type Database = {
         Returns: Json
       }
       consume_ai_daily_usage: { Args: never; Returns: Json }
+      create_calendar_feed: {
+        Args: never
+        Returns: {
+          created_at: string
+          replaced: boolean
+          token: string
+          token_prefix: string
+        }[]
+      }
       create_personal_api_key: {
         Args: { p_name: string }
         Returns: {
@@ -1994,6 +2017,7 @@ export type Database = {
         }
         Returns: string
       }
+      delete_calendar_feed: { Args: never; Returns: boolean }
       delete_food: { Args: { p_food_id: string }; Returns: undefined }
       delete_google_calendar_connection: { Args: never; Returns: boolean }
       delete_meal_entry: { Args: { p_entry_id: string }; Returns: undefined }
@@ -2014,6 +2038,14 @@ export type Database = {
         Returns: number
       }
       get_ai_usage: { Args: never; Returns: Json }
+      get_calendar_feed: {
+        Args: never
+        Returns: {
+          created_at: string
+          last_fetched_at: string | null
+          token_prefix: string
+        }[]
+      }
       get_google_calendar_credentials: { Args: never; Returns: Json }
       get_google_calendar_status: { Args: never; Returns: Json }
       get_notification_preferences: {
