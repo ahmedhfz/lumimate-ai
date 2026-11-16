@@ -193,12 +193,15 @@ export function buildReferenceIndex(rows: readonly ReferenceRow[]): ReferenceInd
  * Önce adın kendisi, kısa ve sorgunun ilk sözcüğüyle başlayan adlar gelir; sade pişmiş biçimler hafif öne alınır. Çiğ
  * yenmeyen ya da pişince kalorisi çok değişen gıdanın çiğ hâli (`rawDemoted`) sorguda "çiğ" yoksa takma ad tam tutsa da
  * pişmiş kardeşlerinin arkasına düşer. Türkçe adı olmayan gıdalar aramada görünmez.
+ *
+ * `preferRaw` (tarif malzemesi araması): malzeme pişmeden tartılır; sorguda "çiğ" yazılmış gibi davranılır ve çiğ hâl
+ * pişmiş kardeşinin önüne geçer ("pirinç" → "Pirinç, beyaz, çiğ", "kıyma" → çiğ dana kıyma).
  */
-export function searchReference(index: ReferenceIndex, query: string, limit = 8): ReferenceFood[] {
+export function searchReference(index: ReferenceIndex, query: string, limit = 8, { preferRaw = false }: { preferRaw?: boolean } = {}): ReferenceFood[] {
   const queryTokens = tokens(query);
   if (queryTokens.length === 0) return [];
   const folded = queryTokens.join(" ");
-  const wantsRaw = queryTokens.includes(RAW_TOKEN);
+  const wantsRaw = preferRaw || queryTokens.includes(RAW_TOKEN);
   const scored: { food: ReferenceFood; score: number }[] = [];
 
   for (const entry of index.foods) {
@@ -212,7 +215,11 @@ export function searchReference(index: ReferenceIndex, query: string, limit = 8)
     if (exact && !demoted) score += 6;
     else if (!exact && !wantsRaw && entry.familyPhrases.includes(folded)) score += 5.5;
     if (demoted) score -= 0.5;
-    if (entry.commonCooked) score += 0.3;
+    if (preferRaw) {
+      if (entry.rawDemoted) score += 0.6;
+    } else if (entry.commonCooked) {
+      score += 0.3;
+    }
     // "Pirinç, beyaz, çiğ" gibi temel gıda (ilk virgül bölümü sorgunun kendisi) "Pirinç cipsi" gibi bileşik addan önce.
     if (entry.trHead === folded) score += 4;
     if (entry.trName[0] === queryTokens[0]) score += 1;

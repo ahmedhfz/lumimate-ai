@@ -45,7 +45,15 @@ export type ComposeItem = {
    * Seçim kalemin kcal ve yağına uygulanır, kayda fat_level olarak yazılır.
    */
   fat: ComposeFat | null;
+  /**
+   * Kendi birimiyle eklenen ev yemeği tarifi ("1,5 kepçe"): miktar porsiyon sayısıdır, değerler bir porsiyonun
+   * değerleriyle çarpılır. Porsiyonun gramı biliniyorsa (pişmiş ağırlık verildiyse) kayda gram da yazılır. Diğer
+   * kalemlerde null.
+   */
+  portion: ComposePortion | null;
 };
+
+export type ComposePortion = { unit: string; count: number; perUnit: Per100Values; gramsPerUnit: number | null };
 
 export type QuickPortion = { label: string; grams: number };
 
@@ -62,9 +70,23 @@ const BASE_ITEM = {
   barcode: null,
   portions: [],
   fat: null,
+  portion: null,
 } satisfies Partial<ComposeItem>;
 
+/** Kaynağa özel olmayan varsayılan alanlar (tarif modülünün ön ayarlı yağ kalemi gibi yeni kalem türleri için). */
+export const BASE_COMPOSE_ITEM = BASE_ITEM;
+
 const round1 = (value: number) => Math.round(value * 10) / 10;
+
+/** Bir birimin değerleri × miktar (kalori tam sayı, makrolar 0,1). */
+function scaleValues(values: Per100Values, factor: number): Per100Values {
+  return {
+    kcal: Math.round(values.kcal * factor),
+    protein_g: round1(values.protein_g * factor),
+    carbs_g: round1(values.carbs_g * factor),
+    fat_g: round1(values.fat_g * factor),
+  };
+}
 
 function per100From(totals: Per100Values, grams: number): Per100Values {
   const factor = 100 / grams;
@@ -195,9 +217,78 @@ export function fromReferenceHit(hit: ReferenceHit, key: string): ComposeItem {
   };
 }
 
+/** Ev yemeği tarifinin gramla eklenen varsayılan miktarı (yalnız pişmiş ağırlığı verilen tarif): tipik bir tabak. */
+export const RECIPE_DEFAULT_GRAMS = 250;
+const RECIPE_GRAM_STEPS = [150, 200, 250, 300];
+
+/**
+ * Ev yemeği tarifinden taslak kalem. Porsiyon sayısı verilen tarif kendi birimiyle 1 porsiyon eklenir ("1 kepçe");
+ * değerler bir porsiyonundur. Yalnız pişmiş ağırlığı verilen tarifin değerleri 100 g içindir: 250 g eklenir, hızlı
+ * miktarlar gramdır.
+ */
+export function fromRecipeFood(
+  recipe: { id: string; name: string; unit: string | null; values: Per100Values; servingGrams: number | null },
+  key: string,
+): ComposeItem {
+  if (recipe.unit) {
+    return {
+      ...BASE_ITEM,
+      key,
+      name: recipe.name,
+      grams: null,
+      unit: "g",
+      per100: null,
+      libraryFoodId: recipe.id,
+      source: "library",
+      portion: { unit: recipe.unit, count: 1, perUnit: recipe.values, gramsPerUnit: recipe.servingGrams },
+    };
+  }
+  return {
+    ...BASE_ITEM,
+    key,
+    name: recipe.name,
+    grams: RECIPE_DEFAULT_GRAMS,
+    unit: "g",
+    per100: recipe.values,
+    libraryFoodId: recipe.id,
+    source: "library",
+    portions: RECIPE_GRAM_STEPS.map((grams) => ({ label: `${grams} g`, grams })),
+  };
+}
+
+/** Porsiyonlu kalemin hızlı miktarları (½, 1, 1½, 2). */
+export const PORTION_COUNT_STEPS = [0.5, 1, 1.5, 2];
+
+/** "0,5" → "½", "1,5" → "1½"; diğerleri en çok iki ondalıkla. */
+export function formatPortionCount(count: number) {
+  const whole = Math.floor(count);
+  const rest = Math.round((count - whole) * 100) / 100;
+  if (rest === 0.5) return whole === 0 ? "½" : `${whole}½`;
+  return count.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+}
+
+/** Porsiyon kutusunun metni: "1", "1,5", "½"; boş ya da geçersizse null. 0,25 ile 50 porsiyon arası. */
+export function parsePortionCount(text: string): number | null {
+  const clean = text.trim().replace(",", ".").replace(/^(\d*)½$/, (_, whole: string) => String(Number(whole || 0) + 0.5));
+  if (!/^\d+(\.\d+)?$/.test(clean)) return null;
+  const value = Math.round(Number(clean) * 100) / 100;
+  return value >= 0.25 && value <= 50 ? value : null;
+}
+
+/** Porsiyon sayısı değişir (geçersiz yazı 0 olur: kalem kaydedilemez, "miktar yaz" uyarısı çıkar). */
+export function withPortionCount(item: ComposeItem, count: number | null): ComposeItem {
+  return item.portion ? { ...item, portion: { ...item.portion, count: count ?? 0 } } : item;
+}
+
 /** Kütüphane kaleminden taslak: değerler bir porsiyon içindir; porsiyon gramı biliniyorsa gramla ölçeklenir. */
 export function fromLibraryHit(hit: LibraryHit, key: string): ComposeItem {
   const totals = { kcal: hit.kcal, protein_g: hit.protein_g, carbs_g: hit.carbs_g, fat_g: hit.fat_g };
+  if (hit.recipe) {
+    return fromRecipeFood(
+      { id: hit.id, name: hit.name, unit: hit.recipe_unit ?? null, values: totals, servingGrams: hit.recipe_unit ? hit.serving_grams : null },
+      key,
+    );
+  }
   const grams = hit.serving_grams && hit.serving_grams > 0 ? hit.serving_grams : null;
 
   return {
@@ -353,6 +444,7 @@ export function fromLabel(label: LabelParseResult, key: string, name: string, ba
 
 /** Kalemin yağ sorusundan önceki değerleri (100 g değeri × gram, ya da sabit porsiyon). */
 function baseTotals(item: ComposeItem): Per100Values {
+  if (item.portion) return scaleValues(item.portion.perUnit, item.portion.count);
   if (item.per100 && item.grams !== null) return totalsFor(item.per100, item.grams);
   return item.fixed ?? { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 };
 }
@@ -396,6 +488,7 @@ export function parseGrams(text: string): number | null {
 
 /** "3 adet", "1 bardak": gram birim gramının tam katıysa alt etiket; gramsız kalemde söylenen miktar; değilse boş. */
 export function countLabel(item: ComposeItem) {
+  if (item.portion) return `${formatPortionCount(item.portion.count)} ${item.portion.unit}`;
   const count = countOf(item);
   if (count !== null && item.each) return `${count} ${item.each.label}`;
   return item.grams === null && item.fixedAmount ? `${item.fixedAmount.quantity} ${item.fixedAmount.unit}` : "";
@@ -424,11 +517,16 @@ export function validateCompose(items: readonly ComposeItem[]): ComposeValidatio
     return { ok: false, key: items[MAX_MEAL_ITEMS].key, error: `Bir seferde en fazla ${MAX_MEAL_ITEMS} kalem eklenir; fazlasını çıkar.` };
   }
   for (const item of items) {
-    if ((item.per100 && item.grams === null) || (item.grams !== null && item.grams <= 0)) {
+    if ((item.portion && item.portion.count <= 0) || (item.per100 && item.grams === null) || (item.grams !== null && item.grams <= 0)) {
       return { ok: false, key: item.key, error: `${item.name} için miktar yaz.` };
     }
     const totals = itemTotals(item);
-    if (totals.kcal > MEAL_ITEM_LIMITS.maxKcal || Math.max(totals.protein_g, totals.carbs_g, totals.fat_g) > MEAL_ITEM_LIMITS.maxMacroGrams) {
+    const portionGrams = item.portion?.gramsPerUnit ? item.portion.gramsPerUnit * item.portion.count : 0;
+    if (
+      totals.kcal > MEAL_ITEM_LIMITS.maxKcal ||
+      Math.max(totals.protein_g, totals.carbs_g, totals.fat_g) > MEAL_ITEM_LIMITS.maxMacroGrams ||
+      portionGrams > MEAL_ITEM_LIMITS.maxGrams
+    ) {
       return { ok: false, key: item.key, error: `${item.name} için miktar çok yüksek.` };
     }
   }
@@ -438,6 +536,20 @@ export function validateCompose(items: readonly ComposeItem[]): ComposeValidatio
 /** add_meal_entries kalemi: adetli kalem "3 adet" (quantity/unit), diğerleri gram ya da ml olarak yazılır. */
 export function toComposeEntryInput(item: ComposeItem, meal: NutritionMeal): MealEntryInput {
   const totals = itemTotals(item);
+  if (item.portion) {
+    // Tarif kendi birimiyle yazılır ("1,5 kepçe"); porsiyon gramı biliniyorsa kişisel porsiyon öğrenimi için gram da.
+    const { count, unit, gramsPerUnit } = item.portion;
+    return {
+      meal,
+      name: item.name.trim().slice(0, MEAL_ITEM_LIMITS.nameLength),
+      quantity: count,
+      unit,
+      grams: gramsPerUnit ? round1(gramsPerUnit * count) : null,
+      ...totals,
+      food_id: item.libraryFoodId,
+      source: item.source,
+    };
+  }
   const count = countOf(item);
   const quantity = count ?? item.grams ?? item.fixedAmount?.quantity ?? null;
   const unit = count !== null ? (item.each?.label ?? null) : item.grams !== null ? item.unit : (item.fixedAmount?.unit ?? null);
@@ -529,6 +641,9 @@ const samePer100 = (a: Per100Values, b: Per100Values) =>
 
 /** Birleştirilebilir mi: aynı 100 g değerli gramlı iki kalem ya da aynı birimli iki porsiyon kalemi. */
 function canMerge(a: ComposeItem, b: ComposeItem) {
+  if (a.portion || b.portion) {
+    return Boolean(a.portion && b.portion && a.portion.unit === b.portion.unit && samePer100(a.portion.perUnit, b.portion.perUnit));
+  }
   if (a.unit !== b.unit) return false;
   if (a.per100 && b.per100) return a.grams !== null && b.grams !== null && samePer100(a.per100, b.per100);
   if (a.per100 || b.per100 || a.grams !== null || b.grams !== null || !a.fixed || !b.fixed) return false;
@@ -561,6 +676,9 @@ export function mergeComposeItems(first: ComposeItem, second: ComposeItem): Comp
     estimated: first.estimated || second.estimated,
     gramsEstimated: first.gramsEstimated || second.gramsEstimated,
   };
+  if (first.portion && second.portion) {
+    return { ...first, ...flags, portion: { ...first.portion, count: Math.round((first.portion.count + second.portion.count) * 100) / 100 } };
+  }
   if (first.per100 && first.grams !== null && second.grams !== null) {
     return { ...first, ...flags, grams: Math.round((first.grams + second.grams) * 10) / 10 };
   }
@@ -686,6 +804,13 @@ function isStoredItem(value: unknown): value is ComposeItem {
   );
 }
 
+function parseStoredPortion(value: unknown): ComposePortion | null {
+  if (!isRecord(value) || typeof value.unit !== "string" || !value.unit.trim() || !isValues(value.perUnit)) return null;
+  if (typeof value.count !== "number" || !Number.isFinite(value.count) || value.count < 0) return null;
+  const gramsPerUnit = typeof value.gramsPerUnit === "number" && Number.isFinite(value.gramsPerUnit) && value.gramsPerUnit > 0 ? value.gramsPerUnit : null;
+  return { unit: value.unit, count: value.count, perUnit: value.perUnit as Per100Values, gramsPerUnit };
+}
+
 /** sessionStorage'daki taslağı okur; bozuk, eski sürüm ya da boş kayıtta null (sayfa taslaksız açılır). */
 export function parseStoredDraft(raw: string | null): StoredDraft | null {
   if (!raw) return null;
@@ -711,6 +836,7 @@ export function parseStoredDraft(raw: string | null): StoredDraft | null {
       ...item,
       portions: Array.isArray(item.portions) ? item.portions : [],
       fat: parseStoredFat((item as { fat?: unknown }).fat),
+      portion: parseStoredPortion((item as { portion?: unknown }).portion),
     })),
     gramsText: isStringRecord(data.gramsText) ? data.gramsText : {},
     sources: isStringRecord(data.sources) ? data.sources : {},

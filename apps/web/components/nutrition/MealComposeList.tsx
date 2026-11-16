@@ -50,6 +50,13 @@ type MealComposeListProps = {
   onFatLevel?: (key: string, level: MealFatLevel) => void;
   /** "Yiyecek ekle" düğmesinin metni (tarifte "Malzeme ekle"). */
   addMoreLabel?: string;
+  /** Liste altında "Yiyecek ekle" düğmesi (tarifin yağ listesinde yok). */
+  showAddMore?: boolean;
+  /**
+   * Kendi birimiyle eklenen tarif kaleminin miktar kutusu ("1,5" kepçe): yazı `gramsText`te tutulur, sayıya çevirmek
+   * çağırana aittir.
+   */
+  onPortionText?: (key: string, text: string) => void;
 };
 
 const FAT_OPTIONS = FAT_LEVELS.map((level) => ({ value: level, label: FAT_LEVEL_LABELS[level] }));
@@ -95,6 +102,8 @@ export function MealComposeList({
   elevated = false,
   onFatLevel,
   addMoreLabel = "Yiyecek ekle",
+  showAddMore = true,
+  onPortionText,
 }: MealComposeListProps) {
   // Panel kapanış geçişinde de son kalemi gösterir (liste boşalıp zıplamasın).
   const [altItem, setAltItem] = useState<ComposeItem | null>(null);
@@ -121,11 +130,16 @@ export function MealComposeList({
     <>
       <ul ref={listRef} className={cn("m-0 flex list-none flex-col p-0", styles.composeList)}>
         {items.map((item, index) => {
-          const text = gramsText[item.key] ?? (item.grams === null ? "" : String(item.grams));
+          const portion = item.portion;
+          const text =
+            gramsText[item.key] ??
+            (portion ? portion.count.toLocaleString("tr-TR", { maximumFractionDigits: 2 }) : item.grams === null ? "" : String(item.grams));
           const totals = itemTotals(item);
           const count = countLabel(item);
           const estimated = item.estimated || item.gramsEstimated;
-          const sub = [item.per100 ? count : "", mealLabel?.(item) ?? "", estimated ? "tahmini" : ""].filter(Boolean).join(" · ");
+          // Tarif porsiyonunun gramı biliniyorsa alt satırda (miktar kutusu kendi birimini yazar).
+          const portionGrams = portion?.gramsPerUnit && portion.count > 0 ? `${formatInteger(portion.gramsPerUnit * portion.count)} g` : "";
+          const sub = [item.per100 ? count : portionGrams, mealLabel?.(item) ?? "", estimated ? "tahmini" : ""].filter(Boolean).join(" · ");
           const hasAlternatives = item.alternatives.length > 1;
           const inputId = `meal-compose-grams-${item.key}`;
           const duplicate = duplicateOf.get(item.key);
@@ -166,7 +180,28 @@ export function MealComposeList({
                   <p className={`mt-[2px] text-lm-caption font-medium ${estimated ? "text-lm-warn-text" : "text-lm-ink2"}`}>{sub}</p>
                 ) : null}
               </div>
-              {item.per100 ? (
+              {portion && onPortionText ? (
+                <label
+                  htmlFor={inputId}
+                  className={cn(
+                    "flex h-[42px] min-w-[86px] items-center gap-[4px] rounded-[12px] border border-[var(--line)] bg-[var(--tint)] px-[10px] transition-[border-color,box-shadow] duration-200 focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.14)]",
+                    styles.composeGrams,
+                  )}
+                >
+                  <span className="sr-only">{`${item.name} miktarı (${portion.unit})`}</span>
+                  <input
+                    id={inputId}
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={text}
+                    onChange={(event) => onPortionText(item.key, event.target.value)}
+                    aria-invalid={portion.count <= 0 || undefined}
+                    className="w-[34px] min-w-0 bg-transparent text-right text-lm-input font-semibold text-lm-ink outline-none focus-visible:outline-none"
+                  />
+                  <span className="flex-none text-lm-caption font-medium text-lm-ink2">{portion.unit}</span>
+                </label>
+              ) : item.per100 ? (
                 <label
                   htmlFor={inputId}
                   className={cn(
@@ -236,15 +271,17 @@ export function MealComposeList({
         })}
       </ul>
 
-      <button
-        ref={addMoreRef}
-        type="button"
-        onClick={onAddMore}
-        className="lm-btn2 glass-tint lm-hv mt-2 w-full gap-[6px] text-lm-pri-text"
-      >
-        <SolarIcon name="add" size={16} />
-        {addMoreLabel}
-      </button>
+      {showAddMore ? (
+        <button
+          ref={addMoreRef}
+          type="button"
+          onClick={onAddMore}
+          className="lm-btn2 glass-tint lm-hv mt-2 w-full gap-[6px] text-lm-pri-text"
+        >
+          <SolarIcon name="add" size={16} />
+          {addMoreLabel}
+        </button>
+      ) : null}
 
       <Sheet open={altOpen} onClose={() => setAltOpen(false)} title="Bunu mu demek istedin?" elevated={elevated}>
         <ul className="m-0 flex list-none flex-col p-0">
