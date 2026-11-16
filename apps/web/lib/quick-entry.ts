@@ -87,3 +87,24 @@ export function taskEntryHref(title = ""): string {
   if (title) params.set("title", title);
   return `/dashboard/today?${params.toString()}`;
 }
+
+// "Günü kapat" paneli (Bugün): akşam bildirimi (ayrı iş) bu adresi açar. Bugün ekranı listeyi okuyunca paneli saatten
+// bağımsız bir kez açar ve parametreyi aynı yolla (bir sonraki görev turunda replaceState) siler.
+//
+//   /dashboard/today?close=day
+export const closeDayHref = "/dashboard/today?close=day";
+
+/** Adres "Günü kapat" panelini istiyor mu. */
+export function readCloseDay(params: SearchParamsLike): boolean {
+  return params.get("close") === "day";
+}
+
+/** `close` parametresini adresten siler (diğer parametreler kalır; geçmişe kayıt eklenmez). */
+export function clearCloseDayFromUrl() {
+  window.setTimeout(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("close")) return;
+    url.searchParams.delete("close");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, 0);
+}

@@ -2,13 +2,14 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { buildStructuredNutritionRequest, formatIstanbulLocalTime, runStructuredNutritionRequest, type NutritionClient } from "./common.ts";
 import type { LabelImageMediaType } from "./label-parser.ts";
 import { MAX_MEAL_ITEMS } from "./limits.ts";
-import { MEAL_PARSE_SCHEMA, validateMealParseOutput, type NutritionPortion } from "./meal-parser.ts";
+import { ADDED_FAT_RULE, MEAL_PARSE_SCHEMA, validateMealParseOutput, type NutritionPortion } from "./meal-parser.ts";
 
 // Tabak fotoğrafı: görseldeki yiyecekleri ayrı kalemlere ayırır ve gramlarını tahmin eder. Çıktı öğün metni
 // ayrıştırmasıyla aynı şemadadır; sunucu değerleri aynı şekilde besin referansına bağlar. Gram fotoğraftan tahmindir
 // ve kullanıcı onay kartında düzeltir.
 
-export const NUTRITION_PLATE_PROMPT_VERSION = "nutrition-plate-v1";
+// v2 (2026-11-16): kalemlere added_fat_g eklendi (öğün istemindeki kural; yağ sorusu bununla seçilir).
+export const NUTRITION_PLATE_PROMPT_VERSION = "nutrition-plate-v2";
 
 export type PlateParseInput = {
   model: string;
@@ -38,6 +39,7 @@ Değer kuralı:
 - kcal, protein_g, carbs_g ve fat_g kalemin toplam değeridir (gram dahil). Sunucu bu değerleri USDA besin referansıyla değiştirebilir; senin değerlerin eşleşme bulunamazsa kullanılır.
 - usda_query: kalemin USDA FoodData Central (SR Legacy / FNDDS) adlandırma üslubunda İngilizce tarifi; baş sözcük önce, pişirme yöntemi görünene göre. Örnekler: "Rice, white, cooked, made with butter" (pilav), "Chicken, breast, meat only, cooked, grilled", "Yogurt, plain, whole milk", "Tomatoes, red, ripe, raw", "Bread, white". USDA'da karşılığı olmayan yöresel bir yemekte null. USDA'daki benzeri Türk tarifinden belirgin farklı oranlarda yapılıyorsa da null ver ve kcal'i Türk tarifine göre hesapla (ör. menemen domates ve biber ağırlıklıdır, USDA'daki "scrambled egg with tomatoes" yumurta ağırlıklıdır).
 - confidence 0 ile 1 arasıdır: net görünen ve ölçeklenebilen kalem yüksek, kısmen görünen veya içeriği belirsiz kalem düşük.
+- ${ADDED_FAT_RULE} Fotoğrafta yağın parlaklığı ya da kabın dibinde yağ görünüyorsa bunu hesaba kat.
 - library_food_id her zaman null.
 - meal: LOCAL_TIME saatine göre seç: 05:00–10:59 breakfast, 11:00–15:59 lunch, 16:00–17:59 snack, 18:00–22:59 dinner, 23:00–04:59 snack.
 - name Türkçe, kısa ve günlük adıyla (ör. "Pirinç pilavı", "Tavuk göğsü", "Cacık").

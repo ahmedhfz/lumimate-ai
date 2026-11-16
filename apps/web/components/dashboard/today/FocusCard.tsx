@@ -52,6 +52,11 @@ type FocusCardProps = {
   taskCount: number;
   /** Süresi geçmiş açık görev sayısı ("Kaçırılanlar · N" hapı; 0 iken hap yok). */
   missedCount: number;
+  /**
+   * "Kaçırılanlar" hapı gösterilsin mi (varsayılan evet). Akşam "Günü kapat" girişi varken ya da gün kapatıldıysa
+   * gizlenir: aynı görevleri taşıyan iki giriş yan yana durmaz. Kart durumu (ör. "Sırada görev yok") değişmez.
+   */
+  showMissedPill?: boolean;
   nowMinutes: number | null;
   onComplete: (task: AppTask) => void;
   /** Başlığa dokununca görev detayı. */
@@ -81,6 +86,7 @@ export function FocusCard({
   error = false,
   taskCount,
   missedCount,
+  showMissedPill = true,
   nowMinutes,
   onComplete,
   onOpenTask,
@@ -160,7 +166,7 @@ export function FocusCard({
           onOpenTask={onOpenTask}
           onPostpone={onPostpone}
           postponing={postponing}
-          missed={missedCount > 0 ? <MissedPill count={missedCount} onOpen={onOpenMissed} /> : null}
+          missed={missedCount > 0 && showMissedPill ? <MissedPill count={missedCount} onOpen={onOpenMissed} /> : null}
         />
       ) : missedCount > 0 ? (
         // Açık görevlerin hepsinin saati geçti: odak yok; kaçırılanlar hapı ve yeni görev.
@@ -169,7 +175,7 @@ export function FocusCard({
             Sırada görev yok
           </h2>
           <div className="mt-[16px] flex flex-wrap items-center gap-[10px] md:mt-[18px]">
-            <MissedPill count={missedCount} onOpen={onOpenMissed} />
+            {showMissedPill ? <MissedPill count={missedCount} onOpen={onOpenMissed} /> : null}
             <button type="button" className="lm-btn2 glass-tint lm-hv" onClick={onAddTask}>
               Görev ekle
             </button>

@@ -4,7 +4,7 @@ import test from "node:test";
 
 // Route'u gerçek haliyle çalıştırmak için Next'in çözdüğü iki modül yönlendirilir: Supabase sunucu istemcisi sahteyle
 // değişir (ağa ve veritabanına gidilmez), "next/server" ise Node ESM'in istediği uzantılı yola çevrilir. Diğer "@/..."
-// yolları (ör. oturum yardımcısı) gerçek .ts dosyasına çözülür.
+// yolları (ör. oturum yardımcısı, köken denetimi) gerçek .ts dosyasına çözülür.
 const supabaseStub = `data:text/javascript,${encodeURIComponent(
   "export async function createClient() { return globalThis.__productEventsSupabase(); }",
 )}`;
@@ -34,15 +34,29 @@ function fakeSupabase() {
   return calls;
 }
 
-function post(body) {
+/** Uygulamanın kendi kökeni (tarayıcı fetch'i POST'ta Origin gönderir); `origin: null` başlığı hiç göndermez. */
+const ORIGIN = "http://localhost";
+
+function post(body, { origin = ORIGIN } = {}) {
   return POST(
     new Request("http://localhost/api/product-events", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(origin ? { Origin: origin } : {}) },
       body: JSON.stringify(body),
     }),
   );
 }
+
+test("köken doğrulanamazsa 403 (başka site, Origin yok, 'null'); RPC'ye gidilmez", async () => {
+  for (const origin of ["https://evil.example", "http://localhost:3000", null, "null"]) {
+    const calls = fakeSupabase();
+    const response = await post({ eventType: "first_task_cta_clicked", metadata: {} }, { origin });
+
+    assert.equal(response.status, 403, String(origin));
+    assert.deepEqual(await response.json(), { error: "İstek kaynağı doğrulanamadı." }, String(origin));
+    assert.equal(calls.some((call) => call.kind === "rpc"), false, String(origin));
+  }
+});
 
 test("tanışma tamamlandı olayı kabul edilir ve yalnız atlama bayraklarıyla RPC'ye gider", async () => {
   const calls = fakeSupabase();

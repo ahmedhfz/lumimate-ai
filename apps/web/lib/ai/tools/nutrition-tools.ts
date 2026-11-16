@@ -243,6 +243,8 @@ function toMealEntryRecord(value: unknown): MealEntryRecord | null {
       food_id: typeof value.food_id === "string" ? value.food_id : null,
       source,
       raw_input: typeof value.raw_input === "string" ? value.raw_input : null,
+      // Yağ seçimi (20261116110000) yalnız kayıt bilgisidir; düzenleme formu kullanmaz, sütun okunmadıysa null.
+      fat_level: typeof value.fat_level === "string" ? value.fat_level : null,
       created_at: typeof value.created_at === "string" ? value.created_at : "",
       updated_at: typeof value.updated_at === "string" ? value.updated_at : "",
     },

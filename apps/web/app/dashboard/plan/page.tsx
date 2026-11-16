@@ -29,7 +29,7 @@ import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
 import { useToggleTaskWithToast, useUndoDeleteWithToast } from "@/components/dashboard/today/today-hooks";
 import { ErrorNotice, SegmentedControl, useRetry } from "@/components/ui/glass";
-import { getMonthGridRange } from "@/lib/features/date/range";
+import { getTaskListRange } from "@/lib/features/date/range";
 import { selectTaskById, sortTasksByTime } from "@/lib/features/tasks/selectors";
 import { getTodayDateKey, type AppTask, type TaskFormValues } from "@/lib/task-data";
 import { useDashboardTaskRange, useDashboardTasks } from "@/lib/use-dashboard-data";
@@ -78,8 +78,9 @@ export default function PlanPage() {
 
   // Hafta ve ay görünümü aynı aralığı kullanır: seçili ayın 42 günlük ızgarası (seçili haftayı her zaman kapsar;
   // hafta ⇄ ay geçişi ve aynı ay içindeki hafta değişimi yeniden yükleme yapmaz). Bugünün ayında sağlayıcının
-  // varsayılan aralığıyla aynı yardımcıdan gelir, Bugün'den Plan'a geçişte istek atılmaz.
-  const range = useMemo(() => getMonthGridRange(selectedDate), [selectedDate]);
+  // varsayılan aralığıyla aynı yardımcıdan gelir (başı "Dünden kalanlar" için geriye uzar), Bugün'den Plan'a geçişte
+  // istek atılmaz.
+  const range = useMemo(() => getTaskListRange(selectedDate, todayKey), [selectedDate, todayKey]);
   useDashboardTaskRange(range);
 
   const tasksByDate = useMemo(() => {

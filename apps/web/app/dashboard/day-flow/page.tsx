@@ -29,7 +29,7 @@ import {
   pickFocusTask,
 } from "@/components/dashboard/today/today-model";
 import { useHorizontalSwipe } from "@/components/dashboard/use-horizontal-swipe";
-import { getMonthGridRange } from "@/lib/features/date/range";
+import { getTaskListRange } from "@/lib/features/date/range";
 import { selectTasksForDate } from "@/lib/features/tasks/selectors";
 import { getTodayDateKey, type AppTask, type TaskFormValues } from "@/lib/task-data";
 import { useDashboardTaskRange, useDashboardTasks } from "@/lib/use-dashboard-data";
@@ -63,7 +63,7 @@ export default function DayFlowPage() {
   } = useDashboardTasks();
   const [selectedDate, setSelectedDate] = useState(todayKey);
   // Seçili günün ayı (42 günlük ızgara): bugünün ayında sağlayıcının varsayılan aralığıyla aynıdır (istek atılmaz).
-  const range = useMemo(() => getMonthGridRange(selectedDate), [selectedDate]);
+  const range = useMemo(() => getTaskListRange(selectedDate, todayKey), [selectedDate, todayKey]);
   useDashboardTaskRange(range);
   const levelReady = useLevelReady();
   const nowMinutes = useIstanbulNowMinutes();

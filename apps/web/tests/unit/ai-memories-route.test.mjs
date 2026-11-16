@@ -3,7 +3,8 @@ import test from "node:test";
 import { SUPABASE_SERVER_STUB, fakeSupabase, registerRouteHooks } from "./helpers/route-hooks.mjs";
 
 // PATCH /api/ai/memories gerçek haliyle çalışır; Supabase sahtedir. Sözleşme: kullanıcı yalnız kendi aktif kaydının
-// içeriğini ve türünü günceller, POST ile aynı doğrulama ve hassas içerik koruması uygulanır.
+// içeriğini ve türünü günceller, POST ile aynı doğrulama ve hassas içerik koruması uygulanır. POST/PATCH/DELETE çerezli
+// oturumla yazar: aynı köken ister (lib/security/same-origin.ts).
 registerRouteHooks({ "@/lib/supabase/server": SUPABASE_SERVER_STUB });
 
 const memoriesRoute = await import("../../app/api/ai/memories/route.ts");
@@ -33,18 +34,89 @@ function memorySupabase({ active = ACTIVE, updateResult } = {}) {
   });
 }
 
-function patch(body) {
+/** Uygulamanın kendi kökeni (tarayıcı fetch'i Origin gönderir); `origin: null` başlığı hiç göndermez. */
+const ORIGIN = "http://localhost";
+const originHeader = (origin) => (origin ? { Origin: origin } : {});
+
+function patch(body, { origin = ORIGIN } = {}) {
   return memoriesRoute.PATCH(
     new Request("http://localhost/api/ai/memories", {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...originHeader(origin) },
       body: JSON.stringify(body),
     }),
   );
 }
 
+function post(body, { origin = ORIGIN } = {}) {
+  return memoriesRoute.POST(
+    new Request("http://localhost/api/ai/memories", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...originHeader(origin) },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+function del(id, { origin = ORIGIN } = {}) {
+  return memoriesRoute.DELETE(
+    new Request(`http://localhost/api/ai/memories?id=${id}`, { method: "DELETE", headers: originHeader(origin) }),
+  );
+}
+
 const updates = (calls) =>
   calls.filter((call) => call.table === "user_memories" && call.ops.some(([op]) => op === "update"));
+const writes = (calls) =>
+  calls.filter((call) => call.table && call.ops.some(([op]) => op === "insert" || op === "update" || op === "delete" || op === "upsert"));
+
+test("memories POST/PATCH/DELETE: köken doğrulanamazsa 403 (başka site, Origin yok, 'null'); veritabanına gidilmez", async () => {
+  for (const origin of ["https://evil.example", "http://localhost:3000", null, "null"]) {
+    for (const [label, send] of [
+      ["POST", () => post({ content: "Kısa cevapları severim", type: "communication_style" }, { origin })],
+      ["PATCH", () => patch({ id: MEMORY_ID, content: "Kahveyi sütlü içerim" }, { origin })],
+      ["DELETE", () => del(MEMORY_ID, { origin })],
+    ]) {
+      const calls = memorySupabase();
+      const response = await send();
+      const name = `${label} ${origin}`;
+
+      assert.equal(response.status, 403, name);
+      assert.deepEqual(await response.json(), { error: "İstek kaynağı doğrulanamadı." }, name);
+      assert.equal(response.headers.get("cache-control"), "no-store", name);
+      assert.deepEqual(calls, [], name);
+    }
+  }
+
+  // Oturum denetimi önce gelir (/api/ai/chat ile aynı sıra): oturumsuz başka site isteği 401 alır.
+  fakeSupabase({ user: null });
+  assert.equal((await del(MEMORY_ID, { origin: "https://evil.example" })).status, 401);
+});
+
+test("memories POST ve DELETE: aynı kökenden eski davranış (kayıt eklenir / yumuşak silinir)", async () => {
+  let calls = fakeSupabase({
+    user: USER,
+    tables: {
+      user_memories: (chain) => {
+        const insert = chain.ops.find(([op]) => op === "insert");
+        if (!insert) return { data: [], error: null };
+        return { data: { id: MEMORY_ID, ...insert[1], updated_at: "2026-11-02T10:00:00Z" }, error: null };
+      },
+    },
+  });
+  let response = await post({ content: "Kısa cevapları severim", type: "communication_style" });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).memory.content, "Kısa cevapları severim");
+  const insert = calls.find((call) => call.ops.some(([op]) => op === "insert"));
+  assert.equal(insert.ops.find(([op]) => op === "insert")[1].user_id, USER.id);
+
+  calls = memorySupabase();
+  response = await del(MEMORY_ID);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true });
+  const [softDelete] = writes(calls);
+  assert.ok(softDelete.ops.some(([op, value]) => op === "update" && typeof value.deleted_at === "string"));
+  assert.ok(softDelete.ops.some(([op, column, value]) => op === "eq" && column === "user_id" && value === USER.id));
+});
 
 test("memories PATCH: içerik ve tür güncellenir; yalnız oturum sahibinin aktif kaydına yazılır", async () => {
   const calls = memorySupabase();

@@ -5,9 +5,14 @@ import type { BarcodeProduct } from "@/lib/nutrition-reference/open-food-facts";
 // GET /api/nutrition/search ve /api/nutrition/barcode istemcileri: kişisel kütüphane, besin referansı ve Open Food
 // Facts. AI çağırmaz.
 
-export async function requestFoodSearch(query: string, signal?: AbortSignal): Promise<MutationResult<FoodSearchResult>> {
+/** `preferRaw`: tarif malzemesi araması (çiğ hâl öne geçer). */
+export async function requestFoodSearch(
+  query: string,
+  signal?: AbortSignal,
+  { preferRaw = false }: { preferRaw?: boolean } = {},
+): Promise<MutationResult<FoodSearchResult>> {
   try {
-    const response = await fetch(`/api/nutrition/search?q=${encodeURIComponent(query)}`, { signal });
+    const response = await fetch(`/api/nutrition/search?q=${encodeURIComponent(query)}${preferRaw ? "&raw=1" : ""}`, { signal });
     const data = (await response.json().catch(() => ({}))) as Partial<FoodSearchResult> & { error?: string };
 
     if (!response.ok || !Array.isArray(data.library) || !Array.isArray(data.reference)) {
