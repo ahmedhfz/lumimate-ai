@@ -149,6 +149,8 @@ Asistan eylemleri ve Google Takvim: iki migration hosted'a uygulandı (2026-11-1
 - Sıra: main'in migration'larından (`20261111120000`, `20261111140000`, `20261111150000`) sonra, dosya adı sırasıyla. `20261111150000_add_idempotent_offline_writes`'in hosted durumu bu belgede kayıtlı değil; uygulamadan önce `supabase migration list` ile kontrol edilir.
 - Web deploy'undan ÖNCE uygulanmalı. Yeni kod `ai_logs`'a yeni kolonlarla ve `ai_action` route_type'ıyla yazar, `ai_tool_calls`'ı okur ve RPC'lerini çağırır; migration'sız yayında log yazımı ve eylemler başarısız olur ("Yeniden yanıtla" eylem denetimi okunamadığı için 500 döner). Takvim migration'ı yalnız takvim env'leri tanımlanınca kullanılır ama aynı yayında uygulanır.
 
+Takvim adresi (görevlerin iCalendar beslemesi, `CALENDAR_FEED.md`): `20261116120000_add_calendar_feeds` hosted'a henüz uygulanmadı (2026-11-16; yalnız yerel izole Supabase'de `db reset`, `db lint` ve pgTAP ile denendi). Yeni env yok. Merge'den önce uygulanır; migration'sız yayında Ayarlar'daki "Takvim adresi" satırı "durumu okunamadı" der ve adres oluşturulamaz, başka bir akış etkilenmez.
+
 ### Bildirimler (hosted kurulum)
 
 Migration `pg_cron` (pg_catalog), `pg_net` (extensions) ve `supabase_vault` uzantılarını `if not exists` ile açar ve üç cron işi kurar: `lumimate-push-tick` (her dakika), `lumimate-recurring-tasks` (21:05 UTC = 00:05 İstanbul, `generate_recurring_tasks_for_all_users(7)`), `lumimate-push-cleanup` (00:20 UTC). Vault'a sır yazmaz; sırlar yokken tick hiçbir istek atmaz. Gönderimi açmak için iki Vault sırrı gerekir (değerler yazılmaz):

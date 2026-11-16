@@ -13,6 +13,7 @@ import { PreferenceSheet } from "./PreferenceSheet";
 import { ProfileSheet } from "./ProfileSheet";
 import { aiTabQueryValue, normalizeSettingsTab, type PreferenceKey, type SettingsTab } from "./settings-data";
 import { useCalendarConnection } from "./use-calendar-connection";
+import { useCalendarFeed } from "./use-calendar-feed";
 import { usePersonalApiKeys } from "./use-personal-api-keys";
 import { useMemories, usePreferences } from "./use-settings-data";
 import { useWeatherLocation } from "./use-weather-location";
@@ -58,6 +59,7 @@ export function SettingsScreen() {
   const memories = useMemories(tab === "ai");
   const preferences = usePreferences(tab === "ai");
   const calendar = useCalendarConnection(tab === "ai");
+  const calendarFeed = useCalendarFeed(tab === "ai");
   const weather = useWeatherLocation(tab === "ai");
   const personalApi = usePersonalApiKeys(tab === "ai");
 
@@ -141,6 +143,7 @@ export function SettingsScreen() {
               memories={memories}
               preferences={preferences}
               calendar={calendar}
+              calendarFeed={calendarFeed}
               weather={weather}
               personalApi={personalApi}
               onOpenMemory={(focusAdd = false) => {

@@ -28,8 +28,8 @@ const COPY_FEEDBACK_MS = 2000;
 
 type CopyState = "idle" | "done" | "failed";
 
-/** Panoya kopyalar; olmazsa (izin, güvensiz köken) metni seçili bırakır ki elle kopyalansın. */
-function useCopy(text: string, fallbackRef: RefObject<HTMLElement | null>) {
+/** Panoya kopyalar; olmazsa (izin, güvensiz köken) metni seçili bırakır ki elle kopyalansın. Takvim adresi paneli de kullanır. */
+export function useCopy(text: string, fallbackRef: RefObject<HTMLElement | null>) {
   const [state, setState] = useState<CopyState>("idle");
 
   useEffect(() => {
