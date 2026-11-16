@@ -26,16 +26,21 @@ import {
   LUMI_REPLY_FAILED_MESSAGE,
   MAX_USER_MESSAGE_LENGTH,
   TODAY_ASSISTANT_PROMPT_VERSION,
+  TODAY_ASSISTANT_WEB_PROMPT_VERSION,
   buildActionLedgerMessage,
   buildTodayAssistantRequest,
   buildUserAIContextMessage,
   buildUserMemoryContextMessage,
+  buildWebSearchStatusMessage,
   createClaudeClient,
   describeProviderError,
   describeReplyFailure,
   toClaudeMessages,
+  type WebSearchStatus,
   userAuthoredTexts,
 } from "@/lib/ai/today-assistant";
+import { planWebSearchTurn, recordWebSearchUsage, suspendWebSearch, type WebSearchTurnPlan } from "@/lib/ai/web-search";
+import { parseWebSources, type WebSource } from "@/lib/ai/web-sources";
 import type { ActionView, ToolDomain } from "@/lib/ai/tools/action-view";
 import { linkToolCalls, listToolCallsForThread, toActionView, type ToolCallRow } from "@/lib/ai/tools/actions-store";
 import { calendarAvailability } from "@/lib/ai/tools/calendar";
@@ -142,7 +147,7 @@ type ReplyJob = {
 };
 
 type ReplyOutcome =
-  | { ok: true; reply: string; messageId: string | null; actions: ActionView[]; changed: ToolDomain[] }
+  | { ok: true; reply: string; messageId: string | null; actions: ActionView[]; changed: ToolDomain[]; sources: WebSource[] }
   | { ok: false; error: string; status: number };
 
 function cleanUserMessage(value: unknown) {
@@ -220,6 +225,13 @@ function isMemoryCommandReply(metadata: unknown) {
   return typeof metadata === "object" && metadata !== null && typeof (metadata as { memoryCommandStatus?: unknown }).memoryCommandStatus === "string";
 }
 
+/** Cevabın web kaynakları (`metadata.webSources`); satır istemciden yazılabildiği için yeniden doğrulanır. */
+function webSourcesFromMetadata(metadata: unknown) {
+  return typeof metadata === "object" && metadata !== null
+    ? parseWebSources((metadata as { webSources?: unknown }).webSources)
+    : undefined;
+}
+
 function extractRememberContent(message: string) {
   const cleanedMessage = message.replace(/\s+/g, " ").trim();
   const match =
@@ -264,6 +276,7 @@ function mapChatHistoryMessages(messages: ChatHistoryMessageRow[], actionsByMess
     const memoryAction = getMemoryActionFromMetadata(message.metadata) ?? getMemoryActionFallback(message, messages[index - 1] ?? null);
     const memoryReply = message.role === "assistant" && (isMemoryCommandReply(message.metadata) || memoryAction !== null);
     const actions = message.role === "assistant" ? actionsByMessage.get(message.id) : undefined;
+    const sources = message.role === "assistant" ? webSourcesFromMetadata(message.metadata) : undefined;
 
     return [
       {
@@ -275,6 +288,8 @@ function mapChatHistoryMessages(messages: ChatHistoryMessageRow[], actionsByMess
         ...(memoryReply ? { memoryReply: true } : {}),
         // Eylem kartları (güncel durum, süresi dolmuşluk sunucuda hesaplanır). Varsa "Yeniden yanıtla" sunulmaz.
         ...(actions && actions.length > 0 ? { actions } : {}),
+        // Web araması kaynakları (cevabın altında "Kaynaklar"; yalnız http(s)).
+        ...(sources ? { sources } : {}),
       },
     ];
   });
@@ -641,8 +656,20 @@ function describeLoopFailure(end: LoopEnd): TurnFailure | null {
   }
 }
 
-function loopCounters(loop: AssistantLoopResult): AIToolLogCounters {
-  return { ...loop.telemetry };
+/**
+ * Log sayaçları. Arama sayısı yalnız web araması bu turda modele verildiyse yazılır (bayrak kapalıyken log satırı
+ * bugünküyle aynı kalır; kolon migration 20261113180000 ile gelir).
+ */
+function loopCounters(loop: AssistantLoopResult, webSearch: WebSearchTurnPlan): AIToolLogCounters {
+  const webSearchOffered = webSearch.status === "available" || loop.server.webSearchRequests > 0;
+  return { ...loop.telemetry, ...(webSearchOffered ? { webSearchRequests: loop.server.webSearchRequests } : {}) };
+}
+
+/** Modele mesajlarda giden web araması durumu; bayrak kapalıyken hiç gönderilmez. */
+function webSearchStatus(plan: WebSearchTurnPlan): WebSearchStatus | null {
+  if (plan.status === "off") return null;
+  if (plan.status === "available") return { available: true, maxSearches: plan.allowance.maxUses };
+  return { available: false, reason: plan.reason };
 }
 
 /** Adımlar boyunca toplanan token kullanımı; hiç cevap gelmediyse log'a token yazılmaz (bugünkü sağlayıcı hatası gibi). */
@@ -673,14 +700,19 @@ function reportTurnFailure(failure: TurnFailure, loop: AssistantLoopResult, cont
 type PreparedTurn = {
   client: LoopClient;
   ctx: ToolContext;
-  tools: Anthropic.Beta.BetaTool[];
+  tools: Anthropic.Beta.BetaToolUnion[];
   messages: Anthropic.Beta.BetaMessageParam[];
   replyContext: ReplyContext;
+  /** Web araması planı (bayrak, günlük hak, sayaç). `off` ise istek bugünküyle aynı. */
+  webSearch: WebSearchTurnPlan;
+  /** Modele giden talimatın sürümü (web talimatı yalnız bayrak açıkken eklenir). */
+  promptVersion: string;
 };
 
 /**
  * Bağlam ve tur durumu hazırlanır. Tur durumu bağlamdan önce kurulur: bugünkü görevler takma adla (`t1`) verilir ve
- * araçlar aynı görevi aynı turda aynı adla görür. Araç dizisi bağlamla paralel hazırlanır ve tur boyunca sabittir.
+ * araçlar aynı görevi aynı turda aynı adla görür. Araç dizisi (ve web araması planı) bağlamla paralel hazırlanır ve tur
+ * boyunca sabittir: web araması verildiyse istemci araçlarının sonundadır.
  */
 async function prepareTurn(job: ReplyJob, apiKey: string): Promise<PreparedTurn> {
   const now = new Date();
@@ -693,7 +725,7 @@ async function prepareTurn(job: ReplyJob, apiKey: string): Promise<PreparedTurn>
 
   // App state, memory ve eylem defteri ayrı builder'lardan gelir; biri düşerse diğerleri chat akışını bozmaz. Takvim
   // notu, takvim araçlarının tur okumasını kullanır: bağlantı durumu turda bir kez okunur.
-  const [aiContext, memoryContext, actionLedger, tools] = await Promise.all([
+  const [aiContext, memoryContext, actionLedger, clientTools, webSearch] = await Promise.all([
     buildUserAIContext({
       supabase: job.supabase,
       userId: job.userId,
@@ -709,17 +741,22 @@ async function prepareTurn(job: ReplyJob, apiKey: string): Promise<PreparedTurn>
     }),
     buildActionLedger({ supabase: job.supabase, userId: job.userId, threadId: job.threadId, now }),
     toAnthropicTools(ctx, toolRegistry),
+    planWebSearchTurn(job.supabase),
   ]);
+  const searchStatus = webSearchStatus(webSearch);
   const userContext = [
     buildUserAIContextMessage(aiContext),
     buildUserMemoryContextMessage(memoryContext),
     ...(actionLedger && actionLedger.length > 0 ? [buildActionLedgerMessage(actionLedger)] : []),
+    ...(searchStatus ? [buildWebSearchStatusMessage(searchStatus)] : []),
   ].join("\n\n");
 
   return {
     client: createClaudeClient(apiKey),
     ctx,
-    tools,
+    tools: webSearch.status === "available" ? [...clientTools, webSearch.tool] : clientTools,
+    webSearch,
+    promptVersion: webSearch.status === "off" ? TODAY_ASSISTANT_PROMPT_VERSION : TODAY_ASSISTANT_WEB_PROMPT_VERSION,
     messages: toClaudeMessages(job.historyRows, job.message, userContext),
     replyContext: {
       signals: {
@@ -740,10 +777,15 @@ type TurnSink = {
 
 /** Araç döngüsü çalışır, sonuç kaydedilir ve loglanır (akışlı ve akışsız istek aynı yoldan geçer). */
 async function runTurn(job: ReplyJob, prepared: PreparedTurn, sink: TurnSink = {}): Promise<ReplyOutcome> {
+  const webSearchInstructions = prepared.webSearch.status !== "off";
   const loop = await runAssistantLoop({
     client: prepared.client,
     buildRequest: (input) =>
-      buildTodayAssistantRequest(CLAUDE_MODEL, input.messages, { tools: input.tools, toolChoice: input.toolChoice }),
+      buildTodayAssistantRequest(CLAUDE_MODEL, input.messages, {
+        tools: input.tools,
+        toolChoice: input.toolChoice,
+        webSearchInstructions,
+      }),
     messages: prepared.messages,
     ctx: prepared.ctx,
     anchors: { threadId: job.threadId, userMessageId: job.userMessageId },
@@ -752,7 +794,19 @@ async function runTurn(job: ReplyJob, prepared: PreparedTurn, sink: TurnSink = {
     onText: sink.onText,
     onToolStart: sink.onToolStart,
     onAction: sink.onAction,
+    onServerToolsRejected: () => {
+      // İlk istek web aramasıyla 400 aldı (ör. Console > Settings > Capabilities'te web araması kapalı ya da
+      // user_location reddedildi): tur aramasız sürer, bu sunucu örneğinde araç bir süre verilmez, uyarı Sentry'ye gider.
+      suspendWebSearch();
+      logAiChatError("anthropic.web_search_rejected", "Request with web_search returned 400; retried without it.");
+      captureAIChatException({ errorType: "web_search_rejected", status: 400, ...prepared.replyContext.signals });
+    },
   });
+
+  // Arama ücreti cevap kaydedilemese de ödenir: sayaç kayıttan önce ve turun her sonucunda artar.
+  if (loop.server.webSearchRequests > 0) {
+    await recordWebSearchUsage(job.supabase, loop.server.webSearchRequests);
+  }
 
   return finalizeTurn(job, prepared, loop);
 }
@@ -768,9 +822,10 @@ async function finalizeTurn(job: ReplyJob, prepared: PreparedTurn, loop: Assista
   const { signals: contextSignals, memoryContextUnavailable } = prepared.replyContext;
   const servedModel = loop.servedModel || CLAUDE_MODEL;
   const tokenUsage = loopTokenUsage(loop);
-  const counters = loopCounters(loop);
+  const counters = loopCounters(loop, prepared.webSearch);
   const failure = describeLoopFailure(loop.end);
   const sideEffects = hasSideEffects(loop.actions);
+  const { promptVersion } = prepared;
 
   if (failure) {
     reportTurnFailure(failure, loop, contextSignals);
@@ -783,7 +838,7 @@ async function finalizeTurn(job: ReplyJob, prepared: PreparedTurn, loop: Assista
         threadId,
         routeType: "provider_error",
         model: failure.source === "provider" ? CLAUDE_MODEL : servedModel,
-        promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+        promptVersion,
         ...tokenUsage,
         latencyMs: getLatencyMs(job.startedAt),
         success: false,
@@ -801,6 +856,8 @@ async function finalizeTurn(job: ReplyJob, prepared: PreparedTurn, loop: Assista
     failure || loop.end.kind !== "completed"
       ? buildActionSummaryReply(loop.actions, { interrupted: loop.end.kind !== "completed" })
       : loop.end.text;
+  // Kaynaklar yalnız model metni kaydediliyorsa (deterministik özet web metni taşımaz).
+  const sources = !failure && loop.end.kind === "completed" ? loop.server.webSources : [];
   const { data: assistantMessage, error: assistantMessageError } = await insertAssistantMessage({
     supabase,
     threadId,
@@ -814,8 +871,10 @@ async function finalizeTurn(job: ReplyJob, prepared: PreparedTurn, loop: Assista
       memoryCount: contextSignals.memoryCount,
       ...(job.regenerated ? { regenerated: true } : {}),
       ...(loop.actions.length > 0 ? { toolActions: loop.actions.length } : {}),
-      // Yalnız bu turda harici içerik okunduysa (devralınan kirlilik işaretlemez; bkz. hasUntrustedHistory).
+      // Yalnız bu turda harici içerik okunduysa (takvim, web araması; devralınan kirlilik işaretlemez; bkz.
+      // hasUntrustedHistory).
       ...(prepared.ctx.turn.externalRead ? { untrustedContext: true } : {}),
+      ...(sources.length > 0 ? { webSources: sources } : {}),
       ...(failure ? { fallbackReply: failure.errorType } : {}),
     },
   });
@@ -832,7 +891,7 @@ async function finalizeTurn(job: ReplyJob, prepared: PreparedTurn, loop: Assista
       threadId,
       routeType: "validation_error",
       model: servedModel,
-      promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+      promptVersion,
       ...tokenUsage,
       latencyMs: getLatencyMs(job.startedAt),
       success: false,
@@ -863,7 +922,7 @@ async function finalizeTurn(job: ReplyJob, prepared: PreparedTurn, loop: Assista
     messageId,
     routeType: failure ? "provider_error" : "normal_chat",
     model: servedModel,
-    promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
+    promptVersion,
     ...tokenUsage,
     latencyMs: getLatencyMs(job.startedAt),
     success: !failure,
@@ -872,7 +931,12 @@ async function finalizeTurn(job: ReplyJob, prepared: PreparedTurn, loop: Assista
     ...counters,
   });
 
-  return { ok: true, reply, messageId, actions, changed: changedDomains(actions) };
+  return { ok: true, reply, messageId, actions, changed: changedDomains(actions), sources };
+}
+
+/** JSON ve `done` olayında kaynaklar: boşsa hiç gönderilmez. */
+function sourceFields(sources: WebSource[] | undefined) {
+  return sources && sources.length > 0 ? { sources } : {};
 }
 
 /**
@@ -968,6 +1032,7 @@ function streamReply(job: ReplyJob, apiKey: string | null) {
           messageId: outcome.messageId,
           usage: job.usage,
           ...actionFields(outcome.actions, outcome.changed),
+          ...sourceFields(outcome.sources),
         });
       } else {
         send("error", { error: outcome.error, status: outcome.status });
@@ -1034,6 +1099,7 @@ async function answerWithClaude(job: ReplyJob): Promise<Response> {
     messageId: outcome.messageId,
     usage: job.usage,
     ...actionFields(outcome.actions, outcome.changed),
+    ...sourceFields(outcome.sources),
   });
 }
 
@@ -1402,6 +1468,7 @@ export async function POST(request: Request) {
       ...(memoryReply ? { memoryReply: true } : {}),
       ...(memoryAction ? { memoryAction } : {}),
       ...actionFields(actions, changedDomains(actions)),
+      ...sourceFields(webSourcesFromMetadata(latestRow.metadata)),
     });
   }
 

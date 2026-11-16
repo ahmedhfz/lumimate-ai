@@ -10,6 +10,7 @@ import styles from "./assistant.module.css";
 import { canRegenerateReply } from "./chat-format";
 import type { ChatMemoryAction, ChatMessage, ChatPending, ChatPendingPhase } from "./types";
 import type { AssistantActionsState } from "./use-assistant-actions";
+import { WebSourceList } from "./WebSourceList";
 
 export const memorySettingsHref = "/dashboard/settings?tab=ai-memory";
 
@@ -432,6 +433,7 @@ export const ChatMessageList = memo(function ChatMessageList({
         const hasText = message.content.trim().length > 0;
         const showActions = !message.streaming && hasText;
         const cards = message.actions?.length ? message.actions : null;
+        const sources = !message.streaming && message.sources?.length ? message.sources : null;
         // Eylem kartlı cevap yeniden yanıtlanmaz (yapılan iş ikinci kez yapılmasın); Kopyala kalır.
         const regenerate =
           isLast && onRegenerate && canRegenerateReply(message)
@@ -444,8 +446,9 @@ export const ChatMessageList = memo(function ChatMessageList({
             className={cn(
               styles.reply,
               "lm-rise flex flex-col items-start gap-d-8 self-start lg:max-w-[78%] lg:gap-[8px]",
-              // Kartlı cevapta sütun genişler: kartlar telefonda tam genişlik, balon yine %88.
-              cards ? "w-full" : "max-w-[88%]",
+              // Kartlı cevapta sütun genişler: kartlar telefonda tam genişlik, balon yine %88. Kaynaklı cevapta sütun
+              // %88'e kadar tam genişliktir (uzun başlık kesilir, sütunu taşırmaz).
+              cards ? "w-full" : sources ? "w-full max-w-[88%]" : "max-w-[88%]",
             )}
           >
             {hasText ? (
@@ -459,6 +462,7 @@ export const ChatMessageList = memo(function ChatMessageList({
                 Durduruldu
               </span>
             ) : null}
+            {sources ? <WebSourceList sources={sources} className={cards ? "max-w-[88%] lg:max-w-none" : undefined} /> : null}
             {message.memoryAction ? (
               <MemoryNote
                 action={message.memoryAction}

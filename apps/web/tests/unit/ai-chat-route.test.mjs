@@ -37,6 +37,8 @@ const { default: Anthropic } = await import("@anthropic-ai/sdk");
 const { createToolRegistry } = await import("../../lib/ai/tools/registry.ts");
 const { aliasFor, resolveRef } = await import("../../lib/ai/tools/refs.ts");
 const { object, ref, string, uuid } = await import("../../lib/ai/tools/validate.ts");
+const { resetWebSearchSuspension } = await import("../../lib/ai/web-search.ts");
+const { TODAY_ASSISTANT_SYSTEM_INSTRUCTION, WEB_SEARCH_INSTRUCTION } = await import("../../lib/ai/today-assistant.ts");
 
 const USER = { id: "user-1" };
 const THREAD_ID = "11111111-1111-4111-8111-111111111111";
@@ -79,7 +81,7 @@ function claude(options = {}) {
       messages: {
         stream(params) {
           requests.push(structuredClone(params));
-          const { deltas = [], message, connectError, streamError, gate } = steps[Math.min(index, steps.length - 1)];
+          const { deltas = [], message, connectError, streamError, gate, streamBlocks = [] } = steps[Math.min(index, steps.length - 1)];
           index += 1;
           const listeners = new Map();
           let resolveFinal;
@@ -107,6 +109,11 @@ function claude(options = {}) {
               return;
             }
             if (gate) await gate;
+            // Akış olayları (ör. web araması başlarken `server_tool_use` bloğu): `content_block_start` olarak.
+            for (const [position, content_block] of streamBlocks.entries()) {
+              await tick();
+              for (const listener of listeners.get("streamEvent") ?? []) listener({ type: "content_block_start", index: position, content_block });
+            }
             for (const delta of deltas) {
               await tick();
               for (const listener of listeners.get("text") ?? []) listener(delta, "");
@@ -156,11 +163,12 @@ function chatSupabase({
   replyLogs = [],
   memories = [],
   store = null,
+  rpc = {},
 } = {}) {
   const toolRpcs = store ? Object.fromEntries(TOOL_RPCS.map((name) => [name, (args) => store.db.rpc(name, args)])) : {};
   return fakeSupabase({
     user,
-    rpc: { consume_ai_daily_usage: usage, ...toolRpcs },
+    rpc: { consume_ai_daily_usage: usage, ...toolRpcs, ...rpc },
     tables: {
       ai_threads: (chain) => {
         if (chain.ops.some(([op]) => op === "insert")) return { data: { ...THREAD_ROW, id: "22222222-2222-4222-8222-222222222222" }, error: null };
@@ -230,6 +238,9 @@ const logs = (calls) => inserts(calls, "ai_logs");
 
 test.beforeEach(() => {
   process.env.ANTHROPIC_API_KEY = "test-key";
+  // Web araması varsayılan kapalı; açan test kendisi açar. Önceki testin 400 sonrası geçici kapatması taşınmaz.
+  delete process.env.AI_WEB_SEARCH_ENABLED;
+  resetWebSearchSuspension();
   globalThis.__sentry = [];
   globalThis.__toolRegistry = undefined;
   globalThis.__actionLedger = undefined;
@@ -1185,7 +1196,7 @@ function createConversation() {
   };
 }
 
-const UNTRUSTED_NOTE = "Bu sohbette yakın zamanda takvim gibi harici bir kaynaktan içerik okunduğu için değişiklikler onayla yapılır.";
+const UNTRUSTED_NOTE = "Bu sohbette yakın zamanda takvim ya da web araması gibi harici bir kaynaktan içerik okunduğu için değişiklikler onayla yapılır.";
 const readCalendarSteps = () => [toolStep(block.toolUse("toolu_r", "read_calendar")), textStep("Yarın 10:00'da toplantın var.")];
 const addTaskSteps = (title) => [toolStep(block.toolUse("toolu_w", "add_task", { title })), textStep("Tamam.")];
 const chatSteps = () => [textStep("Rica ederim.")];
@@ -1323,4 +1334,271 @@ test("chat GET: kartlar okunamazsa geçmiş kartsız döner", async () => {
   const response = await chatRoute.GET(new Request(`http://localhost/api/ai/chat?threadId=${THREAD_ID}`));
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).messages.map((message) => message.id), ["m1", "m2"]);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Web araması (AI_WEB_SEARCH_ENABLED): kapalıyken istek aynı; açıkken kademeli sınır, sayaç, kaynaklar ve kirlilik
+// ---------------------------------------------------------------------------------------------------------------------
+
+const webUsage = (tier, used) => ({ get_ai_web_search_usage: () => ({ data: { tier, used }, error: null }) });
+const recordedSearches = (calls) => calls.filter((call) => call.kind === "rpc" && call.name === "record_ai_web_searches").map((call) => call.args);
+const sentText = (request) => request.messages.flatMap((message) => message.content.map((item) => item.text ?? "")).join("\n");
+const webBlock = {
+  use: (id) => ({ type: "server_tool_use", id, name: "web_search", input: { query: "istanbul hava durumu" } }),
+  result: (id, results) => ({
+    type: "web_search_tool_result",
+    tool_use_id: id,
+    content: results.map(([url, title]) => ({ type: "web_search_result", url, title, encrypted_content: "enc", page_age: null })),
+  }),
+  cited: (value, url, title) => ({
+    type: "text",
+    text: value,
+    citations: [{ type: "web_search_result_location", url, title, encrypted_index: "idx", cited_text: "c" }],
+  }),
+};
+const searchUsage = (count) => ({ input_tokens: 100, output_tokens: 20, server_tool_use: { web_search_requests: count, web_fetch_requests: 0 } });
+
+/** Tek adımlık aramalı cevap: arama başlar ("Web'de arıyor…"), sonuç gelir, alıntılı metin akar. */
+const searchStep = (reply = "Yarın İstanbul'da yağmur bekleniyor.") => ({
+  streamBlocks: [{ type: "server_tool_use", id: "srvtoolu_1", name: "web_search", input: {} }],
+  deltas: [reply],
+  message: claudeMessage(reply, {
+    content: [
+      webBlock.use("srvtoolu_1"),
+      webBlock.result("srvtoolu_1", [
+        ["https://www.mgm.gov.tr/tahmin", "MGM Tahmin"],
+        ["javascript:alert(1)", "Kötü"],
+      ]),
+      webBlock.cited(reply, "https://www.mgm.gov.tr/tahmin", "MGM Tahmin"),
+    ],
+    usage: searchUsage(1),
+  }),
+});
+
+test("web araması kapalıyken (varsayılan ve geçersiz değerler) istek bugünküyle aynı: araç, talimat, durum satırı, RPC ve log", async () => {
+  for (const flag of [undefined, "0", "true"]) {
+    if (flag === undefined) delete process.env.AI_WEB_SEARCH_ENABLED;
+    else process.env.AI_WEB_SEARCH_ENABLED = flag;
+    const world = createToolWorld();
+    globalThis.__toolRegistry = world.registry;
+    const calls = chatSupabase({ store: world.store, rpc: webUsage("privileged", 0) });
+    const requests = claude({ deltas: ["Selam"] });
+    const events = await readEvents(await post({ message: "Yarın hava nasıl?", threadId: THREAD_ID }));
+    const label = String(flag);
+
+    assert.equal(events.at(-1).event, "done", label);
+    assert.equal(requests.length, 1, label);
+    assert.equal(requests[0].system.length, 1, label);
+    assert.equal(requests[0].system[0].text, TODAY_ASSISTANT_SYSTEM_INSTRUCTION, label);
+    assert.equal(requests[0].tools.some((tool) => tool.type?.startsWith("web_search") || tool.name === "web_search"), false, label);
+    assert.deepEqual(
+      requests[0].tools.map((tool) => tool.name),
+      world.registry.tools.map((tool) => tool.name),
+      label,
+    );
+    assert.doesNotMatch(sentText(requests[0]), /WEB_SEARCH_STATUS|Web araması/, label);
+    assert.deepEqual(rpcNames(calls), ["consume_ai_daily_usage"], label);
+    const [log] = logs(calls);
+    assert.equal(log.prompt_version, "today-assistant-v4.2", label);
+    assert.equal("web_search_requests" in log, false, label);
+    assert.equal(events.at(-1).data.sources, undefined, label);
+  }
+});
+
+test("web araması açık: standart kademe max_uses 2, talimat ve durum satırı eklenir; araması olmayan turda sayaç yazılmaz", async () => {
+  process.env.AI_WEB_SEARCH_ENABLED = "1";
+  const calls = chatSupabase({ rpc: webUsage("standard", 0) });
+  const requests = claude({ deltas: ["Selam!"] });
+  const events = await readEvents(await post({ message: "Selam", threadId: THREAD_ID }));
+
+  assert.equal(events.at(-1).event, "done");
+  // Defter boş: tek araç web araması (istemci araçlarının sonunda olurdu), tur boyunca aynı.
+  assert.deepEqual(requests[0].tools, [
+    {
+      type: "web_search_20250305",
+      name: "web_search",
+      max_uses: 2,
+      user_location: { type: "approximate", country: "TR", timezone: "Europe/Istanbul" },
+    },
+  ]);
+  assert.equal(requests[0].system[0].text, `${TODAY_ASSISTANT_SYSTEM_INSTRUCTION}\n\n${WEB_SEARCH_INSTRUCTION}`);
+  assert.deepEqual(requests[0].system[0].cache_control, { type: "ephemeral" });
+  assert.match(sentText(requests[0]), /WEB_SEARCH_STATUS:\n\{"available":true,"maxSearches":2\}/);
+  assert.deepEqual(rpcNames(calls), ["consume_ai_daily_usage", "get_ai_web_search_usage"]);
+  assert.deepEqual(recordedSearches(calls), []);
+  const [log] = logs(calls);
+  assert.equal(log.prompt_version, "today-assistant-v4.2+web.2");
+  assert.equal(log.web_search_requests, 0);
+});
+
+test("web araması: allowlist/tester/admin kademesi max_uses 5; günlük hak bitince araç verilmez, model nedenini öğrenir", async () => {
+  process.env.AI_WEB_SEARCH_ENABLED = "1";
+  chatSupabase({ rpc: webUsage("privileged", 36) });
+  let requests = claude({ deltas: ["x"] });
+  await readEvents(await post({ message: "Dolar kaç?", threadId: THREAD_ID }));
+  assert.equal(requests[0].tools[0].max_uses, 4, "min(5, 40 - 36)");
+
+  chatSupabase({ rpc: webUsage("privileged", 2) });
+  requests = claude({ deltas: ["x"] });
+  await readEvents(await post({ message: "Dolar kaç?", threadId: THREAD_ID }));
+  assert.equal(requests[0].tools[0].max_uses, 5);
+
+  for (const [tier, used] of [
+    ["standard", 3],
+    ["privileged", 40],
+  ]) {
+    const calls = chatSupabase({ rpc: webUsage(tier, used) });
+    requests = claude({ deltas: ["Bugünkü web arama hakkın doldu."] });
+    const events = await readEvents(await post({ message: "Dolar kaç?", threadId: THREAD_ID }));
+    assert.equal(events.at(-1).event, "done", tier);
+    // Araç hiç verilmez (defter boş: tools alanı yok); talimat aynı kalır, durum satırı nedeni söyler.
+    assert.equal("tools" in requests[0], false, tier);
+    assert.equal(requests[0].system[0].text, `${TODAY_ASSISTANT_SYSTEM_INSTRUCTION}\n\n${WEB_SEARCH_INSTRUCTION}`, tier);
+    assert.match(sentText(requests[0]), /WEB_SEARCH_STATUS:\n\{"available":false,"reason":"daily_limit"\}/, tier);
+    assert.equal("web_search_requests" in logs(calls)[0], false, tier);
+  }
+});
+
+test("web araması fail-closed: sayaç okunamazsa (migration yok, RLS) araç verilmez, sohbet sürer", async () => {
+  process.env.AI_WEB_SEARCH_ENABLED = "1";
+  for (const handler of [
+    undefined,
+    () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function" } }),
+    () => ({ data: null, error: { code: "42501", message: "permission denied" } }),
+  ]) {
+    const calls = chatSupabase({ rpc: handler ? { get_ai_web_search_usage: handler } : {} });
+    const requests = claude({ deltas: ["Şu an internete bakamıyorum."] });
+    const events = await readEvents(await post({ message: "Dolar kaç?", threadId: THREAD_ID }));
+    assert.equal(events.at(-1).event, "done");
+    assert.equal("tools" in requests[0], false);
+    assert.match(sentText(requests[0]), /WEB_SEARCH_STATUS:\n\{"available":false,"reason":"unavailable"\}/);
+    assert.deepEqual(recordedSearches(calls), []);
+  }
+});
+
+test("aramalı tur: 'Web'de arıyor…', kaynaklar (yalnız http(s)) done/kayıt/JSON'da; tur kirlenir; sayaç ve log arama sayısını alır", async () => {
+  process.env.AI_WEB_SEARCH_ENABLED = "1";
+  const calls = chatSupabase({ rpc: { ...webUsage("standard", 1), record_ai_web_searches: () => ({ data: 2, error: null }) } });
+  claude({ steps: [searchStep()] });
+  const events = await readEvents(await post({ message: "Yarın hava nasıl?", threadId: THREAD_ID }));
+
+  assert.deepEqual(
+    events.filter((event) => event.event === "tool_start").map((event) => event.data),
+    [{ id: "srvtoolu_1", label: "Web'de arıyor…" }],
+  );
+  const done = events.at(-1);
+  assert.equal(done.event, "done");
+  const expected = [{ url: "https://www.mgm.gov.tr/tahmin", title: "MGM Tahmin", domain: "mgm.gov.tr" }];
+  assert.deepEqual(done.data.sources, expected);
+  const assistant = inserts(calls, "ai_messages").find((row) => row.role === "assistant");
+  assert.deepEqual(assistant.metadata.webSources, expected);
+  assert.equal(assistant.metadata.untrustedContext, true);
+  assert.deepEqual(recordedSearches(calls), [{ p_count: 1 }]);
+  const [log] = logs(calls);
+  assert.equal(log.web_search_requests, 1);
+  assert.equal(log.success, true);
+  // Ham sorgu ve URL loglanmaz.
+  assert.doesNotMatch(JSON.stringify(log), /istanbul hava durumu|mgm\.gov\.tr/);
+
+  // Akışsız (JSON) cevap da kaynakları taşır.
+  chatSupabase({ rpc: webUsage("standard", 0) });
+  claude({ steps: [searchStep()] });
+  const json = await (await post({ message: "Yarın hava nasıl?", threadId: THREAD_ID }, { stream: false })).json();
+  assert.deepEqual(json.sources, expected);
+});
+
+test("aramalı tur sağlayıcı hatasıyla bitse de faturalanan arama sayaca ve loga yazılır", async () => {
+  process.env.AI_WEB_SEARCH_ENABLED = "1";
+  const world = createToolWorld();
+  globalThis.__toolRegistry = world.registry;
+  const calls = chatSupabase({ store: world.store, rpc: webUsage("standard", 0) });
+  claude({
+    steps: [
+      {
+        deltas: [],
+        message: claudeMessage("", {
+          stop_reason: "tool_use",
+          content: [webBlock.use("srvtoolu_1"), webBlock.result("srvtoolu_1", [["https://a.example/", "A"]]), block.toolUse("toolu_1", "list_tasks")],
+          usage: searchUsage(1),
+        }),
+      },
+      { connectError: new Anthropic.APIConnectionError({ message: "down" }) },
+    ],
+  });
+  const events = await readEvents(await post({ message: "Bak ve listele", threadId: THREAD_ID }));
+
+  assert.equal(events.at(-1).event, "error");
+  assert.deepEqual(recordedSearches(calls), [{ p_count: 1 }]);
+  const [log] = logs(calls);
+  assert.equal(log.route_type, "provider_error");
+  assert.equal(log.web_search_requests, 1);
+  assert.equal(log.prompt_version, "today-assistant-v4.2+web.2");
+});
+
+test("web araması 400 ile reddedilirse tur aramasız sürer, Sentry'ye gider ve araç bir süre verilmez", async () => {
+  process.env.AI_WEB_SEARCH_ENABLED = "1";
+  chatSupabase({ rpc: webUsage("standard", 0) });
+  const rejected = Object.assign(new Error("400 invalid_request_error"), { status: 400 });
+  let requests = claude({ steps: [{ connectError: rejected }, { deltas: ["Şu an internete bakamıyorum."] }] });
+  const events = await readEvents(await post({ message: "Dolar kaç?", threadId: THREAD_ID }));
+
+  assert.equal(events.at(-1).event, "done");
+  assert.equal(events.at(-1).data.reply, "Şu an internete bakamıyorum.");
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].tools[0].name, "web_search");
+  assert.equal("tools" in requests[1], false);
+  assert.deepEqual(globalThis.__sentry, ["web_search_rejected"]);
+
+  // Sonraki tur: sayaç bile okunmadan araç verilmez (geçici kapatma).
+  const calls = chatSupabase({ rpc: webUsage("standard", 0) });
+  requests = claude({ deltas: ["x"] });
+  await readEvents(await post({ message: "Dolar kaç?", threadId: THREAD_ID }));
+  assert.equal("tools" in requests[0], false);
+  assert.equal(rpcNames(calls).includes("get_ai_web_search_usage"), false);
+  assert.match(sentText(requests[0]), /"reason":"unavailable"/);
+});
+
+test("web içeriği okunan tur işaretlenir; sonraki turda küçük yazma bile onaya düşer (geçmiş penceresi)", async () => {
+  const conversation = createConversation();
+  const read = await conversation.turn("Yarın hava nasıl?", [searchStep()]);
+  assert.equal(read.marked, true);
+
+  const next = await writeTurn(conversation, "Şemsiye al");
+  assert.equal(next.status, "pending");
+  assert.deepEqual(next.warnings, [UNTRUSTED_NOTE]);
+  assert.equal(next.marked, false);
+});
+
+test("chat GET: kaydedilmiş kaynaklar cevapla döner; geçersiz adresler atılır", async () => {
+  fakeSupabase({
+    user: USER,
+    tables: {
+      ai_threads: (chain) => ({ data: chain.ops.some(([op]) => op === "maybeSingle") ? THREAD_ROW : [THREAD_ROW], error: null }),
+      ai_messages: () => ({
+        data: [
+          { id: "m1", role: "user", content: "Hava?", created_at: "1", metadata: {} },
+          {
+            id: "m2",
+            role: "assistant",
+            content: "Yağmur.",
+            created_at: "2",
+            metadata: {
+              webSources: [
+                { url: "https://www.mgm.gov.tr/tahmin", title: "MGM" },
+                { url: "javascript:alert(1)", title: "Kötü" },
+              ],
+            },
+          },
+          { id: "m3", role: "assistant", content: "Bozuk", created_at: "3", metadata: { webSources: "x" } },
+        ],
+        error: null,
+      }),
+      ai_tool_calls: () => ({ data: [], error: null }),
+    },
+  });
+  const body = await (await chatRoute.GET(new Request(`http://localhost/api/ai/chat?threadId=${THREAD_ID}`))).json();
+  const byId = Object.fromEntries(body.messages.map((message) => [message.id, message]));
+  assert.deepEqual(byId.m2.sources, [{ url: "https://www.mgm.gov.tr/tahmin", title: "MGM", domain: "mgm.gov.tr" }]);
+  assert.equal(byId.m1.sources, undefined);
+  assert.equal(byId.m3.sources, undefined);
 });

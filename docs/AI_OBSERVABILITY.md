@@ -20,6 +20,7 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - Context/memory fallback oldu mu?
 - Günlük AI limit kontrolü nerede sonuçlandı?
 - Turda kaç araç çağrısı, uygulanan yazma, araç hatası ve model isteği oldu; kart düğmeleri başarılı mı?
+- Turda kaç web araması faturalandı (arama başı ücret)?
 
 ## `ai_logs`
 
@@ -33,6 +34,7 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - `success`, `error_type`, `error_message`
 - `memory_count`, `context_unavailable_count`, `has_enough_signal`
 - Araç döngüsü sayaçları (migration `20261111160000`, yalnız sayı): `tool_calls` (çalıştırılan araç çağrısı), `tool_writes` (uygulanan yazma; onay bekleyen kart ve WhatsApp taslağı sayılmaz), `tool_failures` (hata dönen çağrı), `iterations` (yapılan model isteği). Sohbet turunun logu dördünü de yazar; araçsız kayıtlarda (bellek, doğrulama) boştur.
+- `web_search_requests` (migration `20261113180000`): turda faturalanan web araması (`usage.server_tool_use.web_search_requests` ile içerikteki başarılı sonuçların büyüğü; yarıda kalan adımda akıştan sayılan). Yalnız web araması o turda modele verildiyse yazılır; bayrak kapalıyken ve araç verilmeyen turda (günlük hak bitti, sayaç okunamadı) boştur. Başarısız turda da yazılır: arama ücreti cevap kaydedilemese de ödenir. Sorgu, URL ve sonuç metni yazılmaz.
 
 Örnek route type'lar:
 
@@ -62,8 +64,9 @@ Provider kaynaklı hata tipleri (chat'te `provider_error` route type ile; beslen
 - `provider_refusal`: `stop_reason: "refusal"` (fallback dahil zincir reddetti); kategori yalnız log mesajındadır, kullanıcıya güvenli Türkçe mesaj ve `422` döner.
 - `provider_max_tokens`: `stop_reason: "max_tokens"`; kesilmiş cevap persist edilmez.
 - `empty_provider_reply`: cevapta text block yok.
-- `tool_loop_incomplete`: araç döngüsü son cevaptan önce durdu (süre bütçesi ya da 4 model isteği doldu); `error_message` nedeni (`deadline` / `request_limit`) taşır.
+- `tool_loop_incomplete`: araç döngüsü son cevaptan önce durdu (süre bütçesi, adım içi süre, 4 model isteği ya da 2 `pause_turn` devamı doldu); `error_message` nedeni (`deadline` / `request_limit` / `pause_limit` / `invalid_pause`) taşır.
 - `chat_stream_failed`: döngüde ya da akışta beklenmeyen hata.
+- `web_search_rejected` (yalnız Sentry ve sunucu konsolu; tur başarısız sayılmaz): ilk istek web aramasıyla 400 aldı (ör. Console'da web araması kapalı, `user_location` reddedildi). Tur aramasız yeniden denenir, araç o sunucu örneğinde 10 dk verilmez.
 
 Turda yan etki varsa (uygulanmış ya da onay bekleyen eylem) bu hatalarda cevap yine kaydedilir: kart başlıklarından deterministik kısa özet yazılır, asistan mesajı `metadata.fallbackReply` (hata tipi) taşır ve log `provider_error` + `success: false` ile `message_id`'li yazılır. Yan etki yoksa davranış eskisi gibidir (kayıt yok, "Tekrar dene" yeniden üretir).
 
@@ -85,6 +88,7 @@ Loglanmaz:
 - Raw onboarding answers, preview veya draft id.
 - Beslenme route'unda öğün metni, tabak ve etiket fotoğrafı, ürün adı, seçili günün kayıtları, yemek kütüphanesi ve kişisel porsiyonlar.
 - Asistan araçlarının argümanı ve sonucu, takvim metni (başlık, not, konum, takvim adı), Google OAuth kodu/state/token'ları ve Google'ın hata metni. `ai_logs` araç adını da almaz, yalnız sayaçları ve kısa hata kodunu; sunucu konsoluna araç adı, aşama ve hata adı/kodu yazılır.
+- Web araması sorgusu, sonuç URL'leri, başlıkları ve sonuç metni (`ai_logs` yalnız `web_search_requests` sayısını alır). Kaynak listesi (başlık + adres) kullanıcının kendi sohbet verisidir: `ai_messages.metadata.webSources`.
 
 `ai_tool_calls` ayrı bir veridir (log değil): kartın özeti (`preview`) ve sonuç özeti (`result`; takvim metni taşımaz) kalıcıdır. Ham argüman (`args`) ve geri alma yükü (`undo`) yalnız eylem onaylanabilir ya da geri alınabilirken gerekir; tembel temizlenir: `ai_record_tool_call` her yeni eylem kaydında o kullanıcının artık çalıştırılamayacak/geri alınamayacak satırlarında bu iki alanı siler. Ayrı bir zamanlanmış temizlik işi yoktur.
 
@@ -106,7 +110,7 @@ Normal chat:
 6. Context/memory, eylem defteri (`ACTION_LEDGER`) ve kullanılabilir araç listesi hazırlanır.
 7. Araç döngüsü (`lib/ai/tools/loop.ts`) Anthropic `beta.messages.stream` ile en çok 4 model isteği yapar; model araç isterse araçlar çalışır ve sonuçlarıyla yeni istek yapılır (`AI_TOOL_CALLING_PLAN.md`). Yalnız text block'lar akar (adımlar arasında boş satır); thinking istemciye gitmez. Bağlantı ve HTTP hataları SSE'de `error` olayıdır (`status: 502`), JSON'da HTTP `502`. API anahtarı yoksa aynı yoldan `500` döner.
 8. Her adımda `stop_reason` kontrol edilir. `refusal` / `max_tokens` / boş cevapta `error` olayı (`422` / `502`) gelir; turda yan etki yoksa cevap persist edilmez (yan etki varsa yukarıdaki kısa özet kaydedilir).
-9. Assistant message tur sonunda tek seferde persist edilir (bütün adımların metni); turun eylemleri bu mesaja bağlanır (`ai_link_tool_calls`) ve `normal_chat` log yazılır. `done` olayı ve JSON cevap `actions` (kartların DB'deki güncel hâli) ve `changed` (verisi değişen ekranlar: `tasks`, `nutrition`, `calendar`) taşır; eylem yoksa alanlar gelmez. Asistan mesajı metadata'sı eylem sayısını (`toolActions`) ve bu turda güvenilmeyen harici içerik okunduysa `untrustedContext: true` taşır (geçmişten devralınan kirlilik işaretlemez).
+9. Assistant message tur sonunda tek seferde persist edilir (bütün adımların metni); turun eylemleri bu mesaja bağlanır (`ai_link_tool_calls`) ve `normal_chat` log yazılır. `done` olayı ve JSON cevap `actions` (kartların DB'deki güncel hâli) ve `changed` (verisi değişen ekranlar: `tasks`, `nutrition`, `calendar`) taşır; eylem yoksa alanlar gelmez. Asistan mesajı metadata'sı eylem sayısını (`toolActions`), bu turda güvenilmeyen harici içerik (takvim, web araması sonucu) okunduysa `untrustedContext: true` (geçmişten devralınan kirlilik işaretlemez) ve web araması kaynaklarını (`webSources`; `done`/JSON'da `sources`) taşır.
 10. İstemci akıştan ayrılsa da (sayfa değişti, bağlantı koptu, "Durdur") cevap ve araçlar tamamlanır, persist edilir ve loglanır. Next `after` fonksiyonu iş bitene kadar ayakta tutar; route `maxDuration` 300 sn'dir (döngü bütçesi 230 sn). Web istemcisi dönüşte son mesaj cevapsız ve yeniyse geçmişi kısa aralıkla yeniden okur.
 11. Cevabı hâlâ üretilen mesaj varken aynı thread'e gelen yeni istek (`send`, `retry`, `regenerate`, bellek komutu) `409` ve `code: "reply_in_progress"` alır. Bu durumun koşulları: son satır cevapsız kullanıcı mesajı, 300 sn'den yeni (route `maxDuration` ile aynı; araç döngüsü sürenin tamamını kullanabilir) ve ardından başarısız `ai_logs` kaydı yok. Kota tüketilmez, mesaj yazılmaz; istemci cevabı geçmişten bekler. Böylece iki cevap ve iki hak harcanmaz, sıra da bozulmaz.
 
@@ -162,7 +166,28 @@ Aktif prompt version:
 TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v4.2"
 ```
 
+Web araması açıkken (`AI_WEB_SEARCH_ENABLED=1`) sistem talimatına web bölümü eklenir ve log `TODAY_ASSISTANT_WEB_PROMPT_VERSION` (`today-assistant-v4.2+web.2`; taban sürüm + web eki) yazar. Bayrak kapalıyken talimat ve sürüm tabanla aynıdır. Web eki `web.2`: hava durumu için web araması değil `get_weather` kullanılır.
+
 Prompt contract değişirse bu constant güncellenmelidir. `v4.0` (2026-11-11): "read-only" sınırı kalktı, yerine araç kullanımını anlatan eylem politikası geldi; bağlama `clock`, takma adlı `today.tasks`, takvim notu ve `ACTION_LEDGER` eklendi. `v4.1` (2026-11-13): WhatsApp taslağı; Lumi WhatsApp mesajı göndermez, `draft_ready`'de "gönderdim" demez, metni cevapta tekrar yazmaz, numarayı yalnız kullanıcının kendi mesajından alır. `v4.2` (2026-11-13): hava durumu; hava yalnız sorulduğunda ya da önerilen planda dışarıda yapılacak iş varsa okunur, tahmin kesin bilgi gibi sunulmaz, yağış olasılığıyla söylenir.
+
+## Web Araması Maliyeti
+
+Kaynak: Anthropic web araması ve fiyat sayfaları (2026-11-13'te okundu): web araması 1.000 aramada 10 USD (arama başı 0,01 USD), token ücretine ektir; hatayla biten arama faturalanmaz. Arama sonuçları aynı turdaki sonraki iterasyonlarda girdi token'ı sayılır; geçmiş yalnız metin olduğu için sonraki turlarda yeniden faturalanmaz.
+
+- Arama ücreti (USD) = Σ `web_search_requests` × 0,01.
+- Token ücreti (Haiku 5.5, istek prompt'u ≤ 100K token) yaklaşık: `input_tokens` × 0,10 / 1M + `output_tokens` × 0,50 / 1M. `input_tokens` önbellek yazma (0,125 / 1M) ve okumayı (0,01 / 1M) da içerdiği için bu kaba bir yaklaşıklıktır. Tek istek 100K token'ı aşarsa o istek 0,50 / 2,50 öder.
+- Kaba tahmin (ölçülmedi): aramalı tur ≈ 0,02-0,03 USD; maliyetin büyük kısmı arama ücretidir. Günlük tavan kullanıcı başına ayrıcalıklı kademede 40 × 0,01 = 0,40 USD, diğerlerinde 0,03 USD arama ücretidir.
+
+Örnek sorgu (aylık arama ücreti):
+
+```sql
+select date_trunc('month', created_at) as ay, sum(web_search_requests) as arama, sum(web_search_requests) * 0.01 as usd
+from public.ai_logs
+where web_search_requests is not null
+group by 1 order by 1 desc;
+```
+
+Günlük sayaç `ai_usage_daily.web_search_count`'tır (sınırların kaynağı; `ai_logs` gözlem içindir). Console'da aylık harcama limiti ayrıca önerilir.
 
 ## Kapsam Dışı
 
