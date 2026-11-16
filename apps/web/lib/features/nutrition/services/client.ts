@@ -190,11 +190,19 @@ export type LibraryFoodRecord = LibraryFood & {
 
 const LIBRARY_FOOD_COLUMNS = "id, name, aliases, barcode, serving_description, serving_grams, kcal, protein_g, carbs_g, fat_g, source";
 
-/** "Kayıtlı öğünler": kişisel kütüphane, en son güncellenenden başlayarak (RLS yalnız kullanıcının kalemlerini döner). */
+/**
+ * "Paketli ürünler": kişisel kütüphanenin ürünleri (barkod ve etiketle hatırlananlar), en son güncellenenden başlayarak
+ * (RLS yalnız kullanıcının kalemlerini döner). Ev yemeği tarifleri ayrı listededir (services/recipes.ts).
+ */
 export async function fetchLibraryFoods(supabase: SupabaseAppClient, limit = 20): Promise<DataResult<LibraryFoodRecord[]>> {
-  const { data, error } = await supabase.from("foods").select(LIBRARY_FOOD_COLUMNS).order("updated_at", { ascending: false }).limit(limit);
+  const { data, error } = await supabase
+    .from("foods")
+    .select(LIBRARY_FOOD_COLUMNS)
+    .neq("source", "recipe")
+    .order("updated_at", { ascending: false })
+    .limit(limit);
 
-  if (error) return { status: "error", error: getNutritionErrorMessage(error, "Kayıtlı öğünler alınamadı.") };
+  if (error) return { status: "error", error: getNutritionErrorMessage(error, "Paketli ürünler alınamadı.") };
   return { status: "ready", data: data ?? [] };
 }
 

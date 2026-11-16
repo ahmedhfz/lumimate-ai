@@ -17,6 +17,9 @@ export type LibrarySearchRow = {
   protein_g: number | string | null;
   carbs_g: number | string | null;
   fat_g: number | string | null;
+  /** Tarif satırı (`source = 'recipe'`) ve porsiyon birimi ("kepçe"); yalnız pişmiş ağırlığı verilen tarifte birim yok. */
+  source?: string | null;
+  recipe_unit?: string | null;
 };
 
 export type LibraryHit = {
@@ -29,6 +32,9 @@ export type LibraryHit = {
   protein_g: number;
   carbs_g: number;
   fat_g: number;
+  /** Ev yemeği tarifi: taslağa kendi birimiyle ("1 kepçe") ya da gramla (yalnız pişmiş ağırlık verildiyse) eklenir. */
+  recipe?: boolean;
+  recipe_unit?: string | null;
 };
 
 export type ReferenceHit = {
@@ -51,7 +57,13 @@ export function normalizeSearchQuery(raw: string | null) {
   return query && query.length <= MAX_SEARCH_QUERY_LENGTH && foldText(query) ? query : null;
 }
 
-export function searchFoods(query: string, libraryRows: readonly LibrarySearchRow[], index: ReferenceIndex): FoodSearchResult {
+/** `preferRaw`: tarif malzemesi araması; referansta çiğ hâl öne geçer (searchReference). */
+export function searchFoods(
+  query: string,
+  libraryRows: readonly LibrarySearchRow[],
+  index: ReferenceIndex,
+  { preferRaw = false }: { preferRaw?: boolean } = {},
+): FoodSearchResult {
   const queryTokens = foldText(query).split(" ").filter(Boolean);
   const library = libraryRows
     .filter((row) => {
@@ -68,9 +80,10 @@ export function searchFoods(query: string, libraryRows: readonly LibrarySearchRo
       protein_g: toNumber(row.protein_g),
       carbs_g: toNumber(row.carbs_g),
       fat_g: toNumber(row.fat_g),
+      ...(row.source === "recipe" ? { recipe: true, recipe_unit: row.recipe_unit ?? null } : {}),
     }));
 
-  const reference = searchReference(index, query, MAX_REFERENCE_RESULTS).map((food) => ({
+  const reference = searchReference(index, query, MAX_REFERENCE_RESULTS, { preferRaw }).map((food) => ({
     id: food.id,
     name: food.tr ?? food.en,
     per100: per100(food),

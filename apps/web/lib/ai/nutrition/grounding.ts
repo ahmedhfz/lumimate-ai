@@ -42,8 +42,9 @@ export function toReferenceOption(food: ReferenceFood): ReferenceOption {
 }
 
 export function groundMealItem(item: MealParseItem, index: ReferenceIndex): GroundedMealItem {
+  // Kütüphane kalemi kullanıcının kendi değeridir (tarifte yağ ayrı malzemedir): yağ sorulmaz.
   if (item.library_food_id) {
-    return { ...item, value_source: "library", reference: null, alternatives: [] };
+    return { ...item, added_fat_g: null, value_source: "library", reference: null, alternatives: [] };
   }
 
   if (!item.usda_query) {
@@ -90,7 +91,16 @@ export function groundMealItem(item: MealParseItem, index: ReferenceIndex): Grou
     return { ...item, value_source: "estimate", reference: null, alternatives };
   }
 
-  return { ...item, ...totals, value_source: "reference", reference: toReferenceOption(best.food), alternatives };
+  // Referansın yağı AI tahmininden azsa, kalemin içindeki pişirme yağı da en çok referansın yağı kadardır.
+  const addedFat = typeof item.added_fat_g === "number" ? Math.min(item.added_fat_g, totals.fat_g) : null;
+  return {
+    ...item,
+    ...totals,
+    added_fat_g: addedFat !== null && addedFat > 0 ? addedFat : null,
+    value_source: "reference",
+    reference: toReferenceOption(best.food),
+    alternatives,
+  };
 }
 
 export function groundMealParseResult(result: MealParseResult, index: ReferenceIndex): GroundedMealParseResult {

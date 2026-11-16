@@ -514,6 +514,9 @@ export type Database = {
           kcal: number
           name: string
           protein_g: number
+          recipe_servings: number | null
+          recipe_total_grams: number | null
+          recipe_unit: string | null
           serving_description: string | null
           serving_grams: number | null
           source: string
@@ -530,6 +533,9 @@ export type Database = {
           kcal: number
           name: string
           protein_g?: number
+          recipe_servings?: number | null
+          recipe_total_grams?: number | null
+          recipe_unit?: string | null
           serving_description?: string | null
           serving_grams?: number | null
           source: string
@@ -546,6 +552,9 @@ export type Database = {
           kcal?: number
           name?: string
           protein_g?: number
+          recipe_servings?: number | null
+          recipe_total_grams?: number | null
+          recipe_unit?: string | null
           serving_description?: string | null
           serving_grams?: number | null
           source?: string
@@ -722,6 +731,7 @@ export type Database = {
           created_at: string
           eaten_on: string
           fat_g: number
+          fat_level: string | null
           food_id: string | null
           grams: number | null
           id: string
@@ -741,6 +751,7 @@ export type Database = {
           created_at?: string
           eaten_on: string
           fat_g?: number
+          fat_level?: string | null
           food_id?: string | null
           grams?: number | null
           id?: string
@@ -760,6 +771,7 @@ export type Database = {
           created_at?: string
           eaten_on?: string
           fat_g?: number
+          fat_level?: string | null
           food_id?: string | null
           grams?: number | null
           id?: string
@@ -1111,6 +1123,173 @@ export type Database = {
           name?: string
         }
         Relationships: []
+      }
+      recipe_ingredients: {
+        Row: {
+          carbs_g: number
+          created_at: string
+          estimated: boolean
+          fat_g: number
+          food_id: string | null
+          grams: number | null
+          id: string
+          kcal: number
+          name: string
+          position: number
+          protein_g: number
+          quantity: number | null
+          recipe_id: string
+          unit: string | null
+          user_id: string
+        }
+        Insert: {
+          carbs_g?: number
+          created_at?: string
+          estimated?: boolean
+          fat_g?: number
+          food_id?: string | null
+          grams?: number | null
+          id?: string
+          kcal: number
+          name: string
+          position: number
+          protein_g?: number
+          quantity?: number | null
+          recipe_id: string
+          unit?: string | null
+          user_id: string
+        }
+        Update: {
+          carbs_g?: number
+          created_at?: string
+          estimated?: boolean
+          fat_g?: number
+          food_id?: string | null
+          grams?: number | null
+          id?: string
+          kcal?: number
+          name?: string
+          position?: number
+          protein_g?: number
+          quantity?: number | null
+          recipe_id?: string
+          unit?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recipe_ingredients_food_id_user_id_fkey"
+            columns: ["food_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "foods"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "recipe_ingredients_recipe_id_user_id_fkey"
+            columns: ["recipe_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "foods"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      saved_meal_items: {
+        Row: {
+          carbs_g: number
+          created_at: string
+          fat_g: number
+          food_id: string | null
+          grams: number | null
+          id: string
+          kcal: number
+          name: string
+          position: number
+          protein_g: number
+          quantity: number | null
+          saved_meal_id: string
+          unit: string | null
+          user_id: string
+        }
+        Insert: {
+          carbs_g?: number
+          created_at?: string
+          fat_g?: number
+          food_id?: string | null
+          grams?: number | null
+          id?: string
+          kcal: number
+          name: string
+          position: number
+          protein_g?: number
+          quantity?: number | null
+          saved_meal_id: string
+          unit?: string | null
+          user_id: string
+        }
+        Update: {
+          carbs_g?: number
+          created_at?: string
+          fat_g?: number
+          food_id?: string | null
+          grams?: number | null
+          id?: string
+          kcal?: number
+          name?: string
+          position?: number
+          protein_g?: number
+          quantity?: number | null
+          saved_meal_id?: string
+          unit?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_meal_items_food_id_user_id_fkey"
+            columns: ["food_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "foods"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "saved_meal_items_saved_meal_id_user_id_fkey"
+            columns: ["saved_meal_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "saved_meals"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      saved_meals: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_meals_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       streaks: {
         Row: {
@@ -1711,6 +1890,7 @@ export type Database = {
           created_at: string
           eaten_on: string
           fat_g: number
+          fat_level: string | null
           food_id: string | null
           grams: number | null
           id: string
@@ -2007,6 +2187,10 @@ export type Database = {
         Args: { p_endpoint: string }
         Returns: boolean
       }
+      delete_saved_meal: {
+        Args: { p_saved_meal_id: string }
+        Returns: undefined
+      }
       delete_task_with_progress: {
         Args: { p_task_id: string }
         Returns: undefined
@@ -2174,6 +2358,57 @@ export type Database = {
         }
         Returns: undefined
       }
+      save_recipe: {
+        Args: {
+          p_ingredients: Json
+          p_name: string
+          p_recipe_id: string | null
+          p_servings: number | null
+          p_total_grams: number | null
+          p_unit: string | null
+        }
+        Returns: {
+          aliases: string[]
+          barcode: string | null
+          carbs_g: number
+          created_at: string
+          fat_g: number
+          id: string
+          kcal: number
+          name: string
+          protein_g: number
+          recipe_servings: number | null
+          recipe_total_grams: number | null
+          recipe_unit: string | null
+          serving_description: string | null
+          serving_grams: number | null
+          source: string
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "foods"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_saved_meal: {
+        Args: { p_items: Json; p_name: string; p_saved_meal_id: string | null }
+        Returns: {
+          created_at: string
+          id: string
+          name: string
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "saved_meals"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       save_weather_location: {
         Args: {
           p_country_code?: string | null
@@ -2220,6 +2455,7 @@ export type Database = {
           created_at: string
           eaten_on: string
           fat_g: number
+          fat_level: string | null
           food_id: string | null
           grams: number | null
           id: string
@@ -2331,6 +2567,9 @@ export type Database = {
           kcal: number
           name: string
           protein_g: number
+          recipe_servings: number | null
+          recipe_total_grams: number | null
+          recipe_unit: string | null
           serving_description: string | null
           serving_grams: number | null
           source: string

@@ -179,7 +179,7 @@ Web, bağlantı koparsa ya da zayıfken son verileri gösterir ve basit yazmalar
 - `ai_logs`
 - `ai_usage_daily`
 - `app_private.ai_usage_overrides`: kullanıcı bazlı AI günlük limit override'ı; RLS açık, policy yok, yalnız owner (`postgres`) yetkili.
-- Beslenme (`NUTRITION_PLAN.md`): `nutrition_profiles`, `foods`, `meal_entries`, `weight_logs`, `water_logs`. Hepsi `profiles` üzerinden cascade ile silinir; authenticated yalnız kendi satırlarını select eder, direkt yazma yetkisi yoktur.
+- Beslenme (`NUTRITION_PLAN.md`): `nutrition_profiles`, `foods` (ev yemeği tarifleri de `source = 'recipe'` satırıdır), `recipe_ingredients`, `saved_meals`, `saved_meal_items`, `meal_entries`, `weight_logs`, `water_logs`. Hepsi `profiles` üzerinden cascade ile silinir; authenticated yalnız kendi satırlarını select eder, direkt yazma yetkisi yoktur.
 
 Önemli RPC'ler:
 
@@ -199,7 +199,7 @@ Web, bağlantı koparsa ya da zayıfken son verileri gösterir ve basit yazmalar
 - Asistan eylemleri: `ai_record_tool_call`, `ai_claim_tool_call`, `ai_finish_tool_call`, `ai_link_tool_calls` (`app_private` security definer gövde + public security invoker wrapper).
 - Google Takvim bağlantısı: `get_google_calendar_status`, `get_google_calendar_credentials`, `save_google_calendar_connection`, `replace_google_calendar_token`, `mark_google_calendar_needs_reauth`, `delete_google_calendar_connection` (aynı desen).
 - Hava durumu şehri: `save_weather_location`, `delete_weather_location` (aynı desen).
-- Beslenme yazma: `upsert_nutrition_profile`, `add_meal_entries`, `update_meal_entry`, `delete_meal_entry`, `upsert_food`, `delete_food`, `add_water_log`, `delete_water_log`, `upsert_weight_log`, `delete_weight_log` (`app_private` security definer gövde + public security invoker wrapper).
+- Beslenme yazma: `upsert_nutrition_profile`, `add_meal_entries`, `update_meal_entry`, `delete_meal_entry`, `upsert_food`, `delete_food`, `save_recipe`, `save_saved_meal`, `delete_saved_meal`, `add_water_log`, `delete_water_log`, `upsert_weight_log`, `delete_weight_log` (`app_private` security definer gövde + public security invoker wrapper).
 - Beslenme okuma: `get_nutrition_day` (günlük özet jsonb), `get_nutrition_week` (7 günlük satırlar); security invoker, RLS altında çalışır.
 - `refund_ai_daily_usage` legacy/private function olarak kalabilir ama authenticated kullanıcıya execute açık değildir.
 

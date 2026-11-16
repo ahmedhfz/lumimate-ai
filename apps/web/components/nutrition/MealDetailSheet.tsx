@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import type { MutationResult, NutritionDaySummary, NutritionMeal } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
 import { OnlineRequiredNote } from "@/components/offline/PendingMark";
-import { Button, IconButton, Sheet } from "@/components/ui/glass";
+import { Button, IconButton, Sheet, TextField } from "@/components/ui/glass";
 import { MEAL_LABELS } from "@/lib/features/nutrition/labels";
 import {
   editMealDraft,
@@ -16,6 +16,7 @@ import {
   type MealDraftEdit,
   type MealDraftValues,
 } from "@/lib/features/nutrition/meal-draft";
+import { SAVED_MEAL_NAME_LENGTH, savedMealNameError, suggestSavedMealName } from "@/lib/features/nutrition/saved-meals";
 import { describeAmount, formatInteger, mealStartTime } from "@/lib/features/nutrition/view-model";
 import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
@@ -40,6 +41,11 @@ type MealDetailSheetProps = {
   onDelete: (entry: MealEntry) => Promise<MutationResult<void>>;
   /** Öğünün kalemlerini bugüne yeniden ekler; başarıda sayfa paneli kapatıp "Geri al"lı toast gösterir. */
   onRepeatToday: (entries: MealEntry[]) => Promise<MutationResult<unknown>>;
+  /**
+   * "Öğünü kaydet": öğünün bütün kalemleri verilen adla kayıtlı öğün olur ("Öğün ekle"de tek dokunuşla eklenir).
+   * Başarıda sayfa "Geri al"lı toast gösterir.
+   */
+  onSaveMeal?: (name: string, entries: MealEntry[]) => Promise<MutationResult<unknown>>;
 };
 
 type EditingState = { id: string; edit: MealDraftEdit; expanded: boolean };
@@ -74,6 +80,7 @@ export function MealDetailSheet({
   onUpdate,
   onDelete,
   onRepeatToday,
+  onSaveMeal,
 }: MealDetailSheetProps) {
   const [shownMeal, setShownMeal] = useState<NutritionMeal | null>(meal);
   const canWrite = useCanWriteOnline();
@@ -82,7 +89,12 @@ export function MealDetailSheet({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [repeating, setRepeating] = useState(false);
   const [error, setError] = useState("");
+  // "Öğünü kaydet" formu: ad (kalem adlarından önerilir), kayıt sürüyor mu ve ad hatası.
+  const [naming, setNaming] = useState<{ name: string; saving: boolean; error: string } | null>(null);
+  // Bu açılışta kaydedilen ad: "Öğünü kaydet" yerine sonuç satırı görünür.
+  const [savedAs, setSavedAs] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   // Açılan öğün değişince (ya da yeniden açılınca) düzenleme durumu sıfırlanır; kapanırken son öğün kalır.
   const [seen, setSeen] = useState({ open, meal });
@@ -93,6 +105,8 @@ export function MealDetailSheet({
       setEditing(null);
       setError("");
       setRepeating(false);
+      setNaming(null);
+      setSavedAs(null);
     }
   }
 
@@ -107,7 +121,7 @@ export function MealDetailSheet({
     list.reduce((total, entry) => total + (preview && entry.id === activeEditing?.id ? preview[key] : Number(entry[key])), 0);
   const totalKcal = sum("kcal");
   const pastDay = dayKey !== todayKey;
-  const busy = busyId !== null || repeating;
+  const busy = busyId !== null || repeating || Boolean(naming?.saving);
 
   const startEdit = (entry: MealEntry) => {
     const draft = entryToMealDraft(entry);
@@ -147,6 +161,35 @@ export function MealDetailSheet({
     if (editing?.id === entry.id) setEditing(null);
     // Silinen satırın butonu DOM'dan kalkar; odak panelde, listenin başında kalsın.
     listRef.current?.focus({ preventScroll: true });
+  };
+
+  const startNaming = () => {
+    setEditing(null);
+    setError("");
+    setNaming({ name: suggestSavedMealName(list.map((entry) => entry.name)), saving: false, error: "" });
+    // Ad alanı odaklanır, öneri seçili gelir (yazınca yerine geçer).
+    window.requestAnimationFrame(() => {
+      nameInputRef.current?.focus();
+      nameInputRef.current?.select();
+    });
+  };
+
+  const saveMeal = async () => {
+    if (!naming || !onSaveMeal || naming.saving || list.length === 0) return;
+    const nameError = savedMealNameError(naming.name);
+    if (nameError) {
+      setNaming({ ...naming, error: nameError });
+      return;
+    }
+    setNaming({ ...naming, saving: true, error: "" });
+    const name = naming.name.trim();
+    const result = await onSaveMeal(name, list);
+    if (!result.ok) {
+      setNaming((current) => (current ? { ...current, saving: false, error: result.error } : current));
+      return;
+    }
+    setNaming(null);
+    setSavedAs(name);
   };
 
   const repeatToday = async () => {
@@ -302,16 +345,64 @@ export function MealDetailSheet({
       ) : null}
       {/* Öğün kayıtları internet ister: çevrimdışıyken düzenleme, silme ve ekleme devre dışı. */}
       {!canWrite ? <OnlineRequiredNote className="mt-3" text="Öğünü değiştirmek için internet gerekli" /> : null}
-      {pastDay && list.length ? (
+      {/* Kayıtlı öğün: öğünün bütün kalemleri adlandırılıp saklanır, "Öğün ekle"de tek dokunuşla eklenir. */}
+      {onSaveMeal && list.length > 0 ? (
+        naming ? (
+          <div className="mt-4">
+            <TextField
+              label="Kayıtlı öğünün adı"
+              showLabel
+              value={naming.name}
+              maxLength={SAVED_MEAL_NAME_LENGTH}
+              autoComplete="off"
+              ref={nameInputRef}
+              onChange={(event) => setNaming({ ...naming, name: event.target.value, error: "" })}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void saveMeal();
+                }
+              }}
+              error={naming.error || null}
+            />
+            <div className="mt-2 flex gap-2">
+              <Button variant="tint" className="flex-1" onClick={() => setNaming(null)} disabled={naming.saving}>
+                Vazgeç
+              </Button>
+              <Button size="md" className="flex-1" onClick={() => void saveMeal()} loading={naming.saving} disabled={!canWrite}>
+                Kaydet
+              </Button>
+            </div>
+          </div>
+        ) : savedAs ? (
+          // Bu açılışta kaydedildi: bağlantı yerine sonuç (ikinci kez aynı adla kaydetme denemesi olmasın).
+          <p className="mt-3 flex items-center gap-[6px] text-lm-footnote font-medium text-lm-ok-text">
+            <SolarIcon name="check-circle" variant="bold" size={18} className="flex-none" />
+            <span className="min-w-0">
+              Kayıtlı öğünlere eklendi
+              <span className="sr-only">{`: ${savedAs}`}</span>
+            </span>
+          </p>
+        ) : (
+          <button type="button" onClick={startNaming} disabled={busy || !canWrite} className="lm-link -ml-[6px] mt-3 inline-flex items-center gap-[6px] disabled:opacity-50">
+            <SolarIcon name="bookmark" size={18} />
+            Öğünü kaydet
+          </button>
+        )
+      ) : null}
+      {/* Ad yazılırken tek birincil eylem "Kaydet"tir: ekleme düğmeleri form kapanınca döner. */}
+      {pastDay && list.length && !naming ? (
         <Button variant="tint" fullWidth className="mt-4" onClick={repeatToday} loading={repeating} disabled={busyId !== null || !canWrite}>
           <SolarIcon name="restart" size={20} />
           Bugüne tekrar ekle
         </Button>
       ) : null}
-      <Button fullWidth className={pastDay && list.length ? "mt-2" : "mt-4"} onClick={() => onAddToMeal(current)} disabled={repeating || !canWrite}>
-        <SolarIcon name="add-circle" size={20} />
-        Bu öğüne ekle
-      </Button>
+      {naming ? null : (
+        <Button fullWidth className={pastDay && list.length ? "mt-2" : "mt-4"} onClick={() => onAddToMeal(current)} disabled={repeating || !canWrite}>
+          <SolarIcon name="add-circle" size={20} />
+          Bu öğüne ekle
+        </Button>
+      )}
     </Sheet>
   );
 }

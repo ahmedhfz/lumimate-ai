@@ -1,6 +1,6 @@
 # Beslenme (Kalori) Takibi Planı
 
-Son güncelleme: 2026-11-11
+Son güncelleme: 2026-11-16
 
 Durum: **Faz 3 tamamlandı (2026-10-30): tek kutu + kamera, USDA referansı, barkod, tabak fotoğrafı, kişisel porsiyon.** Faz 1-2 main'de; Faz 3 `feat/besin-referansi` dalında, PR bekliyor.
 
@@ -11,6 +11,7 @@ Durum: **Faz 3 tamamlandı (2026-10-30): tek kutu + kamera, USDA referansı, bar
 - 2026-10-29: "Öğün ekle" yeniden yazıldı (tek kutu: yaz, ara, söyle; kamera: tabak, barkod, etiket). Tabak fotoğrafı ve barkod (Open Food Facts) eklendi (aşağıda "Arayüz").
 - 2026-11-02: UX turu düzeltmeleri (aşağıda "Arayüz"). Öğün etiketi tek kaynaktan okunur. Taslak sayfa yenilemesinde korunur ve ana ekranda hap olarak görünür. Aramada pişmiş form öne geçer, hızlı porsiyon çipleri ve "Son öğünler" eklendi. Öğün kaydı ve "Bugüne tekrar ekle" geri alınabilir, su eklemesi iyimser yazılır. Şema ve RPC'ler değişmedi.
 - 2026-11-03: Beslenme'ye Gün | Hafta görünümü eklendi: haftalık kalori ve haftalık ortalama kilo (aşağıda "Arayüz"). Şema ve RPC'ler değişmedi.
+- 2026-11-16: Ev yemeği tarifi, kayıtlı öğün (favori) ve yağ sorusu eklendi (aşağıda "Ev yemeği, kayıtlı öğün ve yağ sorusu"). Şema `20261116110000_add_home_recipes_and_saved_meals`; öğün ve tabak istemleri `nutrition-meal-v3` ve `nutrition-plate-v2` oldu.
 
 ## Amaç ve kullanıcılar
 
@@ -33,6 +34,9 @@ Durum: **Faz 3 tamamlandı (2026-10-30): tek kutu + kamera, USDA referansı, bar
 | Hedefler | Profilden Mifflin-St Jeor ile hesaplanır, elle düzenlenebilir | Elle düzenlendiyse profil değişince yeniden hesaplanmaz |
 | Ek takip | Kilo, su, haftalık özet | Haftalık özet ayrı tabloda tutulmaz, sorguyla hesaplanır |
 | Ürün kapsamı | Sahip ve partneri için kapsamda | Sağlık verisi yalnız sahibine RLS ile açık; başka kullanıcılara açılırsa açık rıza gerekir (`DECISIONS.md`) |
+| Ev yemeği tarifi | Var (2026-11-16) | Kişisel kütüphanede `source = 'recipe'` satırı + malzemeleri; porsiyon değerini veritabanı malzemelerden hesaplar. Öğüne kendi birimiyle ("1 kepçe") AI'sız eklenir; aramada ve öğün metni ayrıştırmasının kütüphane bağlamında da görünür |
+| Kayıtlı öğün | Var (2026-11-16) | Günlükteki bir öğünün bütün kalemleri adlandırılıp saklanır, tek dokunuşla taslağa eklenir. Önceki "Kayıtlı öğünler" listesi barkod/etiket ürünleriydi; adı "Paketli ürünler" oldu |
+| Yağ sorusu | Seçici (2026-11-16) | Yalnız AI'ın değere belirgin pişirme/sos yağı kattığı kalemde (ayrıştırma çıktısındaki `added_fat_g` ≥ 5 g) tek dokunuşluk "az / normal / bol"; ek AI çağrısı yok. Atlanırsa normal kalır; yemek başına son seçim bir dahaki sefere varsayılan olur |
 | Platform | Web PWA; native mobilde yok (2026-10-30 kararı) | Manifest ve ikonlar eklendi (`apps/web/app/manifest.ts`; service worker yalnız bildirimler için, önbellek yok). Kurulum adımları ve Xiaomi HyperOS izni: `ENVIRONMENT_STATUS.md` > PWA Kurulumu. Telefonda ana ekrana eklenen web uygulaması kullanılır |
 
 ## Arayüz kararları
@@ -54,7 +58,7 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
       bağlam sunucuda okunur: İstanbul yerel saati, get_nutrition_day kayıtları, foods kütüphanesi (en fazla 50),
       son 90 günün kayıtlarından kişisel porsiyonlar (USER_PORTIONS, en sık 30 yiyecek)
   → parseMealText (lib/ai/nutrition/meal-parser.ts), Claude structured output
-      { items: [{ meal, name, quantity, unit, grams, kcal, protein_g, carbs_g, fat_g, confidence, library_food_id, usda_query }], notes }
+      { items: [{ meal, name, quantity, unit, grams, kcal, protein_g, carbs_g, fat_g, confidence, library_food_id, usda_query, added_fat_g }], notes }
   → uygulama validator'ı (sonlu, negatif olmayan sayılar; beslenme şemasındaki meal_entries check'leri ve hassasiyeti; en fazla 30 kalem)
   → besin referansına bağlama (lib/ai/nutrition/grounding.ts): usda_query + Türkçe ad ile eşleşme, gramla kcal/makro
       kalemlere value_source (library | reference | estimate), reference ve en fazla 3 alternatives eklenir
@@ -70,7 +74,8 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
 - Bugünkü kayıtlar ve kütüphane route'ta sunucudan okunur (okuyucular `lib/ai/nutrition/meal-estimate.ts`, dönüşümler `lib/ai/nutrition/context.ts`); gövdedeki eski `todaySummary`/`library` alanları yok sayılır. Okuma hatasında kota tüketilmeden 500 döner.
 - 2026-11-11: Asistanın `add_meal` aracı aynı hesaplayıcıyı (aynı bağlam, istem, model, besin referansı) çağırır ve kalemleri onay kartının dönüşümüyle (`fromParsedItem` → `toComposeEntries`) doğrudan yazar; sohbet modeli değer tahmin etmez, ek günlük hak düşülmez, log `route = 'ai-tool/add_meal'`. Asistanın beslenme araçları `AI_TOOL_CALLING_PLAN.md` > Araçlar.
 - Kişisel porsiyonlar (`toPortionHistory`): öğün ve tabak ayrıştırmasında kullanıcının son 90 günlük `meal_entries` kayıtlarından (en çok 400 satır) Türkçe katlanmış ada göre en az iki kez yenen en sık 30 yiyeceğin medyan gramı verilir; kayıtların çoğu adetliyse 1 adetin gramı. Model miktar söylenmeyen kalemde bunu kullanır, söylenen miktar her zaman önceliklidir; fotoğrafta görünen miktar belirgin farklıysa ona göre ayarlar. Okunamazsa ayrıştırma boş listeyle sürer. Tartılmış 10 tabakla (Nutrition5k) ölçümde gram hatası ~%21'den ~%15'e, kalori hatası ~%35'ten ~%27'ye indi (2026-10-30).
-- Tabak fotoğrafı `{ kind: "plate", image }` ile aynı route'a gelir. `parsePlatePhoto` (`lib/ai/nutrition/plate-parser.ts`) öğün şemasını döner ve aynı bağlamadan geçer. `ai_logs`'a `nutrition_parse` route tipi ve `nutrition-plate-v1` prompt sürümüyle yazılır.
+- Tabak fotoğrafı `{ kind: "plate", image }` ile aynı route'a gelir. `parsePlatePhoto` (`lib/ai/nutrition/plate-parser.ts`) öğün şemasını döner ve aynı bağlamadan geçer. `ai_logs`'a `nutrition_parse` route tipi ve `nutrition-plate-v2` prompt sürümüyle yazılır.
+- `added_fat_g` (2026-11-16, `nutrition-meal-v3` / `nutrition-plate-v2`): kalemin değerine katılan pişirme yağı, tereyağı ya da sos yağının gramı (normal kullanımla). İstem yalnız yağın sonucu belirgin değiştirdiği kalemde doldurmasını; yağ ayrı kalem yazıldıysa, kütüphane eşleşmesinde ve 5 g altında null bırakmasını ister. Doğrulayıcı eksik, sayı olmayan ya da sınır dışı değeri null sayar (kalem düşmez) ve kalemin `fat_g`'sine kırpar; besin referansına bağlanan kalemde referansın yağına kırpılır, kütüphane kaleminde null olur (`grounding.ts`). Yağ sorusu bununla seçilir (aşağıda). Gerçek çıktı fixture'ı (`nutrition-golden.test.mjs`) v2/v1 istemleriyle alındı ve yeni alanı taşımaz: sürüm kontrolü "todo"dur, gerçek anahtarla yeniden alınmalıdır.
 
 ## Besin referansı
 
@@ -92,7 +97,7 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
 - Dosyalar:
   - Sayfa `app/dashboard/nutrition/page.tsx`, ekran `components/nutrition/NutritionScreen.tsx`.
   - İstemci servisleri, saf dönüşümler ve görünüm modeli `lib/features/nutrition/`.
-  - Testler: `apps/web/tests/unit/nutrition-ui.test.mjs`, `nutrition-view.test.mjs`, `nutrition-compose.test.mjs` (öğün taslağı), `nutrition-meal-add.test.mjs` (öğün etiketi, çiğ sırası, hızlı porsiyon, mükerrer kalem, son öğünler, taslak saklama), `nutrition-reference.test.mjs` (referans, arama, barkod), `nutrition-routes.test.mjs` (parse/search/barcode route'ları, ağsız), `nutrition-golden.test.mjs` (gerçek Claude çıktılarıyla bağlama regresyonu ve ad dosyası senkronu), `nutrition-library.test.mjs` (kütüphaneden silme), `nutrition-weekly.test.mjs` (hafta görünümü: hafta sınırları, URL, kalori özeti, haftalık kilo). E2E: `tests/e2e/nutrition.spec.ts` (oturumsuz 401'ler; sahte ayrıştırma ve yakalanan yazmalarla "Öğün ekle" akışı, Lumi'nin öğünü, mükerrer birleştirme ve yenilemede korunan taslak; sahte haftalık veriyle Gün | Hafta URL'si, hafta gezinmesi ve çubuktan gün).
+  - Testler: `nutrition-fat-level.test.mjs` (yağ sorusu), `nutrition-recipes.test.mjs` (tarif, porsiyon, çiğ öncelikli arama), `nutrition-saved-meals.test.mjs` (kayıtlı öğün ve tarif servisleri), `apps/web/tests/unit/nutrition-ui.test.mjs`, `nutrition-view.test.mjs`, `nutrition-compose.test.mjs` (öğün taslağı), `nutrition-meal-add.test.mjs` (öğün etiketi, çiğ sırası, hızlı porsiyon, mükerrer kalem, son öğünler, taslak saklama), `nutrition-reference.test.mjs` (referans, arama, barkod), `nutrition-routes.test.mjs` (parse/search/barcode route'ları, ağsız), `nutrition-golden.test.mjs` (gerçek Claude çıktılarıyla bağlama regresyonu ve ad dosyası senkronu), `nutrition-library.test.mjs` (kütüphaneden silme), `nutrition-weekly.test.mjs` (hafta görünümü: hafta sınırları, URL, kalori özeti, haftalık kilo). E2E: `tests/e2e/nutrition.spec.ts` (oturumsuz 401'ler; sahte ayrıştırma ve yakalanan yazmalarla "Öğün ekle" akışı, Lumi'nin öğünü, mükerrer birleştirme ve yenilemede korunan taslak; sahte haftalık veriyle Gün | Hafta URL'si, hafta gezinmesi ve çubuktan gün).
 - Hedef kurulumu (Beslenme tanıtımı, `components/onboarding`):
   - Adımlar: eksikse cinsiyet ve doğum günü, boy (manken + dikey cetvel), kilo (yatay cetvel), hedef, aktivite.
   - Sonra `calculateNutritionTargets` ile hesaplanan kalori ve makrolar gösterilir; kullanıcı onaylar ya da elle düzenler (`targets_overridden: true`).
@@ -121,10 +126,10 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
 - Öğün ekle (`MealAddSheet`, mantık `lib/features/nutrition/meal-compose.ts`):
   - Üstte öğün seçimi, altında tek kutu ("Ne yedin? Yaz ya da ara"). Kısa yazı arar: kütüphane ve genel besinler. Genel besin 100 g ile eklenir; eklenen sonucun altında hızlı miktar çipleri çıkar: Türkçe karşılığı olan USDA porsiyonu ("1 bardak · 158 g", en çok iki) ve 100/150/200 g, kütüphane kaleminde ½, 1 ve 2 porsiyon. Adındaki "çiğ" bölümü rozet olarak gösterilir (aramada, taslakta ve "Bunu mu demek istedin?"de). Sayı, virgül, "ve/ile" ya da 4+ sözcük cümle sayılır ve "Lumi ile ayrıştır" (`kind: "meal"`) önerilir. Mikrofon (Web Speech API varsa) söyleneni kutuda canlı yazar; sessizlik dinlemeyi bitirmez, tarayıcı oturumu kendisi kapatırsa dinleme metin korunarak yeniden başlar. Dinleme büyük mikrofona dokununca biter ve metin doğrudan ayrıştırılır (`kind: "meal"`); en çok 2 dakika sürer, sonra eldeki metinle biter. Hata durumunda mikrofona dokunmak yeniden dinler, "Yazarak ekle" metni kutuya taşır.
   - Lumi metni ayrıştırırken (yazıp gönderince ya da mikrofona dokunup bitirince hemen) kutunun altında kameradaki analiz kartının panel sürümü görünür (`CameraAnalyzing` `AnalyzingCard tone="light"`): dönen Lumi küresi, son adımda duran adımlar ("Lumi düşünüyor…" → "Kaloriler hesaplanıyor…"), belirsiz ilerleme çubuğu ve "Vazgeç". Ayrıştırılan metin kutuda salt okunur ve sönük kalır; taslak boşsa altında satır iskeleti görünür. "Vazgeç" isteği iptal eder, hata olursa mesaj çıkar; iki durumda da metin kutuda düzenlenmeye hazır kalır.
-  - Kutu ve taslak boşken örnek cümle, son yenenler, son öğünler ve kayıtlı öğünler (en çok 50) gösterilir; bunlar AI çağırmaz.
+  - Kutu ve taslak boşken örnek cümle, son yenenler, kayıtlı öğünler, tarifler, son öğünler ve paketli ürünler (her biri en çok 50) gösterilir; bunlar AI çağırmaz (kayıtlı öğün ve tarifler aşağıda "Ev yemeği, kayıtlı öğün ve yağ sorusu").
     - "Son öğünler": son 60 kalemden (`services/recent-meals.ts`, "Son yediklerin" ile aynı okuma) gün + öğün grupları. En az iki kalemli en yeni üç öğün gösterilir; seçili günün öğünleri ve aynı yiyeceklerden oluşan tekrarlar atlanır (`pickRecentMeals`). Dokununca bütün kalemler aynı miktarlarla seçili öğüne eklenir.
-    - Kayıtlı öğün yoksa "Kayıtlı" kartıyla açılan panel ne birikeceğini söyler ve "Barkod okut" sunar.
-    - İstisna: "Kayıtlı" kartıyla açılınca kutudaki yazı temizlenir; kayıtlı öğünler taslak doluyken de taslağın altında kalır (birden çok seçilir, "Eklendi, çıkar" ile çıkarılır). Kayıtlı öğünler "Düzenle" ile silinir (`delete_food`, hemen; toast'taki "Geri al" ürünü aynı değerlerle `upsert_food` ile yeniden yazar). Silinen ürün yalnız listeden çıkar, geçmiş kayıtlar kalır.
+    - Paketli ürün yoksa "Kayıtlı" kartıyla açılan panel ne birikeceğini söyler ve "Barkod okut" sunar.
+    - İstisna: "Kayıtlı" kartıyla açılınca kutudaki yazı temizlenir; kayıtlı öğünler, tarifler ve paketli ürünler taslak doluyken de taslağın altında kalır (birden çok seçilir, "Eklendi, çıkar" ile çıkarılır). Paketli ürünler "Düzenle" ile silinir (`delete_food`, hemen; toast'taki "Geri al" ürünü aynı değerlerle `upsert_food` ile yeniden yazar). Silinen ürün yalnız listeden çıkar, geçmiş kayıtlar kalır. (2026-11-16'ya kadar bu liste "Kayıtlı öğünler" adını taşıyordu.)
   - Kutuya 8-14 haneli barkod numarası yazılınca "Barkodu ara" çıkar (kamerasız masaüstü ya da okunmayan barkod).
   - Eklenenler taslak listesinde (`MealComposeList`) birikir: ad, gram kutusu, kcal, çıkar. Liste 320 px'ten darsa (≈360 px altı ekran) ad tam genişlikte üstte, gram ve kcal altta durur. Birden çok referans eşleşmesi olan kalemin adı "Bunu mu demek istedin?" seçimini açar. Referansa bağlanamayan değer ve fotoğraftan gelen gram "tahmini" işaretlidir. "Yiyecek ekle" kutuya döner; kaynak adı ya da porsiyon önerisi gösterilmez.
   - Mükerrer kalem (`composeDuplicates`): aynı öğüne aynı referans, aynı kütüphane kalemi ya da aynı ad (Türkçe katlamalı) ikinci kez eklenirse iki satır vurgulanır ve ikincide "Taslakta zaten var" çıkar (aramada taslak çubuğunda).
@@ -144,6 +149,24 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
   - Kamera ve mikrofon izni `Permissions-Policy: camera=(self), microphone=(self)` ile yalnız kendi origin'imize açıktır (`lib/security/headers.ts`).
 - Navigasyon: mobil gooey alt nav, web kenar çubuğu ve komut paleti. XP/streak bağlantısı yoktur.
 
+## Ev yemeği, kayıtlı öğün ve yağ sorusu (2026-11-16)
+
+Amaç: Türk ev yemeğini kolay ve daha doğru kaydetmek. Fotoğraf ve yazı tahmininde kalori hatasının büyük kısmı tencereye giren, görünmeyen yağdan gelir; aynı yemek haftada birkaç kez yeniden girilir. Hiçbiri ek AI çağrısı yapmaz; tarif ve kayıtlı öğünün eklenmesi AI'sızdır.
+
+- Ev yemeği tarifi (`RecipeSheet`, mantık `lib/features/nutrition/recipes.ts`, servis `services/recipes.ts`):
+  - "Öğün ekle"de "Tariflerin" bölümü: satır tarifi kendi birimiyle 1 porsiyon ekler ("1 kepçe"); eklenince altında ½ · 1 · 1½ · 2 çipleri çıkar, taslak satırındaki kutu ondalık porsiyon alır ("1,5"). Yalnız pişmiş ağırlığı verilen tarif 250 g eklenir (150/200/250/300 g çipleri). Tarif yoksa tek satırlık "Ev yemeği tarifi oluştur"; "Düzenle" kipinde satır tarif panelini açar. Aramada da kütüphane sonucu olarak çıkar.
+  - Tarif paneli: ad; malzemeler (kutu kısa yazıyı arar, tarif modunda referansın çiğ hâli öne geçer (`?raw=1`); cümle "Lumi ile ayrıştır" ile mevcut öğün ayrıştırmasına gider, metnin başına "Tencere yemeğinin pişmemiş malzemeleri:" eklenir, günlük AI hakkından düşer); yağ ayrı bölümdedir (100 g'ında ≥75 g yağ olan ya da adı "yağ / -yağı / margarin" olan malzeme), tencerenin kalorisindeki payı amber cam tüpte görünür, yağ yoksa zeytinyağı, ayçiçek yağı ya da tereyağı tek dokunuşla 2 yemek kaşığı eklenir (besin referansı değerleri) ya da "Yağ koymadım" denir; verim porsiyon sayısı (0,5-100) ve birim (porsiyon, kepçe, kase, tabak, dilim, adet) ve/veya pişmiş ağırlık (g). "1 kepçe ≈ 332 kcal · 300 g" önizlemesi ve tencerenin toplamı canlıdır.
+  - Düzenleme aynı paneldir ("Değişiklik geçmiş kayıtlarını değiştirmez"): kimlik aynı kalır, malzemeler bütünüyle değişir; geçmiş öğün kayıtları kayıt anındaki değerleriyle kalır. Silme `delete_food`'dur (malzemeler de silinir, geçmiş kayıtların bağı kopar); "Geri al" aynı değerlerle yeni tarif yazar.
+  - Kayıtta kalem tarifin birimiyle yazılır (`quantity` porsiyon, `unit` "kepçe", porsiyon gramı biliniyorsa `grams`, `food_id` tarif, kaynak `library`).
+- Kayıtlı öğün (favori; `saved-meals.ts`, servis `services/saved-meals.ts`):
+  - Öğün detayında "Öğünü kaydet": ad kalem adlarından önerilir (60 karakter, sığmayanlar "+N"), öğünün bütün kalemleri aynı miktar ve değerlerle saklanır; toast "Geri al"lıdır. Aynı adlı ikinci kayıt reddedilir.
+  - "Öğün ekle"de "Kayıtlı öğünler": satır bütün kalemleri seçili öğüne ekler ("Son öğünler" gibi), ikinci dokunuş çıkarır; "Düzenle" ile silinir ("Geri al" aynı ad ve kalemlerle yeniden yazar).
+- Yağ sorusu (`fat-level.ts`, `MealComposeList` `onFatLevel`):
+  - Öğün metni ve tabak fotoğrafı ayrıştırmasında `added_fat_g` ≥ 5 g olan kalemin altında "Yağ: Az · Normal · Bol" çıkar (seçili "Normal"; dokunmadan kaydedilebilir). Kütüphane kalemi ile aramadan, barkoddan, etiketten, son yenenlerden ve tariften gelen kalem sorulmaz.
+  - Az pişirme yağını yarıya indirir, bol iki katına çıkarır (9 kcal/g; az kalemin yağını eksiye düşürmez). Fark satırın kalorisine, taslağın makrolarına ve kaydet düğmesine hemen yansır, seçimin altında "+15 g yağ · +135 kcal" yazar. Pişirme yağı gramla oranlıdır: gram değişince fark da değişir.
+  - Kayda `fat_level` yazılır (sorulan kalemde `less` / `normal` / `more`, diğerlerinde null). Panel açılışında son 200 seçim okunur; aynı ad (Türkçe katlamalı) yeniden ayrıştırılınca soru kullanıcının son seçimiyle açılır ve "son seçimin" yazar (normal hatırlanırsa işaret yok).
+  - Asistanın `add_meal` aracı yağ sormaz (değerler normal yağla yazılır, `fat_level` null).
+
 ## Bilinçli olarak yok ya da ertelenenler (2026-10-30)
 
 - Native mobil: beslenme yalnız web/PWA'dadır, `apps/mobile`'da yoktur. Parite gerekirse Bearer-token API (route'lar cookie oturumu kullanır), native kamera ve `lib/features/nutrition` mantığının (`meal-compose`, `view-model`, `calculations`) `packages/shared`'e taşınması gerekir.
@@ -155,19 +178,22 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
 - Veri dışa aktarma ve hesap silme: backend'i olmadığı için gösterilmez.
 - Open Food Facts için önbellek ve kullanıcı başı sınır: ertelendi; okutmalar elle yapılır, 429'da anlaşılır mesaj döner.
 - Arama kutusunda Enter, cümle olmasa da Lumi ile ayrıştırır (arama sonuçlarındaki ilk satır "Lumi ile ekle" ile tutarlı); barkod numarasında Enter barkodu arar.
+- (2026-11-16) Tarif için defter/tarif fotoğrafı okuma yok; tarif ve kayıtlı öğün asistana araç olarak açılmadı (tarifler yalnız `add_meal`'in kütüphane bağlamında görünür). Tarif başka bir tarifi malzeme olarak bağlayabilir; değerleri kopyalanır.
 - Sesle eklemede aynı oturumda art arda söylenen aynı ifade ("bir çay … bir çay") tek yazılır. Android Chrome'un yinelenen sonuçlarını ayıklayan kural (`mergeSegments`) bunu gerçek tekrardan ayıramıyor. Ayrı sonuç sırasından gelen ifadeyi korumak gerçek Android cihazda doğrulanmadan denenmedi: yanlış ayıklama kaloriyi sessizce ikiye katlar. Miktarı söylemek ("iki çay") doğru sonuç verir.
 
 ## Veri modeli
 
-Kaynak: `supabase/migrations/20261020120000_add_nutrition.sql`, test: `supabase/tests/nutrition.test.sql`, tipler ve hedef hesabı: `packages/shared/src/nutrition.ts`.
+Kaynak: `supabase/migrations/20261020120000_add_nutrition.sql` ve `20261116110000_add_home_recipes_and_saved_meals.sql`, testler: `supabase/tests/nutrition.test.sql` ve `home_recipes.test.sql`, tipler ve hedef hesabı: `packages/shared/src/nutrition.ts`.
 
 Bütün tablolar `profiles` üzerinden kullanıcı silinince cascade ile silinir. RLS açıktır; authenticated yalnız kendi satırlarını select eder, insert/update/delete yetkisi yoktur, anon'a hiçbir şey açık değildir. Yazmalar `app_private` security definer RPC'leri ve aynı adlı public security invoker wrapper'larıyla yapılır. Tarihler İstanbul yerel günüdür; yazmalarda gelecek tarih en fazla yarın olabilir.
 
 | Tablo | İçerik |
 | --- | --- |
 | `nutrition_profiles` | `user_id` pk; `sex` (`female`/`male`), `birth_date` (yaş 13–100), `height_cm`, `activity_level` (`sedentary`, `light`, `moderate`, `active`, `very_active`), `goal` (`lose`, `maintain`, `gain`), `kcal_target` (800–6000), `protein_g_target`, `carbs_g_target`, `fat_g_target`, `targets_overridden`, `water_ml_target` (500–6000, varsayılan 2000) |
-| `foods` | kişisel kütüphane: `name`, `aliases` (en fazla 20), `barcode` (8–14 rakam, kullanıcı başına unique), `serving_description`, `serving_grams`, porsiyon başına `kcal` ve makrolar, `source` (`manual`, `ai_correction` (eski kayıtlar; 2026-10-29'dan beri yazılmaz), `open_food_facts`, `label_photo`). Barkodlu ürün ilk okutmadaki porsiyonla saklanır (porsiyon ya da küçük paket; bilinmiyorsa "100 g/ml") |
-| `meal_entries` | `eaten_on`, `meal` (`breakfast`, `lunch`, `dinner`, `snack`), `name`, `quantity`/`unit`/`grams`, `kcal` (tam sayı), makrolar, `food_id` (kütüphane kalemi silinirse null), `source` (`ai`, `manual`, `barcode`, `library`), `raw_input` |
+| `foods` | kişisel kütüphane: `name`, `aliases` (en fazla 20), `barcode` (8–14 rakam, kullanıcı başına unique), `serving_description`, `serving_grams`, porsiyon başına `kcal` ve makrolar, `source` (`manual`, `ai_correction` (eski kayıtlar; 2026-10-29'dan beri yazılmaz), `open_food_facts`, `label_photo`, `recipe`). Barkodlu ürün ilk okutmadaki porsiyonla saklanır (porsiyon ya da küçük paket; bilinmiyorsa "100 g/ml"). Tarif satırı (2026-11-16): barkodsuz; `recipe_servings` (0–100) + `recipe_unit` ("kepçe") ve/veya `recipe_total_grams` (pişmiş ağırlık); porsiyon değeri "1 kepçe" içindir (porsiyon gramı = ağırlık / porsiyon), yalnız ağırlık verildiyse "100 g" içindir. Aynı adlı iki tarif olmaz (`foods_recipe_name_key`) |
+| `recipe_ingredients` | tarif malzemesi (2026-11-16): `recipe_id` (+ `user_id`, foods'a cascade), `position` (0–29), meal_entries kalemi gibi ad/miktar/gram/değerler, `food_id` (kütüphanedeki ürün ya da başka tarif; silinirse null), `estimated` (AI tahmini) |
+| `saved_meals`, `saved_meal_items` | kayıtlı öğün (2026-11-16): `name` (1–60, kullanıcı başına küçük harfe göre unique) ve sıralı kalemleri (meal_entries kalemi gibi; öğün ve kaynak yok, `food_id` silinirse null) |
+| `meal_entries` | `eaten_on`, `meal` (`breakfast`, `lunch`, `dinner`, `snack`), `name`, `quantity`/`unit`/`grams`, `kcal` (tam sayı), makrolar, `food_id` (kütüphane kalemi silinirse null), `source` (`ai`, `manual`, `barcode`, `library`), `raw_input`, `fat_level` (2026-11-16; yağ sorusunun cevabı `less`/`normal`/`more`, sorulmayan kalemde null) |
 | `weight_logs` | kullanıcı + gün başına bir `weight_kg` (20–400) |
 | `water_logs` | her ekleme bir satır, `amount_ml` (1–5000) |
 
@@ -176,9 +202,11 @@ RPC'ler (imzalar ve dönüş tipleri `packages/shared/src/database.types.ts` iç
 | RPC | Not |
 | --- | --- |
 | `upsert_nutrition_profile` | RPC hesaplama yapmaz, gelen değerleri yazar. Hedefleri client `calculateNutritionTargets` ile hesaplar (kilo: `latest_weight`); `targets_overridden` true ise client profil değişince hedefleri yeniden hesaplamaz. İlk kurulumda kilo `upsert_weight_log` ile ayrı çağrıda yazılır |
-| `add_meal_entries(p_eaten_on, p_items, p_raw_input)` | Onay kartı: 1–30 kalemlik jsonb dizisi tek transaction'da yazılır, bir kalem geçersizse hiçbiri yazılmaz; yazılan satırları döner ("Geri al" bunları siler) |
+| `add_meal_entries(p_eaten_on, p_items, p_raw_input)` | Onay kartı: 1–30 kalemlik jsonb dizisi tek transaction'da yazılır, bir kalem geçersizse hiçbiri yazılmaz; yazılan satırları döner ("Geri al" bunları siler). Kalemde isteğe bağlı `fat_level` (2026-11-16) |
 | `update_meal_entry`, `delete_meal_entry` | Yalnız sahibinin kalemi |
-| `upsert_food`, `delete_food` | id yoksa aynı barkodlu, barkod da yoksa aynı adlı kalem güncellenir; kütüphanede kopya oluşmaz. Güncelleme tam değiştirmedir: null gönderilen barkod/porsiyon/alias temizlenir |
+| `upsert_food`, `delete_food` | id yoksa aynı barkodlu, barkod da yoksa aynı adlı kalem güncellenir; kütüphanede kopya oluşmaz. Güncelleme tam değiştirmedir: null gönderilen barkod/porsiyon/alias temizlenir. 2026-11-16'dan beri `upsert_food` tarif yazmaz (`source = 'recipe'` reddedilir, id ile tarif hedeflenemez) ve ad eşleşmesinde tarifleri atlar; `delete_food` tarifi de siler (malzemeleri cascade) |
+| `save_recipe(p_recipe_id, p_name, p_servings, p_unit, p_total_grams, p_ingredients)` | Tarifi yazar (id null ise yeni, değilse oturum sahibinin tarifi; kimlik aynı kalır, malzemeler bütünüyle değişir). Porsiyon değerini malzemelerin toplamından hesaplar (istemcinin toplamı kullanılmaz). Birim yalnız porsiyonla gelir; porsiyon yoksa ağırlık zorunludur. Kütüphanede olmayan malzeme bağı sessizce düşer. Aynı adlı başka tarif `23505` |
+| `save_saved_meal(p_saved_meal_id, p_name, p_items)`, `delete_saved_meal(p_saved_meal_id)` | Kayıtlı öğün: 1–30 kalem (meal_entries kalemi gibi); id verilirse ad ve kalemler değişir. Aynı adlı başka kayıt `23505` |
 | `add_water_log`, `delete_water_log` | |
 | `upsert_weight_log`, `delete_weight_log` | Gün başına bir kayıt |
 | `get_nutrition_day(p_day)` | Profil/hedefler, kalemler, öğün bazında ve günlük toplamlar, su, günün kilosu ve son kilo |

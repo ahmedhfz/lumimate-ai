@@ -144,11 +144,13 @@ test("fetchLibraryFoods geri alma için barkod, takma ad ve kaynağı da okur; e
   const result = await fetchLibraryFoods(globalThis.__routeSupabase(), 50);
 
   assert.deepEqual(result, { status: "ready", data: rows });
-  const [select, order, limit] = calls[0].ops;
+  const [select, neq, order, limit] = calls[0].ops;
   assert.equal(select[0], "select");
   for (const column of ["id", "name", "aliases", "barcode", "serving_description", "serving_grams", "kcal", "source"]) {
     assert.ok(select[1].split(",").map((part) => part.trim()).includes(column), `${column} okunur`);
   }
+  // Ev yemeği tarifleri "Paketli ürünler"de görünmez (kendi listeleri var).
+  assert.deepEqual(neq, ["neq", "source", "recipe"]);
   assert.deepEqual(order, ["order", "updated_at", { ascending: false }]);
   assert.deepEqual(limit, ["limit", 50]);
 });
