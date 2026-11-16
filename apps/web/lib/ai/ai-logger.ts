@@ -17,12 +17,15 @@ export type AIChatRouteType =
  * Araç döngüsü sayaçları (migration 20261111160000). Yalnız sayı; araç adı, argüman ya da sonuç loglanmaz.
  * - toolCalls: çalıştırılan araç çağrısı, toolWrites: uygulanan yazma, toolFailures: hata dönen çağrı,
  *   iterations: yapılan model isteği.
+ * - webSearchRequests: faturalanan web araması (migration 20261113180000). Yalnız web araması o turda modele
+ *   verildiyse gönderilir: bayrak kapalıyken kolon migration'dan bağımsız kalır. Sorgu ve URL loglanmaz.
  */
 export type AIToolLogCounters = {
   toolCalls?: number | null;
   toolWrites?: number | null;
   toolFailures?: number | null;
   iterations?: number | null;
+  webSearchRequests?: number | null;
 };
 
 type CreateAIChatLogParams = {
@@ -59,6 +62,7 @@ function toolCounterColumns(params: AIToolLogCounters) {
     ["tool_writes", params.toolWrites],
     ["tool_failures", params.toolFailures],
     ["iterations", params.iterations],
+    ["web_search_requests", params.webSearchRequests],
   ];
   for (const [column, value] of entries) {
     const normalized = normalizeOptionalInteger(value);
