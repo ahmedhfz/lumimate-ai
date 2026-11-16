@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import type { MealEntryInput, MutationResult, NutritionMeal, TaskDateKey } from "@lumimate/shared";
+import type { MealEntryInput, MealFatLevel, MutationResult, NutritionMeal, TaskDateKey } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
 import { OnlineRequiredNote } from "@/components/offline/PendingMark";
 import { Button, Chip, IconButton, SectionCaption, Sheet, useToast } from "@/components/ui/glass";
@@ -35,6 +35,7 @@ import {
   toComposeEntries,
   validateCompose,
   withAlternative,
+  withFatLevel,
   type ComposeDuplicate,
   type ComposeItem,
   type QuickPortion,
@@ -53,6 +54,7 @@ import {
   restoreLibraryFood,
   type LibraryFoodRecord,
 } from "@/lib/features/nutrition/services/client";
+import { fetchFatPreferences } from "@/lib/features/nutrition/services/fat-preferences";
 import { requestMealParse } from "@/lib/features/nutrition/services/parse";
 import { fetchRecentMealRows, RECENT_MEAL_ROW_LIMIT } from "@/lib/features/nutrition/services/recent-meals";
 import { requestBarcodeLookup, requestFoodSearch } from "@/lib/features/nutrition/services/search";
@@ -180,6 +182,8 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   const [saved, setSaved] = useState<LibraryFoodRecord[]>([]);
   const [recents, setRecents] = useState<RecentMealRow[]>([]);
   const [recentMeals, setRecentMeals] = useState<RecentMealView[]>([]);
+  // Yağ sorusunun hafızası: yemek başına son seçim (yeni soru o seviyeyle açılır). Okunamazsa soru normalden başlar.
+  const [fatPreferences, setFatPreferences] = useState<ReadonlyMap<string, MealFatLevel>>(() => new Map());
   const [showAllSaved, setShowAllSaved] = useState(false);
   // "Kayıtlı öğünler" düzenleme kipi: satırlar eklemez, her satırda sil düğmesi çıkar (yanlışlıkla silme olmasın).
   const [editingSaved, setEditingSaved] = useState(false);
@@ -277,6 +281,9 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
     }
     let cancelled = false;
     const supabase = createClient();
+    void fetchFatPreferences(supabase).then((preferences) => {
+      if (!cancelled && preferences.status === "ready") setFatPreferences(preferences.data);
+    });
     void Promise.all([fetchLibraryFoods(supabase, SAVED_LIMIT), fetchRecentMealRows(supabase)]).then(([library, recent]) => {
       if (cancelled) return;
       if (library.status === "ready") setSaved(library.data.filter((food) => !deletedSavedRef.current.has(food.id)));
@@ -506,7 +513,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
         focusInputEnd(true);
         return;
       }
-      const added = result.data.items.map((item) => fromParsedItem(item, nextKey()));
+      const added = result.data.items.map((item) => fromParsedItem(item, nextKey(), fatPreferences));
       // Tek öğünlü cevap seçili öğünü Lumi'nin seçimine çeker (çipte işaretli); karışık cevapta kalemler kendi öğünlerine
       // yazılır. Öğün elle seçildiyse (ayrıştırma sürerken de) değişmez.
       setSlot((current) => slotAfterAdding(current, slotExplicitRef.current, added));
@@ -650,6 +657,10 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
 
   const chooseAlternative = (key: string, option: ReferenceOption) =>
     setItems((current) => current.map((item) => (item.key === key ? withAlternative(item, option) : item)));
+
+  // Yağ sorusunun cevabı: kalemin kalorisi ve yağı hemen değişir (satır, toplam ve kaydet düğmesi).
+  const chooseFatLevel = (key: string, level: MealFatLevel) =>
+    setItems((current) => current.map((item) => (item.key === key ? withFatLevel(item, level) : item)));
 
   // Mükerrer kalem: "Birleştir" ikinciyi ilkine katar (gramlar ya da porsiyonlar toplanır); arama ve "Son öğünler"
   // bağları birleşen kaleme geçer. "Ayrı kalsın" uyarıyı o kalem için kapatır.
@@ -1053,6 +1064,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                     onGrams={setGrams}
                     onRemove={removeItem}
                     onAlternative={chooseAlternative}
+                    onFatLevel={chooseFatLevel}
                     onAddMore={focusInput}
                     mealLabel={mixedMeals ? (item) => MEAL_LABELS[itemMeal(item, slot, slotExplicit)] : undefined}
                     duplicates={duplicates}
@@ -1164,6 +1176,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
         slot={slot}
         slotExplicit={slotExplicit}
         draftItems={items}
+        fatPreferences={fatPreferences}
         onSlotChange={chooseSlot}
         onTypeBarcode={typeBarcode}
         onModeChange={setCamera}

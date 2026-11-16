@@ -1,10 +1,11 @@
-import type { MealEntryInput, MealEntrySource, NutritionMeal } from "@lumimate/shared";
+import type { MealEntryInput, MealEntrySource, MealFatLevel, NutritionMeal } from "@lumimate/shared";
 import type { GroundedMealItem, Per100Values, ReferenceOption } from "../../ai/nutrition/grounding.ts";
 import { COUNT_UNITS, MAX_MEAL_ITEMS, MEAL_ITEM_LIMITS } from "../../ai/nutrition/limits.ts";
 import type { LabelParseResult } from "../../ai/nutrition/label-parser.ts";
 import type { LibraryHit, ReferenceHit } from "../../nutrition-reference/food-search.ts";
 import type { BarcodeProduct } from "../../nutrition-reference/open-food-facts.ts";
 import { foldText, totalsFor } from "../../nutrition-reference/search.ts";
+import { fatQuestionFrom, fatShift, parseStoredFat, withRememberedLevel, type ComposeFat } from "./fat-level.ts";
 import { MEAL_TARGET_COPY } from "./view-model.ts";
 
 // Yeni "Öğün ekle" akışının taslak kalemleri (saf dönüşümler). Her kalem gram (içecekte ml) tutar; kalori ve makrolar
@@ -39,6 +40,11 @@ export type ComposeItem = {
   barcode: string | null;
   /** Aramadan eklenen kalemin hızlı porsiyonları (Türkçe etiketli USDA porsiyonu ya da kütüphane porsiyonu). */
   portions: QuickPortion[];
+  /**
+   * Yağ sorusu (az / normal / bol): yalnız AI'ın değere belirgin pişirme yağı kattığı kalemde dolu (fat-level.ts).
+   * Seçim kalemin kcal ve yağına uygulanır, kayda fat_level olarak yazılır.
+   */
+  fat: ComposeFat | null;
 };
 
 export type QuickPortion = { label: string; grams: number };
@@ -55,6 +61,7 @@ const BASE_ITEM = {
   libraryFoodId: null,
   barcode: null,
   portions: [],
+  fat: null,
 } satisfies Partial<ComposeItem>;
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
@@ -83,8 +90,15 @@ function fixedAmountOf(quantity: number | null, unit: string | null) {
   return quantity !== null && quantity > 0 && clean ? { quantity, unit: clean } : null;
 }
 
-/** AI ayrıştırmasından (referansa bağlanmış) taslak kalem. */
-export function fromParsedItem(item: GroundedMealItem, key: string): ComposeItem {
+/**
+ * AI ayrıştırmasından (referansa bağlanmış) taslak kalem. Belirgin pişirme yağı olan kalemde yağ sorusu açılır;
+ * kullanıcı bu yemekte daha önce az ya da bol seçtiyse soru o seviyeyle başlar (`fatPreferences`).
+ */
+export function fromParsedItem(
+  item: GroundedMealItem,
+  key: string,
+  fatPreferences: ReadonlyMap<string, MealFatLevel> = new Map(),
+): ComposeItem {
   const totals = { kcal: item.kcal, protein_g: item.protein_g, carbs_g: item.carbs_g, fat_g: item.fat_g };
   const grams = item.grams;
   const unit = item.unit?.trim().toLocaleLowerCase("tr-TR") ?? "";
@@ -109,7 +123,13 @@ export function fromParsedItem(item: GroundedMealItem, key: string): ComposeItem
     alternatives: item.alternatives,
     libraryFoodId: item.library_food_id,
     source: item.library_food_id ? "library" : "ai",
+    fat: withRememberedLevel(fatQuestionFrom(item), item.name, fatPreferences),
   };
+}
+
+/** Yağ sorusunun cevabı: seviye değişir, "son seçimin" işareti kalkar (artık kullanıcının bu seferki seçimi). */
+export function withFatLevel(item: ComposeItem, level: MealFatLevel): ComposeItem {
+  return item.fat ? { ...item, fat: { ...item.fat, level, remembered: false } } : item;
 }
 
 // USDA porsiyon etiketlerinden Türkçe karşılığı açık olanlar (tam eşleşme), tercih sırasıyla. Diğerleri ("1 cup,
@@ -331,9 +351,24 @@ export function fromLabel(label: LabelParseResult, key: string, name: string, ba
   };
 }
 
-export function itemTotals(item: ComposeItem): Per100Values {
+/** Kalemin yağ sorusundan önceki değerleri (100 g değeri × gram, ya da sabit porsiyon). */
+function baseTotals(item: ComposeItem): Per100Values {
   if (item.per100 && item.grams !== null) return totalsFor(item.per100, item.grams);
   return item.fixed ?? { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 };
+}
+
+/** Kalemin kaydedilecek değerleri: taban değerler ve varsa yağ seçiminin farkı (az/bol). */
+export function itemTotals(item: ComposeItem): Per100Values {
+  const base = baseTotals(item);
+  if (!item.fat || item.fat.level === "normal") return base;
+  const shift = fatShift(item.fat, item.grams, base.fat_g);
+  return { ...base, kcal: Math.max(0, base.kcal + shift.kcal), fat_g: round1(Math.max(0, base.fat_g + shift.fat_g)) };
+}
+
+/** Yağ seçiminin bu kalemdeki farkı (arayüzdeki "+12 g yağ · +108 kcal"); soru yoksa ya da normalse sıfır. */
+export function itemFatShift(item: ComposeItem) {
+  if (!item.fat || item.fat.level === "normal") return { fat_g: 0, kcal: 0 };
+  return fatShift(item.fat, item.grams, baseTotals(item).fat_g);
 }
 
 export function composeTotals(items: readonly ComposeItem[]): Per100Values {
@@ -416,6 +451,8 @@ export function toComposeEntryInput(item: ComposeItem, meal: NutritionMeal): Mea
     ...totals,
     food_id: item.libraryFoodId,
     source: item.source,
+    // Yalnız yağ sorulan kalemde yazılır; diğer kalemlerde alan gönderilmez (sütun null kalır).
+    ...(item.fat ? { fat_level: item.fat.level } : {}),
   };
 }
 
@@ -670,7 +707,11 @@ export function parseStoredDraft(raw: string | null): StoredDraft | null {
     : {};
   return {
     v: 1,
-    items: items.map((item) => ({ ...item, portions: Array.isArray(item.portions) ? item.portions : [] })),
+    items: items.map((item) => ({
+      ...item,
+      portions: Array.isArray(item.portions) ? item.portions : [],
+      fat: parseStoredFat((item as { fat?: unknown }).fat),
+    })),
     gramsText: isStringRecord(data.gramsText) ? data.gramsText : {},
     sources: isStringRecord(data.sources) ? data.sources : {},
     combos,

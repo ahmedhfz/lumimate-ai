@@ -1,10 +1,19 @@
 "use client";
 
 import { useRef, useState } from "react";
+import type { MealFatLevel } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
-import { Sheet } from "@/components/ui/glass";
+import { SegmentedControl, Sheet } from "@/components/ui/glass";
 import type { ReferenceOption } from "@/lib/ai/nutrition/grounding";
-import { countLabel, itemTotals, parseGrams, type ComposeDuplicate, type ComposeItem } from "@/lib/features/nutrition/meal-compose";
+import { FAT_LEVEL_LABELS, FAT_LEVELS, fatShiftLabel } from "@/lib/features/nutrition/fat-level";
+import {
+  countLabel,
+  itemFatShift,
+  itemTotals,
+  parseGrams,
+  type ComposeDuplicate,
+  type ComposeItem,
+} from "@/lib/features/nutrition/meal-compose";
 import { formatInteger } from "@/lib/features/nutrition/view-model";
 import { cn } from "@/lib/utils";
 import { FoodName } from "./MealAddSteps";
@@ -34,7 +43,42 @@ type MealComposeListProps = {
   onKeepApart?: (key: string) => void;
   /** Liste tam ekran kameranın içindeyse "Bunu mu demek istedin?" paneli kameranın üstünde açılır. */
   elevated?: boolean;
+  /**
+   * Yağ sorusu: verilirse yağ sorulan kalemin (`item.fat`) altında "Yağ: Az · Normal · Bol" seçimi çıkar. Seçim kalemin
+   * kalorisini ve yağını hemen değiştirir; dokunulmazsa normal kalır.
+   */
+  onFatLevel?: (key: string, level: MealFatLevel) => void;
+  /** "Yiyecek ekle" düğmesinin metni (tarifte "Malzeme ekle"). */
+  addMoreLabel?: string;
 };
+
+const FAT_OPTIONS = FAT_LEVELS.map((level) => ({ value: level, label: FAT_LEVEL_LABELS[level] }));
+
+/**
+ * Kalemin yağ sorusu: solda "Yağ" ve seçimin farkı ("+12 g yağ · +108 kcal"; seviye kullanıcının bu yemekteki son
+ * seçiminden geldiyse "son seçimin"), sağda üç seçenek. Seçili seçenek kalkık nötr yüzeydir (renk anlamı taşımaz).
+ */
+function FatLevelRow({ item, onChange }: { item: ComposeItem; onChange: (level: MealFatLevel) => void }) {
+  if (!item.fat) return null;
+  const shift = fatShiftLabel(itemFatShift(item));
+  const detail = [item.fat.remembered ? "son seçimin" : "", shift].filter(Boolean).join(" · ");
+  return (
+    <div className={cn("flex items-center gap-3", styles.composeFat)}>
+      <span className="min-w-0 flex-1">
+        <span className="block text-lm-footnote font-medium text-lm-ink">Yağ</span>
+        {detail ? <span className="block text-lm-caption font-medium text-lm-ink2">{detail}</span> : null}
+      </span>
+      <SegmentedControl
+        label={`${item.name} yağı`}
+        options={FAT_OPTIONS}
+        value={item.fat.level}
+        onChange={onChange}
+        // "Normal" 15 px'te ~64 px: üç eşit parça kırpılmadan sığar (360 px altı ekranda kenar boşlukları daralır).
+        className="w-[216px] flex-none max-[359px]:w-[200px]"
+      />
+    </div>
+  );
+}
 
 export function MealComposeList({
   items,
@@ -49,6 +93,8 @@ export function MealComposeList({
   onMerge,
   onKeepApart,
   elevated = false,
+  onFatLevel,
+  addMoreLabel = "Yiyecek ekle",
 }: MealComposeListProps) {
   // Panel kapanış geçişinde de son kalemi gösterir (liste boşalıp zıplamasın).
   const [altItem, setAltItem] = useState<ComposeItem | null>(null);
@@ -157,6 +203,7 @@ export function MealComposeList({
               >
                 <SolarIcon name="close" size={16} />
               </button>
+              {item.fat && onFatLevel ? <FatLevelRow item={item} onChange={(level) => onFatLevel(item.key, level)} /> : null}
               {duplicate && (onMerge || onKeepApart) ? (
                 <div className={cn("flex flex-wrap items-center gap-x-1", styles.composeNote)}>
                   <span className="mr-auto flex items-center gap-[6px] text-lm-footnote font-medium text-lm-warn-text">
@@ -196,7 +243,7 @@ export function MealComposeList({
         className="lm-btn2 glass-tint lm-hv mt-2 w-full gap-[6px] text-lm-pri-text"
       >
         <SolarIcon name="add" size={16} />
-        Yiyecek ekle
+        {addMoreLabel}
       </button>
 
       <Sheet open={altOpen} onClose={() => setAltOpen(false)} title="Bunu mu demek istedin?" elevated={elevated}>

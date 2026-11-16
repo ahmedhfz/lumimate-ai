@@ -177,7 +177,7 @@ test("parse: öğün metni bağlam ve kişisel porsiyonla ayrıştırılır, de�
   assert.deepEqual(rpcNames(calls), ["get_nutrition_day", "consume_ai_daily_usage"]);
   const [log] = logs(calls);
   assert.equal(log.success, true);
-  assert.equal(log.prompt_version, "nutrition-meal-v2");
+  assert.equal(log.prompt_version, "nutrition-meal-v3");
   assert.equal(log.input_tokens, 100);
 });
 
@@ -236,7 +236,7 @@ test("parse: tabak fotoğrafı bağlanır ve porsiyon alır; etiket bağlanmaz v
   assert.equal(body.items[0].value_source, "reference");
   assert.match(requests[0].messages[0].content[1].text, /USER_PORTIONS/);
   assert.equal(logs(calls)[0].route_type, "nutrition_parse");
-  assert.equal(logs(calls)[0].prompt_version, "nutrition-plate-v1");
+  assert.equal(logs(calls)[0].prompt_version, "nutrition-plate-v2");
 
   calls = parseSupabase();
   const label = {

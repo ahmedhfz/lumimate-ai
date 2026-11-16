@@ -667,7 +667,7 @@ test("add_meal: hesaplayıcının kalemlerini source 'ai' ile yazar; kota tüket
   const [log] = world.aiLogs;
   assert.deepEqual(
     [log.route, log.route_type, log.prompt_version, log.model, log.input_tokens, log.output_tokens, log.success, log.error_type],
-    ["ai-tool/add_meal", "nutrition_parse", "nutrition-meal-v2", "claude-opus-5-5", 100, 20, true, null],
+    ["ai-tool/add_meal", "nutrition_parse", "nutrition-meal-v3", "claude-opus-5-5", 100, 20, true, null],
   );
   assert.doesNotMatch(JSON.stringify(log), /pilav|yumurta|Pilav/);
 

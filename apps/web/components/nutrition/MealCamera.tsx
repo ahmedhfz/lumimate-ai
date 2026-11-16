@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
-import type { NutritionMeal } from "@lumimate/shared";
+import type { MealFatLevel, NutritionMeal } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
 import { Button, useOverlayLayer } from "@/components/ui/glass";
 import type { LabelParseResult } from "@/lib/ai/nutrition/label-parser";
@@ -16,6 +16,7 @@ import {
   parseGrams,
   slotAfterAdding,
   withAlternative,
+  withFatLevel,
   type ComposeItem,
 } from "@/lib/features/nutrition/meal-compose";
 import { requestLabelParse, requestPlateParse } from "@/lib/features/nutrition/services/parse";
@@ -48,6 +49,8 @@ type MealCameraProps = {
   slotExplicit: boolean;
   /** Panelde bekleyen taslak: "Kaydet" onunla birlikte yazar (etiket, toplam kalori ve kalem sayısı için). */
   draftItems: readonly ComposeItem[];
+  /** Yağ sorusunun hafızası (yemek başına son seçim): tabak sonucundaki soru o seviyeyle açılır. */
+  fatPreferences?: ReadonlyMap<string, MealFatLevel>;
   /** Sonuç kartında öğün elle seçildi (panelde de seçili olur, bütün kalemler o öğüne yazılır). */
   onSlotChange: (meal: NutritionMeal) => void;
   /** "Numarayı yaz": kamera kapanır, panelin kutusu barkod numarası için odaklanır. */
@@ -101,6 +104,7 @@ export function MealCamera({
   slot,
   slotExplicit,
   draftItems,
+  fatPreferences,
   onSlotChange,
   onTypeBarcode,
   onModeChange,
@@ -108,6 +112,11 @@ export function MealCamera({
   onAdd,
 }: MealCameraProps) {
   const open = mode !== null;
+  // Analiz geri çağrısı tercihler değişince yeniden kurulmasın (paylaşılan fotoğraf effect'i ona bağlı): ref'ten okunur.
+  const fatPreferencesRef = useRef(fatPreferences);
+  useEffect(() => {
+    fatPreferencesRef.current = fatPreferences;
+  }, [fatPreferences]);
   const [phase, setPhase] = useState<Phase>({ status: "live" });
   const [gramsText, setGramsText] = useState<Record<string, string>>({});
   const [labelName, setLabelName] = useState("");
@@ -264,7 +273,10 @@ export function MealCamera({
             setPhase({ status: "error", error: result.data.notes || "Fotoğrafta yiyecek göremedim. Tabağı daha yakından çek." });
           } else {
             // Fotoğraftan gram her zaman tahmindir.
-            const items = result.data.items.map((item) => ({ ...fromParsedItem(item, nextItemKey()), gramsEstimated: true }));
+            const items = result.data.items.map((item) => ({
+              ...fromParsedItem(item, nextItemKey(), fatPreferencesRef.current),
+              gramsEstimated: true,
+            }));
             setPhase({ status: "result", items, notes: result.data.notes, label: null, barcode: null });
           }
           return;
@@ -555,6 +567,7 @@ export function MealCamera({
                     else updateItems((items) => items.filter((item) => item.key !== key));
                   }}
                   onAlternative={(key, option) => updateItems((items) => items.map((item) => (item.key === key ? withAlternative(item, option) : item)))}
+                  onFatLevel={(key, level) => updateItems((items) => items.map((item) => (item.key === key ? withFatLevel(item, level) : item)))}
                   onAddMore={() => finish("draft")}
                   elevated
                 />
