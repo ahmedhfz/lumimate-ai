@@ -859,7 +859,8 @@ test("add_meal: beslenme ekranının ayrıştırma route'uyla aynı istek, aynı
   const response = await parseRoute.POST(
     new Request("http://localhost/api/nutrition/parse", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      // Tarayıcı fetch'i uygulamanın kendi kökenini gönderir; route aynı köken ister.
+      headers: { "Content-Type": "application/json", Origin: "http://localhost" },
       body: JSON.stringify({ kind: "meal", text, day: today }),
     }),
   );
