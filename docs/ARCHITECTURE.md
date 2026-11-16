@@ -223,6 +223,7 @@ Kurallar:
   - İstemci servisleri ve saf dönüşümler `lib/features/nutrition/` altındadır: `DataResult`/`MutationResult`, RPC hata kodları Türkçe mesaja eşlenir, gün anahtarı İstanbul'dur.
 - AI sohbet arayüzü Asistan sekmesindedir (`/dashboard/companion`, `components/assistant`); Bugün'de sohbet yoktur.
 - Ortak Anthropic client (60 sn timeout, 1 retry, `logLevel: "warn"`), SDK hata eşleme ve token toplama `lib/ai/anthropic-client.ts` içindedir.
+- Web araması (opsiyonel, `AI_WEB_SEARCH_ENABLED=1`; varsayılan kapalı): sohbet turuna Anthropic'in sunucu tarafı `web_search` aracı eklenir (`lib/ai/web-search.ts`). Kademeli günlük sınır `get_ai_web_search_usage` / `record_ai_web_searches` RPC'leriyle (`ai_usage_daily.web_search_count`) uygulanır, sayaç okunamazsa arama kapalıdır. Web sonucu güvenilmeyen harici içeriktir (yazmalar onaya düşer); cevabın kaynakları `ai_messages.metadata.webSources`'ta saklanır ve "Kaynaklar" olarak gösterilir. Ayrıntı `AI_TOOL_CALLING_PLAN.md` > Web araması.
 - Normal chat ve explicit memory akışları persist edilir.
 - Chat title ilk kullanıcı mesajından deterministic türetilir.
 - Explicit Memory v1 açık komutlarla çalışır; implicit extraction yoktur.

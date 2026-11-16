@@ -452,7 +452,7 @@ test("harici okuma güvenilmez zarfla döner ve turu kirletir; sonraki doğrudan
   assert.equal(body(write).status, "awaiting_user_approval");
   assert.equal(body(write).reason, "untrusted_context");
   assert.deepEqual(write.action.warnings, [
-    "Bu sohbette yakın zamanda takvim gibi harici bir kaynaktan içerik okunduğu için değişiklikler onayla yapılır.",
+    "Bu sohbette yakın zamanda takvim ya da web araması gibi harici bir kaynaktan içerik okunduğu için değişiklikler onayla yapılır.",
   ]);
   assert.equal(world.executed.length, 0);
 });
@@ -466,7 +466,7 @@ test("geçmişten devralınan kirlilik: yazma aynı uyarıyla onaya düşer ama 
   assert.equal(body(write).status, "awaiting_user_approval");
   assert.equal(body(write).reason, "untrusted_context");
   assert.deepEqual(write.action.warnings, [
-    "Bu sohbette yakın zamanda takvim gibi harici bir kaynaktan içerik okunduğu için değişiklikler onayla yapılır.",
+    "Bu sohbette yakın zamanda takvim ya da web araması gibi harici bir kaynaktan içerik okunduğu için değişiklikler onayla yapılır.",
   ]);
   assert.equal(world.executed.length, 0);
   assert.equal(ctx.turn.externalRead, false, "iç okuma ve devralınan kirlilik cevabı işaretlemez");

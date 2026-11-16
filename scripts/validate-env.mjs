@@ -81,6 +81,22 @@ if (definedPushKeys.length > 0) {
   }
 }
 
+// Lumi web araması (Anthropic sunucu tarafı web_search; arama başı ücretli). Opsiyonel ve varsayılan kapalı; yalnız
+// sunucu env'idir. Tanımlıysa 0 ya da 1 olmalı (çalışma anında yalnız "1" açar: apps/web/lib/ai/web-search.ts).
+// Ad tırnak içinde yazılır: build-env-gate testi denetlenen anahtarları buradan okur (turbo build env'inde olmalı).
+const WEB_SEARCH_FLAG_KEY = "AI_WEB_SEARCH_ENABLED";
+const webSearchFlag = process.env[WEB_SEARCH_FLAG_KEY]?.trim();
+
+if (webSearchFlag && webSearchFlag !== "0" && webSearchFlag !== "1") {
+  problems.push(`${WEB_SEARCH_FLAG_KEY} yalnız 0 ya da 1 olabilir`);
+}
+
+for (const key of ["NEXT_PUBLIC_AI_WEB_SEARCH_ENABLED", "EXPO_PUBLIC_AI_WEB_SEARCH_ENABLED"]) {
+  if (process.env[key]?.trim()) {
+    problems.push(`${key} kullanılmaz; web araması bayrağı yalnız sunucu env'idir: ${WEB_SEARCH_FLAG_KEY}`);
+  }
+}
+
 for (const key of forbiddenPublicKeys) {
   if (process.env[key]?.trim()) {
     problems.push(`Secret public environment alanında tanımlanamaz: ${key}`);

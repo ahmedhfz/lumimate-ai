@@ -128,6 +128,9 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Takvim bağlantısı `app_private.google_calendar_connections`'tadır: Data API rollerine kapalı, yalnız oturum sahibinin kendi satırına dokunan security definer RPC'ler (`20261019120000` deseni).
   - Yeni araç migration istemez (`tool_name` enum değil).
 - 2026-11-13 hava durumu şehri (`20261113100000_add_weather_locations`): mevcut tercih tabloları uymadığı için (`user_preferences` yalnız tanışma cevapları, `user_settings`'e yazma kapalı) ayrı, kullanıcı başına tek satırlı `public.weather_locations`. authenticated yalnız kendi satırını select eder; yazma `save_weather_location` / `delete_weather_location` RPC'leriyle. Sunucu kaydetmeden önce yeri Open-Meteo'dan kimlikle yeniden çözer.
+- 2026-11-13 web araması sayacı (`20261113180000_add_ai_web_search_usage`):
+  - Günlük arama sayacı `ai_usage_daily.web_search_count`'tadır ve yalnız security definer `record_ai_web_searches` ile atomik, yalnız artarak değişir (iade/sıfırlama RPC'si yok; kullanıcı sayacını düşüremez). `ai_logs`'tan toplamak yerine bu yol seçildi: `ai_logs`'a kullanıcı istediği satırı yazabilir ve log yazımı hatayı yutar; sınırın kaynağı olamaz. `ai_logs.web_search_requests` yalnız gözlem ve maliyet içindir.
+  - Veritabanı yalnız kademeyi (`privileged`/`standard`) ve sayacı verir; sınırların sayıları uygulamada tek yerdedir (`WEB_SEARCH_LIMITS`), migration'sız değişsin diye.
 
 ## AI
 
@@ -165,9 +168,17 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Hedef ve alışkanlık araçları yok (yazma RPC'leri yok). Tekrar kuralı kuran araç ve Notion/Todoist sonraki adımdır (WhatsApp taslağı 2026-11-13'te eklendi, aşağıda). Yürütücü zamanlanmış kaynaktan çağrılmaya hazırdır (o kaynakta her yazma onaya düşer) ama bağlanmadı.
 - 2026-11-13 WhatsApp taslağı (işleyiş `AI_TOOL_CALLING_PLAN.md` > WhatsApp taslağı):
   - Gerçek WhatsApp API'si kullanılmaz (ücretli, kişisel numarayla olmaz). Lumi metni hazırlar; kart metnin tamamını ve alıcıyı gösterir, "WhatsApp'ta aç" `wa.me` bağlantısını açar. Gönderen her zaman kullanıcıdır; Lumi "gönderdim" demez.
-  - Taslak onay kartına düşmez (kirli turda da): sunucuda yan etkisi yok, bağlantıyı açıp WhatsApp'ta göndermek zaten onaydır. Kirli turda kart "metni ve alıcıyı kontrol et" uyarısı taşır.
+  - Taslak onay kartına düşmez (kirli turda da): sunucuda yan etkisi yok, bağlantıyı açıp WhatsApp'ta göndermek zaten onaydır. Kirli turda (takvim ya da web araması sonrası) kart "metni ve alıcıyı kontrol et" uyarısı taşır.
   - Numara yalnız kullanıcının bu turda modele giden kendi mesajlarından alınabilir (normalleştirilmiş eşleşme); aksi halde düşer ve WhatsApp kişi seçicisi açılır. Kişi rehberi ve numara saklama yok.
   - URL tarayıcıda kurulur; sunucuda yönlendirme yok. Metin ve numara kartın kendi kaydında (`ai_tool_calls`, RLS'li) durur; log ve Sentry'ye girmez.
+- 2026-11-13 web araması (kullanıcı ve orkestratör kararları; işleyiş `AI_TOOL_CALLING_PLAN.md` > Web araması):
+  - Anthropic'in sunucu tarafı `web_search_20250305` aracı (doğrudan çağrı). Dinamik filtrelemeli sürümler seçilmedi: kod içinden yapılan aramalar `max_uses`'a sayılmaz ve ZDR dışıdır.
+  - Varsayılan kapalı (`AI_WEB_SEARCH_ENABLED=1` açar); kapalıyken istek bugünküyle aynıdır. Canlıda açmak ayrıca kullanıcı onayıdır.
+  - Kademeli sınırlar: allowlist (rol limitinin üstünde override) ve tester/admin hesapları mesaj başına 5, günde 40; diğerleri mesaj başına 2, günde 3 arama. Günlük kalan 0 ise araç o turda hiç verilmez; sayaç okunamazsa arama kapalı (fail-closed).
+  - Web sonucu takvim metni gibi güvenilmeyen harici içeriktir: yanıtta görüldüğü anda (aynı yanıttaki araçlardan önce) tur kirlenir, yazmalar onaya düşer, geçmiş penceresi kuralı aynen işler.
+  - Kaynak gösterimi zorunludur (Anthropic koşulu): cevabın altında "Kaynaklar" (başlık + alan adı), yalnız http(s), saklanır ve geçmişten de görünür. Sorgu, URL ve sonuç metni loglanmaz.
+  - Kapsam dışı: web fetch, dinamik filtreleme, MCP.
+  - Hava durumu için web araması değil `get_weather` aracı kullanılır (web eki `+web.2`).
 - 2026-11-11 Google Takvim (ayrıntı `GOOGLE_CALENDAR_INTEGRATION.md`):
   - Kullanıcının Google'da görünen bütün takvimleri okunur; yazma her zaman onaylıdır. Davetli eklenmez, yazmalar `sendUpdates=none` ile gider. Kullanıcının düzenleyebildiği katılımcılı etkinlik onayla değiştirilebilir ve silinebilir. Basit tekrar oluşturulabilir. Silme, tekrarlı oluşturma ve not değişikliği geri alınamaz. Eşitleme/webhook yoktur: takvim istenince okunur.
   - Bağlantı ayrı bir GCP projesindeki ayrı OAuth client'ıyla kurulur; giriş client'ına ve Supabase `provider_token` yoluna dokunulmaz. Neden: Google'ın iptal uç noktası projedeki bütün izinleri düşürür; aynı projede takvimi kesmek girişi de bozabilirdi.
