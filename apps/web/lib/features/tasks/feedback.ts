@@ -7,6 +7,7 @@ export type TaskAction =
   | "create"
   | "update"
   | "postpone"
+  | "move"
   | "complete"
   | "reopen"
   | "delete"
@@ -19,6 +20,8 @@ const failureHeadline: Record<TaskAction, { one: string; many: (count: number) =
   create: { one: "Görev eklenemedi", many: (count) => `${count} görev eklenemedi` },
   update: { one: "Değişiklik kaydedilemedi", many: (count) => `${count} değişiklik kaydedilemedi` },
   postpone: { one: "Görev ertelenemedi", many: (count) => `${count} görev ertelenemedi` },
+  // Erteleme olmayan taşıma (önceki günden bugüne alma).
+  move: { one: "Görev taşınamadı", many: (count) => `${count} görev taşınamadı` },
   complete: { one: "Görev tamamlanamadı", many: (count) => `${count} görev tamamlanamadı` },
   reopen: { one: "Görev yeniden açılamadı", many: (count) => `${count} görev yeniden açılamadı` },
   delete: { one: "Görev silinemedi", many: (count) => `${count} görev silinemedi` },

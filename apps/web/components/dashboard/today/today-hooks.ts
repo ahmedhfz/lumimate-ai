@@ -5,9 +5,11 @@ import { addDaysToDateKey, type MutationResult } from "@lumimate/shared";
 import { taskFailureToastText } from "@/lib/features/tasks/feedback";
 import type { AppTask, TaskFormValues } from "@/lib/features/tasks/types";
 import { getTodayDateKey } from "@/lib/task-data";
+import type { TaskDrop } from "@/lib/use-dashboard-data";
 import { useLmReducedMotion } from "@/components/ui/glass";
 import { useOptionalToast } from "@/components/tasks/task-toast";
-import { dativeDayLabel, taskToFormValues } from "@/components/tasks/task-visuals";
+import { taskToFormValues } from "@/components/tasks/task-visuals";
+import { moveToastText } from "./carryover-model";
 import { isOpenTask, istanbulNowMinutes, pickFocusTask, type FocusPhase } from "./today-model";
 
 // Bugün / Gün Akışı ekranlarının ortak istemci kancaları.
@@ -159,34 +161,40 @@ export function useUndoDeleteWithToast(undoDeleteTask: () => Promise<MutationRes
   }, [toast, undoDeleteTask]);
 }
 
-type SaveTask = (values: TaskFormValues, taskId?: string, options?: { intent?: "postpone" }) => Promise<MutationResult<void>>;
+type SaveTask = (
+  values: TaskFormValues,
+  taskId?: string,
+  options?: { intent?: "postpone" | "move" },
+) => Promise<MutationResult<void>>;
+
+/** Taşınan görevin yeni form değerleri (tarih, gerekirse saat). */
+type MovePlan = (task: AppTask) => TaskFormValues;
 
 /**
- * Görevleri bir gün sonraya taşır (görev detayındaki ertelemeyle aynı yol: saveTask, tarih +1 gün) ve "Geri al"lı
- * toast gösterir; geri al eski tarihleri yazar. Tek görevde "Görev yarına ertelendi", birden çokta "N görev yarına
- * taşındı". Kaydetme iyimserdir: sunucu hatasını veri katmanı "Tekrar dene"li bildirimle duyurur; burada yalnız yerel
- * doğrulama hatası (ok: false) sayılır, kısmi hatada yalnız taşınanlar geri alınır. Sonuç: taşınan görev sayısı.
+ * Görevleri taşır (görev detayındaki ertelemeyle aynı yol: saveTask) ve "Geri al"lı toast gösterir; geri al eski tarih
+ * ve saatleri yazar. Metin `moveToastText`: "Görev yarına ertelendi", "3 görev yarına taşındı", "Görev bugüne alındı".
+ * Kaydetme iyimserdir: sunucu hatasını veri katmanı "Tekrar dene"li bildirimle duyurur; burada yalnız yerel hata
+ * (geçersiz tarih, internet yok) sayılır, kısmi hatada yalnız taşınanlar geri alınır. Sonuç: taşınan görev sayısı.
  */
-export function usePostponeTasks(saveTask: SaveTask) {
+function useMoveTasksWithToast(saveTask: SaveTask) {
   const toast = useOptionalToast();
 
   return useCallback(
-    (targets: AppTask[]): Promise<number> => {
+    (targets: AppTask[], plan: MovePlan): Promise<number> => {
       const attempt = async (open: AppTask[]): Promise<number> => {
         if (open.length === 0) return 0;
         const todayKey = getTodayDateKey();
+        const planned = open.map((task) => ({ task, values: plan(task) }));
+        // Önceki günden bugüne alma erteleme değildir; hata metni "taşınamadı" der.
+        const intent = (values: TaskFormValues) => (values.dueDate <= todayKey ? "move" : "postpone");
         // Yazmalar veri katmanının sırasından geçer; liste yalnız sonuncudan sonra yeniden okunur.
         const results = await Promise.all(
-          open.map((task) =>
-            saveTask({ ...taskToFormValues(task), dueDate: addDaysToDateKey(task.dueDate, 1) }, task.id, {
-              intent: "postpone",
-            }),
-          ),
+          planned.map(({ task, values }) => saveTask(values, task.id, { intent: intent(values) })),
         );
-        const moved = open.filter((_, index) => results[index].ok);
+        const moved = planned.filter((_, index) => results[index].ok);
         if (moved.length === 0) {
           toast?.showToast({
-            text: taskFailureToastText("postpone", undefined, open.length),
+            text: taskFailureToastText(intent(planned[0].values), undefined, open.length),
             kind: "error",
             onRetry: () => void attempt(open),
           });
@@ -194,17 +202,11 @@ export function usePostponeTasks(saveTask: SaveTask) {
         }
         // Geri al eski değerleri yazar (görev detayındaki ertelemenin geri alması gibi); sunucu hatasını veri katmanı duyurur.
         const undo = () =>
-          void Promise.all(moved.map((task) => saveTask(taskToFormValues(task), task.id))).then((undone) => {
+          void Promise.all(moved.map(({ task }) => saveTask(taskToFormValues(task), task.id))).then((undone) => {
             const failed = undone.filter((result) => !result.ok).length;
             if (failed) toast?.showToast({ text: taskFailureToastText("update", undefined, failed), kind: "error" });
           });
-        const day = dativeDayLabel(addDaysToDateKey(moved[0].dueDate, 1), todayKey);
-        const text =
-          moved.length < open.length
-            ? `${moved.length} görev ${day} taşındı, ${open.length - moved.length} görev taşınamadı`
-            : open.length === 1
-              ? `Görev ${day} ertelendi`
-              : `${moved.length} görev ${day} taşındı`;
+        const text = moveToastText(moved[0].values.dueDate, todayKey, moved.length, open.length);
         toast?.showToast({ text, kind: "calendar", onUndo: undo });
         return moved.length;
       };
@@ -212,4 +214,141 @@ export function usePostponeTasks(saveTask: SaveTask) {
     },
     [saveTask, toast],
   );
+}
+
+/**
+ * Görevleri bir gün sonraya taşır (her görev kendi tarihinden +1 gün; odak kartındaki "Yarına ertele", Kaçırılanlar'ın
+ * toplu taşıması, Lumi önerisi). Tek görevde "Görev yarına ertelendi", birden çokta "N görev yarına taşındı".
+ */
+export function usePostponeTasks(saveTask: SaveTask) {
+  const move = useMoveTasksWithToast(saveTask);
+  return useCallback(
+    (targets: AppTask[]) =>
+      move(targets, (task) => ({ ...taskToFormValues(task), dueDate: addDaysToDateKey(task.dueDate, 1) })),
+    [move],
+  );
+}
+
+/**
+ * Görevleri verilen güne taşır ("Dünden kalanlar": bugüne ya da yarına; "Günü kapat": yarına). `times` verilen
+ * görevlerin saati de değişir (bugüne alınırken saati geçmiş olanlar, `todaySlots`); diğerleri saatini korur.
+ */
+export function useMoveTasksToDay(saveTask: SaveTask) {
+  const move = useMoveTasksWithToast(saveTask);
+  return useCallback(
+    (targets: AppTask[], dateKey: string, times?: Map<string, { startTime: string; endTime: string }>) =>
+      move(targets, (task) => ({ ...taskToFormValues(task), dueDate: dateKey, ...(times?.get(task.id) ?? {}) })),
+    [move],
+  );
+}
+
+type DropTask = (taskId: string) => TaskDrop;
+type RestoreTask = (task: AppTask) => Promise<MutationResult<void>>;
+
+/**
+ * "Bırak" (Dünden kalanlar): görevleri siler (görev detayındaki silmeyle aynı arşivleme; iyimser) ve hepsini tek
+ * "Geri al"lı toast'la duyurur: "Görev bırakıldı" / "3 görev bırakıldı". Geri al hepsini geri yükler. Sunucu hatasında
+ * görev listeye döner ve "Görev silinemedi · Tekrar dene" çıkar; internet yoksa hiçbir şey silinmez, aynı hata toast'ı
+ * "Bağlantı yok" der. Sonuç: bırakılan görev sayısı.
+ */
+export function useDropTasks(dropTask: DropTask, restoreTask: RestoreTask) {
+  const toast = useOptionalToast();
+
+  return useCallback(
+    (targets: AppTask[]): number => {
+      const restoreAll = (tasks: AppTask[]) =>
+        void Promise.all(tasks.map((task) => restoreTask(task))).then((results) => {
+          const failed = tasks.filter((_, index) => !results[index].ok);
+          if (failed.length === 0) return;
+          toast?.showToast({
+            text: taskFailureToastText("restore", undefined, failed.length),
+            kind: "error",
+            onRetry: () => restoreAll(failed),
+          });
+        });
+
+      const run = (list: AppTask[]): number => {
+        if (list.length === 0) return 0;
+        const handles = list.map((target) => ({ target, ...dropTask(target.id) }));
+        const dropped = handles.flatMap((handle) => (handle.task ? [{ ...handle, task: handle.task }] : []));
+        if (dropped.length === 0) {
+          toast?.showToast({
+            text: taskFailureToastText("delete", undefined, list.length),
+            kind: "error",
+            onRetry: () => void run(list),
+          });
+          return 0;
+        }
+        toast?.showToast({
+          text: dropped.length > 1 ? `${dropped.length} görev bırakıldı` : "Görev bırakıldı",
+          kind: "delete",
+          onUndo: () => {
+            // Geri yükleme iyimser: görevler hemen döner, onay da hemen çıkar (hata gelirse yerini hata toast'ı alır).
+            toast?.showToast({
+              text: dropped.length > 1 ? `${dropped.length} görev geri yüklendi` : "Görev geri yüklendi",
+              kind: "done",
+              short: true,
+            });
+            restoreAll(dropped.map((handle) => handle.task));
+          },
+        });
+        // Sunucu silmeyi reddederse görev listeye zaten dönmüştür (veri katmanı); burada yalnız duyurulur.
+        void Promise.all(dropped.map((handle) => handle.settled)).then((results) => {
+          const failed = dropped.filter((_, index) => !results[index].ok).map((handle) => handle.target);
+          if (failed.length === 0) return;
+          toast?.showToast({
+            text: taskFailureToastText("delete", undefined, failed.length),
+            kind: "error",
+            onRetry: () => void run(failed),
+          });
+        });
+        return dropped.length;
+      };
+      return run(targets);
+    },
+    [dropTask, restoreTask, toast],
+  );
+}
+
+// "Günü kapat" bu cihazda o gün için kapatıldı mı (localStorage; kişisel kolaylık, sunucuya gitmez). Depolama kapalıysa
+// yalnız bu oturumda hatırlanır.
+const DAY_CLOSED_KEY = "lumimate:day-closed";
+const DAY_CLOSED_EVENT = "lumimate:day-closed-changed";
+let memoryDayClosed: string | null = null;
+
+function readDayClosed(): string | null {
+  try {
+    return window.localStorage.getItem(DAY_CLOSED_KEY) ?? memoryDayClosed;
+  } catch {
+    return memoryDayClosed;
+  }
+}
+
+function subscribeDayClosed(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(DAY_CLOSED_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(DAY_CLOSED_EVENT, onChange);
+  };
+}
+
+const getDayClosedServerSnapshot = () => null;
+
+/**
+ * "Günü kapat" girişi bugün için kapatıldı mı ve kapatma eylemi. Kalanlar yarına taşınınca ya da "Böyle kalsın" denince
+ * giriş o gün bir daha çıkmaz (taşınmayanlar ertesi sabah "Dünden kalanlar"da görünür).
+ */
+export function useDayClosed(todayKey: string): [closed: boolean, markClosed: () => void] {
+  const closedKey = useSyncExternalStore(subscribeDayClosed, readDayClosed, getDayClosedServerSnapshot);
+  const markClosed = useCallback(() => {
+    memoryDayClosed = todayKey;
+    try {
+      window.localStorage.setItem(DAY_CLOSED_KEY, todayKey);
+    } catch {
+      // Depolama kapalı: bellekteki değer bu oturumda yeter.
+    }
+    window.dispatchEvent(new Event(DAY_CLOSED_EVENT));
+  }, [todayKey]);
+  return [closedKey === todayKey, markClosed];
 }

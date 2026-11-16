@@ -50,7 +50,7 @@ Public beta aktif route'ları:
 - `/gizlilik`: gizlilik politikası; girişsiz ve statik (Supabase okumaz). Google Takvim OAuth onay ekranının gizlilik adresidir; `/privacy` buraya kalıcı (308) yönlenir (`next.config.ts`).
 - `/onboarding`: yalnız yönlendirir. Oturumluyu `/dashboard/today`'e (tanışma orada açılır), oturumsuzu `/signup`'a gönderir.
 - `/share`: paylaş menüsü hedefi (manifest `share_target`, GET). Veri okumaz/yazmaz; `title`/`text`/`url`'den görev başlığı üretir ve `/dashboard/today?add=task&title=` adresine yönlendirir (bkz. PWA).
-- `/dashboard/today`: Bugün.
+- `/dashboard/today`: Bugün. `?close=day` "Günü kapat" panelini saatten bağımsız bir kez açar ve adresten silinir (akşam bildirimi için; `lib/quick-entry.ts` `closeDayHref`).
 - `/dashboard/day-flow`: Gün Akışı (Bugün'ün alt görünümü).
 - `/dashboard/plan`: Plan; `?task=&date=` görev detayını açar.
 - Bütün dashboard sayfalarında `?add=task[&title=]` görev ekleme panelini (bugün tarihli, başlık doluysa o başlıkla) açar (bkz. PWA).
@@ -117,6 +117,8 @@ Tasarım sistemi ve UI kuralları `DESIGN_SYSTEM.md` içindedir.
 - Mobile Today `apps/mobile/src/services/tasks.ts` içindeki sade Supabase service layer üzerinden çalışır.
 - Web/mobile task reads yalnız `list_tasks_in_date_range` bounded cursor RPC'sinden gelir; eski şema için direct-table fallback yoktur.
 - Web dashboard sayfaları ihtiyaç duydukları tarih aralığını `useDashboardTaskRange` / `useDashboardDefaultTaskRange` ile bildirir; Plan'ın seçtiği aralık diğer sayfalara taşınmaz ve yalnız en son task/analytics isteği state'e yazar.
+  - Aralık `getTaskListRange` (`lib/features/date/range.ts`) ile hesaplanır: ayın 42 günlük ızgarası; ızgara bugünü içeriyorsa başı bugünden önceki 7 güne (`CARRYOVER_DAYS`) kadar uzatılır (en çok 48 gün). Bugün, Plan ve Gün Akışı aynı hesabı kullandığı için aynı ayda üçü aynı istektir.
+  - Bugün'ün "Dünden kalanlar"ı (önceki 7 günün açık, tekrarsız görevleri) bu listeden okunur; ayrı sorgu ya da RPC yoktur. `todayRange` `todayRangeTasks`'ın aralığıdır; pencereyi tam kapsamayan listede kalanlar gösterilmez. "Bırak" sessiz silmedir (`dropTask` / `restoreTask`: `deleteTask` ile aynı arşivleme ve geri yükleme, ama `deletedTask` dolmaz; çağıran birden çok görevi tek "Geri al"lı toast'la duyurur).
 - App modeli `apps/web/lib/features/tasks` mapper/selector katmanında üretilir.
 - Task create/update/complete/archive/restore RPC/service sınırında kalır.
 - Web görev yazmaları iyimserdir (`lib/features/tasks/mutation-controller.ts`, kanca `use-dashboard-data.ts`):
