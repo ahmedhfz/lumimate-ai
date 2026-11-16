@@ -2,7 +2,7 @@
 
 Son güncelleme: 2026-11-13
 
-Asistanın Google Takvim bağlantısının kanonik belgesi: akış, kapsamlar, token saklama, hata durumları, güvenlik ve kurulum. Araç sisteminin genel kuralları `AI_TOOL_CALLING_PLAN.md`, kararların gerekçesi `DECISIONS.md` > AI, env ve hosted durumu `ENVIRONMENT_STATUS.md`, elle doğrulama listesi `AI_QA_PLAYWRIGHT.md` içindedir. Kullanıcıya gösterilen gizlilik metni `apps/web/app/gizlilik/page.tsx` (`https://app.lumimateai.com/gizlilik`); kapsam, saklama ya da sağlayıcı değişirse o sayfa da güncellenir.
+Asistanın Google Takvim bağlantısının kanonik belgesi: akış, kapsamlar, token saklama, hata durumları, güvenlik ve kurulum. Görevlerin takvim uygulamalarına salt-okunur abonelikle düşmesi (OAuth'suz "Takvim adresi") ayrı bir özelliktir: `CALENDAR_FEED.md`. Araç sisteminin genel kuralları `AI_TOOL_CALLING_PLAN.md`, kararların gerekçesi `DECISIONS.md` > AI, env ve hosted durumu `ENVIRONMENT_STATUS.md`, elle doğrulama listesi `AI_QA_PLAYWRIGHT.md` içindedir. Kullanıcıya gösterilen gizlilik metni `apps/web/app/gizlilik/page.tsx` (`https://app.lumimateai.com/gizlilik`); kapsam, saklama ya da sağlayıcı değişirse o sayfa da güncellenir.
 
 Durum (2026-11-13): kod `main`'de (#71, #72). İki migration (`20261111160000_create_ai_tool_calls`, `20261111160100_add_google_calendar_connections`) hosted'da. GCP projesi `lumimate-takvim`: Branding (ana sayfa, `/gizlilik`, yetkili alan adı `lumimateai.com`) dolu, yayın durumu "In production"; uygulama Google doğrulamasından geçmedi, bu yüzden 100 kullanıcı tavanı geçerli. Dört env Vercel Production'da tanımlı. 2026-11-13'te gerçek Google hesabıyla bağlantı kuruldu ve çalıştı. Asistanın takvim okuma/yazma araçları gerçek hesapta henüz denenmedi.
 

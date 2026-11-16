@@ -57,8 +57,9 @@ Public beta aktif route'ları:
 - `/dashboard/companion`: Asistan (AI sohbeti).
 - `/dashboard/nutrition`: Beslenme; `?add=meal` öğün ekleme panelini, `&method=camera` ile kamerayı açar.
 - `/dashboard/progress`: İlerleme (seri, rank/XP, son 7 gün, içgörüler, bellek).
-- `/dashboard/settings`: Ayarlar, Genel ve AI sekmeleri. `?tab=ai-memory` (ya da `ai`) AI sekmesini açar; diğer eski `?tab=` değerleri Genel'e düşer. `&calendar=<sonuç>` Google Takvim bağlanma dönüşünü bir kez toast olarak gösterir ve adresten silinir. AI > Bağlantılar'da Google Takvim, hava durumu ve "Ana ekran kısayolları" (kişisel API anahtarları) satırları durur.
+- `/dashboard/settings`: Ayarlar, Genel ve AI sekmeleri. `?tab=ai-memory` (ya da `ai`) AI sekmesini açar; diğer eski `?tab=` değerleri Genel'e düşer. `&calendar=<sonuç>` Google Takvim bağlanma dönüşünü bir kez toast olarak gösterir ve adresten silinir. AI > Bağlantılar'da Google Takvim, "Takvim adresi" (görevlerin iCalendar beslemesi), hava durumu ve "Ana ekran kısayolları" (kişisel API anahtarları) satırları durur.
 - `/api/v1/tasks`, `/api/v1/water` (POST): kişisel API; oturumsuz, `Authorization: Bearer <kişisel anahtar>`. Sözleşme ve güvenlik modeli `PERSONAL_API.md`.
+- `/api/v1/calendar/<belirteç>.ics` (GET): takvim adresi, görevlerin salt-okunur iCalendar beslemesi. Oturumsuz ve bilerek köken denetimsizdir (takvim sunucuları çerezsiz, Origin'siz okur); kimlik adresteki gizli belirteçtir, `proxy.ts` matcher'ı `/api/v1/` yollarını dışarıda bırakır. Sözleşme ve güvenlik modeli `CALENDAR_FEED.md`.
 
 `/dashboard/streak`, `/dashboard/reports` ve `/dashboard/suggestions` eski bağlantılar için korunur ve `/dashboard/progress`'e yönlenir.
 
@@ -175,6 +176,7 @@ Web, bağlantı koparsa ya da zayıfken son verileri gösterir ve basit yazmalar
 - `app_private.google_calendar_connections`: kullanıcı başına Google Takvim bağlantısı (şifreli refresh token, `key_id`, durum). Data API rollerine kapalı; erişim oturum sahibinin kendi satırına dokunan security definer RPC'lerle (`GOOGLE_CALENDAR_INTEGRATION.md`).
 - `weather_locations`: kullanıcı başına hava durumu şehri (Open-Meteo yer kimliği, ad, il, ülke kodu, 2 ondalık koordinat). authenticated yalnız kendi satırını select eder; yazma yalnız RPC'lerle (`WEATHER_INTEGRATION.md`).
 - `app_private.personal_api_keys` (anahtarın yalnız SHA-256 özeti, ön ek, ad, zamanlar) ve `app_private.personal_api_rate_limits` (kullanıcı başına dakika/gün sayacı): Data API rollerine kapalı (`PERSONAL_API.md`).
+- `app_private.calendar_feeds`: kullanıcı başına tek takvim adresi (belirtecin yalnız SHA-256 özeti, ön ek, oluşturulma, son okunma, dakika/gün sayacı). Data API rollerine kapalı (`CALENDAR_FEED.md`).
 - `user_memories`
 - `ai_logs`
 - `ai_usage_daily`
@@ -194,6 +196,7 @@ Web, bağlantı koparsa ya da zayıfken son verileri gösterir ve basit yazmalar
 - Tekrar: `create_recurring_task`, `update_task_recurrence`, `stop_task_recurrence`, `ensure_recurring_tasks` (`app_private` security definer gövde + public security invoker wrapper). `app_private.generate_recurring_tasks_for_all_users` yalnız veritabanı sahibi rolündedir (anon/authenticated/service_role çalıştıramaz).
 - Çevrimdışı kuyruğun idempotent yazmaları: `create_task_with_id`, `add_water_log_with_id` (kimliği istemci verir; aynı kullanıcı aynı kimlikle yeniden çağırırsa mevcut kayıt döner, başka kullanıcının kimliği `23505` ile reddedilir; aynı desen). Gövdeleri kullanıcıyı parametre alan, API rollerine kapalı çekirdeklerdedir (`app_private.create_task_with_id_for_user`, `add_water_log_with_id_for_user`); kişisel API de aynı çekirdekleri kullanır. Eski `create_task_with_label` ve `add_water_log` mobil ve AI araçları için değişmeden kalır.
 - Kişisel API (`PERSONAL_API.md`): yönetim `create_personal_api_key`, `list_personal_api_keys`, `revoke_personal_api_key` (authenticated; `app_private` security definer gövde + public security invoker wrapper); yakalama `personal_api_create_task`, `personal_api_add_water` (yalnız anon; gövdeler API'ye açık olmayan `app_api` şemasında, her çağrıda anahtarı doğrular, hız sınırını ve son kullanımı işler).
+- Takvim adresi (`CALENDAR_FEED.md`): yönetim `create_calendar_feed` (oluştur ya da yenile), `get_calendar_feed`, `delete_calendar_feed` (authenticated; aynı desen); okuma `calendar_feed_events` (yalnız anon; gövde `app_api` şemasında, belirteci doğrular, hız sınırını ve son okunmayı işler, yalnız başlık/gün/saat/durum/zaman damgası döner).
 - `get_task_dashboard_analytics`
 - `consume_ai_daily_usage`
 - Asistan eylemleri: `ai_record_tool_call`, `ai_claim_tool_call`, `ai_finish_tool_call`, `ai_link_tool_calls` (`app_private` security definer gövde + public security invoker wrapper).

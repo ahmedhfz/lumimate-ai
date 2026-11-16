@@ -56,6 +56,12 @@ const ROUTES = {
   },
   "api/push/test": { POST: PUSH_GUARD },
   "api/user-preferences": { GET: READ, PATCH: ORIGIN },
+  "api/v1/calendar/[feed]": {
+    GET: exempt(
+      "Çerezsiz takvim beslemesi: adresin içindeki gizli belirteçle korunur (takvim uygulamaları Origin göndermez). " +
+        "Salt-okunurdur; yalnız okuma sayacı ve son okunma zamanı yazılır.",
+    ),
+  },
   "api/v1/tasks": { POST: PERSONAL_API },
   "api/v1/water": { POST: PERSONAL_API },
   "api/weather/location": { GET: READ, PUT: ORIGIN, DELETE: ORIGIN },
