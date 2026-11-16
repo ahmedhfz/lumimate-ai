@@ -11,7 +11,8 @@ export type AIChatRouteType =
   | "auth_error"
   | "nutrition_parse"
   | "nutrition_label"
-  | "ai_action";
+  | "ai_action"
+  | "weekly_review";
 
 /**
  * Araç döngüsü sayaçları (migration 20261111160000). Yalnız sayı; araç adı, argüman ya da sonuç loglanmaz.
