@@ -39,6 +39,7 @@ export type Database = {
           tool_writes: number | null
           total_tokens: number | null
           user_id: string
+          web_search_requests: number | null
         }
         Insert: {
           context_unavailable_count?: number
@@ -64,6 +65,7 @@ export type Database = {
           tool_writes?: number | null
           total_tokens?: number | null
           user_id: string
+          web_search_requests?: number | null
         }
         Update: {
           context_unavailable_count?: number
@@ -89,6 +91,7 @@ export type Database = {
           tool_writes?: number | null
           total_tokens?: number | null
           user_id?: string
+          web_search_requests?: number | null
         }
         Relationships: [
           {
@@ -317,6 +320,7 @@ export type Database = {
           updated_at: string
           usage_date: string
           user_id: string
+          web_search_count: number
         }
         Insert: {
           created_at?: string
@@ -324,6 +328,7 @@ export type Database = {
           updated_at?: string
           usage_date: string
           user_id: string
+          web_search_count?: number
         }
         Update: {
           created_at?: string
@@ -331,6 +336,7 @@ export type Database = {
           updated_at?: string
           usage_date?: string
           user_id?: string
+          web_search_count?: number
         }
         Relationships: [
           {
@@ -2038,6 +2044,7 @@ export type Database = {
         Returns: number
       }
       get_ai_usage: { Args: never; Returns: Json }
+      get_ai_web_search_usage: { Args: never; Returns: Json }
       get_calendar_feed: {
         Args: never
         Returns: {
@@ -2169,6 +2176,7 @@ export type Database = {
         Args: { target_user_id: string }
         Returns: undefined
       }
+      record_ai_web_searches: { Args: { p_count: number }; Returns: number }
       refund_ai_daily_usage: { Args: never; Returns: undefined }
       replace_google_calendar_token: {
         Args: {

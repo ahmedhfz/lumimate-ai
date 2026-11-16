@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CHAT_SSE_CONTENT_TYPE, createSseParser, type ChatThreadPayload } from "@/lib/ai/chat-sse";
 import { isExplicitMemoryCommand } from "@/lib/ai/memory-service";
 import type { ActionView, ToolDomain } from "@/lib/ai/tools/action-view";
+import { parseWebSources } from "@/lib/ai/web-sources";
 import { getTodayDateKey } from "@/lib/task-data";
 import {
   appliedDomains,
@@ -34,6 +35,9 @@ import { notifyDataChanged } from "./use-assistant-actions";
 // kart; id ile tekilleşir) gelir; `done` kartların son durumunu ve değişen ekranları (`changed`) taşır. Uygulanan
 // eylemin ekranına olay gönderilir (görev listesi, beslenme). Kart kararları (onayla/vazgeç/geri al)
 // use-assistant-actions.ts'tedir; sonucu `updateAction` ile buradaki karta yazılır.
+//
+// Web araması: akışta `tool_start` ("Web'de arıyor…") gelir; `done` ve geçmiş cevabın kaynaklarını (`sources`) taşır,
+// yalnız http(s) adresler alınır (parseWebSources).
 
 type ChatMemoryActionResponse = {
   routeType?: string;
@@ -50,6 +54,8 @@ type HistoryMessageResponse = {
   memoryReply?: boolean;
   /** Bu cevabın eylem kartları (ActionView[]); ayrıştırılarak okunur. */
   actions?: unknown;
+  /** Web araması kaynakları (WebSource[]); ayrıştırılarak okunur. */
+  sources?: unknown;
 };
 
 type ChatHistoryResponse = {
@@ -75,6 +81,7 @@ type ChatJsonResponse = {
   /** Akışsız cevabın eylem kartları ve verisi değişen ekranlar (akıştaki `done` ile aynı). */
   actions?: unknown;
   changed?: unknown;
+  sources?: unknown;
   error?: string;
 };
 
@@ -131,6 +138,7 @@ function toChatMessages(history: HistoryMessageResponse[]): ChatMessage[] {
       memoryAction: toMemoryAction(message.memoryAction ?? undefined),
       memoryReply: message.memoryReply === true || undefined,
       actions: message.role === "assistant" ? parseActionViews(message.actions) : undefined,
+      sources: message.role === "assistant" ? parseWebSources(message.sources) : undefined,
     }));
 }
 
@@ -770,6 +778,7 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
               memoryAction,
               memoryReply: data.memoryReply || undefined,
               actions,
+              sources: parseWebSources(data.sources),
             },
           ]);
           setPending(null);
@@ -830,6 +839,7 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
               const serverId = event.data.messageId ?? undefined;
               // Kartların son durumu akıştakilerle birleşir (id ile; `done` daha yenidir).
               const doneActions = parseActionViews(event.data.actions) ?? [];
+              const sources = parseWebSources(event.data.sources);
               turnActions = upsertActions(turnActions, doneActions);
               applyServerThread(event.data.thread, event.data.threadId, requestedAt);
               if (event.data.usage) setUsage(event.data.usage);
@@ -843,6 +853,7 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
                             streaming: false,
                             serverId,
                             ...(doneActions.length ? { actions: upsertActions(message.actions, doneActions) } : {}),
+                            ...(sources ? { sources } : {}),
                           }
                         : message,
                     )
@@ -854,6 +865,7 @@ export function useAssistantChat({ onMemoryChanged, announce }: UseAssistantChat
                         role: "assistant",
                         content: reply,
                         actions: doneActions.length ? doneActions : undefined,
+                        sources,
                       },
                     ],
               );
