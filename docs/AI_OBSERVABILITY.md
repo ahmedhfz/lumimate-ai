@@ -33,7 +33,7 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - `latency_ms`
 - `success`, `error_type`, `error_message`
 - `memory_count`, `context_unavailable_count`, `has_enough_signal`
-- Araç döngüsü sayaçları (migration `20261111160000`, yalnız sayı): `tool_calls` (çalıştırılan araç çağrısı), `tool_writes` (uygulanan yazma; onay bekleyen kart sayılmaz), `tool_failures` (hata dönen çağrı), `iterations` (yapılan model isteği). Sohbet turunun logu dördünü de yazar; araçsız kayıtlarda (bellek, doğrulama) boştur.
+- Araç döngüsü sayaçları (migration `20261111160000`, yalnız sayı): `tool_calls` (çalıştırılan araç çağrısı), `tool_writes` (uygulanan yazma; onay bekleyen kart ve WhatsApp taslağı sayılmaz), `tool_failures` (hata dönen çağrı), `iterations` (yapılan model isteği). Sohbet turunun logu dördünü de yazar; araçsız kayıtlarda (bellek, doğrulama) boştur.
 - `web_search_requests` (migration `20261113180000`): turda faturalanan web araması (`usage.server_tool_use.web_search_requests` ile içerikteki başarılı sonuçların büyüğü; yarıda kalan adımda akıştan sayılan). Yalnız web araması o turda modele verildiyse yazılır; bayrak kapalıyken ve araç verilmeyen turda (günlük hak bitti, sayaç okunamadı) boştur. Başarısız turda da yazılır: arama ücreti cevap kaydedilemese de ödenir. Sorgu, URL ve sonuç metni yazılmaz.
 
 Örnek route type'lar:
@@ -163,12 +163,12 @@ Memory command:
 Aktif prompt version:
 
 ```ts
-TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v4.0"
+TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v4.2"
 ```
 
-Web araması açıkken (`AI_WEB_SEARCH_ENABLED=1`) sistem talimatına web bölümü eklenir ve log `TODAY_ASSISTANT_WEB_PROMPT_VERSION` (`today-assistant-v4.0+web.1`; taban sürüm + web eki) yazar. Bayrak kapalıyken talimat ve sürüm tabanla aynıdır.
+Web araması açıkken (`AI_WEB_SEARCH_ENABLED=1`) sistem talimatına web bölümü eklenir ve log `TODAY_ASSISTANT_WEB_PROMPT_VERSION` (`today-assistant-v4.2+web.2`; taban sürüm + web eki) yazar. Bayrak kapalıyken talimat ve sürüm tabanla aynıdır. Web eki `web.2`: hava durumu için web araması değil `get_weather` kullanılır.
 
-Prompt contract değişirse bu constant güncellenmelidir. `v4.0` (2026-11-11): "read-only" sınırı kalktı, yerine araç kullanımını anlatan eylem politikası geldi; bağlama `clock`, takma adlı `today.tasks`, takvim notu ve `ACTION_LEDGER` eklendi.
+Prompt contract değişirse bu constant güncellenmelidir. `v4.0` (2026-11-11): "read-only" sınırı kalktı, yerine araç kullanımını anlatan eylem politikası geldi; bağlama `clock`, takma adlı `today.tasks`, takvim notu ve `ACTION_LEDGER` eklendi. `v4.1` (2026-11-13): WhatsApp taslağı; Lumi WhatsApp mesajı göndermez, `draft_ready`'de "gönderdim" demez, metni cevapta tekrar yazmaz, numarayı yalnız kullanıcının kendi mesajından alır. `v4.2` (2026-11-13): hava durumu; hava yalnız sorulduğunda ya da önerilen planda dışarıda yapılacak iş varsa okunur, tahmin kesin bilgi gibi sunulmaz, yağış olasılığıyla söylenir.
 
 ## Web Araması Maliyeti
 

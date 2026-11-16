@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { BrandLogo } from "@/components/icons/brand";
 import { SolarIcon } from "@/components/icons/solar";
 import { OnlineRequiredNote } from "@/components/offline/PendingMark";
-import { Button } from "@/components/ui/glass";
+import { Button, buttonClassName } from "@/components/ui/glass";
 import type { ActionView } from "@/lib/ai/tools/action-view";
 import { cn } from "@/lib/utils";
 import styles from "./assistant.module.css";
@@ -11,20 +12,24 @@ import {
   actionCardModel,
   groupActionRuns,
   nextActionChangeAt,
+  type ActionBrand,
   type ActionButtonModel,
   type ActionCardModel,
   type ActionGlyph,
+  type ActionLinkModel,
   type ActionOp,
   type ActionTone,
 } from "./action-model";
 import type { AssistantActionsState } from "./use-assistant-actions";
 
 // Lumi cevabının altındaki eylem kartları (görev ekledi, su yazdı, onayını bekliyor…). Art arda doğrudan uygulanan
-// eylemler tek kartta ince çizgili satırlardır; onay isteyen her eylem kendi kartındadır ve beklerken yumuşak lila
-// yıkamayla ayrılır. Kart yüzeyi Lumi balonuyla aynı katmandır: mobilde cam kart, ≥1024 sohbet kartının içinde tint
-// (cam içinde cam yok). Durum ve metinler action-model.ts'te (saf); istekler use-assistant-actions.ts'te.
+// eylemler tek kartta ince çizgili satırlardır; onay isteyen her eylem ve her taslak (WhatsApp) kendi kartındadır, onay
+// bekleyen kart yumuşak lila yıkamayla ayrılır. Kart yüzeyi Lumi balonuyla aynı katmandır: mobilde cam kart, ≥1024
+// sohbet kartının içinde tint (cam içinde cam yok). Durum ve metinler action-model.ts'te (saf); istekler
+// use-assistant-actions.ts'te.
 
 const MAX_TIMER_MS = 2_147_000_000;
+const COPY_FEEDBACK_MS = 2_000;
 const readClock = () => Date.now();
 
 /** Kartın saati: onay süresi ya da geri alma penceresi bitince (ve sekmeye dönünce) kart yeniden çizilir. */
@@ -61,6 +66,7 @@ const GLYPH_ICON = {
   alert: "danger-triangle",
   close: "close",
   undo: "undo-left-round",
+  draft: "pen-new-square",
 } as const;
 
 function Glyph({ glyph, tone }: { glyph: ActionGlyph; tone: ActionTone }) {
@@ -141,11 +147,23 @@ function DecisionButtons({
   );
 }
 
-function Title({ id, children }: { id: string; children: ReactNode }) {
+/**
+ * Dış hizmetin logosu (Google Takvim, WhatsApp), başlığın önünde metinle aynı satırda akar (uzun başlık altına sarar);
+ * ilk satırın büyük harf ortasına hizalı. Dekoratiftir: anlamı başlık metni, durumu soldaki daire taşır.
+ */
+function TitleLogo({ brand, small = false }: { brand: ActionBrand | null; small?: boolean }) {
+  if (!brand) return null;
+  return <BrandLogo name={brand} size={small ? 14 : 16} className="mr-[6px] inline-block align-[-2.5px]" />;
+}
+
+function Title({ id, brand, children }: { id: string; brand: ActionBrand | null; children: ReactNode }) {
   return (
     <p id={id} className="m-0 flex min-h-[28px] items-center text-lm-body font-medium text-[var(--ink)] [overflow-wrap:anywhere]">
       {/* "Geri al" ile aynı satırı paylaşır: çok uzun başlık dar telefonda sütuna dönüşmesin diye 3 satırda kesilir. */}
-      <span className="line-clamp-3 min-w-0">{children}</span>
+      <span className="line-clamp-3 min-w-0">
+        <TitleLogo brand={brand} />
+        {children}
+      </span>
     </p>
   );
 }
@@ -187,6 +205,60 @@ function Warnings({ warnings }: { warnings: string[] }) {
   );
 }
 
+/**
+ * Taslağın metni ve düğmeleri. "WhatsApp'ta aç" düz bir `<a target="_blank">`: URL tarayıcıda kurulur (action-model),
+ * bizim sunucumuzdan geçmez; referrer gönderilmez. Numara ve metin hiçbir `aria-label`/`title`'a konmaz (Sentry tık
+ * kırıntısı yalnız etiket, tür, ad, başlık özniteliklerini alır; href'i ve metni almaz). Kopyala yalnız metni kopyalar.
+ */
+function DraftLink({ link, children }: { link: ActionLinkModel; /** Metinle düğmeler arası (uyarılar). */ children?: ReactNode }) {
+  const [copyState, setCopyState] = useState<"idle" | "done" | "failed">("idle");
+
+  useEffect(() => {
+    if (copyState === "idle") return;
+    const timer = window.setTimeout(() => setCopyState("idle"), COPY_FEEDBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link.text);
+      setCopyState("done");
+    } catch {
+      setCopyState("failed");
+    }
+  };
+
+  return (
+    <>
+      <blockquote className="m-0 mt-[8px] whitespace-pre-wrap rounded-[14px] bg-lm-track px-[12px] py-[10px] text-lm-body text-[var(--ink)] [overflow-wrap:anywhere]">
+        <span className="sr-only">Mesaj: </span>
+        {link.text}
+      </blockquote>
+      {children}
+      <div className="mt-[12px] flex flex-wrap items-center gap-[4px]">
+        <a
+          href={link.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          referrerPolicy="no-referrer"
+          className={cn(buttonClassName({ size: "md" }), "gap-[8px]")}
+        >
+          WhatsApp&apos;ta aç
+          <SolarIcon name="arrow-right-up" size={16} />
+        </a>
+        <button
+          type="button"
+          onClick={() => void copy()}
+          className="lm-link min-h-[44px] gap-[6px] px-[12px] text-lm-footnote text-[var(--ink2)]"
+        >
+          <SolarIcon name={copyState === "done" ? "check" : "document-text"} size={16} />
+          {copyState === "done" ? "Kopyalandı" : copyState === "failed" ? "Kopyalanamadı" : "Kopyala"}
+        </button>
+      </div>
+    </>
+  );
+}
+
 function CardBody({
   model,
   titleId,
@@ -196,11 +268,32 @@ function CardBody({
   titleId: string;
   onPress: (op: ActionOp) => void;
 }) {
+  if (model.kind === "link" && model.link) {
+    // Taslak hazır: durum satırı (gönderilmedi), başlık, alıcı, metnin tamamı, uyarılar (düğmeden önce okunsun) ve
+    // "WhatsApp'ta aç" / Kopyala.
+    return (
+      <div className="min-w-0">
+        <p className="m-0 flex min-h-[28px] items-center text-lm-footnote font-medium text-[var(--pri-text)]" aria-hidden="true">
+          {model.statusLabel}
+        </p>
+        <p id={titleId} className="m-0 text-lm-body font-medium text-[var(--ink)] [overflow-wrap:anywhere]">
+          <TitleLogo brand={model.brand} />
+          {model.title}
+        </p>
+        <Lines lines={model.lines} asList={model.linesAsList} />
+        <DraftLink link={model.link}>
+          <Warnings warnings={model.warnings} />
+        </DraftLink>
+      </div>
+    );
+  }
+
   if (model.kind === "quiet") {
     // Vazgeçildi / Süresi doldu / Geri alındı: sessiz, tek satır.
     return (
       <p className="m-0 flex min-h-[28px] min-w-0 items-center text-lm-footnote text-[var(--ink2)] [overflow-wrap:anywhere]">
         <span className="min-w-0">
+          <TitleLogo brand={model.brand} small />
           <span id={titleId}>{model.title}</span>
           <span aria-hidden="true"> · {model.statusLabel}</span>
         </span>
@@ -215,6 +308,7 @@ function CardBody({
           {model.statusLabel}
         </p>
         <p id={titleId} className="m-0 text-lm-body font-medium text-[var(--ink)] [overflow-wrap:anywhere]">
+          <TitleLogo brand={model.brand} />
           {model.title}
         </p>
         <Lines lines={model.lines} asList={model.linesAsList} />
@@ -242,7 +336,9 @@ function CardBody({
   if (model.kind === "working") {
     return (
       <div className="min-w-0">
-        <Title id={titleId}>{model.title}</Title>
+        <Title id={titleId} brand={model.brand}>
+          {model.title}
+        </Title>
         <p className="m-0 text-lm-footnote text-[var(--ink2)]" aria-hidden="true">
           {model.statusLabel}…
         </p>
@@ -253,7 +349,9 @@ function CardBody({
   if (model.kind === "failed") {
     return (
       <div className="min-w-0">
-        <Title id={titleId}>{model.title}</Title>
+        <Title id={titleId} brand={model.brand}>
+          {model.title}
+        </Title>
         <Reason text={model.reason} />
       </div>
     );
@@ -265,7 +363,9 @@ function CardBody({
   const undo = model.buttons.find((button) => button.op === "undo");
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-[8px]">
-      <Title id={titleId}>{model.title}</Title>
+      <Title id={titleId} brand={model.brand}>
+        {model.title}
+      </Title>
       {undo ? <UndoButton button={undo} onPress={() => onPress("undo")} /> : null}
       <div className="col-span-2 min-w-0">
         <Lines lines={model.lines} asList={model.linesAsList} />
@@ -337,6 +437,7 @@ function ActionRow({
         aria-describedby={descriptionId}
         data-action-id={view.id}
         data-action-status={model.status}
+        data-action-kind={model.kind}
         onFocus={(event) => {
           lastFocusedRef.current = event.target instanceof HTMLElement ? event.target : null;
         }}

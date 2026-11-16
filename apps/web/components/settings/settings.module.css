@@ -238,6 +238,13 @@
   margin-top: 1px;
 }
 
+/* Marka logosu (Google Takvim): dolu, renkli kare. 20 px'lik çizgi ikonlarla aynı optik ağırlıkta dursun diye 18 px;
+   ikon sütununda ortalı, merkezi 20 px'lik ikonlarınkiyle aynı yükseklikte (ad satırıyla hizalı). */
+.connectionLogo {
+  justify-self: center;
+  margin-top: 2px;
+}
+
 .connectionLabel {
   display: block;
   font-size: 15px;
@@ -313,6 +320,60 @@
 .connection + .connectionNote {
   border-top-color: transparent;
   padding-top: 0;
+}
+
+/* Hava durumu verisinin kaynağı ve lisansı (CC BY 4.0 atfı): satırın ve şehir panelinin altında küçük, sakin metin.
+   Bağlantılar altı çizili mürekkep rengindedir; görsel küçük kalır, vuruş alanı ::after ile 44 px'e büyür. */
+.sources {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+
+.sourceLink {
+  position: relative;
+  color: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ink2) 45%, transparent);
+  text-underline-offset: 2px;
+  white-space: nowrap;
+  border-radius: 4px;
+}
+
+.sourceLink::after {
+  content: "";
+  position: absolute;
+  inset: -14px -4px;
+}
+
+.sourceLink:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sourceLink:hover {
+    color: var(--ink);
+  }
+}
+
+/* Şehir paneli: arama sonuçları (tercih seçenekleriyle aynı .opt satırı; seçili şehir tikli). */
+.placeList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.placeList + .sources,
+.placeList ~ .sources {
+  margin-top: 14px;
 }
 
 /* Kayıtlı bilgi chip'i: uzun metin tek satırda kısalır. */
@@ -530,6 +591,198 @@
   100% {
     transform: scale(1);
   }
+}
+
+/* --- Ana ekran kısayolları paneli (kişisel API anahtarları) -------------------
+   Anahtar ve örnek kodlar sistemin eş aralıklı yazısıyla yazılır (indirilen font yok): rastgele anahtarda l/1/I ve
+   O/0 ayırt edilsin, adres ve gövde kopyalanacak kod olarak okunsun. Uzun anahtar/adres her yerden kırılır (320 px'te
+   yatay kaydırma yok). Yeni anahtar kutusu panelin içindeki tint yüzeydir (cam içinde cam yok). */
+.apiCode,
+.apiInlineCode,
+.apiPrefix {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-feature-settings: normal;
+}
+
+.apiCreated {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 14px;
+  border-radius: 16px;
+  outline: none;
+}
+
+.apiCreatedTitle {
+  margin: 0;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.apiWarn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--warn-text);
+}
+
+.apiCode {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink);
+  word-break: break-all;
+  user-select: all;
+}
+
+/* Anahtar satırı: ad + ön ek/zaman, sağda "İptal et"; onay satırın altına tam genişlikte açılır. */
+.apiKey {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 56px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.apiKey:first-child {
+  border-top-color: transparent;
+}
+
+.apiKeyName {
+  margin: 0;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.apiKey[data-revoked] .apiKeyName {
+  color: var(--ink2);
+}
+
+.apiKeyMeta {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+
+.apiPrefix {
+  font-size: 12px;
+}
+
+.apiConfirm {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 16px;
+}
+
+/* "Nasıl kurulur" açılır başlığı: bölüm başlığı görünümünde, 44 px dokunma alanı. */
+.apiGuideToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 4px 0 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink2);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.apiSteps {
+  margin: 4px 0 12px;
+  padding-left: 22px;
+  list-style: decimal outside;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--ink);
+}
+
+.apiSteps > li + li {
+  margin-top: 6px;
+}
+
+.apiSteps > li::marker {
+  color: var(--ink2);
+  font-weight: 500;
+}
+
+/* Adımlardaki kısa kod parçası ("Bearer <anahtarın>") bölünmez. */
+.apiSteps .apiInlineCode {
+  white-space: nowrap;
+}
+
+.apiInlineCode {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--tint);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.apiExample {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+}
+
+.apiExampleTitle {
+  margin: 0 0 4px;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+/* Etiket + kod + Kopyala: dar ekranda kod etiketin altına iner, Kopyala sağda kalır. */
+.apiExampleRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding-top: 4px;
+}
+
+.apiExampleLabel {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.apiExampleRow > .apiInlineCode {
+  justify-self: start;
+  max-width: 100%;
 }
 
 /* İlk boyamada kayıtlı ayara geçerken segmented thumb ve anahtar kaymasın (sunucu anlık görüntüsü varsayılandır). */

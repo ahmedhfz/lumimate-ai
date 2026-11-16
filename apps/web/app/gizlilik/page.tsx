@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 };
 
 const CONTACT_EMAIL = "ahmedhfz.dev@gmail.com";
-const LAST_UPDATED = "12 Kasım 2026";
+const LAST_UPDATED = "13 Kasım 2026";
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -129,6 +129,10 @@ export default function PrivacyPage() {
                 şifrelenmiş erişim anahtarı. Ayrıntılar aşağıda.
               </li>
               <li>
+                <strong>Hava durumu şehri</strong> (seçersen): şehrin adı, ili, ülkesi ve yaklaşık 1 km&apos;ye yuvarlanmış
+                konumu. Cihazının konumu (GPS) alınmaz.
+              </li>
+              <li>
                 <strong>Kullanım olayları:</strong> tanışmayı tamamlamak gibi birkaç uygulama içi olay; ad ya da e-posta
                 gibi kişisel bilgi içermez.
               </li>
@@ -181,8 +185,8 @@ export default function PrivacyPage() {
               <li>
                 <strong>Anthropic (ABD):</strong> Lumi&apos;nin cevapları ve öğün analizi. Lumi&apos;ye yazdığında
                 mesajın, son 10 mesajlık sohbet geçmişi, bugünkü görevlerin, haftalık özetin ve ilerlemen (seri, XP),
-                tercihlerin, bellek notların ve Lumi&apos;nin o soru için baktığı görev, beslenme ya da takvim bilgileri
-                gönderilir. Öğün analizinde yazdığın metin ya da fotoğraf, o günün öğünleri, kendi yemek listen ve
+                tercihlerin, bellek notların ve Lumi&apos;nin o soru için baktığı görev, beslenme, takvim ya da hava
+                durumu bilgileri (hava için şehrin adı) gönderilir. Öğün analizinde yazdığın metin ya da fotoğraf, o günün öğünleri, kendi yemek listen ve
                 geçmiş porsiyonların gönderilir. Anthropic&apos;in ticari koşullarına göre API üzerinden gönderilen
                 veriler varsayılan olarak model eğitiminde kullanılmaz.
               </li>
@@ -196,6 +200,10 @@ export default function PrivacyPage() {
               <li>
                 <strong>Open Food Facts:</strong> barkod okuttuğunda ürün bilgisi bu açık veritabanından, yalnız barkod
                 numarasıyla ve sunucumuz üzerinden sorgulanır.
+              </li>
+              <li>
+                <strong>Open-Meteo:</strong> hava durumu tahmini ve şehir arama. Sunucumuz üzerinden yalnız şehrin
+                yaklaşık konumu ya da aradığın yer adı gönderilir; hesabın ya da IP adresin gönderilmez.
               </li>
               <li>
                 <strong>Tarayıcının bildirim servisi</strong> (ör. Google, Mozilla, Apple): bildirimleri cihazına

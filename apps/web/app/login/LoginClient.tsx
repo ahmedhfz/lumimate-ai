@@ -223,6 +223,7 @@ function LoginForm({ next }: { next: string }) {
       <AuthHeading title="Tekrar hoş geldin" />
       <AuthCard>
         <form className={styles.form} onSubmit={handleSubmit} noValidate aria-label="Giriş formu">
+          {/* Hesap kimliği e-postadır: autocomplete="username" şifre yöneticisinin kaydı bu hesapla eşlemesi içindir. */}
           <TextField
             ref={emailRef}
             label="E-posta"
@@ -230,7 +231,7 @@ function LoginForm({ next }: { next: string }) {
             name="email"
             type="email"
             inputMode="email"
-            autoComplete="email"
+            autoComplete="username"
             placeholder="E-Posta"
             value={email}
             error={fieldErrors.email}

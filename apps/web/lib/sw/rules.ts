@@ -4,7 +4,7 @@
 // Önbellek kapsamı (karar kaydı DECISIONS.md > Teknik, mimari ARCHITECTURE.md > Service Worker):
 // - Kabuk: yalnız dashboard sayfalarının HTML'i (oturum kararından geçmiş, 200, yönlendirmesiz, text/html). Giriş,
 //   kayıt, kök, API ve yönlendirmeler asla. Anahtar yoldur (sorgusuz); sorgulu adres aynı kabuğu kullanır.
-// - Varlık: içerik hash'li `/_next/static/*` (worker'ın kendi paketi hariç) ve çevrimdışı sayfanın ikonu.
+// - Varlık: içerik hash'li `/_next/static/*` (worker'ın kendi paketi hariç) ve çevrimdışı sayfasının görseli.
 // - RSC istekleri, `/api/**`, Supabase ve diğer farklı origin istekleri önbelleğe girmez; veri IndexedDB'dedir
 //   (lib/offline). RSC gezinmesi ağsız düşerse yalnız "tam sayfa yükle" cevabı döner (aşağıda `rsc`).
 
@@ -34,8 +34,14 @@ export const WARM_PATHS = [
   "/dashboard/settings",
 ] as const;
 
-/** Kurulumda önbelleğe alınan küçük dosyalar (çevrimdışı sayfanın ikonu). */
-export const PRECACHE_PATHS = ["/icons/icon-192.png"] as const;
+/**
+ * Çevrimdışı sayfasının görseli (kopuk sinyal kavisleri, 3D; 136 css px, 3x WebP). Sayfa worker'da üretildiği için
+ * görsel statik import değil, `public/` altındadır; önbelleğe alınmazsa çevrimdışıyken gelmez (aşağıda ön önbellek).
+ */
+export const OFFLINE_ART_PATH = "/assets/offline-signal.webp";
+
+/** Kabuk hazır olunca (ısıtmada) önbelleğe alınan küçük dosyalar (çevrimdışı sayfasının görseli). */
+export const PRECACHE_PATHS = [OFFLINE_ART_PATH] as const;
 
 /** Ağ yavaşken önbellekteki kabuğa düşmeden önce beklenen süre. */
 export const NAVIGATION_TIMEOUT_MS = 3000;

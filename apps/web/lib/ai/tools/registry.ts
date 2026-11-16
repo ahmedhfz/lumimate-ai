@@ -4,7 +4,8 @@
 //   1. Araç dosyası tanım dizisini dışa aktarır:  `export const TASK_TOOLS: AnyToolDefinition[] = [findTasks, ...];`
 //   2. Burada içe aktar ve diziye yay:            `import { TASK_TOOLS } from "./task-tools.ts";` → `...TASK_TOOLS,`
 //   3. `node --test tests/unit/ai-tools-registry.test.mjs` gerçek defteri denetler (ad, şema, undo beyanı, strict bütçesi).
-// Araç dosyaları `registry.ts` / `executor.ts` içe aktarmaz (döngü olur); yalnız types, validate, refs, action-view.
+// Araç dosyaları `registry.ts` / `executor.ts` içe aktarmaz (döngü olur); yalnız types, validate, refs, action-view,
+// client-link.
 //
 // SIRA: Modele giden `tools` dizisi bu sırayla gelir ve prompt önbelleğinin önekidir. Yeni aracı sona ekleyin; sırayı
 // her istekte değiştiren bir şey (sıralama, rastgele, kullanıcıya göre yeniden dizme) eklemeyin. Kullanılabilirlik
@@ -16,11 +17,20 @@ import { STRICT_STRING_FORMATS, STRICT_TOOL_LIMITS, TOOL_NAME_PATTERN } from "./
 import { NUTRITION_TOOLS } from "./nutrition-tools.ts";
 import { TASK_TOOLS } from "./task-tools.ts";
 import type { AnyToolDefinition, JsonSchema, ToolContext } from "./types.ts";
+import { WEATHER_TOOLS } from "./weather.ts";
+import { WHATSAPP_TOOLS } from "./whatsapp.ts";
 
 // =====================================================================================================================
-// TOPLAMA NOKTASI: araç dosyalarının dizileri buraya, sabit sırayla eklenir (görev, beslenme, takvim).
+// TOPLAMA NOKTASI: araç dosyalarının dizileri buraya, sabit sırayla eklenir (görev, beslenme, takvim, WhatsApp taslağı,
+// hava durumu).
 // =====================================================================================================================
-const REGISTERED_TOOLS: readonly AnyToolDefinition[] = [...TASK_TOOLS, ...NUTRITION_TOOLS, ...CALENDAR_TOOLS];
+const REGISTERED_TOOLS: readonly AnyToolDefinition[] = [
+  ...TASK_TOOLS,
+  ...NUTRITION_TOOLS,
+  ...CALENDAR_TOOLS,
+  ...WHATSAPP_TOOLS,
+  ...WEATHER_TOOLS,
+];
 
 export type ToolRegistry = {
   /** Kayıt sırasıyla bütün araçlar. */
@@ -28,7 +38,7 @@ export type ToolRegistry = {
   get(name: string): AnyToolDefinition | undefined;
 };
 
-const DOMAINS = new Set(["tasks", "nutrition", "calendar"]);
+const DOMAINS = new Set(["tasks", "nutrition", "calendar", "messaging", "weather"]);
 const EFFECTS = new Set(["internal", "external", "client_link"]);
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -176,10 +186,15 @@ export function checkToolDefinitions(tools: readonly AnyToolDefinition[]): strin
     if (tool.kind === "read") {
       if (typeof tool.run !== "function") problems.push(`${name}: okuma aracında run fonksiyonu yok.`);
       if (tool.effect === "external") problems.push(`${name}: okuma aracı dışarıya yan etki (effect: external) taşıyamaz.`);
+      if (tool.effect === "client_link") problems.push(`${name}: bağlantı aracı (effect: client_link) yazma türünde olmalı.`);
     } else if (tool.kind === "write") {
       if (tool.risk !== "direct" && tool.risk !== "approval") problems.push(`${name}: risk "direct" ya da "approval" olmalı.`);
       if (tool.effect === "external" && tool.risk !== "approval") {
         problems.push(`${name}: dışarı giden yazma (effect: external) risk: "approval" olmalı.`);
+      }
+      // Bağlantı aracı sunucuda bir şey yapmaz: onay kartı ve geri alma anlamsızdır (kart "Taslak hazır" der).
+      if (tool.effect === "client_link" && (tool.risk !== "direct" || tool.undoable !== false)) {
+        problems.push(`${name}: bağlantı aracı (effect: client_link) risk: "direct" ve undoable: false olmalı.`);
       }
       for (const method of ["prepare", "parseArgs", "execute"] as const) {
         if (typeof tool[method] !== "function") problems.push(`${name}: yazma aracında ${method} fonksiyonu yok.`);

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { TASK_TIME_ZONE } from "@lumimate/shared";
-import { getDateKey, getTodayDateKey, parseDateKey } from "@/lib/features/date/today-key";
+import { TASK_TIME_ZONE, isTaskDateKey, type TaskDateKey } from "@lumimate/shared";
+import { addDaysToDateKey, getDateKey, getTodayDateKey } from "@/lib/features/date/today-key";
 import { buildPreferenceContext, mapPreferenceRow } from "@/lib/onboarding/preferences";
 import { isGoogleCalendarEnabled } from "@/lib/integrations/google-calendar/config";
 import { readGoogleCalendarStatus, type GoogleCalendarDb } from "@/lib/integrations/google-calendar/store";
@@ -8,6 +8,7 @@ import type { ActionStatus } from "@/lib/ai/tools/action-view";
 import { parseToolCallRow, toActionView } from "@/lib/ai/tools/actions-store";
 import type { CalendarAvailability } from "@/lib/ai/tools/calendar";
 import { aliasFor, type RefTable } from "@/lib/ai/tools/refs";
+import { clockFromTimestamp } from "@/lib/ai/tools/task-format";
 
 export type RiskLevel = "low" | "medium" | "high";
 export type CompletionTrend =
@@ -346,17 +347,15 @@ function compareTasksForContext(left: TaskContextRow, right: TaskContextRow) {
   return safeText(left.title, TASK_TITLE_LIMIT).localeCompare(safeText(right.title, TASK_TITLE_LIMIT), "tr");
 }
 
-/** "10:00:00" → "10:00"; bitiş varsa "10:00-11:30". */
+/**
+ * `tasks.start_time` / `end_time` `timestamptz`'dir; PostgREST ISO döndürür ("2026-10-29T09:30:00+00:00"). Görev saat
+ * dilimindeki (Europe/Istanbul) "HH:MM"'ye çevrilir (görev araçlarıyla aynı yardımcı); bitiş varsa "12:30-13:00".
+ */
 function formatTaskTime(start: string | null, end: string | null) {
-  const startText = shortTime(start);
+  const startText = clockFromTimestamp(start);
   if (!startText) return null;
-  const endText = shortTime(end);
+  const endText = clockFromTimestamp(end);
   return endText ? `${startText}-${endText}` : startText;
-}
-
-function shortTime(value: string | null) {
-  const match = typeof value === "string" ? /^(\d{2}):(\d{2})/.exec(value) : null;
-  return match ? `${match[1]}:${match[2]}` : null;
 }
 
 const WEEKDAY_FORMAT = new Intl.DateTimeFormat("tr-TR", { weekday: "long", timeZone: TASK_TIME_ZONE });
@@ -438,6 +437,9 @@ const LEDGER_STATUS: Record<ActionStatus, string> = {
   undo_failed: "geri alınamadı (uygulanmış durumda)",
 };
 
+/** Hazırlanmış taslak (bağlantı kartı): gönderilip gönderilmediğini bilemeyiz; gönderen kullanıcıdır. */
+const CLIENT_LINK_LEDGER_STATUS = "taslak hazırlandı (Lumi göndermedi; kullanıcı WhatsApp'ta kendisi gönderir)";
+
 /**
  * Bu sohbetin son 10 eylemi, eskiden yeniye, güncel durumlarıyla (onay, ret, geri alma sonradan uç noktadan gelir; model
  * önceki turda ne olduğunu buradan bilir). Okunamazsa null (bölüm atlanır). Ham DB hatası loglanmaz, yalnız kodu.
@@ -468,8 +470,10 @@ export async function buildActionLedger(params: {
         const row = parseToolCallRow(item);
         if (!row) return [];
         const view = toActionView(row, now);
+        // Taslak kartı (WhatsApp) sunucuda bir şey yapmadı: "uygulandı" denirse model sonraki turda "gönderdim" diyebilir.
+        const drafted = view.clientLink && view.status === "applied" ? CLIENT_LINK_LEDGER_STATUS : null;
         const applied = view.status === "applied" && view.risk === "approval" ? "onaylandı ve uygulandı" : null;
-        return [{ tool: view.tool, title: view.title, status: applied ?? LEDGER_STATUS[view.status] }];
+        return [{ tool: view.tool, title: view.title, status: drafted ?? applied ?? LEDGER_STATUS[view.status] }];
       })
       .reverse();
   } catch {
@@ -805,17 +809,12 @@ function buildContextMeta(context: {
   };
 }
 
+// Takvim günü aritmetiği (UTC gün anahtarı): sonuç sunucunun saat dilimine bağlı değildir.
 function getDateRange(endDate: string, days: number): string[] {
   const safeDays = Math.max(0, Math.floor(days));
-  const normalizedEndDate = normalizeDateKey(endDate);
-  const end = parseDateKey(normalizedEndDate);
-  end.setHours(12, 0, 0, 0);
+  const end = normalizeDateKey(endDate);
 
-  return Array.from({ length: safeDays }, (_, index) => {
-    const date = new Date(end);
-    date.setDate(end.getDate() - (safeDays - 1 - index));
-    return getDateKey(date);
-  });
+  return Array.from({ length: safeDays }, (_, index) => addDaysToDateKey(end, index - (safeDays - 1)));
 }
 
 function safeText(value: unknown, maxLength: number) {
@@ -831,21 +830,9 @@ function limitList<T>(items: T[], limit: number) {
   return items.slice(0, Math.max(0, limit));
 }
 
-function normalizeDateKey(date?: string) {
+function normalizeDateKey(date?: string): TaskDateKey {
   const candidate = safeText(date, 10);
-
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(candidate)) {
-    return getTodayDateKey();
-  }
-
-  const [year, month, day] = candidate.split("-").map(Number);
-  const parsed = new Date(year, month - 1, day);
-
-  if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
-    return getTodayDateKey();
-  }
-
-  return candidate;
+  return isTaskDateKey(candidate) ? candidate : getTodayDateKey();
 }
 
 function compareGoalsByDeadline(left: GoalContextRow, right: GoalContextRow) {

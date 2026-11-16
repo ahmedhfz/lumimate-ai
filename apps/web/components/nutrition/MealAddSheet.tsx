@@ -57,6 +57,7 @@ import { requestMealParse } from "@/lib/features/nutrition/services/parse";
 import { fetchRecentMealRows, RECENT_MEAL_ROW_LIMIT } from "@/lib/features/nutrition/services/recent-meals";
 import { requestBarcodeLookup, requestFoodSearch } from "@/lib/features/nutrition/services/search";
 import { addedMessage, daysBeforeToday, formatInteger, formatMacroLine } from "@/lib/features/nutrition/view-model";
+import { fitTextareaFallback } from "@/lib/field-sizing";
 import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -202,6 +203,12 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
   const keyRef = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // Alan panel içeriğiyle birlikte, panelin açılışından bir commit sonra kurulur; açılış effect'i onu henüz bulamaz.
+  // Yedek ölçüm bu yüzden alan kurulduğu an da çalışır: taslakla yeniden açılan panelde kutu tek satırda kalmaz.
+  const setInputNode = useCallback((node: HTMLTextAreaElement | null) => {
+    inputRef.current = node;
+    if (node) fitTextareaFallback(node);
+  }, []);
   // Ayrıştırma sürerken öğün elle değişirse dönen cevap seçimi ezmesin (async kapanış eski değeri görür).
   const slotExplicitRef = useRef(request.explicit);
   // Ayrıştırma ya da "Gözden geçir" düğmesi kaybolunca odak body'ye değil taslak başlığına gider.
@@ -378,14 +385,14 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
           ? "sentence"
           : "search";
 
-  // Kutu yazıya göre büyür (en fazla 5 satır); ayrıştırma sonrası boşalınca tek satıra döner. Düşünürken temizle
-  // düğmesi kalkıp kutu genişlediği için yükseklik yeniden ölçülür (boş satır kalmasın).
+  // Kutu yazıya göre büyür (en fazla 110 px: masaüstünde 5 satır, mobil panelde satır 24 px olduğu için ~4,5 satır;
+  // sonrası içinde kayar); ayrıştırma sonrası boşalınca tek satıra döner.
+  // Destekleyen tarayıcıda bunu CSS yapar (field-sizing: content, sınırlar alanın sınıflarında). Desteklemeyende ortak
+  // yedek ölçüm çalışır: yazı değişince ve düşünürken (temizle düğmesi kalkıp kutu genişler) burada, alan kurulunca
+  // (sesten dönüş, panelin açılışı) ref'te ölçülür; boş satır kalmaz.
   useLayoutEffect(() => {
-    const area = inputRef.current;
-    if (!area) return;
-    area.style.height = "auto";
-    area.style.height = `${Math.min(area.scrollHeight, 110)}px`;
-  }, [query, voiceActive, thinking, request.open]);
+    if (inputRef.current) fitTextareaFallback(inputRef.current);
+  }, [query, thinking]);
 
   // Arama: tek sözcük/öbek yazılırken gecikmeli; yeni yazı eski isteği iptal eder.
   useEffect(() => {
@@ -622,7 +629,9 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    // IME bileşimi (ör. aksan seçimi) sürerken Enter metni onaylar, göndermez. Safari bileşimi bitiren Enter'da
+    // isComposing'i false verir; keyCode 229 bunu yakalar.
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     // Ayrıştırma sürerken kutu salt okunurdur; Enter aynı isteği iptal edip yeniden göndermez.
     if (thinking) return;
@@ -852,7 +861,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
               </p>
             ) : (
               <textarea
-                ref={inputRef}
+                ref={setInputNode}
                 rows={1}
                 value={query}
                 maxLength={MAX_MEAL_TEXT_LENGTH}
@@ -867,8 +876,9 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 }}
                 onBlur={() => setNumericEntry(false)}
                 onKeyDown={handleKeyDown}
+                // En az 1 satır, en çok 110 px (sonrası içte kayar). Genişlik w-full'dan gelir (içerikle oynamaz).
                 className={cn(
-                  "block max-h-[110px] w-full resize-none bg-transparent text-lm-input outline-none placeholder:text-lm-ink2 focus-visible:outline-none",
+                  "block max-h-[110px] min-h-[1lh] w-full resize-none overflow-y-auto bg-transparent text-lm-input outline-none [field-sizing:content] placeholder:text-lm-ink2 focus-visible:outline-none",
                   thinking ? "text-lm-ink2" : "text-lm-ink",
                 )}
               />

@@ -5,6 +5,7 @@ import { isTaskDateKey } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
 import { useUserMeta } from "@/components/onboarding/OnboardingContext";
 import { IconButton } from "@/components/ui/glass";
+import giftImage from "./birthday-gift.webp";
 import styles from "./today.module.css";
 
 const DISMISS_KEY = "lumimate:birthday-dismissed";
@@ -89,16 +90,16 @@ export function BirthdayCard({ firstName, todayKey }: { firstName: string; today
           />
         ))}
       </span>
-      <span
-        aria-hidden="true"
-        className={`relative grid h-[46px] w-[46px] flex-none place-items-center rounded-full text-[var(--on-pri)] lg:h-[48px] lg:w-[48px] ${styles.birthdayBreath}`}
-        style={{
-          background: "linear-gradient(140deg, #F06AA6, #6D4AFF)",
-          boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 10px 22px -10px rgba(240, 106, 166, 0.9)",
-        }}
-      >
-        <SolarIcon name="gift" size={24} />
-      </span>
+      {/* Hediye kutusu (3D görsel, 144 px WebP; gölgesi görselin içinde). next/image yok: /_next/image çevrimdışında
+          açılmaz, statik import /_next/static altındadır ve önbelleğe girer. */}
+      <img
+        src={giftImage.src}
+        alt=""
+        width={48}
+        height={48}
+        decoding="async"
+        className={`relative h-[46px] w-[46px] flex-none lg:h-[48px] lg:w-[48px] ${styles.birthdayBreath}`}
+      />
       <span className="relative block min-w-0 flex-1">
         <span className="block text-lm-headline font-semibold">
           İyi ki doğdun{firstName ? `, ${firstName}` : ""}!

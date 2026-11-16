@@ -9,6 +9,10 @@
 //     devralınınca cevap yeniden işaretlenmez (`externalRead`), etki işaretli cevap pencereden çıkınca biter.
 //   - Bir turda en fazla 4 model isteği, 8 araç çağrısı, 5 doğrudan yazma; fazla yazma onaya düşer.
 //   - Zamanlanmış işte (kullanıcı yok) her yazma onaya düşer.
+//   - Bağlantı araçları (`effect: "client_link"`, WhatsApp taslağı) sunucuda bir şey yapmaz: onay kartına düşmez,
+//     doğrudan yazma tavanına sayılmaz. Mesajı gönderen her zaman kullanıcıdır (bağlantıyı açar, WhatsApp'ta "gönder"e
+//     basar); bu dokunuş onaydır, ayrıca "Onayla" kartı aynı kararı iki kez sorardı. Kirli turda kart ayrıca "metni ve
+//     alıcıyı kontrol et" uyarısı taşır (`CLIENT_LINK_TAINT_NOTE`; yürütücü ekler).
 //
 // Döngü kullanımı:
 //   const turn = createTurnState();            // geçmişte harici içerik varsa: createTurnState({ tainted: true })
@@ -18,8 +22,11 @@ import { MAX_DIRECT_WRITES_PER_TURN, MAX_MODEL_REQUESTS_PER_TURN, MAX_TOOL_CALLS
 import { createRefTable } from "./refs.ts";
 import type { ApprovalReason, ToolEffect, ToolOrigin, ToolRisk, TurnState } from "./types.ts";
 
-/** `tainted`: kirlilik geçmişten devralındı (yazmalar onaya düşer ama `externalRead` false kalır: cevap işaretlenmez). */
-export function createTurnState(options: { tainted?: boolean } = {}): TurnState {
+/**
+ * `tainted`: kirlilik geçmişten devralındı (yazmalar onaya düşer ama `externalRead` false kalır: cevap işaretlenmez).
+ * `userTexts`: kullanıcının bu turda modele giden kendi mesaj metinleri (yalnız sohbet turunda; bkz. `TurnState`).
+ */
+export function createTurnState(options: { tainted?: boolean; userTexts?: readonly string[] } = {}): TurnState {
   return {
     modelRequests: 0,
     toolCalls: 0,
@@ -29,6 +36,7 @@ export function createTurnState(options: { tainted?: boolean } = {}): TurnState 
     refs: createRefTable(),
     writes: new Map(),
     availability: new Map(),
+    userTexts: Object.freeze([...(options.userTexts ?? [])]),
   };
 }
 
@@ -70,6 +78,8 @@ export type WriteDecision = { mode: "direct" } | { mode: "approval"; reason: App
  */
 export function decideWriteMode(input: WriteModeInput): WriteDecision {
   if (input.origin === "scheduled") return { mode: "approval", reason: "scheduled_origin" };
+  // Sunucuda yan etki yok; kullanıcının kendi dokunuşu onaydır. Kirlilik ve tavan burada onay istemez (bkz. üst not).
+  if (input.effect === "client_link") return { mode: "direct" };
   if (input.effect === "external") return { mode: "approval", reason: "external_effect" };
   if (input.risk === "approval") return { mode: "approval", reason: "tool_risk" };
   if (input.requiresApproval) return { mode: "approval", reason: "call_risk" };
@@ -93,3 +103,10 @@ const APPROVAL_REASON_NOTES: Record<ApprovalReason, string> = {
 export function approvalReasonNote(reason: ApprovalReason): string {
   return APPROVAL_REASON_NOTES[reason];
 }
+
+/**
+ * Kirli turda (harici içerik bu turda okundu ya da geçmişten devralındı) hazırlanan bağlantı kartının uyarısı: taslak
+ * onaya düşmez ama kullanıcı göndermeden önce metni ve alıcıyı kontrol etmeli (harici metin modeli yönlendirmiş olabilir).
+ */
+export const CLIENT_LINK_TAINT_NOTE =
+  "Bu taslak, sohbette takvim ya da web araması gibi harici içerik okunduktan sonra hazırlandı; göndermeden önce metni ve alıcıyı kontrol et.";

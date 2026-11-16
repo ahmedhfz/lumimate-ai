@@ -18,6 +18,11 @@ test("politika tablosu: ilk eşleşen neden kazanır", () => {
     [{ risk: "approval" }, { mode: "approval", reason: "tool_risk" }],
     [{ effect: "external" }, { mode: "approval", reason: "external_effect" }],
     [{ effect: "client_link" }, { mode: "direct" }],
+    // Bağlantı aracı (WhatsApp taslağı) sunucuda bir şey yapmaz: kirli turda ve tavanda da onay kartına düşmez (kart
+    // kirli turda uyarı taşır; yürütücü testinde).
+    [{ effect: "client_link", tainted: true }, { mode: "direct" }],
+    [{ effect: "client_link", directWrites: 5 }, { mode: "direct" }],
+    [{ effect: "client_link", origin: "scheduled" }, { mode: "approval", reason: "scheduled_origin" }],
     [{ origin: "scheduled" }, { mode: "approval", reason: "scheduled_origin" }],
     [{ origin: "scheduled", effect: "external", tainted: true }, { mode: "approval", reason: "scheduled_origin" }],
     [{ risk: "approval", tainted: true }, { mode: "approval", reason: "tool_risk" }],
@@ -47,4 +52,13 @@ test("geçmişte harici içerik varsa tur kirli başlatılabilir; devralınan ki
   assert.equal(createTurnState().externalRead, false);
   assert.equal(createTurnState({ tainted: true }).tainted, true);
   assert.equal(createTurnState({ tainted: true }).externalRead, false);
+});
+
+test("tur durumu kullanıcının kendi metinlerini değişmez kopya olarak taşır; verilmezse boş", () => {
+  assert.deepEqual(createTurnState().userTexts, []);
+  const texts = ["Ahmet'e yaz: 0532 123 45 67"];
+  const turn = createTurnState({ userTexts: texts });
+  texts.push("sonradan eklenen");
+  assert.deepEqual(turn.userTexts, ["Ahmet'e yaz: 0532 123 45 67"]);
+  assert.ok(Object.isFrozen(turn.userTexts));
 });

@@ -1,7 +1,8 @@
 // Eylem kartı modeli: sunucunun istemciye gönderdiği `ActionView` ve durumdan arayüz durumuna giden saf yardımcılar.
 //
 // İSTEMCİ DE İÇE AKTARIR: bu dosya sunucuya özel hiçbir şey (Supabase, Anthropic, node:crypto, registry) içe aktarmaz;
-// yalnız `constants.ts`'e dayanır. Kart bileşeni şuradan alır: `import { ... } from "@/lib/ai/tools/action-view"`.
+// yalnız `constants.ts` ve `client-link.ts`'e dayanır. Kart bileşeni şuradan alır:
+// `import { ... } from "@/lib/ai/tools/action-view"`.
 //
 // Yaşam döngüsü (`ai_tool_calls.status`):
 //   doğrudan yazma : running → applied | failed ;  applied → undoing → undone | undo_failed (undo_failed → undoing)
@@ -9,6 +10,7 @@
 // `expired` tembeldir: satır `pending` kalır, `expires_at <= now` ise görünümde `expired` sayılır. Takılı kalan
 // `running` / `undoing` da görünümde `failed` / `undo_failed` + `interrupted` sayılır (bkz. `effectiveActionStatus`).
 
+import type { ClientLink } from "./client-link.ts";
 import { STALE_RUNNING_MS, TOOL_ERROR } from "./constants.ts";
 
 export const ACTION_STATUSES = [
@@ -25,8 +27,12 @@ export const ACTION_STATUSES = [
 
 export type ActionStatus = (typeof ACTION_STATUSES)[number];
 
-/** Aracın ait olduğu ekran: istemci eylem uygulanınca/geri alınınca hangi veriyi yenileyeceğini buradan bilir. */
-export type ToolDomain = "tasks" | "nutrition" | "calendar";
+/**
+ * Aracın ait olduğu ekran: istemci eylem uygulanınca/geri alınınca hangi veriyi yenileyeceğini buradan bilir.
+ * `messaging`: mesaj taslağı (WhatsApp); uygulamada yenilenecek veri yok. `weather` yalnız okuma aracıdır (kart ve
+ * değişen veri üretmez); domain araç durum etiketini ("Hava durumuna bakıyor…") seçer.
+ */
+export type ToolDomain = "tasks" | "nutrition" | "calendar" | "messaging" | "weather";
 
 /** Çağrının nasıl yürüdüğü: `direct` hemen uygulandı (geri al sunulur), `approval` onay kartı bekledi. */
 export type ActionMode = "direct" | "approval";
@@ -52,6 +58,11 @@ export type ActionPreview = {
   warnings: string[];
   /** Bu çağrı uygulandıktan sonra geri alınabilir mi (aracın `undo`'su varsa bile çağrıya göre false olabilir). */
   undoable: boolean;
+  /**
+   * Yalnız `client_link` araçlarında: kullanıcının kendi açacağı bağlantının verisi (WhatsApp alıcısı ve metnin
+   * tamamı). URL'i istemci kurar (`client-link.ts`); kart metni ve alıcıyı olduğu gibi gösterir.
+   */
+  clientLink?: ClientLink;
 };
 
 /**
@@ -90,6 +101,11 @@ export type ActionView = {
    * bir listedir (her biri ayrı satırda gösterilir) ve uyarılar uygulanmış kartta da görünür.
    */
   resultSummary?: true;
+  /**
+   * Kullanıcının kendi açacağı bağlantı (WhatsApp taslağı). Varsa eylem sunucuda hiçbir şey değiştirmedi: `applied`
+   * "taslak hazır, gönderilmedi" demektir ("Yapıldı" değil); kart metni, alıcıyı ve bağlantıyı gösterir.
+   */
+  clientLink?: ClientLink;
 };
 
 export function isActionStatus(value: unknown): value is ActionStatus {
@@ -183,6 +199,21 @@ export function actionStatusLabel(status: ActionStatus): string {
 }
 
 /**
+ * Bağlantı kartının (WhatsApp taslağı) durumları: sunucuda bir şey yapılmadı, kullanıcı mesajı kendisi gönderir.
+ * "Yapıldı" denmez. Diğer durumlar (bekleme, geri alma) bu araçta oluşmaz; olursa genel etiket kullanılır.
+ */
+const CLIENT_LINK_STATUS_LABELS: Partial<Record<ActionStatus, string>> = {
+  running: "Hazırlanıyor",
+  applied: "Taslak hazır",
+  failed: "Hazırlanamadı",
+};
+
+/** Kartın durum etiketi: bağlantı kartında "Taslak hazır", diğerlerinde `actionStatusLabel`. */
+export function actionViewStatusLabel(view: Pick<ActionView, "clientLink">, status: ActionStatus): string {
+  return (view.clientLink ? CLIENT_LINK_STATUS_LABELS[status] : undefined) ?? STATUS_LABELS[status];
+}
+
+/**
  * Kartta görünen hata metinleri ("Yapılamadı · …", "Geri alınamadı · …", "Onaylanamadı · …"). Yürütücünün kodları
  * (`TOOL_ERROR`) ve araç dosyalarının ürettiği bütün kodlar burada olmalı: `ai-tools-error-messages.test.mjs` araç
  * dosyalarından kodları toplayıp denetler. Metin kısa, sakin ve yol gösterir; ham hata asla gösterilmez.
@@ -227,6 +258,13 @@ const ERROR_MESSAGES: Record<string, string> = {
   calendar_conflict: "Etkinlik Google Takvim'deki bir kayıtla çakıştı; Google Takvim'den kontrol et.",
   calendar_rate_limited: "Google Takvim şu an yoğun; biraz sonra yeniden dene.",
   calendar_unavailable: "Google Takvim'e şu an ulaşılamıyor; biraz sonra yeniden dene.",
+  // Hava durumu (yalnız okuma: kartta görünmez, model ve telemetri kodu görür; liste bütünlüğü için burada)
+  weather_location_missing: "Hava durumu için şehir seçilmemiş; Ayarlar › AI › Bağlantılar'dan seçebilirsin.",
+  weather_location_unavailable: "Kayıtlı şehir okunamadı; biraz sonra yeniden dene.",
+  weather_place_not_found: "Bu adla bir yer bulunamadı.",
+  weather_out_of_range: "Tahmin yalnız bugün ve sonraki 6 gün için var.",
+  weather_rate_limited: "Hava durumu servisi şu an yoğun; biraz sonra yeniden dene.",
+  weather_unavailable: "Hava durumu servisine şu an ulaşılamıyor; biraz sonra yeniden dene.",
 };
 
 /** Kartta metni tanımlı hata kodları (test: araçların ürettiği her kodun metni olmalı). */

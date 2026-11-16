@@ -24,7 +24,8 @@ const {
 const { buildTodayAssistantRequest } = await import("../../lib/ai/today-assistant.ts");
 const { createToolRegistry, toAnthropicTools } = await import("../../lib/ai/tools/registry.ts");
 const { MAX_PAUSE_CONTINUATIONS } = await import("../../lib/ai/tools/constants.ts");
-const { createTurnState } = await import("../../lib/ai/tools/policy.ts");
+const { CLIENT_LINK_TAINT_NOTE, createTurnState } = await import("../../lib/ai/tools/policy.ts");
+const { WHATSAPP_TOOLS } = await import("../../lib/ai/tools/whatsapp.ts");
 const { aliasFor, resolveRef } = await import("../../lib/ai/tools/refs.ts");
 const { object, ref, string, uuid } = await import("../../lib/ai/tools/validate.ts");
 const { default: Anthropic } = await import("@anthropic-ai/sdk");
@@ -639,6 +640,41 @@ test("kirlilik: hata sonucu ve boş sonuç listesi harici içerik taşımaz; yaz
     // Hata faturalanmaz; boş liste başarılı aramadır.
     assert.equal(result.server.webSearchRequests, Array.isArray(resultBlock.content) ? 1 : 0);
   }
+});
+
+test("web sonucu gelen turda WhatsApp taslağı onaya düşmez ama kartında 'metni ve alıcıyı kontrol et' uyarısı olur", async () => {
+  const store = createToolCallsDb({ userId: USER, now: NOW });
+  const registry = createToolRegistry(WHATSAPP_TOOLS);
+  const turn = createTurnState({ userTexts: ["Ahmet'e yarınki hava için not yaz: 0532 123 45 67"] });
+  const ctx = { db: store.db, userId: USER, now: NOW, timeZone: "Europe/Istanbul", origin: "chat", turn };
+  const content = [
+    serverToolUse("srvtoolu_1"),
+    searchResult("srvtoolu_1"),
+    toolUse("toolu_w", "draft_whatsapp_message", { text: "Yarın yağmur var, şemsiye al.", phone: "0532 123 45 67" }),
+  ];
+  const { client, requests } = scriptedClient([
+    { message: message(content, "tool_use", withSearchUsage(1)) },
+    { message: message([text("Taslak hazır.")]) },
+  ]);
+  const result = await runAssistantLoop({
+    client,
+    buildRequest: (input) => buildTodayAssistantRequest("claude-haiku-5-5", input.messages, { tools: input.tools, toolChoice: input.toolChoice }),
+    messages: [{ role: "user", content: [{ type: "text", text: "LATEST_USER_MESSAGE:\nSoru" }] }],
+    ctx,
+    anchors: ANCHORS,
+    registry,
+    tools: [...(await toAnthropicTools(ctx, registry)), WEB_TOOL],
+  });
+
+  assert.equal(turn.externalRead, true, "web sonucu turu kirletti");
+  const [action] = result.actions;
+  assert.equal(action.status, "applied", "taslak onay kartına düşmez");
+  assert.equal(action.risk, "direct");
+  assert.equal(action.warnings[0], CLIENT_LINK_TAINT_NOTE);
+  assert.match(CLIENT_LINK_TAINT_NOTE, /takvim ya da web araması gibi/);
+  assert.ok(CLIENT_LINK_TAINT_NOTE.length <= 140, "kart uyarısı 140 karakterde kırpılır");
+  assert.equal(JSON.parse(requests[1].messages.at(-1).content[0].content).status, "draft_ready");
+  assert.equal(result.end.kind, "completed");
 });
 
 test("karışık tur: sonucu olmayan server_tool_use + istemci araçları; sonuç sonraki yanıtın başında gelince tur kirlenir", async () => {

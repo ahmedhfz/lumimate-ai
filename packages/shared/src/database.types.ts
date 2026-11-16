@@ -1579,6 +1579,50 @@ export type Database = {
           },
         ]
       }
+      weather_locations: {
+        Row: {
+          country_code: string | null
+          created_at: string
+          latitude: number
+          longitude: number
+          name: string
+          place_id: number
+          region: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          country_code?: string | null
+          created_at?: string
+          latitude: number
+          longitude: number
+          name: string
+          place_id: number
+          region?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          country_code?: string | null
+          created_at?: string
+          latitude?: number
+          longitude?: number
+          name?: string
+          place_id?: number
+          region?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weather_locations_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       weight_logs: {
         Row: {
           created_at: string
@@ -1898,6 +1942,16 @@ export type Database = {
         Returns: Json
       }
       consume_ai_daily_usage: { Args: never; Returns: Json }
+      create_personal_api_key: {
+        Args: { p_name: string }
+        Returns: {
+          created_at: string
+          id: string
+          key: string
+          key_prefix: string
+          name: string
+        }[]
+      }
       create_recurring_task: {
         Args: {
           p_category: string
@@ -1958,6 +2012,7 @@ export type Database = {
         Returns: undefined
       }
       delete_water_log: { Args: { p_log_id: string }; Returns: undefined }
+      delete_weather_location: { Args: never; Returns: boolean }
       delete_weight_log: { Args: { p_logged_on: string }; Returns: undefined }
       enqueue_test_push: { Args: { p_endpoint: string }; Returns: number }
       ensure_recurring_tasks: {
@@ -2006,6 +2061,17 @@ export type Database = {
           week_days: Json
         }[]
       }
+      list_personal_api_keys: {
+        Args: never
+        Returns: {
+          created_at: string
+          id: string
+          key_prefix: string
+          last_used_at: string | null
+          name: string
+          revoked_at: string | null
+        }[]
+      }
       list_tasks_in_date_range: {
         Args: {
           p_cursor_due_date?: string | null
@@ -2041,6 +2107,39 @@ export type Database = {
         Args: { p_expected_ciphertext?: string | null; p_reason: string }
         Returns: undefined
       }
+      personal_api_add_water: {
+        Args: {
+          p_amount_ml: number
+          p_idempotency_key?: string | null
+          p_key: string
+        }
+        Returns: {
+          added_ml: number
+          day_total_ml: number
+          replayed: boolean
+          target_ml: number | null
+          water_date: string
+          water_log_id: string
+        }[]
+      }
+      personal_api_create_task: {
+        Args: {
+          p_due_date: string
+          p_end_time?: string | null
+          p_idempotency_key?: string | null
+          p_key: string
+          p_start_time?: string | null
+          p_title: string
+        }
+        Returns: {
+          replayed: boolean
+          task_date: string
+          task_end: string | null
+          task_id: string
+          task_start: string | null
+          task_title: string
+        }[]
+      }
       recalculate_user_progress: {
         Args: { target_user_id: string }
         Returns: undefined
@@ -2064,6 +2163,7 @@ export type Database = {
         Args: { p_task_id: string }
         Returns: string
       }
+      revoke_personal_api_key: { Args: { p_key_id: string }; Returns: boolean }
       save_google_calendar_connection: {
         Args: {
           p_ciphertext: string
@@ -2071,6 +2171,17 @@ export type Database = {
           p_google_sub: string
           p_key_id: string
           p_scopes: string[]
+        }
+        Returns: undefined
+      }
+      save_weather_location: {
+        Args: {
+          p_country_code?: string | null
+          p_latitude: number
+          p_longitude: number
+          p_name: string
+          p_place_id: number
+          p_region?: string | null
         }
         Returns: undefined
       }

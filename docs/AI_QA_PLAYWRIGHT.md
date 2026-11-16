@@ -1,6 +1,6 @@
 # AI QA Playwright
 
-Son güncelleme: 2026-11-11
+Son güncelleme: 2026-11-13
 
 Bu dosya AI chat, explicit memory, asistan eylemleri, auth guard ve observability E2E kapsamını ve asistanın elle doğrulama listesini özetler.
 
@@ -16,7 +16,7 @@ Playwright smoke seti şunları yakalamak için var:
 - Duplicate/ambiguous/sensitive memory guard'ları.
 - Chat history ve deterministic thread title davranışı. "Yeni sohbet" sunucuya istek atmaz; thread ilk mesajla oluşur ve listeye o zaman girer.
 - Chat cevabının SSE akışı. Spec cevabı akıştan okur (`start` olayındaki thread, `done` olayındaki cevap, `actions` ve `changed`, `error` olayındaki `status`); akış öncesi hatalar ve bellek komutları JSON'dur.
-- `ai_logs` minimal ve güvenli kayıtları (`prompt_version` `today-assistant-v4.0`).
+- `ai_logs` minimal ve güvenli kayıtları (`prompt_version` `today-assistant-v4.2`).
 - Auth session redirect davranışı.
 - AI usage limit RPC entegrasyonu.
 
@@ -78,6 +78,7 @@ Asistan:
 - Görev ekle / tamamla / düzenle; su, öğün, kilo yaz; öğün düzelt: kart "Yapıldı" ve "Geri al" ile gelir, Bugün/Beslenme ekranı yenilenir, "Geri al" eski hâle döndürür.
 - "İki bardak su" tek kayıt (400 ml) olur; aynı mesajda "Tekrar dene" ikinci kayıt açmaz.
 - Görev silme ve toplu taşıma onay kartı ister; 30 dk sonra kart "Süresi doldu" olur; Onayla / Vazgeç / Geri al günlük hakkı düşürmez.
+- WhatsApp taslağı (2026-11-13 itibarıyla yapılmadı): "Ahmet'e yarın 10'da geliyorum diye yaz, numarası 0532 …" kartı "Taslak hazır · gönderilmedi", alıcı `+90 532 …` ve metnin tamamıyla gelir; Lumi "gönderdim" demez. Numarasız istekte "WhatsApp'ta sen seçeceksin". Android PWA'da "WhatsApp'ta aç" WhatsApp uygulamasını hazır metinle açmalı (Chrome sekmesine mi uygulamaya mı gittiği not edilir); mesajı göndermeden geri dönülür. Takvim okunduktan sonraki taslakta kontrol uyarısı çıkar.
 
 Google Takvim:
 

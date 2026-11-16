@@ -5,7 +5,7 @@
 
 import {
   actionErrorMessage,
-  actionStatusLabel,
+  actionViewStatusLabel,
   getActionControls,
   isActionStatus,
   type ActionDiffRow,
@@ -13,6 +13,7 @@ import {
   type ActionView,
   type ToolDomain,
 } from "@/lib/ai/tools/action-view";
+import { buildClientLinkUrl, parseClientLink } from "@/lib/ai/tools/client-link";
 import { NUTRITION_CHANGED_EVENT, PROFILE_CHANGED_EVENT } from "@/lib/events";
 import { ONLINE_REQUIRED } from "@/lib/offline/messages";
 import type { ChatMessage } from "./types";
@@ -63,6 +64,8 @@ export function parseActionView(raw: unknown): ActionView | null {
   const undoExpiresAt = cleanText(raw.undoExpiresAt);
   const expiresAt = cleanText(raw.expiresAt);
   const errorCode = cleanText(raw.errorCode);
+  // Bağlantı kartının verisi (WhatsApp alıcısı ve metni) aynen korunur: metin kırpılmaz, satır sonları kalır.
+  const clientLink = parseClientLink(raw.clientLink);
 
   return {
     id,
@@ -79,6 +82,7 @@ export function parseActionView(raw: unknown): ActionView | null {
     ...(expiresAt ? { expiresAt } : {}),
     ...(errorCode ? { errorCode } : {}),
     ...(raw.resultSummary === true ? { resultSummary: true as const } : {}),
+    ...(clientLink ? { clientLink } : {}),
   };
 }
 
@@ -150,9 +154,11 @@ export function parseToolLabel(raw: unknown): string | null {
 // ---------------------------------------------------------------------------------------------------------------
 // Değişen veri → pencere olayları
 
-/** Veriyi değiştirmiş (uygulanmış) kartların ekranları. */
+/** Veriyi değiştirmiş (uygulanmış) kartların ekranları. Taslak kartı (WhatsApp) veri değiştirmez. */
 export function appliedDomains(actions: readonly ActionView[] | undefined): ToolDomain[] {
-  return DOMAINS.filter((domain) => actions?.some((view) => view.domain === domain && view.status === "applied"));
+  return DOMAINS.filter((domain) =>
+    actions?.some((view) => view.domain === domain && view.status === "applied" && !view.clientLink),
+  );
 }
 
 export function mergeDomains(...groups: readonly (readonly ToolDomain[])[]): ToolDomain[] {
@@ -182,9 +188,35 @@ export function cachePrefixesForDomains(domains: readonly ToolDomain[]): string[
 // ---------------------------------------------------------------------------------------------------------------
 // Kart modeli
 
-export type ActionCardKind = "done" | "pending" | "working" | "failed" | "quiet";
-export type ActionGlyph = "check" | "clock" | "spinner" | "alert" | "close" | "undo";
+/** `link`: bağlantı kartı (WhatsApp taslağı) hazır; metin, alıcı ve "WhatsApp'ta aç" gösterilir. */
+export type ActionCardKind = "done" | "pending" | "working" | "failed" | "quiet" | "link";
+export type ActionGlyph = "check" | "clock" | "spinner" | "alert" | "close" | "undo" | "draft";
+
+/**
+ * Bağlantı kartının içeriği. `href` tarayıcıda, kart modeli kurulurken üretilir (sunucu URL kurmaz). `text` gönderilecek
+ * metnin tamamıdır; kart kırpmadan gösterir.
+ */
+export type ActionLinkModel = {
+  kind: "whatsapp";
+  href: string;
+  text: string;
+  /** Numara verildi mi (yoksa WhatsApp kişi seçicisi açılır). */
+  hasRecipient: boolean;
+};
 export type ActionTone = "ok" | "pri" | "rose" | "muted";
+
+/** Başlığın önündeki marka logosu (`components/icons/brand.tsx` adlarıyla aynı). */
+export type ActionBrand = "google-calendar" | "whatsapp";
+
+/**
+ * Eylem dış bir hizmete gidiyorsa onun logosu: Google Takvim eylemleri ve WhatsApp taslağı. Uygulama içi eylemlerde
+ * (görev, beslenme) null. Logo durumu söylemez; durum soldaki dairededir.
+ */
+export function actionBrand(view: Pick<ActionView, "domain" | "clientLink">): ActionBrand | null {
+  if (view.clientLink?.kind === "whatsapp") return "whatsapp";
+  if (view.domain === "calendar") return "google-calendar";
+  return null;
+}
 
 export type ActionButtonModel = {
   op: ActionOp;
@@ -204,6 +236,8 @@ export type ActionCardModel = {
   statusLabel: string;
   glyph: ActionGlyph;
   tone: ActionTone;
+  /** Başlığın önündeki marka logosu (her durumda aynı); uygulama içi eylemde null. */
+  brand: ActionBrand | null;
   title: string;
   /** Ayrıntı satırları (yapıldı ve onay bekliyor kartlarında). */
   lines: string[];
@@ -223,6 +257,8 @@ export type ActionCardModel = {
   offline: boolean;
   /** Ekran okuyucu için durum özeti (kartın aria-describedby'ı). */
   description: string;
+  /** Yalnız `link` kartında: açılacak bağlantı ve metin. */
+  link: ActionLinkModel | null;
 };
 
 const BUTTON_LABELS: Record<ActionOp, string> = { approve: "Onayla", reject: "Vazgeç", undo: "Geri al" };
@@ -252,6 +288,10 @@ const GLYPH: Record<ActionStatus, { glyph: ActionGlyph; tone: ActionTone }> = {
   undone: { glyph: "undo", tone: "muted" },
 };
 
+/** Bağlantı kartının durum satırı ve ekran okuyucu açıklaması: taslak hazır ama gönderilmedi. */
+const LINK_STATUS_LINE = "Taslak hazır · gönderilmedi";
+const LINK_DESCRIPTION = "Taslak hazır, henüz gönderilmedi. WhatsApp'ta açıp kendin gönderirsin";
+
 function timeOf(iso: string | undefined) {
   const time = iso ? Date.parse(iso) : Number.NaN;
   return Number.isFinite(time) ? time : null;
@@ -273,6 +313,35 @@ export function actionCardModel(
   { now, op = null, note = null, offline = false }: { now: Date; op?: ActionOp | null; note?: string | null; offline?: boolean },
 ): ActionCardModel {
   const status = displayActionStatus(view, now);
+
+  // Taslak hazır (WhatsApp): sunucuda bir şey yapılmadı, gönderen kullanıcıdır. Onay/geri al yok; bağlantı bizim
+  // sunucumuza gitmediği için çevrimdışıyken de kapanmaz (WhatsApp mesajı kendi kuyruğunda bekletir).
+  if (view.clientLink && status === "applied") {
+    return {
+      kind: "link",
+      status,
+      statusLabel: LINK_STATUS_LINE,
+      glyph: "draft",
+      tone: "pri",
+      brand: actionBrand(view),
+      title: view.title,
+      lines: view.lines,
+      linesAsList: true,
+      diff: [],
+      warnings: view.warnings,
+      reason: null,
+      buttons: [],
+      offline: false,
+      description: LINK_DESCRIPTION,
+      link: {
+        kind: view.clientLink.kind,
+        href: buildClientLinkUrl(view.clientLink),
+        text: view.clientLink.text,
+        hasRecipient: view.clientLink.phone !== null,
+      },
+    };
+  }
+
   const controls = getActionControls(view, now);
   const kind = KIND[status];
 
@@ -289,7 +358,8 @@ export function actionCardModel(
   if (controls.canApprove || op === "approve" || op === "reject") buttons.push(button("approve"), button("reject"));
   else if (controls.canUndo || op === "undo") buttons.push(button("undo"));
 
-  const statusLabel = actionStatusLabel(status);
+  // Taslak kartının diğer durumları (hazırlanıyor, hazırlanamadı) da "Yapıldı/Yapılamadı" demez.
+  const statusLabel = actionViewStatusLabel(view, status);
   const statusReason =
     status === "failed" || status === "undo_failed" ? `${statusLabel} · ${actionErrorMessage(view.errorCode)}` : null;
   const reason = statusReason ?? (kind === "quiet" || kind === "working" ? null : note);
@@ -306,6 +376,7 @@ export function actionCardModel(
     status,
     statusLabel,
     ...GLYPH[status],
+    brand: actionBrand(view),
     title: view.title,
     lines: kind === "done" || kind === "pending" ? view.lines : [],
     linesAsList: kind === "pending" || summary,
@@ -315,6 +386,7 @@ export function actionCardModel(
     buttons,
     offline: offlineBlocked,
     description,
+    link: null,
   };
 }
 
@@ -336,29 +408,35 @@ export function nextActionChangeAt(view: ActionView, now: Date): number | null {
 export type ActionRun = { risk: ActionView["risk"]; actions: ActionView[] };
 
 /**
- * Kartları yüzeylere böler: art arda gelen doğrudan eylemler tek kartta ince çizgili satırlardır; her onaylı eylem kendi
- * kartındadır (onaylanınca ya da reddedilince de yeri ve yüzeyi değişmez).
+ * Kartları yüzeylere böler: art arda gelen doğrudan eylemler tek kartta ince çizgili satırlardır; her onaylı eylem ve
+ * her taslak (bağlantı) kartı kendi kartındadır (onaylanınca ya da reddedilince de yeri ve yüzeyi değişmez).
  */
 export function groupActionRuns(actions: readonly ActionView[]): ActionRun[] {
   const runs: ActionRun[] = [];
   for (const view of actions) {
     const last = runs.at(-1);
-    if (view.risk === "direct" && last?.risk === "direct") last.actions.push(view);
+    const joinable = (item: ActionView) => item.risk === "direct" && !item.clientLink;
+    if (joinable(view) && last && joinable(last.actions[0])) last.actions.push(view);
     else runs.push({ risk: view.risk, actions: [view] });
   }
   return runs;
 }
 
-/** Lumi'nin cevabıyla birlikte duyurulan kart özeti: "2 işlem yapıldı, 1 işlem onayını bekliyor". Kart yoksa boş. */
+/**
+ * Lumi'nin cevabıyla birlikte duyurulan kart özeti: "2 işlem yapıldı, 1 taslak hazır, 1 işlem onayını bekliyor". Kart
+ * yoksa boş. Taslak "yapıldı" sayılmaz (gönderen kullanıcıdır).
+ */
 export function actionsSummary(actions: readonly ActionView[] | undefined, now: Date): string {
   if (!actions?.length) return "";
-  const count = { applied: 0, pending: 0, failed: 0 };
+  const count = { applied: 0, drafts: 0, pending: 0, failed: 0 };
   for (const view of actions) {
     const status = displayActionStatus(view, now);
-    if (status === "applied" || status === "pending" || status === "failed") count[status] += 1;
+    if (status === "applied" && view.clientLink) count.drafts += 1;
+    else if (status === "applied" || status === "pending" || status === "failed") count[status] += 1;
   }
   return [
     count.applied ? `${count.applied} işlem yapıldı` : "",
+    count.drafts ? `${count.drafts} taslak hazır` : "",
     count.pending ? `${count.pending} işlem onayını bekliyor` : "",
     count.failed ? `${count.failed} işlem yapılamadı` : "",
   ]

@@ -67,7 +67,7 @@ Kapsam:
 - `ai_logs` ve Sentry ayrımı.
 - AI cost guard.
 - Read-only insight davranışları.
-- Araç çağırma: görev, beslenme ve Google Takvim araçları 2026-11-11'de kodda hazır (`feat/agentik-asistan`, yayında değil; `CURRENT_STATUS.md`). Sonraki adımlar: tekrar kuralı kuran araç, WhatsApp taslağı, Notion/Todoist.
+- Araç çağırma: görev, beslenme ve Google Takvim araçları 2026-11-11'de kodda hazır (`feat/agentik-asistan`, yayında değil; `CURRENT_STATUS.md`). WhatsApp taslağı 2026-11-13'te kodda hazır (`feat/asistan-whatsapp-taslagi`; Lumi metni hazırlar, kullanıcı `wa.me` bağlantısıyla kendisi gönderir; gerçek modelle denenmedi). Sonraki adımlar: tekrar kuralı kuran araç, Notion/Todoist.
 
 Kural:
 

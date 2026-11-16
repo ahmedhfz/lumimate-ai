@@ -10,6 +10,9 @@
 //      yapılacak bir şey yoksa `noop("Görev zaten tamamlanmış.")`), `parseArgs` (DB'de saklanan args'ın doğrulayıcısı;
 //      onayda yeniden geçer), `execute` (yaz, `undo` yükü ve gerekirse uygulanan sonucun kart özeti `card` üret) ve ya
 //      `undo` ya da açıkça `undoable: false`.
+//      Bağlantı aracı (`effect: "client_link"`, ör. `whatsapp.ts`): sunucuda yan etkisi yoktur; `kind: "write"`,
+//      `risk: "direct"`, `undoable: false`, `prepare` önizlemeye `clientLink` koyar, `execute` hiçbir şey yazmaz. Kayıt
+//      ve kart diğer yazmalar gibi tutulur; kart "Taslak hazır" der, bağlantıyı istemci kurar, gönderen kullanıcıdır.
 //   4. Dosya tanım dizisini dışa aktarır (`export const TASK_TOOLS = [...]`); `registry.ts` bunları tek yerde toplar.
 //      Araç dosyası `registry.ts` ya da `executor.ts` içe aktarmaz (döngüsel bağımlılık olur).
 //
@@ -59,7 +62,9 @@ export type ToolKind = "read" | "write";
 export type ToolRisk = ActionMode;
 /**
  * `internal`: yalnız kullanıcının kendi verisi (Supabase). `external`: dışarı giden yan etki (takvim yazması); her zaman
- * onay ister. `client_link`: sunucuda yan etki yok, istemciye kullanıcının kendi tıklayacağı bir bağlantı/eylem döner.
+ * onay ister. `client_link`: sunucuda yan etki yok, istemciye kullanıcının kendi tıklayacağı bir bağlantı/eylem döner;
+ * onay kartına düşmez (kullanıcının dokunuşu onaydır), doğrudan yazma tavanına sayılmaz, kirli turda kartına kontrol
+ * uyarısı eklenir (policy.ts).
  */
 export type ToolEffect = "internal" | "external" | "client_link";
 
@@ -102,6 +107,12 @@ export type TurnState = {
   writes: Map<string, Promise<CallReply>>;
   /** `isAvailable` sonuçları: tur içinde sabit kalır (modele sunulan araç kümesi = çalıştırılabilen küme). */
   availability: Map<string, boolean>;
+  /**
+   * Kullanıcının bu turda modele giden KENDİ yazdığı metinler: cevaplanan mesaj ve geçmiş penceresindeki kullanıcı
+   * mesajları (`userAuthoredTexts`, today-assistant.ts). Model, bağlam, bellek ve araç sonuçları girmez. Araç, modelin
+   * verdiği bir değerin (ör. WhatsApp numarası) kullanıcıdan geldiğini buradan doğrular. Onay/geri al bağlamında boştur.
+   */
+  userTexts: readonly string[];
 };
 
 export type ToolContext = {
@@ -256,8 +267,11 @@ export type CallReply = {
 export type ToolCallTelemetry = {
   tool: string;
   kind: ToolKind | null;
-  /** `noop`: yazma aracı "yapacak bir şey yok" dedi (kayıt yok; yazma da hata da sayılmaz). */
-  outcome: "ok" | "applied" | "awaiting_approval" | "duplicate" | "noop" | "error";
+  /**
+   * `noop`: yazma aracı "yapacak bir şey yok" dedi (kayıt yok; yazma da hata da sayılmaz). `link_ready`: bağlantı aracı
+   * (`client_link`) kartı hazırladı; sunucuda yazma olmadığı için yazma sayılmaz.
+   */
+  outcome: "ok" | "applied" | "link_ready" | "awaiting_approval" | "duplicate" | "noop" | "error";
   errorCode: string | null;
   approvalReason: ApprovalReason | null;
   latencyMs: number;

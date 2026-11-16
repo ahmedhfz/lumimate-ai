@@ -13,8 +13,9 @@
 // JSON sütunları DB'de 8192 bayt ile sınırlıdır; yürütücü yazmadan önce `MAX_STORED_JSON_BYTES` ile sınırlar.
 //
 // Ham içerik kuralı: `preview` ve `result` (model sonucu + varsa uygulanan sonucun kart özeti) kısa özettir; harici
-// metnin tamamı saklanmaz. DB hata mesajı yalnız sunucu konsoluna (kod + mesaj) yazılır, çağırana
-// `action_store_failed` döner.
+// metnin tamamı saklanmaz. İstisna bağlantı kartıdır (WhatsApp taslağı): `preview.clientLink` kullanıcının
+// göndereceği metnin tamamını ve alıcı numarasını taşır (kart bunu gösterir; satır kullanıcıya ait ve RLS'li, sohbetle
+// birlikte silinir). DB hata mesajı yalnız sunucu konsoluna (kod + mesaj) yazılır, çağırana `action_store_failed` döner.
 
 import { TOOL_ERROR } from "./constants.ts";
 import {
@@ -28,6 +29,7 @@ import {
   type ActionView,
   type ToolDomain,
 } from "./action-view.ts";
+import { parseClientLink } from "./client-link.ts";
 import { parseRefBindings, type RefBinding } from "./refs.ts";
 import { fail, ok, type Json, type Result, type ToolDb } from "./types.ts";
 
@@ -159,7 +161,7 @@ function parseDiff(value: unknown): ActionDiffRow[] | undefined {
   return rows.length > 0 ? rows : undefined;
 }
 
-const DOMAINS: readonly ToolDomain[] = ["tasks", "nutrition", "calendar"];
+const DOMAINS: readonly ToolDomain[] = ["tasks", "nutrition", "calendar", "messaging"];
 
 export function parseStoredPreview(value: unknown): StoredPreview | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -167,6 +169,7 @@ export function parseStoredPreview(value: unknown): StoredPreview | null {
   if (typeof preview.title !== "string" || !DOMAINS.includes(preview.domain as ToolDomain)) return null;
 
   const diff = parseDiff(preview.diff);
+  const clientLink = parseClientLink(preview.clientLink);
   return {
     title: preview.title,
     lines: isStringArray(preview.lines) ? preview.lines : [],
@@ -174,6 +177,7 @@ export function parseStoredPreview(value: unknown): StoredPreview | null {
     warnings: isStringArray(preview.warnings) ? preview.warnings : [],
     undoable: preview.undoable === true,
     domain: preview.domain as ToolDomain,
+    ...(clientLink ? { clientLink } : {}),
   };
 }
 
@@ -409,5 +413,6 @@ export function toActionView(row: ToolCallRow, now: Date): ActionView {
     ...(row.risk === "approval" && row.expires_at ? { expiresAt: row.expires_at } : {}),
     ...(errorCode ? { errorCode } : {}),
     ...(card ? { resultSummary: true as const } : {}),
+    ...(preview.clientLink ? { clientLink: preview.clientLink } : {}),
   };
 }

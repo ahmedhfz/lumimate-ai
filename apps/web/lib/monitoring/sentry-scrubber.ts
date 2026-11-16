@@ -4,13 +4,19 @@ const FILTERED = "[Filtered]";
 const MAX_DEPTH = 8;
 const HIGH_RISK_TEXT_PATTERN =
   /(CURRENT_USER_CONTEXT|USER_MEMORY_CONTEXT|LATEST_USER_MESSAGE|raw[ _-]?prompt|raw[ _-]?user[ _-]?message|memory[ _-]?content|userContext|buildUserAIContextMessage|buildUserMemoryContextMessage|recovery[ _-]?code)/i;
+// Son seçenek: kişisel API anahtarı ("lm_" + base64url; docs/PERSONAL_API.md) metnin herhangi bir yerinde geçerse.
 const CREDENTIAL_TEXT_PATTERN =
-  /(api\s*key|x-api-key|anthropic_api_key|sentry_auth_token|authorization|bearer|cookie|set-cookie|token|password|passphrase|secret|private\s*key|service\s*role|jwt|şifre|sifre|parola)/i;
+  /(api\s*key|x-api-key|anthropic_api_key|sentry_auth_token|authorization|bearer|cookie|set-cookie|token|password|passphrase|secret|private\s*key|service\s*role|jwt|şifre|sifre|parola|\blm_[A-Za-z0-9_-]{20,})/i;
 const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 // OAuth dönüşündeki tek kullanımlık yetki kodu ve state (Google Takvim bağlama): metnin ortasındaki bir URL'de ya da
 // ayrı bir sorgu alanında (ör. span verisindeki `url.query`: "?code=…&state=…") geçebilir. Yalnız sorgu bağlamında
 // eşleşir ("error code=23505" gibi düz metne dokunmaz).
 const OAUTH_QUERY_PARAM_PATTERN = /(^|[?&#;])(code|state|code_verifier|code_challenge)=[^&#\s]*/gi;
+// WhatsApp bağlantısı (asistanın taslak kartı, `lib/ai/tools/client-link.ts`): alıcı numarası yolda, mesaj metni sorguda
+// durur. URL tek başına da metnin ortasında da geçse yol ve sorgu gizlenir (yalnız sorguyu atan URL temizliği numarayı
+// bırakırdı).
+const WHATSAPP_LINK_PATTERN = /((?:https?:\/\/)?(?:wa\.me|(?:api|web)\.whatsapp\.com))\/[^\s"'<>]*/gi;
+const WHATSAPP_SCHEME_PATTERN = /\bwhatsapp:\/\/[^\s"'<>]*/gi;
 
 const SENSITIVE_KEY_PATTERN =
   /^(authorization|cookie|cookies|set-cookie|password|passphrase|secret|token|(x-)?api[_-]?key|anthropic[_-]api[_-]key|private[_-]?key|service[_-]?role|jwt|prompt|raw[_-]?(prompt|context)|user[_-]?message|recovery[_-]?(code|token)|email|e-mail)$/i;
@@ -87,7 +93,10 @@ function sanitizeString(value: string | undefined, key = "") {
   const withoutUrlMetadata = (isUrlKey(key) || looksLikeUrl(value)
     ? stripUrlQueryAndHash(value)
     : value
-  ).replace(OAUTH_QUERY_PARAM_PATTERN, `$1$2=${FILTERED}`);
+  )
+    .replace(OAUTH_QUERY_PARAM_PATTERN, `$1$2=${FILTERED}`)
+    .replace(WHATSAPP_LINK_PATTERN, `$1/${FILTERED}`)
+    .replace(WHATSAPP_SCHEME_PATTERN, `whatsapp://${FILTERED}`);
 
   if (
     HIGH_RISK_TEXT_PATTERN.test(withoutUrlMetadata) ||

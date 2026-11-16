@@ -38,6 +38,9 @@
 //     taşır (`failed` / `undo_failed`); `finish` iki kez denenir.
 //   - Zaman aşımında aşamanın sinyali iptal edilir; yazma için sonuç "bilinmiyor" diye raporlanır (yapıldı denmez).
 //   - Ham DB/sağlayıcı hatası modele ya da istemciye gitmez; konsola yalnız araç, aşama ve hata adı/kodu yazılır.
+//   - Bağlantı araçları (`client_link`, WhatsApp taslağı) her yolda doğrudan kaydedilir, doğrudan yazma tavanına
+//     sayılmaz; model `applied` değil `draft_ready` + `sent: false` alır (kullanıcı kendisi gönderir). Kirli turda
+//     kartın başına kontrol uyarısı eklenir. Önizlemede geçerli bağlantı yoksa kayıt açılmaz.
 
 import { createHash } from "node:crypto";
 import {
@@ -49,6 +52,7 @@ import {
   UNDO_TTL_MS,
 } from "./constants.ts";
 import type { ActionDiffRow, ActionPreview, ActionResultCard, ActionView } from "./action-view.ts";
+import { parseClientLink } from "./client-link.ts";
 import {
   DUPLICATE_TOOL_CALL,
   claimToolCall,
@@ -66,7 +70,14 @@ import {
   type StoredResult,
   type ToolCallRow,
 } from "./actions-store.ts";
-import { approvalReasonNote, createTurnState, decideWriteMode, tryBeginToolCall, type WriteDecision } from "./policy.ts";
+import {
+  approvalReasonNote,
+  CLIENT_LINK_TAINT_NOTE,
+  createTurnState,
+  decideWriteMode,
+  tryBeginToolCall,
+  type WriteDecision,
+} from "./policy.ts";
 import { collectRefBindings, rebindRefs } from "./refs.ts";
 import { isToolAvailable, toolRegistry, type ToolRegistry } from "./registry.ts";
 import {
@@ -230,9 +241,12 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
 
 /**
  * Kart özetini sınırlar ve biçimini garanti eder (araç hatası kartı bozmasın, DB'ye dev metin gitmesin). Sınırlar
- * en kötü durumda bile `MAX_STORED_JSON_BYTES` altında kalacak şekilde seçildi (≈3.300 karakter).
+ * en kötü durumda bile `MAX_STORED_JSON_BYTES` altında kalacak şekilde seçildi (≈3.300 karakter). Bağlantı aracının
+ * `clientLink`'i (metin en çok `WHATSAPP_TEXT_MAX` = 1.000 karakter) yalnız `client_link` araçlarında ve doğrulanmış
+ * haliyle saklanır; kart metnin tamamını göstermeli, bu yüzden kırpılmaz (sınırı aracın doğrulayıcısı uygular).
  */
 function normalizePreview(tool: WriteToolDefinition, preview: ActionPreview, extraWarnings: string[]): StoredPreview {
+  const clientLink = tool.effect === "client_link" ? parseClientLink(preview.clientLink) : null;
   const diff: ActionDiffRow[] | undefined = Array.isArray(preview.diff)
     ? preview.diff.slice(0, 6).map((row) => ({
         label: clip(String(row.label), 40),
@@ -250,6 +264,7 @@ function normalizePreview(tool: WriteToolDefinition, preview: ActionPreview, ext
       .map((line) => clip(line, 140)),
     undoable: preview.undoable === true && typeof tool.undo === "function",
     domain: tool.domain,
+    ...(clientLink ? { clientLink } : {}),
   };
 }
 
@@ -355,7 +370,29 @@ function serializeAppliedPayload(payload: Record<string, unknown>): string {
   return JSON.stringify(trimmed);
 }
 
-function appliedReply(tool: string, modelResult: Json, view: ActionView, duplicate: boolean): CallReply {
+/**
+ * Bağlantı aracının (WhatsApp taslağı) cevabı: sunucuda bir şey yapılmadı, mesaj GÖNDERİLMEDİ. Model "gönderdim"
+ * dememeli; kullanıcı karttaki bağlantıyla kendisi gönderir. Metin modele geri verilmez (zaten yazdı).
+ */
+function linkReadyReply(tool: string, modelResult: Json, view: ActionView, duplicate: boolean): CallReply {
+  const payload: Record<string, unknown> = {
+    status: "draft_ready",
+    sent: false,
+    result: modelResult,
+    note: duplicate
+      ? "Bu taslak bu mesaj için zaten hazırlandı; kart sohbette. Mesaj GÖNDERİLMEDİ."
+      : "Taslak kartta hazır; mesaj GÖNDERİLMEDİ. Kullanıcı karttaki \"WhatsApp'ta aç\" ile kendisi gönderir. \"Gönderdim\" deme; metni cevapta tekrar yazma.",
+  };
+  return {
+    content: serializeAppliedPayload(payload),
+    isError: false,
+    action: view,
+    telemetry: telemetry(tool, "write", duplicate ? "duplicate" : "link_ready"),
+  };
+}
+
+function appliedReply(tool: string, modelResult: Json, view: ActionView, duplicate: boolean, clientLink = false): CallReply {
+  if (clientLink) return linkReadyReply(tool, modelResult, view, duplicate);
   const payload: Record<string, unknown> = duplicate
     ? {
         status: "already_applied",
@@ -432,6 +469,8 @@ function markDuplicate(reply: CallReply): CallReply {
 
   if (payload.status === "applied") {
     payload = { ...payload, status: "already_applied", note: "Bu işlem bu mesajda zaten yapıldı; tekrar yapılmadı." };
+  } else if (payload.status === "draft_ready") {
+    payload = { ...payload, note: "Bu taslak bu mesajda zaten hazırlandı; kart sohbette. Mesaj GÖNDERİLMEDİ." };
   } else if (payload.status === "awaiting_user_approval") {
     payload = { ...payload, note: "Bu istek için onay kartı zaten gösterildi; işlem henüz YAPILMADI. Yapıldı deme." };
   }
@@ -570,6 +609,12 @@ async function runWrite(
   if (isNoopAction(prepared.value)) return noopReply(tool.name, prepared.value.message);
   const action = prepared.value;
 
+  // Bağlantı aracının tek işi kartın bağlantısıdır: geçerli bağlantı yoksa kayıt ve kart açılmaz (araç hatası).
+  if (tool.effect === "client_link" && !parseClientLink(action.preview?.clientLink)) {
+    logToolProblem(tool.name, "prepare_client_link_invalid", "invalid_result");
+    return errorReply(tool.name, "write", GENERIC_FAILURE);
+  }
+
   // Saklanacak args kanonik biçime getirilir ve aracın kendi okuyucusundan geçer: doğrudan yol da onay yolu da
   // execute'a aynı biçimde gelen args'ı verir (onayda çalışan şey kartta gösterilenin aynısıdır).
   const canonicalArgs = JSON.parse(canonicalJson(action.args)) as unknown;
@@ -624,7 +669,9 @@ async function applyWrite(attempt: WriteAttempt): Promise<CallReply> {
   if (!prior.ok) return errorReply(tool.name, "write", storeFailedForWrite());
   if (prior.value) return replyFromPrior(tool, prior.value, ctx);
 
-  // Karar ve sayaç artışı aynı senkron adımda: paralel yazmalar doğrudan yazma tavanını aşamaz.
+  // Karar ve sayaç artışı aynı senkron adımda: paralel yazmalar doğrudan yazma tavanını aşamaz. Bağlantı aracı sunucuda
+  // yazmadığı için tavana sayılmaz.
+  const clientLink = tool.effect === "client_link";
   const decision: WriteDecision = decideWriteMode({
     risk: tool.risk,
     effect: tool.effect,
@@ -633,11 +680,14 @@ async function applyWrite(attempt: WriteAttempt): Promise<CallReply> {
     tainted: ctx.turn.tainted,
     directWrites: ctx.turn.directWrites,
   });
-  if (decision.mode === "direct") ctx.turn.directWrites += 1;
+  const countsAsDirectWrite = decision.mode === "direct" && !clientLink;
+  if (countsAsDirectWrite) ctx.turn.directWrites += 1;
 
   const reason = decision.mode === "approval" ? decision.reason : null;
   const noteworthy = reason === "untrusted_context" || reason === "direct_write_limit" || reason === "scheduled_origin";
-  const preview = normalizePreview(tool, attempt.preview, noteworthy && reason ? [approvalReasonNote(reason)] : []);
+  const extraWarnings =
+    noteworthy && reason ? [approvalReasonNote(reason)] : clientLink && ctx.turn.tainted ? [CLIENT_LINK_TAINT_NOTE] : [];
+  const preview = normalizePreview(tool, attempt.preview, extraWarnings);
 
   const recorded = await recordToolCall(ctx.db, {
     threadId: attempt.threadId,
@@ -654,7 +704,7 @@ async function applyWrite(attempt: WriteAttempt): Promise<CallReply> {
   });
 
   if (!recorded.ok) {
-    if (decision.mode === "direct") ctx.turn.directWrites -= 1;
+    if (countsAsDirectWrite) ctx.turn.directWrites -= 1;
     // Eşzamanlı başka bir istek aynı satırı az önce yazdı (benzersiz indeks): onun durumunu döndür.
     if (recorded.error.code === DUPLICATE_TOOL_CALL) {
       const raced = await findBlockingPrior(ctx, userMessageId, fingerprint);
@@ -668,7 +718,7 @@ async function applyWrite(attempt: WriteAttempt): Promise<CallReply> {
   }
 
   const executed = await executeAndFinish(tool, args, recorded.value, ctx);
-  if (executed.ok) return appliedReply(tool.name, executed.modelResult, executed.view, false);
+  if (executed.ok) return appliedReply(tool.name, executed.modelResult, executed.view, false, clientLink);
   if (executed.error.code === TOOL_ERROR.timeout) return unknownOutcomeReply(tool.name, TOOL_ERROR.timeout, executed.view);
   return errorReply(tool.name, "write", executed.error, executed.view);
 }
@@ -714,7 +764,7 @@ function replyFromPrior(tool: WriteToolDefinition, row: ToolCallRow, ctx: ToolCo
   // applied / undo_failed: kayıtlı sonuç bu turun takma adlarına çevrilip döner.
   const stored: StoredResult | null = parseStoredResult(row.result);
   const modelResult = stored ? rebindRefs(ctx.turn.refs, stored.model, stored.refs) : null;
-  return appliedReply(tool.name, modelResult, view, true);
+  return appliedReply(tool.name, modelResult, view, true, tool.effect === "client_link");
 }
 
 type ExecutionResult =
