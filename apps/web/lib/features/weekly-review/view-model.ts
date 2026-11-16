@@ -7,6 +7,9 @@ import { isStoredReviewCurrent, type StoredWeeklyReview, type WeeklyReviewObserv
 /** Satırın kabı: sıvı rengi `LiquidTone` anlamlarıyla aynı (mor görev/protein, yeşil kalori, amber hedefin ters yanı, mavi su). */
 export type StatRowTone = "pri" | "ok" | "warn" | "help";
 
+/** Değerin altındaki kısa parça; `tone` hedefe göre durumu renklendirir (Beslenme'nin hafta görünümüyle aynı kural). */
+export type StatDetail = { text: string; tone?: "good" | "warn" };
+
 export type StatRow = {
   key: "tasks" | "kcal" | "protein" | "water" | "weight";
   label: string;
@@ -14,10 +17,8 @@ export type StatRow = {
   value: string;
   /** Kaptaki sıvı (0–100); oranı olmayan satırda null (kap çizilmez). */
   percent: number | null;
-  /** Değerin altındaki kısa parçalar; arayüz " · " ile birleştirir, dar ekranda parçalar bölünmeden alt satıra iner. */
-  detail: string[];
-  /** Kilo farkının hedefe göre tonu (Beslenme'nin kilo kartıyla aynı kural). */
-  detailTone: "good" | "warn" | null;
+  /** Arayüz " · " ile birleştirir; dar ekranda parçalar bölünmeden alt satıra iner. */
+  detail: StatDetail[];
   /** Ekran okuyucu metni (kap ve kısaltmalar yerine). */
   spoken: string;
 };
@@ -34,6 +35,18 @@ function litres(ml: number) {
   return `${formatKg(ml / 1000).replace(/,0$/, "")} L`;
 }
 
+function parts(...items: (StatDetail | string | null | false)[]): StatDetail[] {
+  return items.filter((item): item is StatDetail | string => Boolean(item)).map((item) => (typeof item === "string" ? { text: item } : item));
+}
+
+function spokenDetail(detail: StatDetail[]) {
+  return detail.length ? `. ${detail.map((part) => part.text).join(", ")}` : "";
+}
+
+function toneOf(tone: "good" | "warn" | "neutral"): StatDetail["tone"] {
+  return tone === "neutral" ? undefined : tone;
+}
+
 export function buildStatRows(stats: WeeklyStats): StatRow[] {
   const rows: StatRow[] = [];
   const { tasks, nutrition, water, weight } = stats;
@@ -46,14 +59,10 @@ export function buildStatRows(stats: WeeklyStats): StatRow[] {
       value: "Planlanmadı",
       percent: 0,
       detail: [],
-      detailTone: null,
       spoken: "Görevler: bu hafta görev planlanmadı",
     });
   } else {
-    const detail = [
-      tasks.bestDay ? `En verimli ${tasks.bestDay.name}` : null,
-      tasks.streakDays >= 2 ? `${tasks.streakDays} günlük seri` : null,
-    ].filter((part): part is string => part !== null);
+    const detail = parts(tasks.bestDay && `En verimli ${tasks.bestDay.name}`, tasks.streakDays >= 2 && `${tasks.streakDays} günlük seri`);
     rows.push({
       key: "tasks",
       label: "Görevler",
@@ -61,14 +70,14 @@ export function buildStatRows(stats: WeeklyStats): StatRow[] {
       value: `${tasks.completed} / ${tasks.planned}`,
       percent: ratio(tasks.completed, tasks.planned),
       detail,
-      detailTone: null,
-      spoken: `Görevler: ${tasks.planned} görevden ${tasks.completed} tamamlandı, yüzde ${tasks.rate ?? 0}${detail.length ? `. ${detail.join(", ")}` : ""}`,
+      spoken: `Görevler: ${tasks.planned} görevden ${tasks.completed} tamamlandı, yüzde ${tasks.rate ?? 0}${spokenDetail(detail)}`,
     });
   }
 
   // Beslenme hedefi kurulmamış ve hiç kayıt yoksa beslenme satırları gösterilmez (özellik kullanılmıyor).
   if (nutrition.hasProfile || nutrition.loggedDays > 0) {
-    const logged = `${nutrition.loggedDays}/7 gün kayıt`;
+    // Kayıt istikrarı her zaman yazılır: ortalamanın kaç güne dayandığı görünsün (eksik gün ortalamaya girmez).
+    const logged = `${nutrition.loggedDays}/7 gün kayıt${stats.inProgress ? " (ortalama bugün hariç)" : ""}`;
     if (nutrition.averageKcal === null) {
       rows.push({
         key: "kcal",
@@ -76,21 +85,22 @@ export function buildStatRows(stats: WeeklyStats): StatRow[] {
         tone: "ok",
         value: nutrition.loggedDays === 0 ? "Kayıt yok" : "Ortalama yok",
         percent: nutrition.kcalTarget !== null ? 0 : null,
-        detail: nutrition.loggedDays === 0 ? [] : [logged, "Bugün ortalamaya girmez"],
-        detailTone: null,
+        detail: nutrition.loggedDays === 0 ? [] : parts(logged),
         spoken: nutrition.loggedDays === 0 ? "Kalori: bu hafta öğün kaydı yok" : "Kalori: ortalama için bitmiş kayıtlı gün yok",
       });
     } else {
       const position =
         nutrition.position === "near"
-          ? "hedefe yakın"
+          ? "Hedefe yakın"
           : nutrition.position !== null && nutrition.avgDiff !== null
-            ? `hedefin ${formatInteger(Math.abs(nutrition.avgDiff))} kcal ${nutrition.position === "below" ? "altında" : "üstünde"}`
+            ? `Hedefin ${formatInteger(Math.abs(nutrition.avgDiff))} kcal ${nutrition.position === "below" ? "altında" : "üstünde"}`
             : null;
-      const detail = [
-        nutrition.kcalTarget !== null ? `Hedef ${formatInteger(nutrition.kcalTarget)}` : null,
-        stats.inProgress ? `${logged} (ortalama bugün hariç)` : logged,
-      ].filter((part): part is string => part !== null);
+      // Az kayıtla (1-3 gün) konum renklendirilmez: eksik kayıt "hedefin altında" diye başarı gibi görünmesin.
+      const detail = parts(
+        nutrition.kcalTarget !== null && `Hedef ${formatInteger(nutrition.kcalTarget)}`,
+        position !== null && { text: position, tone: nutrition.coverage === "ok" ? toneOf(nutrition.tone) : undefined },
+        logged,
+      );
       rows.push({
         key: "kcal",
         label: "Kalori",
@@ -98,16 +108,13 @@ export function buildStatRows(stats: WeeklyStats): StatRow[] {
         value: `${formatInteger(nutrition.averageKcal)} kcal`,
         percent: ratio(nutrition.averageKcal, nutrition.kcalTarget),
         detail,
-        detailTone: null,
-        spoken: `Kalori: günlük ortalama ${formatInteger(nutrition.averageKcal)} kcal${position ? `, ${position}` : ""}. ${detail.join(", ")}`,
+        spoken: `Kalori: günlük ortalama ${formatInteger(nutrition.averageKcal)} kcal${spokenDetail(detail)}`,
       });
     }
 
     if (nutrition.proteinTargetG !== null && nutrition.averageProteinG !== null) {
-      const detail = [
-        `Hedef ${nutrition.proteinTargetG} g`,
-        nutrition.proteinTargetDays !== null ? `${nutrition.proteinTargetDays} gün hedefte` : null,
-      ].filter((part): part is string => part !== null);
+      // Hedefe ulaşılan gün yoksa "0 gün" yazılmaz: kap ve hedef bunu zaten gösterir.
+      const detail = parts(`Hedef ${nutrition.proteinTargetG} g`, Boolean(nutrition.proteinTargetDays) && `${nutrition.proteinTargetDays} gün hedefte`);
       rows.push({
         key: "protein",
         label: "Protein",
@@ -115,17 +122,16 @@ export function buildStatRows(stats: WeeklyStats): StatRow[] {
         value: `${nutrition.averageProteinG} g`,
         percent: ratio(nutrition.averageProteinG, nutrition.proteinTargetG),
         detail,
-        detailTone: null,
-        spoken: `Protein: günlük ortalama ${nutrition.averageProteinG} gram. ${detail.join(", ")}`,
+        spoken: `Protein: günlük ortalama ${nutrition.averageProteinG} gram${spokenDetail(detail)}`,
       });
     }
   }
 
   if (water.loggedDays > 0 && water.averageMl !== null) {
-    const detail = [
-      water.targetMl !== null ? `Hedef ${litres(water.targetMl)}` : null,
-      water.targetDays !== null ? `${water.targetDays} gün hedefte` : `${water.loggedDays} gün kayıt`,
-    ].filter((part): part is string => part !== null);
+    const detail = parts(
+      water.targetMl !== null && `Hedef ${litres(water.targetMl)}`,
+      water.targetDays ? `${water.targetDays} gün hedefte` : `${water.loggedDays} gün kayıt`,
+    );
     rows.push({
       key: "water",
       label: "Su",
@@ -133,13 +139,15 @@ export function buildStatRows(stats: WeeklyStats): StatRow[] {
       value: litres(water.averageMl),
       percent: ratio(water.averageMl, water.targetMl),
       detail,
-      detailTone: null,
-      spoken: `Su: günlük ortalama ${litres(water.averageMl).replace(" L", " litre")}. ${detail.join(", ")}`,
+      spoken: `Su: günlük ortalama ${litres(water.averageMl).replace(" L", " litre")}${spokenDetail(detail)}`,
     });
   }
 
   if (weight.count > 0 && weight.averageKg !== null) {
-    const detail = weight.diffKg !== null ? [`Geçen haftaya göre ${formatSignedKg(weight.diffKg)} kg`] : [`${weight.count} kayıt`];
+    const detail =
+      weight.diffKg !== null
+        ? parts({ text: `Geçen haftaya göre ${formatSignedKg(weight.diffKg)} kg`, tone: toneOf(weight.tone) })
+        : parts(`${weight.count} kayıt`);
     rows.push({
       key: "weight",
       label: "Kilo",
@@ -147,8 +155,7 @@ export function buildStatRows(stats: WeeklyStats): StatRow[] {
       value: `${formatKg(weight.averageKg)} kg`,
       percent: null,
       detail,
-      detailTone: weight.tone === "neutral" ? null : weight.tone,
-      spoken: `Kilo: haftalık ortalama ${formatKg(weight.averageKg)} kilogram. ${detail.join(", ")}`,
+      spoken: `Kilo: haftalık ortalama ${formatKg(weight.averageKg)} kilogram${spokenDetail(detail)}`,
     });
   }
 

@@ -257,16 +257,29 @@ test("Turkish locative suffix follows the number's pronunciation", () => {
 test("stat rows show each number once with its vessel tone", () => {
   const rows = viewModel.buildStatRows(statsOf(fullWeek()));
   assert.deepEqual(
-    rows.map((row) => [row.key, row.value, row.tone, row.detail]),
+    rows.map((row) => [row.key, row.value, row.tone, row.detail.map((part) => part.text)]),
     [
       ["tasks", "18 / 24", "pri", ["En verimli Salı", "9 günlük seri"]],
-      ["kcal", "1.892 kcal", "ok", ["Hedef 1.900", "6/7 gün kayıt"]],
+      ["kcal", "1.892 kcal", "ok", ["Hedef 1.900", "Hedefe yakın", "6/7 gün kayıt"]],
       ["protein", "101 g", "pri", ["Hedef 120 g", "1 gün hedefte"]],
       ["water", "1,6 L", "help", ["Hedef 2 L", "2 gün hedefte"]],
       ["weight", "72,4 kg", null, ["Geçen haftaya göre −0,6 kg"]],
     ],
   );
-  assert.equal(rows.find((row) => row.key === "weight").detailTone, "good");
+  assert.equal(rows.find((row) => row.key === "weight").detail[0].tone, "good");
+  assert.equal(rows.find((row) => row.key === "kcal").detail[1].tone, "good", "position is coloured by the goal");
+
+  const thinRows = viewModel.buildStatRows(statsOf(thinWeek()));
+  assert.deepEqual(
+    thinRows.find((row) => row.key === "kcal").detail.map((part) => part.text),
+    ["Hedef 1.900", "Hedefin 550 kcal altında", "2/7 gün kayıt"],
+  );
+  assert.equal(thinRows.find((row) => row.key === "kcal").detail[1].tone, undefined, "thin data: position is not coloured");
+  assert.deepEqual(
+    thinRows.find((row) => row.key === "protein").detail.map((part) => part.text),
+    ["Hedef 120 g"],
+    "no '0 gün hedefte'",
+  );
   assert.ok(rows.every((row) => row.percent === null || (row.percent >= 0 && row.percent <= 94)), "liquid never fills to the brim");
 
   const noNutrition = viewModel.buildStatRows(statsOf(rpcPayload({ nutrition: null, week: { 0: { tasks_total: 2, tasks_done: 1 } } })));

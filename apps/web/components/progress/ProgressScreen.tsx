@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { preload } from "react-dom";
+import { useSearchParams } from "next/navigation";
+import type { TaskDateKey } from "@lumimate/shared";
 import { useLumiSuggestions } from "@/components/layout/LumiIsland";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { ErrorNotice, PageTitle } from "@/components/ui/glass";
@@ -14,12 +16,14 @@ import {
   useDashboardTasks,
 } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
+import { latestReviewWeek, readReviewDeepLink, withoutReviewDeepLink } from "@/lib/features/weekly-review/week";
 import { InsightsCard } from "./InsightsCard";
 import { ProgressCard } from "./ProgressCard";
 import { RankSkeleton, StreakSkeleton, WeekSkeleton } from "./ProgressSkeletons";
 import { RankCard } from "./RankCard";
 import { StreakCard, streakFlameSrc } from "./StreakCard";
 import { WeekCard } from "./WeekCard";
+import { WeeklyReviewEntry, WeeklyReviewSheet } from "./WeeklyReview";
 import { buildInsightRows, buildRankView, summarizeLastSevenDays } from "./progress-model";
 import styles from "./progress.module.css";
 
@@ -32,6 +36,8 @@ type RetryPhase = "idle" | "retrying" | "done";
 // Boş "Son 7 gün" kartındaki görev ekleme, Bugün/Plan'daki gibi görev panelini (TaskFormModal, bugün tarihli) açar.
 // Düzen: seri (kandil + boncuk zinciri) ve rank (XP tüpü) kartsız, zeminde; altında Son 7 gün ve İçgörüler kartları.
 // ≤1100 tek kolon (seri ve rank ilk ekranda birlikte), >1100 iki kolon: Seri | XP, Son 7 gün | İçgörüler.
+// Seri ve rankın altında tam genişlik "Haftalık değerlendirme" satırı paneli açar; `?review=week[&week=YYYY-MM-DD]`
+// adresi de açar (bildirim ve bağlantılar), parametreler bir kez okunup adresten silinir.
 export function ProgressScreen() {
   // Seri bölümü analitik gelince takılır; alev görseli sayfa açılırken (SSR <head>'de) önden istenir.
   preload(streakFlameSrc, { as: "image", fetchPriority: "high" });
@@ -43,6 +49,7 @@ export function ProgressScreen() {
   const { ready: suggestionsReady, suggestions } = useLumiSuggestions();
   const { loading: tasksLoading, saveTask } = useDashboardTasks();
   const [createOpen, setCreateOpen] = useState(false);
+  const review = useWeeklyReviewEntry();
 
   // Yeniden denerken hata kartı (ve odaktaki "Tekrar dene") DOM'da kalır; iskelete dönmez. Başarıda odak gelen kartın
   // başlığına taşınır, başarısızlıkta düğmede kalır ve durum bölgesi sonucu duyurur.
@@ -158,6 +165,14 @@ export function ProgressScreen() {
           <RankCard profile={profile} headingRef={rankHeadingRef} />
         )}
 
+        <WeeklyReviewEntry
+          weekStart={review.latest}
+          todayKey={review.todayKey}
+          isNew={review.isNew}
+          onOpen={review.openLatest}
+          className={cn("lm-rise", styles.rise2, styles.full)}
+        />
+
         {week ? (
           <WeekCard week={week} onAddTask={() => setCreateOpen(true)} addTaskLabel={addTaskLabel} />
         ) : analyticsInitialLoading ? (
@@ -166,6 +181,14 @@ export function ProgressScreen() {
 
         <InsightsCard rows={rows} analyticsFailed={analyticsFailed} />
       </div>
+
+      <WeeklyReviewSheet
+        open={review.open}
+        onClose={review.close}
+        weekStart={review.weekStart}
+        todayKey={review.todayKey}
+        onWeekChange={review.setWeekStart}
+      />
 
       <TaskFormModal
         open={createOpen}
@@ -176,6 +199,84 @@ export function ProgressScreen() {
       />
     </main>
   );
+}
+
+const REVIEW_SEEN_KEY = "lumimate:weekly-review-seen";
+
+function readSeenWeek() {
+  try {
+    return window.localStorage.getItem(REVIEW_SEEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeSeenWeek(weekStart: string) {
+  try {
+    const seen = window.localStorage.getItem(REVIEW_SEEN_KEY);
+    if (!seen || seen < weekStart) window.localStorage.setItem(REVIEW_SEEN_KEY, weekStart);
+  } catch {
+    // Depolama kapalı: "Yeni" işareti yalnız bu oturumda kalkar.
+  }
+}
+
+/**
+ * Haftalık değerlendirme paneli durumu: açık mı, hangi hafta; "Yeni" işareti (en yeni hafta bu cihazda henüz açılmadı,
+ * tarayıcıda `lumimate:weekly-review-seen`) ve derin bağlantı (`?review=week[&week=…]`).
+ */
+function useWeeklyReviewEntry() {
+  const searchParams = useSearchParams();
+  const todayKey = getTodayDateKey();
+  const latest = latestReviewWeek(todayKey);
+  const [open, setOpen] = useState(false);
+  const [weekStart, setWeekStart] = useState<TaskDateKey>(latest);
+  const [seenWeek, setSeenWeek] = useState<string | null>(latest);
+  const handledLink = useRef<string | null>(null);
+
+  // İlk boyamada "Yeni" gösterilmez (sunucu ve istemci aynı çizsin); depolama okununca karar verilir.
+  useEffect(() => {
+    setSeenWeek(readSeenWeek());
+  }, []);
+
+  const show = useCallback(
+    (start: TaskDateKey) => {
+      setWeekStart(start);
+      setOpen(true);
+      writeSeenWeek(latest);
+      setSeenWeek((current) => (!current || current < latest ? latest : current));
+    },
+    [latest],
+  );
+
+  useEffect(() => {
+    const link = readReviewDeepLink(searchParams, todayKey);
+    if (!link) {
+      handledLink.current = null;
+      return;
+    }
+    const key = searchParams.toString();
+    if (handledLink.current === key) return;
+    handledLink.current = key;
+    show(link.weekStart);
+    // Adres bir kez okunur, geçmişe kayıt eklenmeden silinir (hızlı giriş parametreleriyle aynı yol: bir sonraki
+    // görev turunda; bkz. lib/quick-entry.ts clearQuickAddFromUrl).
+    window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      const search = withoutReviewDeepLink(url.search);
+      if (search !== url.search) window.history.replaceState(null, "", `${url.pathname}${search}${url.hash}`);
+    }, 0);
+  }, [searchParams, todayKey, show]);
+
+  return {
+    todayKey,
+    latest,
+    open,
+    weekStart,
+    isNew: seenWeek === null || seenWeek < latest,
+    openLatest: () => show(latest),
+    close: () => setOpen(false),
+    setWeekStart,
+  };
 }
 
 function isFocusLost() {
