@@ -1,0 +1,202 @@
+name: Database Backup
+
+# Canlı Supabase veritabanının günlük, şifreli yedeği. Kurulum, geri yükleme ve riskler:
+# docs/DATABASE_BACKUP.md. Döküm salt-okunur yedek rolüyle alınır; arşiv age ile yalnız açık
+# anahtara şifrelenir (özel anahtar GitHub'da durmaz) ve iş akışı artifact'ı olarak saklanır.
+
+on:
+  schedule:
+    # 02:41 UTC = 05:41 İstanbul. Saat başlarından (GitHub'da en yoğun an) ve veritabanının
+    # kendi cron işlerinden (21:05 ve 00:20 UTC) uzak.
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      retention_days:
+        description: "Saklama süresi (gün, 1-400). Boş bırakılırsa tarihe göre: 14, pazar 63, ayın 1'i 365"
+        required: false
+        default: ""
+      restore_check:
+        description: "Yedeği geçici bir yerel Supabase'e geri yükleyip doğrula"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Dump, verify, encrypt, upload
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BACKUP_AGE_RECIPIENTS: ${{ vars.BACKUP_AGE_RECIPIENTS }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Plan backup
+        id: plan
+        env:
+          HAS_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL != '' }}
+          INPUT_RETENTION: ${{ inputs.retention_days }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [ "$HAS_DATABASE_URL" = "true" ] || missing+=("secret BACKUP_DATABASE_URL")
+          [ -n "${BACKUP_AGE_RECIPIENTS// /}" ] || missing+=("variable BACKUP_AGE_RECIPIENTS")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Yedek yapılandırması eksik: ${missing[*]}. Kurulum: docs/DATABASE_BACKUP.md"
+            exit 1
+          fi
+          if [ -n "$INPUT_RETENTION" ]; then
+            if ! [[ "$INPUT_RETENTION" =~ ^[0-9]+$ ]] || [ "$INPUT_RETENTION" -lt 1 ] || [ "$INPUT_RETENTION" -gt 400 ]; then
+              echo "::error::retention_days 1 ile 400 arasında bir tam sayı olmalı."
+              exit 1
+            fi
+            days="$INPUT_RETENTION"; tier=manual
+          elif [ "$(date -u +%d)" = "01" ]; then
+            days=365; tier=monthly
+          elif [ "$(date -u +%u)" = "7" ]; then
+            days=63; tier=weekly
+          else
+            days=14; tier=daily
+          fi
+          # Depo ayarındaki üst sınırı aşan süreyi upload-artifact uyarıyla o sınıra indirir.
+          {
+            echo "retention_days=$days"
+            echo "name=lumimate-db-$(date -u +%Y%m%dT%H%MZ)-$tier"
+          } >>"$GITHUB_OUTPUT"
+          echo "Saklama: $tier, $days gün"
+
+      - name: Install PostgreSQL 17 client and age
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          if [ ! -x /usr/lib/postgresql/17/bin/pg_dump ]; then
+            if [ ! -x /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh ]; then
+              sudo apt-get install -y -qq --no-install-recommends postgresql-common
+            fi
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+            sudo apt-get install -y -qq --no-install-recommends postgresql-client-17 >/dev/null
+          fi
+          sudo apt-get install -y -qq --no-install-recommends age >/dev/null
+          echo /usr/lib/postgresql/17/bin >>"$GITHUB_PATH"
+          /usr/lib/postgresql/17/bin/pg_dump --version
+          age --version
+
+      - name: Validate age recipients
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$BACKUP_AGE_RECIPIENTS" >"$RUNNER_TEMP/recipients.txt"
+          if ! age -R "$RUNNER_TEMP/recipients.txt" -o /dev/null </dev/null; then
+            echo "::error::BACKUP_AGE_RECIPIENTS geçerli age açık anahtarları içermiyor (satır başına bir 'age1...')."
+            exit 1
+          fi
+          echo "Alıcı sayısı: $(grep -c '^[[:space:]]*age1' "$RUNNER_TEMP/recipients.txt" || true)"
+
+      - name: Dump database from a single snapshot and verify
+        id: dump
+        continue-on-error: true
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: bash scripts/backup/dump.sh "$RUNNER_TEMP/backup"
+
+      # Supabase CLI yalnız geri yükleme denemesi için; kurulamazsa döküm yine de saklanır.
+      - uses: supabase/setup-cli@v1
+        id: cli
+        if: steps.dump.outcome == 'success' && (github.event_name == 'schedule' || inputs.restore_check)
+        continue-on-error: true
+        with:
+          version: 2.109.1
+
+      - name: Restore into a throwaway local Supabase and compare
+        id: restore
+        if: steps.cli.outcome == 'success'
+        continue-on-error: true
+        run: bash scripts/backup/restore-check.sh "$RUNNER_TEMP/backup"
+
+      - name: Encrypt with age
+        id: encrypt
+        if: always() && steps.plan.outcome == 'success'
+        env:
+          NAME: ${{ steps.plan.outputs.name }}
+          DUMP_OUTCOME: ${{ steps.dump.outcome }}
+          RESTORE_OUTCOME: ${{ steps.restore.outcome }}
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/backup"
+          if [ ! -s "$src/schema.sql" ] || [ ! -s "$src/data.sql" ]; then
+            echo "Şifrelenecek döküm yok."
+            exit 0
+          fi
+          # Doğrulaması geçmeyen döküm de saklanır (eski yedekler silinmez), ama adı bunu söyler.
+          if [ "$DUMP_OUTCOME" != "success" ] || [ "$RESTORE_OUTCOME" = "failure" ]; then
+            NAME="$NAME-UNVERIFIED"
+          fi
+          mkdir -p "$RUNNER_TEMP/upload"
+          file="$RUNNER_TEMP/upload/$NAME.tar.gz.age"
+          tar -C "$src" -cf - . | gzip -9 | age -R "$RUNNER_TEMP/recipients.txt" -o "$file"
+          rm -rf "$src"
+          bytes="$(stat -c %s "$file")"
+          sha="$(sha256sum "$file" | cut -d' ' -f1)"
+          if [ "$bytes" -gt $((100 * 1024 * 1024)) ]; then
+            echo "::warning::Şifreli yedek $((bytes / 1024 / 1024)) MB. Ücretsiz plandaki 500 MB artifact alanı için saklama sürelerini gözden geçirin."
+          fi
+          {
+            echo "### Şifreli yedek"
+            echo "- Artifact: \`$NAME\`"
+            echo "- Boyut: $((bytes / 1024)) KB"
+            echo "- SHA-256: \`$sha\`"
+          } >>"$GITHUB_STEP_SUMMARY"
+          {
+            echo "file=$file"
+            echo "name=$NAME"
+          } >>"$GITHUB_OUTPUT"
+
+      - name: Upload encrypted backup
+        id: upload
+        if: always() && steps.encrypt.outputs.file != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.encrypt.outputs.name }}
+          path: ${{ steps.encrypt.outputs.file }}
+          retention-days: ${{ steps.plan.outputs.retention_days }}
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Fail the run when any backup step failed
+        id: gate
+        if: always()
+        env:
+          PLAN: ${{ steps.plan.outcome }}
+          DUMP: ${{ steps.dump.outcome }}
+          CLI: ${{ steps.cli.outcome }}
+          RESTORE: ${{ steps.restore.outcome }}
+          ENCRYPT: ${{ steps.encrypt.outcome }}
+          FILE: ${{ steps.encrypt.outputs.file }}
+          UPLOAD: ${{ steps.upload.outcome }}
+        run: |
+          failed=0
+          [ "$PLAN" = "success" ] || { echo "::error::Yapılandırma başarısız."; failed=1; }
+          [ "$DUMP" = "success" ] || { echo "::error::Döküm ya da döküm doğrulaması başarısız ($DUMP)."; failed=1; }
+          [ "$CLI" != "failure" ] || { echo "::error::Supabase CLI kurulamadı; geri yükleme denenmedi."; failed=1; }
+          [ "$RESTORE" != "failure" ] || { echo "::error::Geri yükleme denemesi başarısız."; failed=1; }
+          { [ "$ENCRYPT" = "success" ] && [ -n "$FILE" ]; } || { echo "::error::Şifreli yedek üretilemedi."; failed=1; }
+          [ "$UPLOAD" = "success" ] || { echo "::error::Yedek yüklenemedi ($UPLOAD)."; failed=1; }
+          exit "$failed"
+
+      - name: Heartbeat (optional)
+        if: always()
+        env:
+          HEARTBEAT_URL: ${{ secrets.BACKUP_HEARTBEAT_URL }}
+          GATE: ${{ steps.gate.outcome }}
+        run: |
+          [ -n "$HEARTBEAT_URL" ] || exit 0
+          url="$HEARTBEAT_URL"
+          if [ "$GATE" != "success" ]; then url="$HEARTBEAT_URL/fail"; fi
+          curl -fsS -m 10 --retry 3 -o /dev/null "$url" || echo "::warning::Heartbeat gönderilemedi."
