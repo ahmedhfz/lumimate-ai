@@ -1,10 +1,19 @@
 "use client";
 
 import { useRef, useState } from "react";
+import type { MealFatLevel } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
-import { Sheet } from "@/components/ui/glass";
+import { SegmentedControl, Sheet } from "@/components/ui/glass";
 import type { ReferenceOption } from "@/lib/ai/nutrition/grounding";
-import { countLabel, itemTotals, parseGrams, type ComposeDuplicate, type ComposeItem } from "@/lib/features/nutrition/meal-compose";
+import { FAT_LEVEL_LABELS, FAT_LEVELS, fatShiftLabel } from "@/lib/features/nutrition/fat-level";
+import {
+  countLabel,
+  itemFatShift,
+  itemTotals,
+  parseGrams,
+  type ComposeDuplicate,
+  type ComposeItem,
+} from "@/lib/features/nutrition/meal-compose";
 import { formatInteger } from "@/lib/features/nutrition/view-model";
 import { cn } from "@/lib/utils";
 import { FoodName } from "./MealAddSteps";
@@ -34,7 +43,59 @@ type MealComposeListProps = {
   onKeepApart?: (key: string) => void;
   /** Liste tam ekran kameranın içindeyse "Bunu mu demek istedin?" paneli kameranın üstünde açılır. */
   elevated?: boolean;
+  /**
+   * Yağ sorusu: verilirse yağ sorulan kalemin (`item.fat`) altında "Yağ: Az · Normal · Bol" seçimi çıkar. Seçim kalemin
+   * kalorisini ve yağını hemen değiştirir; dokunulmazsa normal kalır.
+   */
+  onFatLevel?: (key: string, level: MealFatLevel) => void;
+  /** "Yiyecek ekle" düğmesinin metni (tarifte "Malzeme ekle"). */
+  addMoreLabel?: string;
+  /** Liste altında "Yiyecek ekle" düğmesi (tarifin yağ listesinde yok). */
+  showAddMore?: boolean;
+  /**
+   * Kendi birimiyle eklenen tarif kaleminin miktar kutusu ("1,5" kepçe): yazı `gramsText`te tutulur, sayıya çevirmek
+   * çağırana aittir.
+   */
+  onPortionText?: (key: string, text: string) => void;
 };
+
+const FAT_OPTIONS = FAT_LEVELS.map((level) => ({ value: level, label: FAT_LEVEL_LABELS[level] }));
+
+/**
+ * Kalemin yağ sorusu: solda "Yağ" ve seçimin farkı ("+12 g yağ · +108 kcal"; seviye kullanıcının bu yemekteki son
+ * seçiminden geldiyse "son seçimin"), sağda üç seçenek. Seçili seçenek kalkık nötr yüzeydir (renk anlamı taşımaz).
+ */
+function FatLevelRow({ item, onChange }: { item: ComposeItem; onChange: (level: MealFatLevel) => void }) {
+  if (!item.fat) return null;
+  const shift = fatShiftLabel(itemFatShift(item));
+  const detail = [item.fat.remembered ? "son seçimin" : "", shift].filter(Boolean).join(" · ");
+  return (
+    <div className={styles.composeFat}>
+      <div className="flex items-center gap-3">
+        <span className="min-w-0 flex-1 text-lm-footnote font-medium text-lm-ink">Yağ</span>
+        <SegmentedControl
+          label={`${item.name} yağı`}
+          options={FAT_OPTIONS}
+          value={item.fat.level}
+          onChange={onChange}
+          // "Normal" 15 px'te ~64 px: üç eşit parça kırpılmadan sığar (360 px altı ekranda kenar boşlukları daralır).
+          className="w-[216px] flex-none max-[359px]:w-[200px]"
+        />
+      </div>
+      {/* Seçimin farkı seçimin altında tek satır; dar ekranda yalnız "·"dan sonra kırılır. */}
+      {detail ? (
+        <p className="mt-1 text-right text-lm-caption font-medium text-lm-ink2" aria-live="polite">
+          {detail.split(" · ").map((part, index, parts) => (
+            <span key={part}>
+              <span className="whitespace-nowrap">{index < parts.length - 1 ? `${part} ·` : part}</span>
+              {index < parts.length - 1 ? " " : ""}
+            </span>
+          ))}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 export function MealComposeList({
   items,
@@ -49,6 +110,10 @@ export function MealComposeList({
   onMerge,
   onKeepApart,
   elevated = false,
+  onFatLevel,
+  addMoreLabel = "Yiyecek ekle",
+  showAddMore = true,
+  onPortionText,
 }: MealComposeListProps) {
   // Panel kapanış geçişinde de son kalemi gösterir (liste boşalıp zıplamasın).
   const [altItem, setAltItem] = useState<ComposeItem | null>(null);
@@ -75,11 +140,16 @@ export function MealComposeList({
     <>
       <ul ref={listRef} className={cn("m-0 flex list-none flex-col p-0", styles.composeList)}>
         {items.map((item, index) => {
-          const text = gramsText[item.key] ?? (item.grams === null ? "" : String(item.grams));
+          const portion = item.portion;
+          const text =
+            gramsText[item.key] ??
+            (portion ? portion.count.toLocaleString("tr-TR", { maximumFractionDigits: 2 }) : item.grams === null ? "" : String(item.grams));
           const totals = itemTotals(item);
           const count = countLabel(item);
           const estimated = item.estimated || item.gramsEstimated;
-          const sub = [item.per100 ? count : "", mealLabel?.(item) ?? "", estimated ? "tahmini" : ""].filter(Boolean).join(" · ");
+          // Tarif porsiyonunun gramı biliniyorsa alt satırda (miktar kutusu kendi birimini yazar).
+          const portionGrams = portion?.gramsPerUnit && portion.count > 0 ? `${formatInteger(portion.gramsPerUnit * portion.count)} g` : "";
+          const sub = [item.per100 ? count : portionGrams, mealLabel?.(item) ?? "", estimated ? "tahmini" : ""].filter(Boolean).join(" · ");
           const hasAlternatives = item.alternatives.length > 1;
           const inputId = `meal-compose-grams-${item.key}`;
           const duplicate = duplicateOf.get(item.key);
@@ -120,7 +190,28 @@ export function MealComposeList({
                   <p className={`mt-[2px] text-lm-caption font-medium ${estimated ? "text-lm-warn-text" : "text-lm-ink2"}`}>{sub}</p>
                 ) : null}
               </div>
-              {item.per100 ? (
+              {portion && onPortionText ? (
+                <label
+                  htmlFor={inputId}
+                  className={cn(
+                    "flex h-[42px] min-w-[86px] items-center gap-[4px] rounded-[12px] border border-[var(--line)] bg-[var(--tint)] px-[10px] transition-[border-color,box-shadow] duration-200 focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.14)]",
+                    styles.composeGrams,
+                  )}
+                >
+                  <span className="sr-only">{`${item.name} miktarı (${portion.unit})`}</span>
+                  <input
+                    id={inputId}
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={text}
+                    onChange={(event) => onPortionText(item.key, event.target.value)}
+                    aria-invalid={portion.count <= 0 || undefined}
+                    className="w-[34px] min-w-0 bg-transparent text-right text-lm-input font-semibold text-lm-ink outline-none focus-visible:outline-none"
+                  />
+                  <span className="flex-none text-lm-caption font-medium text-lm-ink2">{portion.unit}</span>
+                </label>
+              ) : item.per100 ? (
                 <label
                   htmlFor={inputId}
                   className={cn(
@@ -157,6 +248,7 @@ export function MealComposeList({
               >
                 <SolarIcon name="close" size={16} />
               </button>
+              {item.fat && onFatLevel ? <FatLevelRow item={item} onChange={(level) => onFatLevel(item.key, level)} /> : null}
               {duplicate && (onMerge || onKeepApart) ? (
                 <div className={cn("flex flex-wrap items-center gap-x-1", styles.composeNote)}>
                   <span className="mr-auto flex items-center gap-[6px] text-lm-footnote font-medium text-lm-warn-text">
@@ -189,15 +281,17 @@ export function MealComposeList({
         })}
       </ul>
 
-      <button
-        ref={addMoreRef}
-        type="button"
-        onClick={onAddMore}
-        className="lm-btn2 glass-tint lm-hv mt-2 w-full gap-[6px] text-lm-pri-text"
-      >
-        <SolarIcon name="add" size={16} />
-        Yiyecek ekle
-      </button>
+      {showAddMore ? (
+        <button
+          ref={addMoreRef}
+          type="button"
+          onClick={onAddMore}
+          className="lm-btn2 glass-tint lm-hv mt-2 w-full gap-[6px] text-lm-pri-text"
+        >
+          <SolarIcon name="add" size={16} />
+          {addMoreLabel}
+        </button>
+      ) : null}
 
       <Sheet open={altOpen} onClose={() => setAltOpen(false)} title="Bunu mu demek istedin?" elevated={elevated}>
         <ul className="m-0 flex list-none flex-col p-0">

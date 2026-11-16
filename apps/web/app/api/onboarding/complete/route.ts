@@ -8,8 +8,12 @@ import {
   type OnboardingDraft,
   type OnboardingPreview,
 } from "@lumimate/shared";
+import { rejectCrossOriginRequest } from "@/lib/security/same-origin";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/supabase/session-user";
+
+// Girişten sonra tarayıcıdaki onboarding taslağını kaydeder. Çerezli oturumla yazar: gövde ve oturumdan sonra, RPC'den
+// önce aynı köken istenir (yoksa 403; istemci taslağı silmez, sonraki açılışta yeniden dener).
 
 function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
@@ -96,6 +100,9 @@ export async function POST(request: Request) {
   if (userError || !user) {
     return errorResponse("Oturum bulunamadı.", 401);
   }
+
+  const crossOrigin = rejectCrossOriginRequest(request);
+  if (crossOrigin) return crossOrigin;
 
   const { data, error } = await supabase.rpc("complete_onboarding", {
     p_draft_id: draft.draftId,

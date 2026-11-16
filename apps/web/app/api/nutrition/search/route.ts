@@ -10,7 +10,10 @@ import { getSessionUser } from "@/lib/supabase/session-user";
 const MAX_LIBRARY_ROWS = 200;
 
 export async function GET(request: Request) {
-  const query = normalizeSearchQuery(new URL(request.url).searchParams.get("q"));
+  const params = new URL(request.url).searchParams;
+  const query = normalizeSearchQuery(params.get("q"));
+  // Tarif malzemesi araması (`raw=1`): malzeme pişmeden tartılır, referansta çiğ hâl öne geçer.
+  const preferRaw = params.get("raw") === "1";
 
   if (!query) {
     return NextResponse.json({ error: "Arama metni 1-60 karakter olmalı." }, { status: 400 });
@@ -26,7 +29,7 @@ export async function GET(request: Request) {
   // Kütüphane küçüktür (kişisel); Türkçe katlamalı eşleşme için satırlar sunucuda süzülür.
   const { data, error } = await supabase
     .from("foods")
-    .select("id, name, aliases, serving_description, serving_grams, kcal, protein_g, carbs_g, fat_g")
+    .select("id, name, aliases, serving_description, serving_grams, kcal, protein_g, carbs_g, fat_g, source, recipe_unit")
     .eq("user_id", user.id)
     .order("updated_at", { ascending: false })
     .limit(MAX_LIBRARY_ROWS);
@@ -36,5 +39,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Kütüphane okunamadı. Tekrar dene." }, { status: 500 });
   }
 
-  return NextResponse.json(searchFoods(query, data ?? [], getReferenceIndex()));
+  return NextResponse.json(searchFoods(query, data ?? [], getReferenceIndex(), { preferRaw }));
 }

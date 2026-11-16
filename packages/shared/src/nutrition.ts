@@ -7,6 +7,8 @@ export const NUTRITION_SEXES = ["female", "male"] as const;
 export const NUTRITION_ACTIVITY_LEVELS = ["sedentary", "light", "moderate", "active", "very_active"] as const;
 export const NUTRITION_GOALS = ["lose", "maintain", "gain"] as const;
 export const MEAL_ENTRY_SOURCES = ["ai", "manual", "barcode", "library"] as const;
+/** Öğün ayrıştırmasından sonra sorulan "yağ: az / normal / bol" seçimi (20261116110000_add_home_recipes_and_saved_meals). */
+export const MEAL_FAT_LEVELS = ["less", "normal", "more"] as const;
 
 export const DEFAULT_WATER_ML_TARGET = 2000;
 
@@ -15,6 +17,7 @@ export type NutritionSex = (typeof NUTRITION_SEXES)[number];
 export type NutritionActivityLevel = (typeof NUTRITION_ACTIVITY_LEVELS)[number];
 export type NutritionGoal = (typeof NUTRITION_GOALS)[number];
 export type MealEntrySource = (typeof MEAL_ENTRY_SOURCES)[number];
+export type MealFatLevel = (typeof MEAL_FAT_LEVELS)[number];
 
 type PublicTables = Database["public"]["Tables"];
 export type NutritionProfileRow = PublicTables["nutrition_profiles"]["Row"];
@@ -34,6 +37,8 @@ export type MealEntryInput = {
   fat_g?: number | null;
   food_id?: string | null;
   source: MealEntrySource;
+  /** Yağ sorusu sorulan kalemde seçilen düzey (değerler zaten uygulanmış gelir); sorulmayan kalemde yok ya da null. */
+  fat_level?: MealFatLevel | null;
 };
 
 export type NutritionMacroTotals = {

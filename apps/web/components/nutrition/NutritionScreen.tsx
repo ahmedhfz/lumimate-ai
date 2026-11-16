@@ -20,6 +20,8 @@ import {
   upsertWeightLog,
   type NutritionProfileValues,
 } from "@/lib/features/nutrition/services/client";
+import { savedItemsFromEntries } from "@/lib/features/nutrition/saved-meals";
+import { deleteSavedMeal, saveSavedMeal } from "@/lib/features/nutrition/services/saved-meals";
 import { NUTRITION_WEEK_ERROR, useNutritionDay } from "@/lib/features/nutrition/use-nutrition-day";
 import { useNutritionWeek } from "@/lib/features/nutrition/use-nutrition-week";
 import {
@@ -459,6 +461,27 @@ export function NutritionScreen() {
     showToast({ text, kind: "done" });
   };
 
+  // Öğün detayındaki "Öğünü kaydet": bütün kalemler adlandırılmış kayıtlı öğün olur ("Öğün ekle"de tek dokunuş). "Geri
+  // al" kaydı siler.
+  const saveMealAsFavorite = async (name: string, entries: MealEntry[]) => {
+    // Günün kayıtları değişmez: yeniden okuma gerekmez.
+    const result = await runMutation((supabase) => saveSavedMeal(supabase, { id: null, name, items: savedItemsFromEntries(entries) }), {
+      reload: false,
+    });
+    if (result.ok) {
+      const saved = result.data;
+      showToast({
+        text: `“${saved.name}” kayıtlı öğünlere eklendi`,
+        kind: "done",
+        onUndo: () =>
+          void runMutation((supabase) => deleteSavedMeal(supabase, saved.id), { reload: false }).then((undone) => {
+            if (!undone.ok) showToast({ text: undone.error, kind: "info" });
+          }),
+      });
+    }
+    return result;
+  };
+
   // Öğün detayındaki "Bugüne tekrar ekle": geçmiş günün öğünü aynı değerlerle bugüne yazılır (seçili gün değişmez).
   const repeatToToday = async (entries: MealEntry[]) => {
     const items = entries.map(entryToMealInput);
@@ -707,6 +730,7 @@ export function NutritionScreen() {
         onUpdate={updateEntry}
         onDelete={deleteEntry}
         onRepeatToday={repeatToToday}
+        onSaveMeal={saveMealAsFavorite}
       />
       <GoalsSheet
         open={goalsOpen}

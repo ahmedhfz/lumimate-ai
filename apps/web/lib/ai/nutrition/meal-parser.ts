@@ -21,7 +21,8 @@ import { MAX_MEAL_ITEMS, MEAL_ITEM_LIMITS } from "./limits.ts";
 
 export { MAX_MEAL_ITEMS, MAX_MEAL_TEXT_LENGTH, MEAL_ITEM_LIMITS } from "./limits.ts";
 
-export const NUTRITION_MEAL_PROMPT_VERSION = "nutrition-meal-v2";
+// v3 (2026-11-16): kalemlere added_fat_g (değere katılan pişirme/sos yağı) eklendi; yağ sorusu bununla seçilir.
+export const NUTRITION_MEAL_PROMPT_VERSION = "nutrition-meal-v3";
 export const MAX_NOTES_LENGTH = 500;
 
 export type MealParseItem = {
@@ -38,6 +39,12 @@ export type MealParseItem = {
   library_food_id: string | null;
   /** USDA FoodData Central üslubunda İngilizce tarif; sunucu bununla besin referansında eşleşme arar. */
   usda_query: string | null;
+  /**
+   * Değere katılan pişirme yağı, tereyağı ya da sos yağının gramı ("normal" kullanımla). Yalnız yağın sonucu belirgin
+   * değiştirdiği kalemde dolu; onay kartı yağ sorusunu (az / normal / bol) buna göre sorar. Her zaman fat_g'den küçük ya
+   * da eşittir. Bu alanı taşımayan eski çıktılarda null.
+   */
+  added_fat_g: number | null;
 };
 
 export type MealParseResult = {
@@ -79,6 +86,13 @@ export type MealParseInput = {
   signal?: AbortSignal;
 };
 
+/**
+ * added_fat_g kuralı (öğün ve tabak istemlerinde ortak). Yağ sorusu yalnız bu alan dolu kalemde çıkar: seçici olması
+ * gerekir (her kalemde soru sürtünmedir; takip soruları genelde doğruluğu artırmaz, yağda artırır).
+ */
+export const ADDED_FAT_RULE =
+  "added_fat_g: kcal ve fat_g değerine kattığın pişirme yağı, tereyağı ya da sos/salata yağının gramıdır (Türkiye'deki tipik, normal kullanımla). Yalnız yağ miktarı pişirene göre sonucu belirgin değiştiren kalemde doldur: kızartma, kavurma, sote, zeytinyağlı sebze ve sulu ev yemekleri, yağlı pilav ve makarna, börek ve hamur işi, yağda yumurta ve menemen, yağlı ya da soslu salata. Yağ ya da sos ayrı kalem olarak yazıldıysa, kalem paketli ürün, içecek, meyve, çiğ sebze, ekmek, yoğurt, peynir ya da haşlanmış veya yağsız ızgara yiyecekse ve yağ 5 g'ın altındaysa null. Değer fat_g'den büyük olamaz.";
+
 export const MEAL_PARSE_SYSTEM_PROMPT = `Sen LumiMate AI'ın öğün ayrıştırıcısısın. Kullanıcının serbest metnini (Türkçe, klavye diktesinden gelebilir, yazım hataları olabilir) yenen yiyecek ve içecek kalemlerine ayırırsın.
 Kayıt yapmazsın; çıktın kullanıcıya onay kartı olarak gösterilir, kullanıcı düzeltip kendisi ekler.
 
@@ -105,6 +119,7 @@ Değer kuralı:
 - grams kalemin toplam gramıdır (içeceklerde ml'yi gram say). Kullanıcı miktar söylemediyse ve kalem USER_PORTIONS'ta aynı ya da çok yakın adla varsa onun gramını kullan; adet söylediyse adeti birim gramıyla çarp. Kullanıcının söylediği gram ya da ölçü her zaman önceliklidir. USER_PORTIONS'ta yoksa ve kullanıcı gram söylemediyse Türkiye'deki tipik ölçülerle tahmin et (ör. 1 yumurta 50 g, 1 dilim ekmek 25 g, 1 kase çorba 250 g, 1 su bardağı 200 ml, 1 porsiyon pilav 150 g). Yalnız hiç kestirilemiyorsa null.
 - usda_query: kalemin USDA FoodData Central (SR Legacy / FNDDS) adlandırma üslubunda İngilizce tarifi. Baş sözcük önce, nitelikler virgülle; hal ve pişirme yöntemi kullanıcının dediği gibi. Örnekler: "Egg, whole, cooked, hard-boiled", "Rice, white, long-grain, regular, raw" (çiğ pirinç), "Rice, white, cooked, made with butter" (tereyağlı pilav), "Bulgur, cooked", "Chicken, breast, meat only, cooked, grilled", "Soup, lentil", "Cheese, feta", "Bread, white", "Tea, black, brewed". Kütüphane eşleşmesinde veya USDA'da karşılığı olmayan yöresel bir yemekte null. USDA'daki benzeri Türk tarifinden belirgin farklı oranlarda yapılıyorsa da null ver ve kcal'i Türk tarifine göre hesapla (ör. menemen domates ve biber ağırlıklıdır, USDA'daki "scrambled egg with tomatoes" yumurta ağırlıklıdır).
 - confidence 0 ile 1 arasıdır: kütüphane eşleşmesi veya net miktar yüksek, belirsiz porsiyon veya tarif düşük.
+- ${ADDED_FAT_RULE} Kalem FOOD_LIBRARY eşleşmesiyse de null.
 - Belirsizlikte makul varsayım yap, kalemi çıkar ve notes alanında varsayımı veya tek kısa netleştirme sorusunu yaz. Notes yoksa null.
 
 Sınırlar:
@@ -132,6 +147,7 @@ export const MEAL_PARSE_SCHEMA = {
           confidence: { type: "number" },
           library_food_id: NULLABLE_STRING_SCHEMA,
           usda_query: NULLABLE_STRING_SCHEMA,
+          added_fat_g: NULLABLE_NUMBER_SCHEMA,
         },
         required: [
           "meal",
@@ -146,6 +162,7 @@ export const MEAL_PARSE_SCHEMA = {
           "confidence",
           "library_food_id",
           "usda_query",
+          "added_fat_g",
         ],
         additionalProperties: false,
       },
@@ -233,6 +250,7 @@ function validateMealItem(value: unknown, path: string, libraryIds: ReadonlySet<
     MEAL_ITEM_LIMITS.nameLength,
   );
   if (!usdaQuery.ok) return usdaQuery;
+  const addedFat = readAddedFat(value.added_fat_g, fat.value);
 
   return {
     ok: true,
@@ -250,8 +268,19 @@ function validateMealItem(value: unknown, path: string, libraryIds: ReadonlySet<
       // Kütüphanede olmayan id model uydurmasıdır; kalem korunur, bağlantı düşer.
       library_food_id: libraryFoodId.value !== null && libraryIds.has(libraryFoodId.value) ? libraryFoodId.value : null,
       usda_query: usdaQuery.value,
+      added_fat_g: addedFat,
     },
   };
+}
+
+/**
+ * added_fat_g yalnız yağ sorusunun ipucudur: eksik (alanı taşımayan eski çıktı), sayı olmayan ya da sınır dışı değer
+ * kalemi düşürmez, null olur. Değer kalemin yağından büyük olamaz (kırpılır) ve 0,1 g'a yuvarlanır.
+ */
+function readAddedFat(value: unknown, fatG: number): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > MEAL_ITEM_LIMITS.maxMacroGrams) return null;
+  const clamped = Math.round(Math.min(value, fatG) * 10) / 10;
+  return clamped > 0 ? clamped : null;
 }
 
 export function validateMealParseOutput(value: unknown, libraryIds: ReadonlySet<string> = new Set()): ValidationResult<MealParseResult> {

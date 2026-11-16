@@ -169,6 +169,8 @@ Web araması (bekleyen, hosted'a UYGULANMADI):
 
 - Geriye uyumlu: yalnız kolon ve RPC ekler, mevcut RPC'leri değiştirmez. Bayrak kapalıyken yeni kod bu migration'a hiç dokunmaz; bayrak açıkken migration yoksa arama kapalı kalır. Yine de bayrak açılmadan ÖNCE uygulanır; sıra dosya adı sırasıdır (aynı gün açılan diğer dalların `20261113…` migration'larından sonra).
 
+Takvim adresi (görevlerin iCalendar beslemesi, `CALENDAR_FEED.md`): `20261116120000_add_calendar_feeds` hosted'a henüz uygulanmadı (2026-11-16; yalnız yerel izole Supabase'de `db reset`, `db lint` ve pgTAP ile denendi). Yeni env yok. Merge'den önce uygulanır; migration'sız yayında Ayarlar'daki "Takvim adresi" satırı "durumu okunamadı" der ve adres oluşturulamaz, başka bir akış etkilenmez.
+
 ### Bildirimler (hosted kurulum)
 
 Migration `pg_cron` (pg_catalog), `pg_net` (extensions) ve `supabase_vault` uzantılarını `if not exists` ile açar ve üç cron işi kurar: `lumimate-push-tick` (her dakika), `lumimate-recurring-tasks` (21:05 UTC = 00:05 İstanbul, `generate_recurring_tasks_for_all_users(7)`), `lumimate-push-cleanup` (00:20 UTC). Vault'a sır yazmaz; sırlar yokken tick hiçbir istek atmaz. Gönderimi açmak için iki Vault sırrı gerekir (değerler yazılmaz):

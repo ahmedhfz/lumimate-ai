@@ -268,6 +268,7 @@ test("validateMealParseOutput geçerli çıktıyı DB hassasiyetine yuvarlar", (
         confidence: 0.85,
         library_food_id: null,
         usda_query: "Pizza, Turkish style",
+        added_fat_g: null,
       },
     ],
     notes: "Porsiyon varsayıldı.",
@@ -816,7 +817,7 @@ test("buildPlateParseRequest görseli ve yerel saati öğün şemasıyla gönder
   }).messages[0].content;
   assert.ok(withPortions.text.includes(`USER_PORTIONS: ${JSON.stringify(portions)}`));
   assert.match(PLATE_PARSE_SYSTEM_PROMPT, /fotoğraftaki miktar belirgin farklı görünmüyorsa onun gramını temel al/);
-  assert.equal(NUTRITION_PLATE_PROMPT_VERSION, "nutrition-plate-v1");
+  assert.equal(NUTRITION_PLATE_PROMPT_VERSION, "nutrition-plate-v2");
 });
 
 test("parsePlatePhoto kütüphane bağlamı olmadan doğrular, uydurma kütüphane id'sini düşürür", async () => {
@@ -830,4 +831,34 @@ test("parsePlatePhoto kütüphane bağlamı olmadan doğrular, uydurma kütüpha
   assert.equal(outcome.status, "ok");
   assert.equal(outcome.data.items[0].library_food_id, null);
   assert.equal(client.calls.length, 1);
+});
+
+test("added_fat_g şemada zorunlu, iki istemde de aynı seçici kuralla anlatılır", () => {
+  const item = MEAL_PARSE_SCHEMA.properties.items.items;
+  assert.ok(item.required.includes("added_fat_g"));
+  assert.deepEqual(item.properties.added_fat_g, { anyOf: [{ type: "number" }, { type: "null" }] });
+  for (const prompt of [MEAL_PARSE_SYSTEM_PROMPT, PLATE_PARSE_SYSTEM_PROMPT]) {
+    assert.match(prompt, /added_fat_g: kcal ve fat_g değerine kattığın pişirme yağı/);
+    assert.match(prompt, /kızartma, kavurma, sote, zeytinyağlı/);
+    assert.match(prompt, /Yağ ya da sos ayrı kalem olarak yazıldıysa/);
+  }
+  assert.match(MEAL_PARSE_SYSTEM_PROMPT, /Kalem FOOD_LIBRARY eşleşmesiyse de null/);
+});
+
+test("validateMealParseOutput added_fat_g'yi kalemin yağına kırpar; eksik ya da bozuk değer kalemi düşürmez", () => {
+  const read = (overrides) => {
+    const result = validateMealParseOutput({ items: [mealItem(overrides)], notes: null });
+    assert.equal(result.ok, true);
+    return result.value.items[0].added_fat_g;
+  };
+
+  assert.equal(read({ added_fat_g: 9.04 }), 9);
+  assert.equal(read({ added_fat_g: 40 }), 18, "fat_g'den büyük olamaz");
+  assert.equal(read({ added_fat_g: null }), null);
+  assert.equal(read({}), null, "alanı taşımayan eski çıktı");
+  assert.equal(read({ added_fat_g: "çok" }), null);
+  assert.equal(read({ added_fat_g: -3 }), null);
+  assert.equal(read({ added_fat_g: 0 }), null);
+  assert.equal(read({ added_fat_g: 5000 }), null);
+  assert.equal(read({ fat_g: 0, added_fat_g: 4 }), null, "yağsız kalemde soru yok");
 });

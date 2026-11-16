@@ -12,7 +12,7 @@ import {
   useState,
 } from "react";
 import { isTaskDateKey, type DataResult, type MutationResult } from "@lumimate/shared";
-import { getMonthGridRange } from "@/lib/features/date/range";
+import { getTaskListRange } from "@/lib/features/date/range";
 import { taskFailureMessage, taskFailureToastText, type TaskAction } from "@/lib/features/tasks/feedback";
 import {
   createTaskMutationController,
@@ -95,7 +95,14 @@ type TodaySnapshot = {
 
 export type SaveTaskOptions = {
   /** Hata bildiriminin dili; verilmezse görev kimliğine göre "create" ya da "update". */
-  intent?: Extract<TaskAction, "create" | "update" | "postpone">;
+  intent?: Extract<TaskAction, "create" | "update" | "postpone" | "move">;
+};
+
+/** Sessiz silmenin (dropTask) tutamacı: silinen görevin silmeden önceki hâli ve sunucu sonucu. */
+export type TaskDrop = {
+  /** Görev listede yoksa ya da internet yoksa null (istek gitmez). */
+  task: AppTask | null;
+  settled: Promise<MutationResult<void>>;
 };
 
 type DashboardTasksApi = TaskDataState & {
@@ -107,6 +114,11 @@ type DashboardTasksApi = TaskDataState & {
   todayRangeTasks: AppTask[];
   /** todayRangeTasks durumu; yalnız "ready" iken bugüne dair sonuç çıkarılır. */
   todayRangeStatus: DataStatus;
+  /**
+   * todayRangeTasks'ın kapsadığı tarih aralığı (henüz yoksa null). Bugün'ün "Dünden kalanlar"ı yalnız aralık bugünden
+   * önceki pencereyi tamamen kapsıyorsa gösterilir (eksik liste "kalan yok" sanılmaz).
+   */
+  todayRange: TaskQueryRange | null;
   reload: (options?: { showLoading?: boolean; range?: TaskQueryRange }) => Promise<void>;
   ensureRange: (range: TaskQueryRange) => void;
   /**
@@ -129,6 +141,14 @@ type DashboardTasksApi = TaskDataState & {
   deleteTask: (taskId: string) => Promise<MutationResult<void>>;
   /** `deletedTask`'ı iyimser geri yükler (görev listeye hemen döner); hatada yeniden kalkar. */
   undoDeleteTask: () => Promise<MutationResult<void>>;
+  /**
+   * Sessiz silme (Bugün'deki "Bırak"): `deleteTask` gibi iyimserdir ama `deletedTask` dolmaz, genel "Görev silindi"
+   * toast'ı çıkmaz. Çağıran birden çok görevi tek "Geri al"lı toast'la duyurur ve geri almayı `restoreTask` ile yapar.
+   * İnternet yoksa ya da görev listede değilse `task` null döner ve istek gitmez.
+   */
+  dropTask: (taskId: string) => TaskDrop;
+  /** Sessiz silinen görevi iyimser geri yükler (görev listeye hemen döner); hatada yeniden kalkar. */
+  restoreTask: (task: AppTask) => Promise<MutationResult<void>>;
   /** Verilirse yalnız o silme hâlâ güncelse temizler (eski toast'ın kapanışı yeni silmeyi silmez). */
   dismissDeletedTask: (task?: AppTask | null) => void;
   /** Bildirim gösterildi/kapandı; yalnız aynı kimlikteki bildirim temizlenir. */
@@ -165,8 +185,9 @@ const dashboardProfileReloadContext = createContext<(() => Promise<void>) | null
 const dashboardAnalyticsContext = createContext<DashboardAnalyticsApi | null>(null);
 
 function getDefaultTaskRange(todayKey: string = getTodayDateKey()): TaskQueryRange {
-  // Plan da aynı yardımcıyı kullanır: bugünün ayında Plan'ın aralığı bununla aynıdır (Plan'a geçişte istek atılmaz).
-  return getMonthGridRange(todayKey);
+  // Plan ve Gün Akışı da aynı yardımcıyı kullanır: bugünün ayında aralıkları bununla aynıdır (geçişte istek atılmaz).
+  // Aralık "Dünden kalanlar" penceresini (bugünden önceki 7 gün) her zaman kapsar.
+  return getTaskListRange(todayKey, todayKey);
 }
 
 function isSameRange(left: TaskQueryRange, right: TaskQueryRange) {
@@ -662,6 +683,33 @@ function useDashboardTasksController(): DashboardTasksApi {
     return { ok: false, error: taskFailureMessage("restore") };
   }, [getController, onlineBlock, state.deletedTask]);
 
+  const dropTask = useCallback(
+    (taskId: string): TaskDrop => {
+      if (onlineBlock()) return { task: null, settled: Promise.resolve({ ok: false, error: taskFailureMessage("delete") }) };
+      const { task, settled } = getController().remove(taskId);
+      return {
+        task,
+        settled: settled.then((result): MutationResult<void> => {
+          if (result.ok) return OK;
+          setState((current) => ({ ...current, error: result.error }));
+          return { ok: false, error: taskFailureMessage("delete") };
+        }),
+      };
+    },
+    [getController, onlineBlock],
+  );
+
+  const restoreDroppedTask = useCallback(
+    async (task: AppTask): Promise<MutationResult<void>> => {
+      if (onlineBlock()) return { ok: false, error: taskFailureMessage("restore") };
+      const result = await getController().restore(task).settled;
+      if (result.ok) return OK;
+      setState((current) => ({ ...current, error: result.error }));
+      return { ok: false, error: taskFailureMessage("restore") };
+    },
+    [getController, onlineBlock],
+  );
+
   const todayKey = getTodayDateKey();
   const coversToday = state.loadedRange !== null && rangeIncludes(state.loadedRange, todayKey);
   const snapshotCurrent = todaySnapshot !== null && rangeIncludes(todaySnapshot.range, todayKey);
@@ -671,6 +719,7 @@ function useDashboardTasksController(): DashboardTasksApi {
     : snapshotCurrent
       ? todaySnapshot.status
       : "incomplete";
+  const todayRange = coversToday ? state.loadedRange : snapshotCurrent ? todaySnapshot.range : null;
 
   // Bağlam değeri yalnız içeriği değişince yenilenir: profil/analitik güncellemesi görev tüketicilerini yeniden çizmez.
   return useMemo(
@@ -678,6 +727,7 @@ function useDashboardTasksController(): DashboardTasksApi {
       ...state,
       todayRangeTasks,
       todayRangeStatus,
+      todayRange,
       reload: loadTasks,
       ensureRange,
       saveTask,
@@ -685,6 +735,8 @@ function useDashboardTasksController(): DashboardTasksApi {
       deleteTask: removeTask,
       undoDeleteTask,
       dismissDeletedTask,
+      dropTask,
+      restoreTask: restoreDroppedTask,
       dismissTaskNotice,
       stopRecurrence,
       updateRecurrence,
@@ -694,6 +746,7 @@ function useDashboardTasksController(): DashboardTasksApi {
       state,
       todayRangeTasks,
       todayRangeStatus,
+      todayRange,
       loadTasks,
       ensureRange,
       saveTask,
@@ -701,6 +754,8 @@ function useDashboardTasksController(): DashboardTasksApi {
       removeTask,
       undoDeleteTask,
       dismissDeletedTask,
+      dropTask,
+      restoreDroppedTask,
       dismissTaskNotice,
       stopRecurrence,
       updateRecurrence,

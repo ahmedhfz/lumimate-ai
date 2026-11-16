@@ -188,6 +188,25 @@ test("kişisel API anahtarı (lm_…) hangi alanda geçerse geçsin Sentry'ye gi
   assert.equal(event.extra.note, "api/v1 rpc_failed 54000");
 });
 
+test("takvim adresinin belirteci (lmc_…) yolda, span'de ve işlem adında Sentry'ye gitmez", () => {
+  const token = `lmc_${"Zx9-_q".repeat(7)}W`;
+  const path = `/api/v1/calendar/${token}.ics`;
+  const event = sanitizeSentryEvent({
+    transaction: `GET ${path}`,
+    request: { method: "GET", url: `https://app.lumimateai.com${path}` },
+    contexts: { trace: { data: { "url.full": `https://app.lumimateai.com${path}`, "http.target": path, "url.path": path } } },
+    spans: [{ description: `GET ${path}`, data: { "http.route": "/api/v1/calendar/[feed]" } }],
+    breadcrumbs: [{ category: "fetch", data: { url: path } }],
+    extra: { note: "[api/v1/calendar] rpc_failed 54000" },
+  });
+  const serialized = JSON.stringify(event);
+
+  assert.equal(serialized.includes(token), false, "belirteç sızdı");
+  assert.equal(serialized.includes(token.slice(4)), false, "belirtecin gizli kısmı sızdı");
+  assert.equal(event.spans[0].data["http.route"], "/api/v1/calendar/[feed]");
+  assert.equal(event.extra.note, "[api/v1/calendar] rpc_failed 54000");
+});
+
 test("üç Sentry.init de transaction event'lerini temizler ve URL query toplamaz", () => {
   for (const file of ["instrumentation-client.ts", "sentry.server.config.ts", "sentry.edge.config.ts"]) {
     const source = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
