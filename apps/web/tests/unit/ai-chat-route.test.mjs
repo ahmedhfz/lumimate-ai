@@ -586,17 +586,56 @@ test("chat GET: yeniden yanıtlanan eski cevap gizlenir, bellek cevabı işaretl
   assert.equal(body.messages[3].memoryReply, undefined);
 });
 
+/** Sohbet listesi istekleri; `origin: null` Origin başlığı göndermez. */
+function threadsRequest(method, { body, threadId = THREAD_ID, origin = ORIGIN } = {}) {
+  const url = method === "DELETE" ? `http://localhost/api/ai/chat/threads?threadId=${threadId}` : "http://localhost/api/ai/chat/threads";
+  return threadsRoute[method](
+    new Request(url, {
+      method,
+      headers: origin ? { Origin: origin } : {},
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }),
+  );
+}
+
+test("threads POST/PATCH/DELETE: köken doğrulanamazsa 403 (başka site, Origin yok, 'null'); veritabanına gidilmez", async () => {
+  for (const origin of ["https://evil.example", "http://localhost:3000", null, "null"]) {
+    for (const [method, body] of [
+      ["POST", { date: "2026-11-02" }],
+      ["PATCH", { threadId: THREAD_ID, title: "Ad" }],
+      ["DELETE", undefined],
+    ]) {
+      const calls = fakeSupabase({ user: USER, tables: { ai_threads: () => ({ data: [{ id: THREAD_ID }], error: null }) } });
+      const response = await threadsRequest(method, { body, origin });
+      const label = `${method} ${origin}`;
+
+      assert.equal(response.status, 403, label);
+      assert.deepEqual(await response.json(), { error: "İstek kaynağı doğrulanamadı." }, label);
+      assert.equal(response.headers.get("cache-control"), "no-store", label);
+      assert.deepEqual(calls, [], label);
+    }
+  }
+
+  // Oturum denetimi önce gelir: oturumsuz başka site isteği 401 alır.
+  fakeSupabase({ user: null });
+  assert.equal((await threadsRequest("PATCH", { body: { threadId: THREAD_ID, title: "Ad" }, origin: "https://evil.example" })).status, 401);
+});
+
+test("threads POST: aynı kökenden eski davranış (boş sohbet açılır)", async () => {
+  const calls = fakeSupabase({ user: USER, tables: { ai_threads: () => ({ data: THREAD_ROW, error: null }) } });
+  const response = await threadsRequest("POST", { body: { date: "2026-11-02" } });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).thread.id, THREAD_ID);
+  const insert = calls.find((call) => call.table === "ai_threads" && call.ops.some(([op]) => op === "insert"));
+  assert.equal(insert.ops.find(([op]) => op === "insert")[1].user_id, USER.id);
+});
+
 test("threads: yeniden adlandırma ve silme sahiplik filtresiyle çalışır; geçersiz girdi 400, bulunamayan 404", async () => {
   let calls = fakeSupabase({
     user: USER,
     tables: { ai_threads: () => ({ data: { ...THREAD_ROW, title: "Haftalık plan" }, error: null }) },
   });
-  let response = await threadsRoute.PATCH(
-    new Request("http://localhost/api/ai/chat/threads", {
-      method: "PATCH",
-      body: JSON.stringify({ threadId: THREAD_ID, title: "  Haftalık\n plan  " }),
-    }),
-  );
+  let response = await threadsRequest("PATCH", { body: { threadId: THREAD_ID, title: "  Haftalık\n plan  " } });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).thread.title, "Haftalık plan");
   const update = calls.find((call) => call.table === "ai_threads");
@@ -610,30 +649,26 @@ test("threads: yeniden adlandırma ve silme sahiplik filtresiyle çalışır; ge
   );
 
   fakeSupabase({ user: USER });
-  response = await threadsRoute.PATCH(
-    new Request("http://localhost/api/ai/chat/threads", { method: "PATCH", body: JSON.stringify({ threadId: THREAD_ID, title: "  " }) }),
-  );
+  response = await threadsRequest("PATCH", { body: { threadId: THREAD_ID, title: "  " } });
   assert.equal(response.status, 400);
 
   fakeSupabase({ user: USER, tables: { ai_threads: () => ({ data: null, error: null }) } });
-  response = await threadsRoute.PATCH(
-    new Request("http://localhost/api/ai/chat/threads", { method: "PATCH", body: JSON.stringify({ threadId: THREAD_ID, title: "Ad" }) }),
-  );
+  response = await threadsRequest("PATCH", { body: { threadId: THREAD_ID, title: "Ad" } });
   assert.equal(response.status, 404);
 
   calls = fakeSupabase({ user: USER, tables: { ai_threads: () => ({ data: [{ id: THREAD_ID }], error: null }) } });
-  response = await threadsRoute.DELETE(new Request(`http://localhost/api/ai/chat/threads?threadId=${THREAD_ID}`, { method: "DELETE" }));
+  response = await threadsRequest("DELETE");
   assert.equal(response.status, 200);
   const deletion = calls.find((call) => call.table === "ai_threads");
   assert.ok(deletion.ops.some(([op]) => op === "delete"));
   assert.ok(deletion.ops.some(([op, column, value]) => op === "eq" && column === "user_id" && value === USER.id));
 
   fakeSupabase({ user: USER, tables: { ai_threads: () => ({ data: [], error: null }) } });
-  response = await threadsRoute.DELETE(new Request(`http://localhost/api/ai/chat/threads?threadId=${THREAD_ID}`, { method: "DELETE" }));
+  response = await threadsRequest("DELETE");
   assert.equal(response.status, 404);
 
   fakeSupabase({ user: null });
-  response = await threadsRoute.DELETE(new Request(`http://localhost/api/ai/chat/threads?threadId=${THREAD_ID}`, { method: "DELETE" }));
+  response = await threadsRequest("DELETE");
   assert.equal(response.status, 401);
 });
 
