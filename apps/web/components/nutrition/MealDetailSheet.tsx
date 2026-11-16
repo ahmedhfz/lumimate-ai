@@ -91,6 +91,8 @@ export function MealDetailSheet({
   const [error, setError] = useState("");
   // "Öğünü kaydet" formu: ad (kalem adlarından önerilir), kayıt sürüyor mu ve ad hatası.
   const [naming, setNaming] = useState<{ name: string; saving: boolean; error: string } | null>(null);
+  // Bu açılışta kaydedilen ad: "Öğünü kaydet" yerine sonuç satırı görünür.
+  const [savedAs, setSavedAs] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
@@ -104,6 +106,7 @@ export function MealDetailSheet({
       setError("");
       setRepeating(false);
       setNaming(null);
+      setSavedAs(null);
     }
   }
 
@@ -179,12 +182,14 @@ export function MealDetailSheet({
       return;
     }
     setNaming({ ...naming, saving: true, error: "" });
-    const result = await onSaveMeal(naming.name.trim(), list);
+    const name = naming.name.trim();
+    const result = await onSaveMeal(name, list);
     if (!result.ok) {
       setNaming((current) => (current ? { ...current, saving: false, error: result.error } : current));
       return;
     }
     setNaming(null);
+    setSavedAs(name);
   };
 
   const repeatToday = async () => {
@@ -369,6 +374,15 @@ export function MealDetailSheet({
               </Button>
             </div>
           </div>
+        ) : savedAs ? (
+          // Bu açılışta kaydedildi: bağlantı yerine sonuç (ikinci kez aynı adla kaydetme denemesi olmasın).
+          <p className="mt-3 flex items-center gap-[6px] text-lm-footnote font-medium text-lm-ok-text">
+            <SolarIcon name="check-circle" variant="bold" size={18} className="flex-none" />
+            <span className="min-w-0">
+              Kayıtlı öğünlere eklendi
+              <span className="sr-only">{`: ${savedAs}`}</span>
+            </span>
+          </p>
         ) : (
           <button type="button" onClick={startNaming} disabled={busy || !canWrite} className="lm-link -ml-[6px] mt-3 inline-flex items-center gap-[6px] disabled:opacity-50">
             <SolarIcon name="bookmark" size={18} />
@@ -376,16 +390,19 @@ export function MealDetailSheet({
           </button>
         )
       ) : null}
-      {pastDay && list.length ? (
+      {/* Ad yazılırken tek birincil eylem "Kaydet"tir: ekleme düğmeleri form kapanınca döner. */}
+      {pastDay && list.length && !naming ? (
         <Button variant="tint" fullWidth className="mt-4" onClick={repeatToday} loading={repeating} disabled={busyId !== null || !canWrite}>
           <SolarIcon name="restart" size={20} />
           Bugüne tekrar ekle
         </Button>
       ) : null}
-      <Button fullWidth className={pastDay && list.length ? "mt-2" : "mt-4"} onClick={() => onAddToMeal(current)} disabled={repeating || !canWrite}>
-        <SolarIcon name="add-circle" size={20} />
-        Bu öğüne ekle
-      </Button>
+      {naming ? null : (
+        <Button fullWidth className={pastDay && list.length ? "mt-2" : "mt-4"} onClick={() => onAddToMeal(current)} disabled={repeating || !canWrite}>
+          <SolarIcon name="add-circle" size={20} />
+          Bu öğüne ekle
+        </Button>
+      )}
     </Sheet>
   );
 }

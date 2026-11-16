@@ -707,7 +707,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
       return;
     }
     showToast({
-      text: `${meal.name} kayıtlı öğünlerden silindi`,
+      text: `“${meal.name}” kayıtlı öğünlerden silindi`,
       kind: "delete",
       onUndo: () =>
         void saveSavedMeal(createClient(), { id: null, name: meal.name, items: meal.items }).then((restored) => {

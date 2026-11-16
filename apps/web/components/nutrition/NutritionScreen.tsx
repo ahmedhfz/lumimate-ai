@@ -471,7 +471,7 @@ export function NutritionScreen() {
     if (result.ok) {
       const saved = result.data;
       showToast({
-        text: `${saved.name} kayıtlı öğünlere eklendi`,
+        text: `“${saved.name}” kayıtlı öğünlere eklendi`,
         kind: "done",
         onUndo: () =>
           void runMutation((supabase) => deleteSavedMeal(supabase, saved.id), { reload: false }).then((undone) => {

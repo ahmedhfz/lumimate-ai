@@ -70,19 +70,29 @@ function FatLevelRow({ item, onChange }: { item: ComposeItem; onChange: (level: 
   const shift = fatShiftLabel(itemFatShift(item));
   const detail = [item.fat.remembered ? "son seçimin" : "", shift].filter(Boolean).join(" · ");
   return (
-    <div className={cn("flex items-center gap-3", styles.composeFat)}>
-      <span className="min-w-0 flex-1">
-        <span className="block text-lm-footnote font-medium text-lm-ink">Yağ</span>
-        {detail ? <span className="block text-lm-caption font-medium text-lm-ink2">{detail}</span> : null}
-      </span>
-      <SegmentedControl
-        label={`${item.name} yağı`}
-        options={FAT_OPTIONS}
-        value={item.fat.level}
-        onChange={onChange}
-        // "Normal" 15 px'te ~64 px: üç eşit parça kırpılmadan sığar (360 px altı ekranda kenar boşlukları daralır).
-        className="w-[216px] flex-none max-[359px]:w-[200px]"
-      />
+    <div className={styles.composeFat}>
+      <div className="flex items-center gap-3">
+        <span className="min-w-0 flex-1 text-lm-footnote font-medium text-lm-ink">Yağ</span>
+        <SegmentedControl
+          label={`${item.name} yağı`}
+          options={FAT_OPTIONS}
+          value={item.fat.level}
+          onChange={onChange}
+          // "Normal" 15 px'te ~64 px: üç eşit parça kırpılmadan sığar (360 px altı ekranda kenar boşlukları daralır).
+          className="w-[216px] flex-none max-[359px]:w-[200px]"
+        />
+      </div>
+      {/* Seçimin farkı seçimin altında tek satır; dar ekranda yalnız "·"dan sonra kırılır. */}
+      {detail ? (
+        <p className="mt-1 text-right text-lm-caption font-medium text-lm-ink2" aria-live="polite">
+          {detail.split(" · ").map((part, index, parts) => (
+            <span key={part}>
+              <span className="whitespace-nowrap">{index < parts.length - 1 ? `${part} ·` : part}</span>
+              {index < parts.length - 1 ? " " : ""}
+            </span>
+          ))}
+        </p>
+      ) : null}
     </div>
   );
 }

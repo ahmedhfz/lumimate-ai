@@ -35,7 +35,7 @@ import {
 import { requestMealParse } from "@/lib/features/nutrition/services/parse";
 import { deleteRecipe, fetchRecipeIngredients, saveRecipe } from "@/lib/features/nutrition/services/recipes";
 import { requestFoodSearch } from "@/lib/features/nutrition/services/search";
-import { formatInteger, formatMacroLine } from "@/lib/features/nutrition/view-model";
+import { formatInteger } from "@/lib/features/nutrition/view-model";
 import type { FoodSearchResult } from "@/lib/nutrition-reference/food-search";
 import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import { createClient } from "@/lib/supabase/client";
@@ -45,7 +45,6 @@ import { HIT_44, SearchResults } from "./FoodSearchResults";
 import { MacroSplitTube } from "./MacroSplitTube";
 import { LumiNote, StepError } from "./MealAddSteps";
 import { MealComposeList } from "./MealComposeList";
-import styles from "./nutrition.module.css";
 
 type RecipeSheetProps = {
   open: boolean;
@@ -488,7 +487,7 @@ export function RecipeSheet({ open, recipe, dayKey, onClose, onSaved, onDeleted 
           <div className="flex items-baseline justify-between gap-3">
             <SectionCaption id={`${yieldHeadingId}-fat`}>Yağ</SectionCaption>
             {fatItems.length > 0 && totals.kcal > 0 ? (
-              <span className="lm-mut text-lm-footnote font-medium">{`kalorinin %${Math.round(fatShare * 100)}'i`}</span>
+              <span className="lm-mut text-lm-footnote font-medium">{`kalorideki payı %${Math.round(fatShare * 100)}`}</span>
             ) : null}
           </div>
           {fatItems.length > 0 ? (
@@ -601,27 +600,28 @@ export function RecipeSheet({ open, recipe, dayKey, onClose, onSaved, onDeleted 
 
       {items.length > 0 ? (
         <div className="mt-[18px]">
-          <div className="mb-1 flex items-baseline justify-between gap-3">
-            <SectionCaption>{`Tencerenin tamamı · ${formatInteger(totals.kcal)} kcal`}</SectionCaption>
-            <span className="lm-mut text-lm-footnote font-medium">{formatMacroLine(totals.protein_g, totals.carbs_g, totals.fat_g)}</span>
+          <div className="mb-2 flex items-baseline justify-between gap-3">
+            <SectionCaption>Tencerenin tamamı</SectionCaption>
+            <span className="whitespace-nowrap text-lm-footnote font-semibold">{`${formatInteger(totals.kcal)} kcal`}</span>
           </div>
-          <MacroSplitTube protein={totals.protein_g} carbs={totals.carbs_g} fat={totals.fat_g} legend={false} />
+          <MacroSplitTube protein={totals.protein_g} carbs={totals.carbs_g} fat={totals.fat_g} />
         </div>
       ) : null}
 
-      {recipe ? (
-        <Button variant="ghost" className="mt-3 text-lm-rose-text" onClick={() => void remove()} loading={deleting} disabled={!canWrite || saving}>
-          <SolarIcon name="trash-bin-minimalistic" size={18} />
-          Tarifi sil
-        </Button>
-      ) : null}
-
-      <div className={styles.draftDock}>
+      {/* Kaydet formun sonundadır (yapışık değil): verim son adımdır, uzun form panelin alt payında kaymasın. Silme en
+          altta, yıkıcı tonda. */}
+      <div className="mt-5">
         {errorFor("save") ? <StepError>{errorFor("save")}</StepError> : null}
         {!canWrite ? <OnlineRequiredNote className="mb-2" text="Tarifi kaydetmek için internet gerekli" /> : null}
         <Button fullWidth onClick={() => void save()} loading={saving} disabled={!canWrite || thinking || loading || deleting}>
           {recipe ? "Değişiklikleri kaydet" : "Tarifi kaydet"}
         </Button>
+        {recipe ? (
+          <Button variant="ghost" fullWidth className="mt-2 text-lm-rose-text" onClick={() => void remove()} loading={deleting} disabled={!canWrite || saving}>
+            <SolarIcon name="trash-bin-minimalistic" size={18} />
+            Tarifi sil
+          </Button>
+        ) : null}
       </div>
     </Sheet>
   );

@@ -154,20 +154,22 @@ export function RecipesSection({ recipes, sources, items, onToggle, onGrams, onC
         {visible.map((recipe) => {
           const item = addedItem(sources, items, `lib:${recipe.id}`);
           const added = item !== null;
-          const label = `${recipeServingLabel(recipe)} · ${formatInteger(recipe.values.kcal)} kcal`;
+          const serving = recipeServingLabel(recipe);
+          const kcal = `${formatInteger(recipe.values.kcal)} kcal`;
           return (
             <li key={recipe.id} className="[&:not(:first-child)]:border-t [&:not(:first-child)]:border-[var(--line)]">
               <button
                 type="button"
                 aria-pressed={editing ? undefined : added}
-                aria-label={editing ? `${recipe.name} tarifini düzenle` : `${recipe.name}, ${label}. ${added ? "Eklendi, çıkar" : "Ekle"}`}
+                aria-label={editing ? `${recipe.name} tarifini düzenle` : `${recipe.name}, ${serving} ${kcal}. ${added ? "Eklendi, çıkar" : "Ekle"}`}
                 onClick={() => (editing ? onEdit(recipe) : onToggle(recipe))}
                 className="lm-press flex min-h-[56px] w-full items-center gap-[10px] py-2 text-left text-lm-ink"
               >
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="text-lm-body font-medium [overflow-wrap:anywhere]">{recipe.name}</span>
-                  <span className="lm-mut truncate text-lm-caption">{label}</span>
+                  <span className="lm-mut truncate text-lm-caption">{serving}</span>
                 </span>
+                <span className="flex-none whitespace-nowrap text-lm-footnote font-semibold">{kcal}</span>
                 <span aria-hidden="true" className="-mr-[6px] grid h-[34px] w-[34px] flex-none place-items-center rounded-full">
                   {editing ? (
                     <SolarIcon name="pen" size={20} className="text-lm-ink2" />
