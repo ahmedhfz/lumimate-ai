@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { addDaysToDateKey } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
 import { LumiIsland, firstNameOf, useDayGreeting } from "@/components/layout/LumiIsland";
 import { TaskDetailSheet } from "@/components/tasks/TaskDetailSheet";
@@ -8,6 +10,9 @@ import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
 import { ErrorNotice, useRetry } from "@/components/ui/glass";
 import { BirthdayCard } from "@/components/dashboard/today/BirthdayCard";
+import { CarryEntry } from "@/components/dashboard/today/CarryEntry";
+import { CarryoverSheet } from "@/components/dashboard/today/CarryoverSheet";
+import { CloseDaySheet } from "@/components/dashboard/today/CloseDaySheet";
 import { FirstTaskCard } from "@/components/dashboard/today/FirstTaskCard";
 import { FocusCard } from "@/components/dashboard/today/FocusCard";
 import { MissedTasksSheet } from "@/components/dashboard/today/MissedTasksSheet";
@@ -17,9 +22,22 @@ import { NutritionCard, NutritionRow } from "@/components/dashboard/today/TodayN
 import type { TodayStatsData } from "@/components/dashboard/today/TodayStats";
 import { UpNext } from "@/components/dashboard/today/UpNext";
 import {
+  CLOSE_DAY_FROM_MINUTES,
+  carryoverTitle,
+  closeDayModel,
+  coversCarryover,
+  previewTitles,
+  selectCarryoverTasks,
+  shouldOfferCloseDay,
+  todaySlots,
+} from "@/components/dashboard/today/carryover-model";
+import {
+  useDayClosed,
+  useDropTasks,
   useFocusCompletion,
   useIstanbulNowMinutes,
   useLevelReady,
+  useMoveTasksToDay,
   usePostponeTasks,
   useToggleTaskWithToast,
   useUndoDeleteWithToast,
@@ -33,7 +51,9 @@ import { nextRankLabel } from "@/lib/features/profile/rank-label";
 import { useNutritionDay } from "@/lib/features/nutrition/use-nutrition-day";
 import { calculateTaskTempo } from "@/lib/features/tasks/calculations";
 import { selectTasksForDate } from "@/lib/features/tasks/selectors";
+import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import { clearFirstTaskSuggestion, readFirstTaskSuggestion } from "@/lib/onboarding/draft";
+import { clearCloseDayFromUrl, readCloseDay } from "@/lib/quick-entry";
 import { getTodayDateKey, type AppTask, type TaskFormValues } from "@/lib/task-data";
 import {
   useDashboardAnalytics,
@@ -43,9 +63,10 @@ import {
   useDashboardTasks,
 } from "@/lib/use-dashboard-data";
 
-// Bugün. Telefon (<768) tek kolon: tarih + tempo satırı, cam küre ve üç istatistik (kartsız, zeminde), Sıradaki,
-// Sonra listesi, beslenme satırı. ≥768 iki kolon: solda Sıradaki + Sonra, sağda özet, beslenme ve Lumi.
-// ≥1024 başlıkta selam, "Görev ekle" ve Lumi hapı (telefonda bunlar kabuğun üst barında).
+// Bugün. Telefon (<768) tek kolon: tarih + tempo satırı, cam küre ve üç istatistik (kartsız, zeminde), görev sütunu
+// (varsa "Günü kapat" ve "Dünden kalanlar" girişleri, Sıradaki, Sonra), beslenme satırı. ≥768 iki kolon: solda görev
+// sütunu, sağda özet, beslenme ve Lumi. ≥1024 başlıkta selam, "Görev ekle" ve Lumi hapı (telefonda kabuğun üst barında).
+// ?close=day (akşam bildirimi için) "Günü kapat" panelini saatten bağımsız bir kez açar.
 
 export default function TodayPage() {
   const todayKey = getTodayDateKey();
@@ -58,6 +79,7 @@ export default function TodayPage() {
     tasks,
     todayRangeTasks,
     todayRangeStatus,
+    todayRange,
     error,
     reload,
     saveTask,
@@ -66,6 +88,8 @@ export default function TodayPage() {
     deletedTask,
     undoDeleteTask,
     dismissDeletedTask,
+    dropTask,
+    restoreTask,
   } = useDashboardTasks();
   useDashboardDefaultTaskRange();
   const nutrition = useNutritionDay();
@@ -75,11 +99,20 @@ export default function TodayPage() {
   const toggleWithToast = useToggleTaskWithToast(toggleTask);
   const undoDelete = useUndoDeleteWithToast(undoDeleteTask);
   const postponeTasks = usePostponeTasks(saveTask);
+  const moveTasksToDay = useMoveTasksToDay(saveTask);
+  const dropTasks = useDropTasks(dropTask, restoreTask);
+  const canWriteOnline = useCanWriteOnline();
+  const [dayClosed, markDayClosed] = useDayClosed(todayKey);
+  const searchParams = useSearchParams();
+  const closeDayRequested = readCloseDay(searchParams);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [initialTaskTitle, setInitialTaskTitle] = useState("");
   const [detailTaskId, setDetailTaskId] = useState<string | null>(null);
   const [missedOpen, setMissedOpen] = useState(false);
+  const [carryOpen, setCarryOpen] = useState(false);
+  const [closeDayOpen, setCloseDayOpen] = useState(false);
+  const handledCloseLink = useRef<string | null>(null);
   // Erteleme sürüyor: "focus" (odak kartındaki "Yarına ertele") ya da "missed" (Kaçırılanlar'da toplu taşıma).
   const [postponing, setPostponing] = useState<"focus" | "missed" | null>(null);
   const [firstTaskSuggestion, setFirstTaskSuggestion] = useState<string | null>(null);
@@ -112,6 +145,34 @@ export default function TodayPage() {
       ),
     [todayTasks, focus?.id, nowMinutes],
   );
+
+  // Dünden kalanlar: önceki 7 günün açık, tekrarsız görevleri. Liste o pencereyi tam kapsamıyorsa (aralık değişirken)
+  // gösterilmez; eksik liste "kalan yok" sanılmaz.
+  const carryReady = tasksReady && coversCarryover(todayRange, todayKey);
+  const carryover = useMemo(
+    () => (carryReady ? selectCarryoverTasks(todayRangeTasks, todayKey) : []),
+    [carryReady, todayRangeTasks, todayKey],
+  );
+  // Günü kapat: akşam (20:00'den sonra), bugünün taşınacak açık görevi varken ve gün bu cihazda kapatılmadıysa.
+  const closeDay = useMemo(() => closeDayModel(todayTasks), [todayTasks]);
+  const offerCloseDay = tasksReady && shouldOfferCloseDay(closeDay, nowMinutes, dayClosed);
+  const evening = nowMinutes !== null && nowMinutes >= CLOSE_DAY_FROM_MINUTES;
+  // Akşam "Günü kapat" varken (ya da gün kapatıldıysa) "Kaçırılanlar" hapı gizlenir: aynı görevler için iki giriş olmaz.
+  const showMissedPill = !(evening && (offerCloseDay || dayClosed));
+
+  // Bildirimden gelen adres (?close=day): liste hazır olunca panel bir kez açılır ve parametre adresten silinir.
+  useEffect(() => {
+    if (!closeDayRequested) {
+      handledCloseLink.current = null;
+      return;
+    }
+    if (!tasksReady) return;
+    const key = searchParams.toString();
+    if (handledCloseLink.current === key) return;
+    handledCloseLink.current = key;
+    setCloseDayOpen(true);
+    clearCloseDayFromUrl();
+  }, [closeDayRequested, searchParams, tasksReady]);
 
   const ready = levelReady && tasksReady;
 
@@ -233,6 +294,38 @@ export default function TodayPage() {
     setMissedOpen(false);
     setDetailTaskId(task.id);
   };
+
+  // Dünden kalanlar: her eylem iyimser (satır hemen kalkar) ve "Geri al"lı toast gösterir. Liste boşalınca panel kapanır;
+  // geri al görevleri getirse de panel kendiliğinden yeniden açılmaz.
+  const afterCarryAction = (targets: AppTask[], done: number) => {
+    if (done > 0 && targets.length >= carryover.length) setCarryOpen(false);
+  };
+  const bringToToday = async (targets: AppTask[]) => {
+    // Saati bugün geçmiş olanlar sıradaki boş yarım saate dizilir (hemen "Kaçırılanlar"a düşmesinler).
+    afterCarryAction(targets, await moveTasksToDay(targets, todayKey, todaySlots(targets, nowMinutes)));
+  };
+  const moveCarryToTomorrow = async (targets: AppTask[]) => {
+    afterCarryAction(targets, await moveTasksToDay(targets, addDaysToDateKey(todayKey, 1)));
+  };
+  const dropCarry = (targets: AppTask[]) => {
+    afterCarryAction(targets, dropTasks(targets));
+  };
+  const openCarryTask = (task: AppTask) => {
+    setCarryOpen(false);
+    setDetailTaskId(task.id);
+  };
+
+  // Günü kapat: seçilenler yarına taşınır (saat korunur), gün bu cihazda kapanır. "Böyle kalsın" yalnız kapatır.
+  const closeDayMove = async (targets: AppTask[]) => {
+    const moved = await moveTasksToDay(targets, addDaysToDateKey(todayKey, 1));
+    if (moved === 0) return;
+    markDayClosed();
+    setCloseDayOpen(false);
+  };
+  const closeDayKeep = () => {
+    markDayClosed();
+    setCloseDayOpen(false);
+  };
   const detailTask =
     (detailTaskId && (tasks.find((task) => task.id === detailTaskId) ?? todayRangeTasks.find((task) => task.id === detailTaskId))) ||
     null;
@@ -301,6 +394,25 @@ export default function TodayPage() {
           tabIndex={-1}
           className="flex min-w-0 flex-col gap-d-14 outline-none md:col-start-1 md:row-span-2 md:row-start-1 md:gap-d-20"
         >
+          {/* Akşam önce günün kapanışı, sonra önceki günlerden kalanlar; ikisi de yalnız söylenecek bir şey varken. */}
+          {offerCloseDay ? (
+            <CarryEntry
+              icon="moon"
+              title="Günü kapat"
+              caption={closeDay.doneCount > 0 ? `Bugün ${closeDay.doneCount} görev bitti` : "Kalanları yarına taşıyabilirsin"}
+              onOpen={() => setCloseDayOpen(true)}
+              style={{ animationDelay: "120ms" }}
+            />
+          ) : null}
+          {carryover.length > 0 ? (
+            <CarryEntry
+              icon="sunrise"
+              title={carryoverTitle(carryover, todayKey)}
+              caption={previewTitles(carryover)}
+              onOpen={() => setCarryOpen(true)}
+              style={{ animationDelay: "150ms" }}
+            />
+          ) : null}
           <FocusCard
             task={focus}
             phase={phase}
@@ -309,6 +421,7 @@ export default function TodayPage() {
             error={showError}
             taskCount={taskCount}
             missedCount={missed.length}
+            showMissedPill={showMissedPill}
             nowMinutes={nowMinutes}
             onComplete={complete}
             onOpenTask={openTask}
@@ -360,6 +473,26 @@ export default function TodayPage() {
         onOpenTask={openMissedTask}
         onPostponeAll={postponeMissed}
         busy={postponing === "missed"}
+      />
+      <CarryoverSheet
+        open={carryOpen}
+        tasks={carryover}
+        todayKey={todayKey}
+        canWrite={canWriteOnline}
+        onClose={() => setCarryOpen(false)}
+        onOpenTask={openCarryTask}
+        onBringToToday={(targets) => void bringToToday(targets)}
+        onMoveToTomorrow={(targets) => void moveCarryToTomorrow(targets)}
+        onDrop={dropCarry}
+      />
+      <CloseDaySheet
+        open={closeDayOpen}
+        model={closeDay}
+        nowMinutes={nowMinutes}
+        canWrite={canWriteOnline}
+        onClose={() => setCloseDayOpen(false)}
+        onMove={(targets) => void closeDayMove(targets)}
+        onKeep={closeDayKeep}
       />
       <TaskUndoToast task={deletedTask} onUndo={undoDelete} onDismiss={dismissDeletedTask} />
     </main>
