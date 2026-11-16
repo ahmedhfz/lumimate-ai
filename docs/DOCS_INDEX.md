@@ -1,6 +1,6 @@
 # Docs Index
 
-Son güncelleme: 2026-11-13
+Son güncelleme: 2026-11-16
 
 Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru source-of-truth dosyasını seçmesi için tutulur.
 
@@ -14,6 +14,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 | `docs/PROJECT_CONTEXT.md` | Ürün problemi, kullanıcı, MVP amacı, vizyon | Ürün scope'u, copy veya roadmap tartışmalarında | Ürün konumu veya kapsam dışı alanlar değişince |
 | `docs/ARCHITECTURE.md` | Kalıcı teknik mimari | Backend, frontend, auth, DB, AI route, monitoring işlerinde | Stack, route, data flow veya mimari sınır değişince |
 | `docs/ENVIRONMENT_STATUS.md` | Canlı doğrulama/env/deployment durumu | Vercel, Supabase hosted, env, SMTP/OAuth doğrulamalarında | Canlı doğrulama tekrarlandığında veya env scope değişince |
+| `docs/DATABASE_BACKUP.md` | Günlük şifreli veritabanı yedeği: tasarım, kurulum, yedeğin içeriği, geri yükleme (yerel prova ve canlı), riskler | Yedek iş akışı, `scripts/backup`, geri yükleme ya da veri kurtarma işlerinde; yeni şema/platform tablosu eklerken | Yedek kapsamı, saklama, şifreleme, sır/rol ya da geri yükleme adımı değişince |
 | `docs/ROADMAP.md` | Phase yönü ve mühendislik odağı | Önceliklendirme ve planlama işlerinde | Phase yönü veya aktif odak değişince |
 | `docs/ONBOARDING_IMPLEMENTATION_PLAN.md` | Güncel onboarding akışı (tanışma, sayfa tanıtımları) ve tarihsel PR planı | Onboarding, tanıtım, preference contract veya onboarding analytics işlerinde | Onboarding akışı, data contract veya rollout kararı değişince |
 | `docs/FUTURE_PRODUCT_AREAS.md` | Şimdi build edilmeyecek ürün alanları | Gelecek fikirleri scope'a sokulmak istendiğinde | Backlog alanı eklenince/çıkarılınca |
@@ -41,6 +42,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 - Güncel durum: `CURRENT_STATUS.md`
 - Kalıcı mimari: `ARCHITECTURE.md`
 - Canlı env/deployment durumu: `ENVIRONMENT_STATUS.md`
+- Veritabanı yedeği ve geri yükleme: `DATABASE_BACKUP.md`
 - Kararlar: `DECISIONS.md`
 - Phase yönü: `ROADMAP.md`
 - Onboarding akışı ve planı: `ONBOARDING_IMPLEMENTATION_PLAN.md`

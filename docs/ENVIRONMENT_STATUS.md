@@ -1,6 +1,6 @@
 # Environment Status
 
-Son güncelleme: 2026-11-13
+Son güncelleme: 2026-11-16
 
 Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerleri hiçbir zaman yazılmaz.
 
@@ -25,6 +25,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | PR 2 local DB | 2026-07-14: forward migration fresh izole PostgreSQL'de uygulandı; 34 assertion ile bağımsız session lock, rollback, same-ID restore, 1.205 kayıt pagination, analytics ve label conflict doğrulandı. 2026-10-19: review düzeltmeleri sonrası Supabase CLI 2.109.1 ile `db reset`, `db lint` hatasız ve 38 assertion geçti (canlı streak decay ve case-variant label merge dahil) |
 | Dependency audit | 2026-10-30: 5 low, 3 moderate, 4 high, 0 critical; tamamı mobil/Expo araç zincirinde. High'ların tamamı patch'siz build/CLI-only `image-size` ve `zod@3` istisnaları; `audit:ci` geçiyor (`DEPENDENCY_AUDIT_PLAN.md`) |
 | PWA local smoke | 2026-10-19: `VERCEL_ENV=production` build + `next start` ile girişsiz `/manifest.webmanifest` yönlendirmesiz `200 application/manifest+json`, 4 ikon `200 image/png`; `/login` head'inde manifest, apple-touch-icon ve theme-color var; enforce CSP altında tarayıcıda ihlal yok. Telefonda kurulum henüz doğrulanmadı |
+| Veritabanı yedeği | 2026-11-16: `db-backup.yml` iş akışı ve `scripts/backup` hazır; canlıda kurulmadı (yedek rolü, sırlar ve ilk çalışma bekliyor; aşağıda "Veritabanı Yedeği"). O güne kadar canlı veritabanının hiç yedeği yok |
 | Çevrimdışı açılış ve fotoğraf paylaşımı (local) | 2026-11-11: production build + `next start`, Playwright Chromium kalıcı profil, 390 px (açık ve koyu): bir kez çevrimiçi açıldıktan sonra sunucu kapalı ve tarayıcı çevrimdışıyken kabuk, IndexedDB verisi ve çevrimdışı şeridi açıldı; sekmeler arası gezinme, kısayol adresleri ve sıraya alınan tamamlama çalıştı; önbellek yokken uygulamanın çevrimdışı sayfası çıktı; iki yayın arasında eski önbellekle açılış bozulmadı, yeni yayına geçildi; çıkışta kabuklar silindi; POST paylaşım benzetiminde fotoğraf analize (istek kesilerek) ulaştı, metin görev paneline gitti; kapatma bayrağı worker'ı ve önbellekleri sildi. Gerçek telefonda (WebAPK paylaş menüsü, uçak modunda soğuk açılış) henüz doğrulanmadı |
 
 Monorepo sonrası deploy notu:
@@ -114,6 +115,14 @@ E2E_SECOND_USER_PASSWORD
 
 GitHub release smoke ayrıca `E2E_BASE_URL`, `E2E_USER_EMAIL`, `E2E_USER_PASSWORD` ve Sentry release key'lerini zorunlu tutar. Eksik key authenticated/LLM testlerini skip ettirmez; workflow env validation adımında fail eder.
 
+GitHub veritabanı yedeği (`db-backup.yml`) adları; eksikse iş akışı ilk adımda fail eder:
+
+```txt
+BACKUP_DATABASE_URL     (secret; salt-okunur lumimate_backup rolü, session pooler 5432)
+BACKUP_AGE_RECIPIENTS   (variable; age açık anahtarları, satır başına bir; gizli değil)
+BACKUP_HEARTBEAT_URL    (secret, opsiyonel; Healthchecks.io ping adresi)
+```
+
 Kurallar:
 
 - Değerler yazılmaz.
@@ -168,6 +177,16 @@ Notlar:
 - `007_task_atomic_rpc_and_progress.sql`, hosted history'deki `20260522161655_task_atomic_rpc_and_progress` ile eşleşmek için localde timestamp'li ada taşındı; SQL içeriği değişmedi.
 - Onboarding migration apply sonrası hosted DB'de `user_preferences`, `onboarding_responses`, `product_events`, public/private RPC yüzeyi, RLS/grants, idempotency, invalid payload rejection ve product event PII guard transaction rollback smoke ile doğrulandı.
 - Eski migration dosyaları bu branch'te rewrite edilmez.
+
+## Veritabanı Yedeği
+
+Tasarım, kurulum komutları ve geri yükleme: `DATABASE_BACKUP.md`. Durum (2026-11-16): kod hazır, canlı kurulum yapılmadı.
+
+- [ ] age anahtar çifti üretildi, özel anahtar parola yöneticisinde (ikinci alıcı önerilir)
+- [ ] `lumimate_backup` rolü canlıda açıldı (`bypassrls`, `pg_read_all_data`, salt-okunur varsayılan, bağlantı sınırı 5), parolası SCRAM özetiyle verildi
+- [ ] `BACKUP_DATABASE_URL` secret ve `BACKUP_AGE_RECIPIENTS` variable tanımlandı
+- [ ] İlk elle çalışma yeşil; bir yedek yerelde açılıp `restore-check.sh` ile prova edildi
+- [ ] (Opsiyonel) depo artifact/günlük saklaması 400 güne çıkarıldı; Healthchecks.io ping'i tanımlandı
 
 ## Dashboard / Manuel Ayarlar
 

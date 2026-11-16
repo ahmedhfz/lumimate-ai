@@ -264,6 +264,7 @@ Kurallar:
 - PR quality gate: temiz `npm ci`, ESLint CLI, strict typecheck, deterministic unit test, build ve high-level npm audit.
 - PR schema gate: migration filename/content kontrolü, local Supabase migration reset ve schema lint.
 - Hosted auth/AI/LLM smoke manual/scheduled release workflow'unda çalışır; gerekli credential eksikse workflow fail eder.
+- Canlı veritabanı her gün `db-backup.yml` ile salt-okunur bir rolle dökülür, geçici yerel Supabase'e geri yüklenerek doğrulanır, `age` ile şifrelenip artifact olarak saklanır (`DATABASE_BACKUP.md`).
 - E2E Turbo cache kapalıdır.
 - Security header'ları Next.js route header contract'ından uygulanır. CSP preview/development için report-only, production için enforce edilir.
 
