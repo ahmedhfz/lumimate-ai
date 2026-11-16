@@ -2,8 +2,10 @@
 // POST/PATCH/DELETE /api/ai/chat/threads, GET /api/ai/usage, POST /api/ai/actions/{id} (eylem kartı kararları).
 
 import type { ActionView } from "@/lib/ai/tools/action-view";
+import type { WebSource } from "@/lib/ai/web-sources";
 
 export type { ChatUsageSummary } from "@/lib/ai/chat-sse";
+export type { WebSource };
 
 export type ChatMemoryAction = {
   label: string;
@@ -49,6 +51,8 @@ export type ChatMessage = {
    * cevapla birlikte gelir. Kartlı cevap yeniden yanıtlanamaz (yapılan iş ikinci kez yapılmasın).
    */
   actions?: ActionView[];
+  /** Cevap web aramasına dayanıyorsa kaynakları (balonun altında "Kaynaklar"); `done` ve geçmişle gelir. */
+  sources?: WebSource[];
   failure?: ChatFailure;
 };
 

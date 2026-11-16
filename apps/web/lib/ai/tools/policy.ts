@@ -3,7 +3,8 @@
 // Ürün kuralları:
 //   - Küçük işler (görev ekle/tamamla/düzenle, su/öğün/kilo yaz) doğrudan yapılır, "geri al" sunulur.
 //   - Silme, toplu değişiklik ve dışarı giden her şey (takvim yazmaları) onay kartı ister.
-//   - Güvenilmeyen harici içerik (takvim) bir turda bağlama girdiyse o turun sonraki bütün yazmaları onaya düşer. Sohbet
+//   - Güvenilmeyen harici içerik (takvim, web araması sonucu) bir turda bağlama girdiyse o turun sonraki bütün yazmaları
+//     onaya düşer. Web sonucu aynı yanıttaki istemci araçları çalışmadan önce taranır (loop.ts). Sohbet
 //     geçmişi penceresindeki (son 10 mesaj) bir cevap böyle bir turda üretildiyse yeni tur kirli başlar; kirlilik
 //     devralınınca cevap yeniden işaretlenmez (`externalRead`), etki işaretli cevap pencereden çıkınca biter.
 //   - Bir turda en fazla 4 model isteği, 8 araç çağrısı, 5 doğrudan yazma; fazla yazma onaya düşer.
@@ -93,7 +94,8 @@ const APPROVAL_REASON_NOTES: Record<ApprovalReason, string> = {
   tool_risk: "Bu tür değişiklik onayla yapılır.",
   call_risk: "Toplu ya da geniş kapsamlı değişiklik onayla yapılır.",
   // Kirlilik bu turdan da geçmişten de gelebilir: metin ikisinde de doğru kalır ("bu sohbette yakın zamanda").
-  untrusted_context: "Bu sohbette yakın zamanda takvim gibi harici bir kaynaktan içerik okunduğu için değişiklikler onayla yapılır.",
+  untrusted_context:
+    "Bu sohbette yakın zamanda takvim ya da web araması gibi harici bir kaynaktan içerik okunduğu için değişiklikler onayla yapılır.",
   direct_write_limit: "Bu mesajda çok sayıda değişiklik yapıldığı için kalanlar onayla yapılır.",
 };
 
@@ -107,4 +109,4 @@ export function approvalReasonNote(reason: ApprovalReason): string {
  * onaya düşmez ama kullanıcı göndermeden önce metni ve alıcıyı kontrol etmeli (harici metin modeli yönlendirmiş olabilir).
  */
 export const CLIENT_LINK_TAINT_NOTE =
-  "Bu taslak, sohbette takvim gibi harici bir kaynaktan içerik okunduktan sonra hazırlandı; göndermeden önce metni ve alıcıyı kontrol et.";
+  "Bu taslak, sohbette takvim ya da web araması gibi harici içerik okunduktan sonra hazırlandı; göndermeden önce metni ve alıcıyı kontrol et.";
