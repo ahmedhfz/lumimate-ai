@@ -337,8 +337,8 @@ select is(
   'done, archived and untimed tasks get no start reminder'
 );
 select is(
-  (select facts from app_private.push_deliveries where kind = 'task_due'),
-  '{"taskId": "91000000-0000-0000-0000-000000000001", "title": "Spor", "dueDate": "2027-03-10", "time": "09:00"}'::jsonb,
+  (select facts - 'startAt' from app_private.push_deliveries where kind = 'task_due'),
+  '{"taskId": "91000000-0000-0000-0000-000000000001", "title": "Spor", "dueDate": "2027-03-10", "time": "09:00", "phase": "start"}'::jsonb,
   'task reminder carries title, day and local start time'
 );
 select is(

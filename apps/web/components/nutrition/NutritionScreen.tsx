@@ -374,6 +374,8 @@ export function NutritionScreen() {
   const quickMeal = quickAdd?.kind === "meal" ? quickAdd : null;
   const quickKey = quickMeal ? searchParams.toString() : null;
   const quickMethod = quickMeal?.method === "camera" ? "camera" : undefined;
+  // Öğün hatırlatmasından gelen adres (&meal=lunch): panel saatten bağımsız o öğünle açılır.
+  const quickMealKind = quickMeal && quickMeal.method !== "shared" ? quickMeal.meal : undefined;
   const quickShared = quickMeal?.method === "shared" ? quickMeal.shared : null;
   const handledQuickAdd = useRef<string | null>(null);
   useEffect(() => {
@@ -385,8 +387,8 @@ export function NutritionScreen() {
     handledQuickAdd.current = quickKey;
     clearQuickAddFromUrl();
     if (quickShared) void receiveSharedPhoto(quickShared, Boolean(knownProfile), Boolean(error));
-    else if (knownProfile) openMealAdd(undefined, quickMethod);
-  }, [quickKey, quickMethod, quickShared, loading, knownProfile, error, openMealAdd, receiveSharedPhoto]);
+    else if (knownProfile) openMealAdd(quickMealKind, quickMethod);
+  }, [quickKey, quickMethod, quickMealKind, quickShared, loading, knownProfile, error, openMealAdd, receiveSharedPhoto]);
 
   // Profil son okumadan: gün değişip yeni gün okunurken de "+" yerinde kalır (öğün ekleme paneli bağlı kalır).
   useShellAddAction(

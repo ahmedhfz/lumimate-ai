@@ -808,43 +808,79 @@ export type Database = {
           created_at: string
           daily_summary: boolean
           daily_summary_time: string
+          day_close: boolean
+          meal_breakfast_time: string | null
+          meal_dinner_time: string | null
+          meal_lunch_time: string | null
+          meal_reminder: boolean
           quiet_end: string
           quiet_hours: boolean
           quiet_start: string
           streak_warning: boolean
           streak_warning_time: string
+          task_lead_minutes: number
           task_reminders: boolean
+          task_repeat: boolean
+          task_repeat_minutes: number
           timezone: string
           updated_at: string
           user_id: string
+          water_reminder: boolean
+          water_reminder_times: string[]
+          weekly_review: boolean
+          weekly_review_time: string
         }
         Insert: {
           created_at?: string
           daily_summary?: boolean
           daily_summary_time?: string
+          day_close?: boolean
+          meal_breakfast_time?: string | null
+          meal_dinner_time?: string | null
+          meal_lunch_time?: string | null
+          meal_reminder?: boolean
           quiet_end?: string
           quiet_hours?: boolean
           quiet_start?: string
           streak_warning?: boolean
           streak_warning_time?: string
+          task_lead_minutes?: number
           task_reminders?: boolean
+          task_repeat?: boolean
+          task_repeat_minutes?: number
           timezone?: string
           updated_at?: string
           user_id: string
+          water_reminder?: boolean
+          water_reminder_times?: string[]
+          weekly_review?: boolean
+          weekly_review_time?: string
         }
         Update: {
           created_at?: string
           daily_summary?: boolean
           daily_summary_time?: string
+          day_close?: boolean
+          meal_breakfast_time?: string | null
+          meal_dinner_time?: string | null
+          meal_lunch_time?: string | null
+          meal_reminder?: boolean
           quiet_end?: string
           quiet_hours?: boolean
           quiet_start?: string
           streak_warning?: boolean
           streak_warning_time?: string
+          task_lead_minutes?: number
           task_reminders?: boolean
+          task_repeat?: boolean
+          task_repeat_minutes?: number
           timezone?: string
           updated_at?: string
           user_id?: string
+          water_reminder?: boolean
+          water_reminder_times?: string[]
+          weekly_review?: boolean
+          weekly_review_time?: string
         }
         Relationships: [
           {
@@ -1432,6 +1468,7 @@ export type Database = {
           kind: string
           month_day: number | null
           priority: string
+          reminder_lead_minutes: number | null
           start_time: string | null
           starts_on: string
           stopped_at: string | null
@@ -1452,6 +1489,7 @@ export type Database = {
           kind: string
           month_day?: number | null
           priority: string
+          reminder_lead_minutes?: number | null
           start_time?: string | null
           starts_on: string
           stopped_at?: string | null
@@ -1472,6 +1510,7 @@ export type Database = {
           kind?: string
           month_day?: number | null
           priority?: string
+          reminder_lead_minutes?: number | null
           start_time?: string | null
           starts_on?: string
           stopped_at?: string | null
@@ -1505,6 +1544,7 @@ export type Database = {
           occurrence_date: string | null
           priority: string
           recurrence_id: string | null
+          reminder_lead_minutes: number | null
           sort_order: number
           source: string
           start_time: string | null
@@ -1527,6 +1567,7 @@ export type Database = {
           occurrence_date?: string | null
           priority?: string
           recurrence_id?: string | null
+          reminder_lead_minutes?: number | null
           sort_order?: number
           source?: string
           start_time?: string | null
@@ -1549,6 +1590,7 @@ export type Database = {
           occurrence_date?: string | null
           priority?: string
           recurrence_id?: string | null
+          reminder_lead_minutes?: number | null
           sort_order?: number
           source?: string
           start_time?: string | null
@@ -2308,6 +2350,32 @@ export type Database = {
           timezone: string
         }[]
       }
+      get_notification_settings: {
+        Args: never
+        Returns: {
+          daily_summary: boolean
+          daily_summary_time: string
+          day_close: boolean
+          meal_breakfast_time: string | null
+          meal_dinner_time: string | null
+          meal_lunch_time: string | null
+          meal_reminder: boolean
+          quiet_end: string
+          quiet_hours: boolean
+          quiet_start: string
+          streak_warning: boolean
+          streak_warning_time: string
+          task_lead_minutes: number
+          task_reminders: boolean
+          task_repeat: boolean
+          task_repeat_minutes: number
+          timezone: string
+          water_reminder: boolean
+          water_reminder_times: string[]
+          weekly_review: boolean
+          weekly_review_time: string
+        }[]
+      }
       get_nutrition_day: { Args: { p_day: string }; Returns: Json }
       get_nutrition_week: {
         Args: { p_end_date: string }
@@ -2330,6 +2398,15 @@ export type Database = {
           recent_days: Json
           total_xp: number
           week_days: Json
+        }[]
+      }
+      get_task_reminder_settings: {
+        Args: { p_recurrence_id?: string | null; p_task_id?: string | null }
+        Returns: {
+          active: boolean
+          default_lead: number
+          series_lead: number | null
+          task_lead: number | null
         }[]
       }
       get_weekly_review: { Args: { p_week_start: string }; Returns: Json }
@@ -2446,6 +2523,53 @@ export type Database = {
         }
         Returns: undefined
       }
+      save_notification_settings: {
+        Args: {
+          p_daily_summary: boolean
+          p_daily_summary_time: string
+          p_day_close: boolean
+          p_meal_breakfast_time: string | null
+          p_meal_dinner_time: string | null
+          p_meal_lunch_time: string | null
+          p_meal_reminder: boolean
+          p_quiet_end: string
+          p_quiet_hours: boolean
+          p_quiet_start: string
+          p_streak_warning: boolean
+          p_streak_warning_time: string
+          p_task_lead_minutes: number
+          p_task_reminders: boolean
+          p_task_repeat: boolean
+          p_task_repeat_minutes: number
+          p_water_reminder: boolean
+          p_water_reminder_times: string[]
+          p_weekly_review: boolean
+          p_weekly_review_time: string
+        }
+        Returns: {
+          daily_summary: boolean
+          daily_summary_time: string
+          day_close: boolean
+          meal_breakfast_time: string | null
+          meal_dinner_time: string | null
+          meal_lunch_time: string | null
+          meal_reminder: boolean
+          quiet_end: string
+          quiet_hours: boolean
+          quiet_start: string
+          streak_warning: boolean
+          streak_warning_time: string
+          task_lead_minutes: number
+          task_reminders: boolean
+          task_repeat: boolean
+          task_repeat_minutes: number
+          timezone: string
+          water_reminder: boolean
+          water_reminder_times: string[]
+          weekly_review: boolean
+          weekly_review_time: string
+        }[]
+      }
       save_recipe: {
         Args: {
           p_ingredients: Json
@@ -2523,8 +2647,16 @@ export type Database = {
         Args: { p_calendar_ids: string[] | null }
         Returns: boolean
       }
+      set_recurrence_reminder_lead: {
+        Args: { p_lead_minutes: number | null; p_recurrence_id: string }
+        Returns: undefined
+      }
       set_task_completion: {
         Args: { p_completed: boolean; p_task_id: string }
+        Returns: undefined
+      }
+      set_task_reminder_lead: {
+        Args: { p_lead_minutes: number | null; p_task_id: string }
         Returns: undefined
       }
       stop_task_recurrence: {

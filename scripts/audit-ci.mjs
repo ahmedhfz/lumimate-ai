@@ -13,6 +13,10 @@ const ALLOWED_ADVISORIES = new Map([
     "GHSA-mrhx-c7xc-m3w5",
     "zod buyuk koleksiyon dogrulama bellek tuketimi: 3.x icin patched release yok; etkilenen tek kopya Expo CLI arac zincirindeki zod@3, web zod@4.6.6+ kullaniyor.",
   ],
+  [
+    "GHSA-fc5q-39xc-vjpf",
+    "picomatch extglob ReDoS (2026-11-17): yamali surum henuz yok (etkilenen aralik <=4.0.7, en yeni surum 4.0.7). Acik, saldirganin glob DESENINI vermesini gerektirir; repoda picomatch yalnizca derleme/arac zincirinde (Expo CLI, Metro, Rollup, tinyglobby, chokidar/micromatch) sabit desenlerle calisir, kullanici girdisi desen olarak verilmez. Yamali surum cikinca guncellenip bu istisna kaldirilacak.",
+  ],
 ]);
 
 const severityRank = {

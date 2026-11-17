@@ -158,3 +158,80 @@
 .offlineNote {
   margin-top: 8px;
 }
+
+/* Kendi satırında duran saat (akşam saati): üstünde anahtar yok, boşluk eklenmez. */
+.timeRowFirst {
+  margin-top: 0;
+}
+
+/* Seçim çipi (görev zamanı, yineleme aralığı): saat çipiyle aynı kalıp, saydam yerel <select> dokunmayı alır. */
+.optionChip {
+  gap: 6px;
+  padding: 0 12px 0 14px;
+}
+
+.optionChevron {
+  flex: none;
+  color: var(--ink2);
+}
+
+/* Saat satırının altındaki kısa açıklama (akşam bildiriminin birleşmesi). */
+.note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink2);
+}
+
+/* Su saatleri: 4 sütunlu seçim çipleri (390 px'te iki sıra), 44 px dokunma hedefi. */
+.subLabel {
+  display: block;
+  margin: 10px 0 0;
+}
+
+.chipGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.gridChip {
+  height: 44px;
+  padding: 0 4px;
+  justify-content: center;
+}
+
+.gridChip:disabled:not([aria-pressed="true"]) {
+  opacity: 0.55;
+}
+
+/* Öğün satırları: ad, saat çipi (ya da "Kapalı"), anahtar. */
+.mealList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.mealRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.mealLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.mealOff {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink2);
+}

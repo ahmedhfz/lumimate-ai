@@ -4,11 +4,16 @@
 //
 //   ?add=task[&title=…]          görev ekleme paneli (bugün tarihli), başlık doluysa o başlıkla
 //   ?add=meal[&method=camera]    Beslenme'de öğün ekleme paneli; method=camera ile kamera açık
+//   ?add=meal&meal=<öğün>        öğün hatırlatması: panel o öğünle açılır (breakfast | lunch | dinner | snack)
 //   ?add=meal&method=shared&share=<kimlik>          paylaş menüsünden gelen fotoğraf (worker cihaza yazdı) analize gider
 //   ?add=meal&method=shared&share_error=<neden>     fotoğraf alınamadı; Beslenme nedenini söyler (lib/sw/share.ts)
 
 /** Adresten okunup silinen parametreler (diğerleri, ör. Beslenme `view`, korunur). */
-const QUICK_ADD_PARAMS = ["add", "title", "method", "share", "share_error"] as const;
+const QUICK_ADD_PARAMS = ["add", "title", "method", "meal", "share", "share_error"] as const;
+
+/** Adresle seçilebilen öğünler (meal_entries.meal ile aynı). */
+const QUICK_MEALS = ["breakfast", "lunch", "dinner", "snack"] as const;
+export type QuickMeal = (typeof QUICK_MEALS)[number];
 
 /** Adresle gelen görev başlığının en çok uzunluğu (paylaşılan uzun bağlantı da sığar). */
 const QUICK_TITLE_MAX = 2000;
@@ -24,7 +29,7 @@ export type SharedPhoto = { id: string } | { problem: ShareProblem };
 
 export type QuickAdd =
   | { kind: "task"; title: string }
-  | { kind: "meal"; method: "camera" | null }
+  | { kind: "meal"; method: "camera" | null; meal?: QuickMeal }
   | { kind: "meal"; method: "shared"; shared: SharedPhoto };
 
 type SearchParamsLike = { get(name: string): string | null; toString(): string };
@@ -48,7 +53,12 @@ export function readQuickAdd(params: SearchParamsLike): QuickAdd | null {
   if (add !== "meal") return null;
   const method = params.get("method");
   if (method === "shared") return { kind: "meal", method: "shared", shared: readSharedPhoto(params) };
-  return { kind: "meal", method: method === "camera" ? "camera" : null };
+  const meal = params.get("meal");
+  return {
+    kind: "meal",
+    method: method === "camera" ? "camera" : null,
+    ...((QUICK_MEALS as readonly string[]).includes(meal ?? "") ? { meal: meal as QuickMeal } : {}),
+  };
 }
 
 function readSharedPhoto(params: SearchParamsLike): SharedPhoto {

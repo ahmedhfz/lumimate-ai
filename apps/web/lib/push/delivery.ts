@@ -65,13 +65,19 @@ export type PushSendOptions = {
 };
 
 /**
- * Gönderim seçenekleri. TTL kuyruktaki son geçerlilik anına kadardır (görev için en çok 30 dk). Görev hatırlatması,
- * seri uyarısı ve deneme anlık gitmeli (high); sabah özeti normal. Topic, cihaz çevrimdışıyken bekleyen aynı türden
- * eski mesajın yerine yenisinin geçmesini sağlar (görevlerde kullanılmaz: farklı görevler birbirini silmesin).
+ * Gönderim seçenekleri. TTL kuyruktaki son geçerlilik anına kadardır (görev için en çok 30 dk, önceden bildirimi en
+ * geç başlangıçta). Saate bağlı hatırlatmalar (görev, seri, günü kapat, su, öğün) ve deneme anlık gitmeli (high:
+ * Android'in uyku modunda saatler gecikmesin); sabah özeti ve haftalık değerlendirme normal. Topic, cihaz
+ * çevrimdışıyken bekleyen aynı türden eski mesajın yerine yenisinin geçmesini sağlar (görevlerde kullanılmaz: farklı
+ * görevler birbirini silmesin).
  */
 export function pushSendOptions(kind: PushKind, ttlSeconds: number): PushSendOptions {
   const TTL = Math.max(60, Math.min(Math.round(ttlSeconds) || 60, 24 * 60 * 60));
   if (kind === "daily_summary") return { TTL, urgency: "normal", topic: "daily-summary" };
   if (kind === "streak_warning") return { TTL, urgency: "high", topic: "streak-warning" };
+  if (kind === "day_close") return { TTL, urgency: "high", topic: "day-close" };
+  if (kind === "weekly_review") return { TTL, urgency: "normal", topic: "weekly-review" };
+  if (kind === "water_reminder") return { TTL, urgency: "high", topic: "water" };
+  if (kind === "meal_reminder") return { TTL, urgency: "high", topic: "meal" };
   return { TTL, urgency: "high" };
 }
