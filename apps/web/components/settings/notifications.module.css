@@ -159,6 +159,11 @@
   margin-top: 8px;
 }
 
+/* Kendi satırında duran saat (akşam saati): üstünde anahtar yok, boşluk eklenmez. */
+.timeRowFirst {
+  margin-top: 0;
+}
+
 /* Seçim çipi (görev zamanı, yineleme aralığı): saat çipiyle aynı kalıp, saydam yerel <select> dokunmayı alır. */
 .optionChip {
   gap: 6px;

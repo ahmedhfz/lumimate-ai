@@ -107,11 +107,11 @@ export type TaskFormBodyProps = {
 
 const LEAD_CHIP_LABELS: Record<TaskLeadMinutes, string> = {
   0: "Saatinde",
-  5: "5 dk",
-  10: "10 dk",
-  15: "15 dk",
-  30: "30 dk",
-  60: "1 saat",
+  5: "5 dk önce",
+  10: "10 dk önce",
+  15: "15 dk önce",
+  30: "30 dk önce",
+  60: "1 saat önce",
 };
 
 const LEAD_ARIA_LABELS: Record<TaskLeadMinutes, string> = {
@@ -578,7 +578,7 @@ export function TaskFormBody({
                 role="group"
                 aria-labelledby={ids.reminder}
                 aria-describedby={ids.reminderHint}
-                className="mt-2 grid grid-cols-3 gap-2 lg:grid-cols-6 lg:gap-[6px]"
+                className="mt-2 grid grid-cols-3 gap-2 lg:gap-[6px]"
               >
                 {TASK_LEAD_OPTIONS.map((lead) => (
                   <Chip

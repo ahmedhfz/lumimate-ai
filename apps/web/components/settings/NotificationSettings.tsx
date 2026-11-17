@@ -179,9 +179,9 @@ function PreferenceSwitch({
   );
 }
 
-function SettingRow({ label, children }: { label: string; children: ReactNode }) {
+function SettingRow({ label, first, children }: { label: string; first?: boolean; children: ReactNode }) {
   return (
-    <div className={local.timeRow}>
+    <div className={cn(local.timeRow, first && local.timeRowFirst)}>
       <span className={local.timeLabel}>{label}</span>
       {children}
     </div>
@@ -543,7 +543,7 @@ export function NotificationSettings({ delay = 0 }: { delay?: number }) {
             />
             {eveningOn ? (
               <div className={cn(styles.item, local.pref)}>
-                <SettingRow label="Akşam saati">
+                <SettingRow label="Akşam saati" first>
                   <TimeChip
                     label="Akşam bildiriminin saati"
                     value={prefs.streakWarningTime}
