@@ -49,6 +49,9 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - `nutrition_parse` (`/api/nutrition/parse`, öğün metni ve tabak fotoğrafı; ayrıca asistanın `add_meal` aracı, aşağıda)
 - `nutrition_label` (`/api/nutrition/parse`, besin tablosu fotoğrafı)
 - `ai_action` (`/api/ai/actions`, eylem kartının Onayla / Vazgeç / Geri al'ı)
+- `weekly_review` (`/api/ai/weekly-review`, İlerleme'deki haftalık değerlendirmenin Lumi metni; migration `20261116130000`)
+
+Haftalık değerlendirme (`route = '/api/ai/weekly-review'`, `route_type = 'weekly_review'`, `prompt_version` `weekly-review-v1`, model sohbetle aynı `ANTHROPIC_MODEL`): yalnız model çağrılan ya da çağrılmak üzereyken düşen istekler loglanır; saklı metin güncelse (model çağrılmaz) ve hafta boşsa log yazılmaz. Günlük AI hakkı tüketmez; sınır hafta başına 3 üretimdir (`claim_weekly_review_generation`). `has_enough_signal` görev ya da beslenme verisi yorum için yeterliyse true. Ek hata tipleri: `weekly_review_limit_reached` (haftanın 3 üretimi doldu; model çağrılmaz), `weekly_review_claim_failed` (hak alınamadı), `invalid_provider_output` (şema dışı çıktı, ya da sayı kuralına uyan hiç gözlem kalmadı ya da öneri kurala uymadı; `error_message` yalnız nedeni taşır: `observations:none_valid`, `suggestion:ungrounded` gibi); sağlayıcı hata tipleri aşağıdakilerle aynıdır. Kural dışı tek tek atılan gözlemlerin sayısı yalnız sunucu konsoluna yazılır (`observations_dropped`). Haftanın sayıları, model girdisi ve gözlem/öneri metni loglanmaz; metin kullanıcının kendi `weekly_reviews` satırındadır.
 
 Eylem kartı düğmeleri (`route = '/api/ai/actions'`, `route_type = 'ai_action'`): model çağrılmaz, kota tüketilmez; `model`, `prompt_version` ve `thread_id` boştur. `tool_calls = 1`; `tool_writes` onaylanan eylem uygulandıysa ya da geri alma başarılıysa 1; başarısızlıkta `tool_failures = 1`, `error_type` aracın kısa kodu (`expired`, `stale_record`, `calendar_reauth` gibi), `error_message` yalnız `Action <op> failed.`.
 
@@ -89,6 +92,7 @@ Loglanmaz:
 - Beslenme route'unda öğün metni, tabak ve etiket fotoğrafı, ürün adı, seçili günün kayıtları, yemek kütüphanesi ve kişisel porsiyonlar.
 - Asistan araçlarının argümanı ve sonucu, takvim metni (başlık, not, konum, takvim adı), Google OAuth kodu/state/token'ları ve Google'ın hata metni. `ai_logs` araç adını da almaz, yalnız sayaçları ve kısa hata kodunu; sunucu konsoluna araç adı, aşama ve hata adı/kodu yazılır.
 - Web araması sorgusu, sonuç URL'leri, başlıkları ve sonuç metni (`ai_logs` yalnız `web_search_requests` sayısını alır). Kaynak listesi (başlık + adres) kullanıcının kendi sohbet verisidir: `ai_messages.metadata.webSources`.
+- Haftalık değerlendirmenin sayıları, model girdisi (`WEEK_STATS`) ve yazılan gözlem/öneri metni.
 
 `ai_tool_calls` ayrı bir veridir (log değil): kartın özeti (`preview`) ve sonuç özeti (`result`; takvim metni taşımaz) kalıcıdır. Ham argüman (`args`) ve geri alma yükü (`undo`) yalnız eylem onaylanabilir ya da geri alınabilirken gerekir; tembel temizlenir: `ai_record_tool_call` her yeni eylem kaydında o kullanıcının artık çalıştırılamayacak/geri alınamayacak satırlarında bu iki alanı siler. Ayrı bir zamanlanmış temizlik işi yoktur.
 
@@ -169,6 +173,8 @@ TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v4.2"
 Web araması açıkken (`AI_WEB_SEARCH_ENABLED=1`) sistem talimatına web bölümü eklenir ve log `TODAY_ASSISTANT_WEB_PROMPT_VERSION` (`today-assistant-v4.2+web.2`; taban sürüm + web eki) yazar. Bayrak kapalıyken talimat ve sürüm tabanla aynıdır. Web eki `web.2`: hava durumu için web araması değil `get_weather` kullanılır.
 
 Prompt contract değişirse bu constant güncellenmelidir. `v4.0` (2026-11-11): "read-only" sınırı kalktı, yerine araç kullanımını anlatan eylem politikası geldi; bağlama `clock`, takma adlı `today.tasks`, takvim notu ve `ACTION_LEDGER` eklendi. `v4.1` (2026-11-13): WhatsApp taslağı; Lumi WhatsApp mesajı göndermez, `draft_ready`'de "gönderdim" demez, metni cevapta tekrar yazmaz, numarayı yalnız kullanıcının kendi mesajından alır. `v4.2` (2026-11-13): hava durumu; hava yalnız sorulduğunda ya da önerilen planda dışarıda yapılacak iş varsa okunur, tahmin kesin bilgi gibi sunulmaz, yağış olasılığıyla söylenir.
+
+Haftalık değerlendirmenin sürümü ayrıdır: `WEEKLY_REVIEW_PROMPT_VERSION = "weekly-review-v1"` (`lib/ai/weekly-review.ts`). Model girdisinin biçimi değişirse `WEEKLY_REVIEW_INPUT_VERSION` (`lib/features/weekly-review/stats.ts`) artırılır; saklı metinler eski sayılır ve hak varsa açılışta yeniden yazılır.
 
 ## Web Araması Maliyeti
 

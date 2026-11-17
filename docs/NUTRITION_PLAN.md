@@ -174,7 +174,7 @@ Amaç: Türk ev yemeğini kolay ve daha doğru kaydetmek. Fotoğraf ve yazı tah
 - XP/streak bağlantısı: kapsam dışı (XP task kaynaklıdır; kaloriyi oyunlaştırmak istenmiyor).
 - Bildirim/hatırlatma: beslenmeye özel hatırlatma (ör. akşam öğün) yok. Genel hatırlatma bildirimleri (görev saati, seri, sabah özeti) 2026-11-11'de eklendi; bkz. `ARCHITECTURE.md` > Bildirimler.
 - Hedef kilo: ertelendi; `goal` (lose/maintain/gain) ve sabit kalori farkı iki kişi için yeterli.
-- Asistan (chat) beslenme verisini okumaz (veri minimizasyonu).
+- Asistan (chat) beslenme verisini her mesajın bağlamında taşımaz (veri minimizasyonu); 2026-11-11'den beri yalnız istendiğinde araçlarla okur (`AI_TOOL_CALLING_PLAN.md`). İlerleme'deki haftalık değerlendirme (2026-11-16) modele yalnız haftanın beslenme toplamlarını verir: kayıtlı gün sayısı, kayıtlı günlerin kalori ve protein ortalaması, hedefe göre konum, hafta içi/sonu farkı, su ve haftalık kilo farkı; öğün adı, kalem ve tarih gitmez (`ARCHITECTURE.md` > AI / LLM).
 - Veri dışa aktarma ve hesap silme: backend'i olmadığı için gösterilmez.
 - Open Food Facts için önbellek ve kullanıcı başı sınır: ertelendi; okutmalar elle yapılır, 429'da anlaşılır mesaj döner.
 - Arama kutusunda Enter, cümle olmasa da Lumi ile ayrıştırır (arama sonuçlarındaki ilk satır "Lumi ile ekle" ile tutarlı); barkod numarasında Enter barkodu arar.
