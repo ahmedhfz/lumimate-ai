@@ -10,8 +10,8 @@ import {
 import { createWorkerCore, type CacheStorageLike, type WorkerFetchEvent } from "./worker-core";
 
 // LumiMate service worker'ı. Üç iş:
-// 1. Bildirimler: `push` gelen yükü gösterir, `notificationclick` uygulamayı açar ya da "Tamamla" / "Yarına ertele"
-//    eylemini uygulama açılmadan çalıştırır.
+// 1. Bildirimler: `push` gelen yükü gösterir, `notificationclick` uygulamayı açar ya da "Tamamla" / "Yarına ertele" /
+//    "+250 ml" eylemini uygulama açılmadan çalıştırır ("Öğün ekle" öğün ekleme panelini açar).
 // 2. Çevrimdışı açılış: dashboard kabukları ve hash'li statik dosyalar önbellekte; uygulama ağsız soğuk açılır
 //    (kurallar lib/sw/rules.ts, çekirdek lib/sw/worker-core.ts). Veri ve yazma kuyruğu sayfadadır (IndexedDB,
 //    lib/offline); worker kuyruğa dokunmaz.
@@ -64,6 +64,7 @@ type ServiceWorkerScopeLike = {
 type NotificationOptionsWithActions = NotificationOptions & {
   actions?: { action: PushAction; title: string }[];
   timestamp?: number;
+  renotify?: boolean;
 };
 
 type NotificationData = { url: string; taskId?: string };
@@ -131,6 +132,8 @@ async function showPush(event: PushEventLike) {
     lang: "tr",
     timestamp: Date.now(),
     data,
+    // Aynı etiketli bildirimin yerine geçen hatırlatma (bitene kadar, su) telefonu yeniden uyarır; tag zorunludur.
+    ...(payload.renotify ? { renotify: true } : {}),
     ...(payload.actions ? { actions: payload.actions.map((action) => ({ action, title: PUSH_ACTION_TITLES[action] })) } : {}),
   };
   await sw.registration.showNotification(payload.title, options);
@@ -149,15 +152,19 @@ async function handleNotificationClick(event: NotificationEventLike) {
   const action = event.action;
 
   if ((action === "complete" || action === "postpone") && data.taskId) {
-    if (await runTaskAction(action, data.taskId)) return;
+    if (await runAction({ action, taskId: data.taskId })) return;
     // Oturum yok ya da işlem başarısız: uygulama görevle açılır, kullanıcı oradan devam eder.
+  } else if (action === "water") {
+    if (await runAction({ action })) return;
+    // Su eklenemedi: Beslenme açılır, kullanıcı oradan ekler.
   }
 
+  // Dokunma ve "Öğün ekle": bildirimin adresi (öğün ekleme paneli için ?add=meal&meal=…).
   await openApp(data.url);
 }
 
 // Aynı origin'e fetch kullanıcının oturum çerezini taşır; route Origin'i ve oturumu doğrular.
-async function runTaskAction(action: PushAction, taskId: string) {
+async function runAction(body: { action: PushAction; taskId?: string }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ACTION_TIMEOUT_MS);
   try {
@@ -165,7 +172,7 @@ async function runTaskAction(action: PushAction, taskId: string) {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, taskId }),
+      body: JSON.stringify(body),
       signal: controller.signal,
     });
     return response.ok;

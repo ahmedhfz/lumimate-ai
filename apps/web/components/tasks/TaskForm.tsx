@@ -29,6 +29,16 @@ import { categoryDefaultColor, categoryOptions, priorityOptions, taskColorOption
 import type { QuickToken } from "@/lib/features/tasks/quick-parse";
 import { plannedRecurrence, recurrenceSummary } from "@/lib/features/tasks/recurrence";
 import type { TaskFormValues } from "@/lib/features/tasks/types";
+import { TASK_LEAD_OPTIONS, type TaskLeadMinutes } from "@/lib/push/preferences";
+import {
+  fetchTaskReminderContext,
+  leadChoiceValue,
+  shownLead,
+  taskReminderHint,
+  type TaskReminderContext,
+  type TaskReminderTarget,
+} from "@/lib/push/task-reminder";
+import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { RecurrenceFields } from "./RecurrenceFields";
 import {
@@ -88,7 +98,59 @@ export type TaskFormBodyProps = {
   notice?: string;
   /** Kural düzenlemede: varsayılanların günü (açılan örnek) ve bitişin en erken günü. */
   recurrenceContext?: { anchorDate: TaskDateKey; minEndDate: TaskDateKey };
+  /**
+   * Bildirim zamanı seçiminin hedefi. Verilirse ve görev bildirimleri hesapta açıksa "Ayrıntılar"da "Bildirim" bölümü
+   * görünür (başlangıçtan kaç dakika önce). Seçim değişirse `values.reminderLead` ile kaydedilir.
+   */
+  reminder?: TaskReminderTarget;
 };
+
+const LEAD_CHIP_LABELS: Record<TaskLeadMinutes, string> = {
+  0: "Saatinde",
+  5: "5 dk",
+  10: "10 dk",
+  15: "15 dk",
+  30: "30 dk",
+  60: "1 saat",
+};
+
+const LEAD_ARIA_LABELS: Record<TaskLeadMinutes, string> = {
+  0: "Başlangıç saatinde",
+  5: "5 dakika önce",
+  10: "10 dakika önce",
+  15: "15 dakika önce",
+  30: "30 dakika önce",
+  60: "1 saat önce",
+};
+
+/** Bildirim bölümünün bağlamı (genel ayar, görevin/tekrarın seçimi). Okunamazsa ya da bildirim kapalıysa null. */
+function useTaskReminderContext(target: TaskReminderTarget | undefined) {
+  const [context, setContext] = useState<TaskReminderContext | null>(null);
+  const key = !target
+    ? null
+    : target.kind === "task"
+      ? `task:${target.taskId}`
+      : target.kind === "recurrence"
+        ? `recurrence:${target.recurrenceId}`
+        : "new";
+  // Hedef nesnesi her çizimde yeniden kurulabilir; yalnız anahtar değişince yeniden okunur.
+  useEffect(() => {
+    if (!key) return;
+    const [kind, id = ""] = key.split(":");
+    const stable: TaskReminderTarget =
+      kind === "task" ? { kind: "task", taskId: id } : kind === "recurrence" ? { kind: "recurrence", recurrenceId: id } : { kind: "new" };
+    let alive = true;
+    void fetchTaskReminderContext(createClient(), stable)
+      .catch(() => null)
+      .then((next) => {
+        if (alive) setContext(next);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [key]);
+  return key && context?.active ? context : null;
+}
 
 function submitErrorMessage(error: unknown) {
   if (error instanceof Error && error.message.trim()) return error.message;
@@ -185,6 +247,7 @@ export function TaskFormBody({
   titleInputRef,
   notice,
   recurrenceContext,
+  reminder,
 }: TaskFormBodyProps) {
   const quick = mode === "create";
   const ruleMode = mode === "recurrence";
@@ -212,7 +275,10 @@ export function TaskFormBody({
     priority: `${idPrefix}-priority`,
     color: `${idPrefix}-color`,
     details: `${idPrefix}-details`,
+    reminder: `${idPrefix}-reminder`,
+    reminderHint: `${idPrefix}-reminder-hint`,
   };
+  const reminderContext = useTaskReminderContext(reminder);
 
   const tokens = quick ? appliedTokens(form, todayKey) : [];
   const title = quick ? effectiveTitle(form, todayKey) : values.title.trim();
@@ -501,6 +567,35 @@ export function TaskFormBody({
             <p id={ids.timeError} role="alert" className="lm-err lg:mx-[6px]">
               Bitiş saati başlangıç saatinden önce olamaz.
             </p>
+          ) : null}
+
+          {reminder && reminderContext ? (
+            <>
+              <p id={ids.reminder} className="lm-cap mt-[14px] lg:mt-4">
+                Bildirim
+              </p>
+              <div
+                role="group"
+                aria-labelledby={ids.reminder}
+                aria-describedby={ids.reminderHint}
+                className="mt-2 grid grid-cols-3 gap-2 lg:grid-cols-6 lg:gap-[6px]"
+              >
+                {TASK_LEAD_OPTIONS.map((lead) => (
+                  <Chip
+                    key={lead}
+                    selected={shownLead(reminderContext, reminder, values.reminderLead) === lead}
+                    aria-label={LEAD_ARIA_LABELS[lead]}
+                    className="h-11 px-1"
+                    onClick={() => update("reminderLead", leadChoiceValue(reminderContext, reminder, lead))}
+                  >
+                    {LEAD_CHIP_LABELS[lead]}
+                  </Chip>
+                ))}
+              </div>
+              <p id={ids.reminderHint} className="mt-[6px] text-lm-footnote text-lm-ink2 lg:mx-[6px]">
+                {taskReminderHint(reminderContext, reminder, values.reminderLead, ruleMode || (quick && Boolean(values.recurrence)))}
+              </p>
+            </>
           ) : null}
 
           {recurrenceSection}

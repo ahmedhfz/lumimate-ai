@@ -352,6 +352,7 @@ function TaskDetailPanel({
             onCancel={onClose}
             titleInputRef={titleInputRef}
             notice={RULE_EDIT_NOTICE}
+            reminder={{ kind: "recurrence", recurrenceId: template.id }}
             recurrenceContext={{
               anchorDate: shown.dueDate,
               minEndDate: maxDateKey(template.startsOn, todayKey),
@@ -366,6 +367,7 @@ function TaskDetailPanel({
             onCancel={onClose}
             titleInputRef={titleInputRef}
             notice={recurrence ? SINGLE_OCCURRENCE_NOTICE : undefined}
+            reminder={{ kind: "task", taskId: shown.id }}
           />
         ) : (
           <>

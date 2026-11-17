@@ -244,11 +244,70 @@ test("bildirim eylemi başka origin'den, Origin'siz, siteler arası ya da JSON o
 });
 
 test("bildirim eylemi geçersiz gövdeyi reddeder", async () => {
-  fakeSupabase();
-  for (const body of [{ action: "delete", taskId: TASK_ID }, { action: "complete", taskId: "1" }, { action: "complete", taskId: TASK_ID, extra: 1 }]) {
+  const calls = fakeSupabase();
+  for (const body of [
+    { action: "delete", taskId: TASK_ID },
+    { action: "complete", taskId: "1" },
+    { action: "complete", taskId: TASK_ID, extra: 1 },
+    { action: "complete" },
+    { action: "water", taskId: TASK_ID },
+    { action: "water", amount: 1000 },
+    { action: "meal" },
+  ]) {
     const response = await actionRoute.POST(actionRequest(body, { "Sec-Fetch-Site": "same-origin" }));
     assert.equal(response.status, 400, JSON.stringify(body));
   }
+  assert.equal(calls.length, 0, "oturuma ve veritabanına gidilmez");
+});
+
+test("+250 ml bugüne (İstanbul) kullanıcının oturumuyla bir bardak su ekler", async () => {
+  const calls = fakeSupabase({ rpc: { add_water_log: () => ({ data: null, error: null }) } });
+  const response = await actionRoute.POST(actionRequest({ action: "water" }, { "Sec-Fetch-Site": "same-origin" }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true });
+  assert.deepEqual(calls.find((call) => call.kind === "rpc"), {
+    kind: "rpc",
+    name: "add_water_log",
+    args: { p_logged_on: getIstanbulDateKey(), p_amount_ml: 250 },
+  });
+});
+
+test("su eklenemezse 500 döner (service worker Beslenme'yi açar); oturum yoksa 401", async () => {
+  fakeSupabase({ rpc: { add_water_log: () => ({ data: null, error: { code: "08006", message: "down" } }) } });
+  assert.equal((await actionRoute.POST(actionRequest({ action: "water" }))).status, 500);
+  const calls = fakeSupabase({ user: null });
+  assert.equal((await actionRoute.POST(actionRequest({ action: "water" }))).status, 401);
+  assert.ok(!calls.some((call) => call.kind === "rpc"));
+});
+
+test("gönderici yeni türlerin olgularından bildirim üretir (öğün düğmesi, su düğmesi, günü kapat adresi)", async () => {
+  const { client } = dispatchClient({
+    batches: [
+      [
+        delivery(11, { kind: "meal_reminder", facts: { date: "2027-03-18", meal: "breakfast" } }),
+        delivery(12, { kind: "water_reminder", facts: { date: "2027-03-18", time: "11:00", threshold: 667 } }),
+        delivery(13, { kind: "day_close", facts: { date: "2027-03-18", open: 2, streak: 0 } }),
+        delivery(14, { kind: "weekly_review", facts: { date: "2027-03-21", done: 5 } }),
+        delivery(15, { kind: "task_due", facts: { taskId: TASK_ID, title: "Spor", dueDate: "2027-03-10", time: "09:00", phase: "repeat", repeat: 1 } }),
+      ],
+    ],
+  });
+  const sends = webpush(async () => ({ statusCode: 201 }));
+  const summary = await dispatchPendingPushes(
+    { supabaseUrl: "u", supabaseAnonKey: "k", dispatchSecret: SECRET, vapidPublicKey: "p", vapidPrivateKey: "q", vapidSubject: "mailto:x@example.invalid" },
+    { client },
+  );
+  assert.equal(summary.sent, 5);
+  const byKind = Object.fromEntries(sends.map((send) => [send.payload.kind, send]));
+  assert.equal(byKind.meal_reminder.payload.url, "/dashboard/nutrition?add=meal&meal=breakfast");
+  assert.deepEqual(byKind.meal_reminder.payload.actions, ["meal"]);
+  assert.deepEqual(byKind.water_reminder.payload.actions, ["water"]);
+  assert.equal(byKind.water_reminder.options.topic, "water");
+  assert.equal(byKind.day_close.payload.url, "/dashboard/today?close=day");
+  assert.equal(byKind.weekly_review.payload.url, "/dashboard/progress?review=week");
+  assert.equal(byKind.weekly_review.options.urgency, "normal");
+  assert.equal(byKind.task_due.payload.renotify, true);
+  assert.equal(byKind.task_due.payload.body, "09:00'da başladı · Bitti mi?");
 });
 
 test("oturum yoksa bildirim eylemi 401 döner (service worker uygulamayı açar)", async () => {
