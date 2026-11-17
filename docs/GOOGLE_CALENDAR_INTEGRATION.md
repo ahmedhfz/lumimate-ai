@@ -1,18 +1,20 @@
 # Google Takvim Entegrasyonu
 
-Son güncelleme: 2026-11-13
+Son güncelleme: 2026-11-17
 
-Asistanın Google Takvim bağlantısının kanonik belgesi: akış, kapsamlar, token saklama, hata durumları, güvenlik ve kurulum. Görevlerin takvim uygulamalarına salt-okunur abonelikle düşmesi (OAuth'suz "Takvim adresi") ayrı bir özelliktir: `CALENDAR_FEED.md`. Araç sisteminin genel kuralları `AI_TOOL_CALLING_PLAN.md`, kararların gerekçesi `DECISIONS.md` > AI, env ve hosted durumu `ENVIRONMENT_STATUS.md`, elle doğrulama listesi `AI_QA_PLAYWRIGHT.md` içindedir. Kullanıcıya gösterilen gizlilik metni `apps/web/app/gizlilik/page.tsx` (`https://app.lumimateai.com/gizlilik`); kapsam, saklama ya da sağlayıcı değişirse o sayfa da güncellenir.
+Google Takvim bağlantısının kanonik belgesi: akış, kapsamlar, token saklama, hata durumları, güvenlik, asistan araçları, Plan ve Bugün'deki salt-okunur etkinlikler ve kurulum. Görevlerin takvim uygulamalarına salt-okunur abonelikle düşmesi (OAuth'suz "Takvim adresi") ayrı bir özelliktir: `CALENDAR_FEED.md`. Araç sisteminin genel kuralları `AI_TOOL_CALLING_PLAN.md`, kararların gerekçesi `DECISIONS.md` > AI, env ve hosted durumu `ENVIRONMENT_STATUS.md`, elle doğrulama listesi `AI_QA_PLAYWRIGHT.md` içindedir. Kullanıcıya gösterilen gizlilik metni `apps/web/app/gizlilik/page.tsx` (`https://app.lumimateai.com/gizlilik`); kapsam, saklama ya da sağlayıcı değişirse o sayfa da güncellenir.
 
 Durum (2026-11-13): kod `main`'de (#71, #72). İki migration (`20261111160000_create_ai_tool_calls`, `20261111160100_add_google_calendar_connections`) hosted'da. GCP projesi `lumimate-takvim`: Branding (ana sayfa, `/gizlilik`, yetkili alan adı `lumimateai.com`) dolu, yayın durumu "In production"; uygulama Google doğrulamasından geçmedi, bu yüzden 100 kullanıcı tavanı geçerli. Dört env Vercel Production'da tanımlı. 2026-11-13'te gerçek Google hesabıyla bağlantı kuruldu ve çalıştı. Asistanın takvim okuma/yazma araçları gerçek hesapta henüz denenmedi.
 
-Kod: `apps/web/lib/integrations/google-calendar/` (OAuth, şifreleme, REST istemcisi, temizleme), `apps/web/app/api/integrations/google-calendar/` (route'lar), `apps/web/lib/ai/tools/calendar.ts` (asistan araçları), `apps/web/components/settings/Calendar*` (Ayarlar arayüzü). Migration `20261111160100_add_google_calendar_connections`.
+Durum (2026-11-17): Plan ve Bugün'de etkinlik gösterimi `feat/takvim-etkinlikleri` dalında; migration `20261117110000_add_google_calendar_display_calendars` hosted'a uygulanmadı. Gerçek Google hesabıyla denenmedi (Google çağrıları testlerde sahte; ekranlar sahte veriyle çizildi).
+
+Kod: `apps/web/lib/integrations/google-calendar/` (OAuth, şifreleme, REST istemcisi, temizleme), `apps/web/app/api/integrations/google-calendar/` (route'lar), `apps/web/lib/ai/tools/calendar.ts` (asistan araçları), `apps/web/components/settings/Calendar*` (Ayarlar arayüzü), `apps/web/lib/features/calendar/` (Plan ve Bugün'ün etkinlik katmanı), `apps/web/components/dashboard/calendar/` (etkinlik satırı, Bugün bölümü, ayrıntı paneli). Migration'lar `20261111160100_add_google_calendar_connections`, `20261117110000_add_google_calendar_display_calendars`.
 
 ## Özet
 
 - Okuma: kullanıcının Google'da görünen bütün takvimleri. Yazma (oluştur, değiştir, sil) her zaman onay kartıyla.
 - Davetli eklenmez; bütün yazmalar `sendUpdates=none` ile gider, kimseye e-posta gitmez.
-- Eşitleme ya da webhook yok: takvim yalnız asistan istediğinde okunur. Uygulamada ayrı bir takvim ekranı yoktur.
+- Seçili takvimlerin etkinlikleri Plan'da (hafta, ay, gün ajandası) ve Bugün'de görevlerin yanında salt okunur görünür (aşağıda "Plan ve Bugün'de etkinlikler"). Etkinlikler veritabanına kopyalanmaz; ekran açıkken kullanıcının oturumuyla Google'dan okunur ve yalnız cihazda önbelleğe alınır. Arka plan eşitlemesi ya da webhook yok.
 - Bağlantı girişte kullanılan Google OAuth client'ından AYRI bir GCP projesindeki ayrı "Web application" client'ıyla kurulur. Supabase'in Google girişine ve `provider_token` yoluna dokunulmaz.
 - Özellik dört env değişkeni birlikte ve geçerli tanımlıysa açıktır; değilse kapalıdır: Ayarlar'da bölüm görünmez, asistana takvim aracı sunulmaz, route'lar 404 döner (durum okuması `enabled: false`).
 
@@ -28,7 +30,7 @@ Bağla:
 
 Durum: `GET /api/integrations/google-calendar` (oturum) → `{ enabled, status: "not_connected" | "active" | "needs_reauth", email, lastError }`; şifreli metin hiç dönmez.
 
-Kes: `DELETE /api/integrations/google-calendar` (aynı köken + oturum). Refresh token çözülür ve Google'da iptal edilir (`400 invalid_token` zaten geçersiz sayılır), ardından satır silinir: `{ revoked, revokeAttempted, deleted }`. İptal başarısız olsa da satır silinir; arayüz bu durumda Google hesap izinleri sayfasını (`https://myaccount.google.com/permissions`) gösterir. "Yeniden bağlanmalı" durumunda token zaten silinmiştir (`revokeAttempted: false`); satır "Bağlantıyı kaldır" ile silinir.
+Kes: `DELETE /api/integrations/google-calendar` (aynı köken + oturum). Refresh token çözülür ve Google'da iptal edilir (`400 invalid_token` zaten geçersiz sayılır), ardından satır silinir: `{ revoked, revokeAttempted, deleted }`. İptal başarısız olsa da satır silinir; arayüz bu durumda Google hesap izinleri sayfasını (`https://myaccount.google.com/permissions`) gösterir. "Yeniden bağlanmalı" durumunda token zaten silinmiştir (`revokeAttempted: false`); satır "Bağlantıyı kaldır" ile silinir. Satırla birlikte Plan/Bugün takvim seçimi de silinir; istemci kesme başarılı olunca `CALENDAR_CHANGED_EVENT` yayar ve cihazdaki etkinlik önbelleği silinir (başka cihazlar bir sonraki okumada "bağlı değil" cevabıyla siler).
 
 ## Kapsamlar
 
@@ -86,10 +88,54 @@ Liste ve onay/geri alma tablosu `AI_TOOL_CALLING_PLAN.md` > Araçlar. Takvime ö
 - Geri al: oluşturma → etkinlik silinir; değiştirme → önceki başlık, zaman ve konum geri yazılır. İkisi de etkinlik sonradan değiştiyse reddedilir. Silme, tekrarlı oluşturma ve not değişikliği geri alınamaz (kartta yazar).
 - Saat dilimi sabit `Europe/Istanbul`.
 
+## Plan ve Bugün'de etkinlikler
+
+Davranış:
+
+- Bağlantı `active` iken seçili takvimlerin etkinlikleri görünür: Plan'ın gün ajandasında görevlerle saat sırasıyla (tüm gün olanlar başta), hafta panosunda (≥768) ince çerçeveli çip, hafta şişelerinde ve telefondaki ay ızgarasında rakam kutusunun köşesinde küçük halka, ≥768 ay hücresinde "N etkinlik"; Bugün'de "Takvimde" bölümü (biten saatli etkinlik düşer, süren "Şimdi" taşır, ilk üç satır, kalanı Plan'ın bugününe gider). Satıra dokununca ayrıntı paneli: başlık, zaman, takvim, konum, tekrar, yanıt durumu ve "Google Takvim'de aç". Görsel kurallar `DESIGN_SYSTEM.md` > Ekran Kuralları.
+- Etkinlikler görev değildir: görev sayısına, yüzdeye, tempoya, seriye, "Bu hafta" şişelerine ve "Sıradaki" seçimine girmez; tamamlanmaz, düzenlenmez.
+- Bağlı değilken ekranlar bugünkü gibidir, hiçbir yerde dürtme yoktur (bağlanma Ayarlar'dadır). "Yeniden bağlanmalı" durumunda etkinlikler gizlenir ve yalnız Plan ajandasının altında tek satırlık sakin not ve Ayarlar bağlantısı durur.
+- Ayarlar > AI > Bağlantılar'da bağlıyken "Plan ve Bugün" satırı ve takvim seçimi paneli (liste o an Google'dan okunur; en çok 10; varsayılan birincil takvim; hepsi kaldırılırsa etkinlik gösterilmez).
+
+Mimari:
+
+- `POST /api/integrations/google-calendar/events { from, to }` (aynı köken + oturum; en çok 62 gün). Kullanıcının oturumu ve şifreli refresh token'ıyla (mevcut `createGoogleCalendarAuth`) seçili takvimler paralel okunur (`listDisplayEvents`): `singleEvents=true` (tekrarlar tek tek), `orderBy=startTime`, `timeZone=Europe/Istanbul`, sayfa 250, takvim başına en çok 4 sayfa, toplam en çok 1500 etkinlik (`truncated`). Cevap `{ enabled, status, events, calendars, partial, truncated, hidden }`. Bağlı değilken ya da hiçbir takvim seçili değilken Google'a gidilmez.
+- Takvim seçimi `app_private.google_calendar_connections.display_calendar_ids` kolonundadır (null = birincil, `[]` = hiçbiri, en çok 10). RPC'ler `get_google_calendar_display_settings` (durum + seçim; şifreli metin ve e-posta yok) ve `set_google_calendar_display_calendars` (kırpar, tekrarları atar, boşluk/kontrol karakterli kimliği reddeder). Bağlantı silinince seçim satırla gider; başka bir Google hesabına bağlanılınca (google_sub değişir) tetikleyici seçimi varsayılana döndürür.
+- `POST /api/integrations/google-calendar/calendars` (liste + seçim; Google'a gider) ve `PUT` aynı yol `{ calendarIds: string[] | null }` (yalnız veritabanı; kimlikler biçim olarak denetlenir, listede olmayan takvim etkinlik okumasında atlanır). Yalnız meşgul/boş bilgisi verilen takvim (`freeBusyReader`) listelenmez.
+- Google iki POST okumasında da POST'tur: kota harcatır ve tarayıcı aynı kökenli GET'te Origin göndermez (köken denetimi yapılamaz).
+
+Saklanan ve taşınan alanlar:
+
+- Google'dan kısmi yanıtla (`fields`) yalnız `id, status, summary, location, start, end, recurringEventId, transparency, eventType, attendees(self,responseStatus), htmlLink` istenir; `maxAttendees=1` ile katılımcı listesinde yalnız kullanıcının kendisi gelir. Not (açıklama), katılımcı e-postaları, düzenleyici, konferans ve ekler Google'dan hiç alınmaz.
+- İstemciye giden etkinlik: kimlik, takvim kimliği, başlık (düz metin, en çok 300), tüm gün mü, başlangıç/bitiş (İstanbul tarihi ve saati), konum (düz metin, en çok 300), Google bağlantısı (yalnız `https://www.google.com` / `calendar.google.com`), tekrar mı, yanıt kesin değil mi. Takvim adları ayrı listededir.
+- İptal edilen etkinlik, kullanıcının reddettiği davet ve çalışma yeri işaretleri (`eventType: workingLocation`) gelmez. Aynı etkinlik iki seçili takvimde görünüyorsa bir kez (seçimdeki ilk takvim).
+- Veritabanı etkinlik saklamaz. İstemci son okumayı cihazdaki okuma önbelleğine yazar (IndexedDB, `calendar-events:<from>:<to>`, kullanıcıya bağlı anahtar; çıkışta silinir, 45 günden eskisi açılışta silinir). Etkinlik metni log'a, Sentry'ye ve `product_events`'e yazılmaz; route yalnız sabit hata kodu loglar.
+
+Tazelik ve çevrimdışı (`lib/features/calendar/calendar-events-store.ts`):
+
+- Ekran açılınca cihazdaki son liste hemen gösterilir; 5 dakikadan eskiyse arka planda okunur (ekran beklemez, görevlerin yüklenmesini de geciktirmez). Plan ve Bugün aynı ay aralığını kullandığı için bu ayda tek okuma iki ekrana yeter.
+- Sekmeye dönünce, bağlantı gelince ve sekme görünürken dakikada bir yalnız eskimiş aralıklar okunur; başarısız okuma 1 dakika dolmadan tekrarlanmaz, gösterilen veri kalır. Çevrimdışıyken istek atılmaz, son bilinen etkinlikler görünür.
+- Bağlı değil / yenilenmeli cevabı gelince bellek ve cihazdaki etkinlikler silinir; bu durum 30 dakika yeniden sorulmaz (bağlı olmayan kullanıcı için dakikalık istek yok). Özellik kapalıysa (env yok) oturum boyunca sorulmaz.
+- `CALENDAR_CHANGED_EVENT` (`lib/events.ts`) beklemeyi bozar: asistanın takvim eylemi uygulanınca ya da geri alınınca (`action-model.ts` `eventsForDomains`; cihaz önbelleği de silinir), Ayarlar'da seçim kaydedilince, bağlantı kesilince ve OAuth dönüşü `connected` olunca açık aralıklar hemen yeniden okunur. Başka cihaz en geç 5 dakikada (açıkken) güncellenir.
+
+Gün sınırları (saat dilimi sabit `Europe/Istanbul`; Google saatleri `timeZone` ile İstanbul'a çevirir, başka saat diliminde oluşturulan etkinlik doğru güne düşer):
+
+- Tüm gün etkinlik başlangıç gününden (Google'ın hariç bitişinden bir önceki) son gününe kadar her günde "Tüm gün"; çok günlüde "Tüm gün · 20 – 22 Kasım".
+- Gece yarısını geçen saatli etkinlik ilk günde başlangıç saatiyle ("23:00 – ertesi gün 01:30"), ertesi günde "Önceki günden · bitiş 01:30" olarak; tam 00:00'da biten etkinlik ertesi güne düşmez. Günü baştan sona kaplayan saatli etkinlik o günde "Devam ediyor" tüm gün satırıdır.
+
+Hata durumları: Google kimlik hatası (`invalid_grant`, kapsam eksik, çözülemeyen kayıt) mevcut kurallarla bağlantıyı `needs_reauth` yapar ve cevap `status: "needs_reauth"` döner; Google 5xx, zaman aşımı ve hız sınırı 503 döner (istemci önbellekteki etkinlikleri gösterir, sonra yeniden dener); bir takvimin okunamaması diğerlerini durdurmaz (`partial`).
+
+Elenen seçenekler (karar `DECISIONS.md`):
+
+- Sunucuda `calendar_events` önbellek tablosu: etkinlik başlıklarını ilk kez veritabanında kalıcı tutmak (yeni gizlilik yüzeyi, saklama ve silme kuralları, gizlilik metni) karşılığında yalnız cihazlar arası ilk açılışı hızlandırırdı; cihazdaki önbellek tek cihazlı PWA kullanımında aynı işi görüyor. Arka plan eşitlemesi gelirse yeniden düşünülür.
+- Zamanlanmış arka plan eşitlemesi (pg_cron → pg_net → sırla korunan Vercel route): kullanıcı oturumu olmadan bütün kullanıcıların şifreli token'larına erişen yeni bir yol, yeni Vault sırrı ve dar RPC'ler gerektirir. Etkinliklerin tek tüketicisi açık ekranlar olduğu ve ekran açılınca 5 dakikalık tazelik yettiği için somut ihtiyaç görülmedi. Bildirim (ör. "toplantın 10 dk sonra") ya da asistan bağlamı istenirse yeniden değerlendirilir.
+- `syncToken` ile artımlı okuma: Google `timeMin`/`timeMax` ile birlikte kullanılamadığını ve 410 sonrası tam eşitleme gerektiğini belgeliyor; pencereli okuma birkaç kullanıcıda daha basit. `events.watch`: bildirim gövdesiz ve garantisiz, kanal yenileme işi ister.
+
 ## Güvenlik
 
 - Takvim metni (başlık, not, konum, takvim adı) güvenilmeyen harici içeriktir. Modele yalnız `sanitize.ts` görünümüyle gider: HTML ayıklanır, bağlantılar `[bağlantı]`, e-postalar `[e-posta]` olur; katılımcı e-postası, `htmlLink`, konferans, ek ve `extendedProperties` taşınmaz; katılımcılar yalnız sayıdır; boyut tavanlıdır. Sonuç `trust: "untrusted_external"` zarfındadır ve okunduğu tur kirlenir: sonraki yazmalar onaya düşer. Okunan turun cevabı işaretlenir; sonraki turlar bu cevap sohbet geçmişi penceresinde (son 10 mesaj) kaldıkça onaylı yazar ama işareti zincirlemez (`AI_TOOL_CALLING_PLAN.md` > Yazma politikası). Temizleme yönerge enjeksiyonunu tek başına önlemez; asıl koruma her takvim yazmasının onaylı olması ve kartın kullanıcının gördüğü işi aynen çalıştırmasıdır.
-- CSRF: `POST .../connect` ve `DELETE` isteğin `Origin` başlığını ister (isteğin kendi kökeni ya da dönüş adresinin kökeni; `lib/security/same-origin.ts`). Dönüşte koruma şifreli durum çerezidir: HttpOnly, SameSite=Lax (Google'dan dönüş üst düzey GET gezinmesidir), `Path` yalnız dönüş yolu, https'te `__Secure-` önekli ve Secure, 10 dk, tek kullanımlık; `state` sabit zamanlı karşılaştırılır, oturum çerezdeki `uid` ile eşleşmelidir.
+- Plan ve Bugün'de gösterilen etkinlik metni modele hiç gitmez (asistan bağlamına eklenmez; eklenirse yukarıdaki `untrusted_external` kuralları gerekir). Arayüz metni düz metin olarak çizer (HTML yorumlanmaz); "Google Takvim'de aç" yalnız Google alan adlarına giden https bağlantısıdır (sunucu ve istemci ayrı ayrı denetler) ve `noopener noreferrer` ile yeni sekmede açılır.
+- CSRF: `POST .../connect`, `POST .../events`, `/calendars` (POST/PUT) ve `DELETE` isteğin `Origin` başlığını ister (isteğin kendi kökeni ya da dönüş adresinin kökeni; `lib/security/same-origin.ts`). Dönüşte koruma şifreli durum çerezidir: HttpOnly, SameSite=Lax (Google'dan dönüş üst düzey GET gezinmesidir), `Path` yalnız dönüş yolu, https'te `__Secure-` önekli ve Secure, 10 dk, tek kullanımlık; `state` sabit zamanlı karşılaştırılır, oturum çerezdeki `uid` ile eşleşmelidir.
 - PKCE: `config.ts` içindeki `GOOGLE_CALENDAR_USE_PKCE = true` sabiti (env değil). Google'ın web sunucusu rehberi `code_challenge`'ı web client için ayrıca belgelemiyor; OpenID discovery belgesi S256 desteğini ilan ediyor. Google reddederse (yetki dönüşünde ya da token takasında `invalid_request`; loglarda `authorization_failed` / `token_exchange_failed` nedeni) sabit `false` yapılıp yeniden deploy edilir; state, çerez ve client secret korumaları sürer.
 - Dönüş adresi env'den okunur, `Host` başlığından türetilmez; Ayarlar'a yönlendirme aynı kökeni kullanır. Dönüş cevabı `Cache-Control: no-store` ve `Referrer-Policy: no-referrer` taşır.
 - id_token imza doğrulamadan okunur: yalnız Google'ın token uç noktasından, TLS üzerinden ve client secret'lı istekle alındığı için. `iss` ve `aud` yine denetlenir. Başka kaynaktan gelen id_token için kullanılmaz.
@@ -98,6 +144,8 @@ Liste ve onay/geri alma tablosu `AI_TOOL_CALLING_PLAN.md` > Araçlar. Takvime ö
 ## Kurulum (kullanıcının yapacakları)
 
 Sıra: hosted migration'lar → GCP → Vercel → deploy → kontrol (migration ve env durumu `ENVIRONMENT_STATUS.md`).
+
+Plan ve Bugün'deki etkinlikler için ek kurulum yalnız migration'dır: `20261117110000_add_google_calendar_display_calendars` deploy'dan ÖNCE hosted'a uygulanır (yeni kod `get_google_calendar_display_settings` RPC'sini çağırır; migration yoksa etkinlik route'u 500 döner, ekranlar etkinliksiz çalışır). Yeni env, Vault sırrı, cron ya da GCP ayarı yoktur; mevcut kapsamlar (`calendar.events`, `calendar.calendarlist.readonly`) yeterlidir.
 
 GCP konsolu:
 
@@ -146,10 +194,12 @@ Doğrulanmadı (gerçek Google hesabıyla hiç denenmedi):
 - Ayrı proje gerekçesi: Google'ın iptal uç noktasının izni proje düzeyinde kaldırdığı (giriş client'ıyla aynı projede takvim bağlantısını kesmek giriş iznini de düşürürdü) kararın dayanağıdır; denenmedi.
 - "In production" + doğrulamasız uygulamada uyarı ekranı ve 100 kullanıcı sınırı; Google'ın refresh token'ı yenilemede döndürüp döndürmediği.
 - Android PWA'da (WebAPK) Google'a gidip dönüşün uygulamaya mı, tarayıcı sekmesine mi düştüğü.
+- Plan ve Bugün'deki etkinlikler: gerçek hesapta `fields` kısmi yanıtının ve `maxAttendees=1`'in beklenen alanları döndürmesi, doğum günü ve "ofis dışında" gibi etkinlik türlerinin görünümü, Android PWA'da "Google Takvim'de aç"ın uygulamayı mı tarayıcıyı mı açtığı, gerçek gecikme (token yenileme + liste + etkinlikler).
 
 Bilinen sınırlar:
 
-- Eşitleme/webhook yok; uygulama içinde takvim görünümü yok.
+- Arka plan eşitlemesi/webhook yok: etkinlikler ekran açıkken (en çok 5 dakikalık önbellekle) okunur; başka cihazda yapılan değişiklik o cihaz açılınca gelir. Plan ve Bugün dışında (Gün Akışı, İlerleme) etkinlik gösterilmez.
+- Gösterilen takvim en çok 10; takvim renkleri kullanılmaz (etkinlikler renksizdir). Etkinlik notu ve katılımcıları uygulamada görünmez ("Google Takvim'de aç").
 - Kullanıcı başına tek Google hesabı; başka hesaba bağlanmak eskisinin yerini alır.
 - Seri ana kaydı değiştirilemez/silinemez; tekrar türleri basit.
 - Toplu yeniden şifreleme aracı yok (anahtar döndürme ilk kullanımda ilerler).

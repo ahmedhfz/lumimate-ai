@@ -91,6 +91,8 @@ Google Takvim:
 7. Bağlantıyı kesme: satır "Bağla"ya döner; Google hesap izinlerinde uygulama kalkmış olmalı.
 8. Kestikten sonra çıkış yapıp "Google ile giriş": giriş çalışmalı (giriş client'ına dokunulmadı).
 9. Android PWA (kurulu WebAPK, Xiaomi/HyperOS): bağlanma Google'a gidip Ayarlar'a geri dönmeli; dönüşün uygulama penceresine mi Chrome sekmesine mi düştüğü ve oturumun korunduğu kontrol edilir.
+10. Plan ve Bugün'de etkinlikler (2026-11-17 itibarıyla yapılmadı; migration `20261117110000` önce): bağlıyken birincil takvimin etkinlikleri Plan ajandasında görevlerle saat sırasıyla, hafta panosunda ve Bugün'ün "Takvimde" bölümünde görünür; görev sayıları ve yüzde değişmez. Tüm gün, çok günlü (ör. 3 günlük izin), gece yarısını geçen, tekrarlayan ve başka saat diliminde oluşturulan birer etkinlikle gün yerleşimi kontrol edilir; reddedilen davet ve iptal edilen tekrar görünmemeli. Ayrıntı panelinde "Google Takvim'de aç" Android'de Takvim uygulamasını mı Chrome'u mu açıyor, not edilir.
+11. Ayarlar > Bağlantılar > "Plan ve Bugün" > Takvimler: ikinci bir takvim seçilip kaydedilince Plan'da onun etkinlikleri de görünür; hepsi kaldırılınca etkinlik kalmaz. Asistanla etkinlik ekleyip onaylayınca Plan/Bugün'e dönüşte beklemeden görünür. Google Takvim'de doğrudan eklenen etkinlik en geç 5 dakikada (sekmeye dönüşte) gelir. Uçak modunda son bilinen etkinlikler kalır. Bağlantıyı kesince etkinlikler kalkar; Google hesap izinlerinden erişim kaldırılınca Plan ajandasının altında "bağlantı yenilenmeli" notu çıkar.
 
 ## AI Limit 429 Targeted Smoke
 
