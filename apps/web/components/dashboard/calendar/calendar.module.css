@@ -1,0 +1,258 @@
+/* Google Takvim etkinlikleri (Plan ajandası, Bugün, hafta panosu, ayrıntı paneli). Görevden ayrışır ama renk taşımaz:
+   etkinliklerin rengi yoktur (DESIGN_SYSTEM.md › renk tek anlam taşır). Ayrım biçimdedir: tamamlama dairesi yerine
+   yumuşak kare içinde takvim ikonu, iki satır (başlık + saat aralığı · takvim), görev çipinin dolgusu yerine ince
+   çerçeve. Salt okunurdur; satır yalnız ayrıntıyı açar. */
+
+/* Ajanda satırı: TaskCheckButton'ın 44 px sütununda dekoratif takvim karosu, sağında ayrıntıyı açan düğme. */
+.rowLine {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 14px 0 6px;
+  transition: background-color 200ms ease;
+}
+
+.glyphCell {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+}
+
+.glyph {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--tint);
+  color: var(--ink2);
+}
+
+.row {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  min-height: 58px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0 8px 4px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+
+/* Saat sütunu ajandadaki görev satırıyla aynı genişlikte (satırlar saat sırasıyla karışık dizilir). */
+.time {
+  flex: none;
+  width: 44px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink2);
+}
+
+.body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.title {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.meta {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.metaText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Davete yanıt verilmemiş ya da "belki": başlık soluk. */
+.isTentative .title {
+  color: var(--ink2);
+}
+
+.chevron {
+  flex: none;
+  opacity: 0.4;
+}
+
+/* "Şimdi" (Bugün): süren etkinlik. Mor değil (mor görev/bugün anlamını taşır): dolu mürekkep hap. */
+.now {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg1);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rowLine:hover {
+    background-color: var(--tint);
+  }
+}
+
+/* Hafta panosundaki etkinlik çipi (≥768): görev çipinin dolgusu ve renk çubuğu yerine ince çerçeve. */
+.chip {
+  display: block;
+  padding: 5px 6px 6px 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  transition: background-color 200ms ease;
+}
+
+.chipTime {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.chipTitle {
+  display: -webkit-box;
+  margin-top: 2px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+@media (max-width: 1100px) {
+  .chip {
+    padding: 5px 4px 6px 5px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover {
+    background-color: var(--tint);
+  }
+}
+
+/* Gün düğmesindeki etkinlik işareti (hafta şişeleri ve telefondaki ay ızgarası): rakam kutusunun iç sağ üst köşesinde
+   küçük mürekkep halkası (kutunun içinde: komşu satırın gününe ait sanılmasın). Renk taşımaz; anlamı düğmenin
+   erişilebilir adındadır (", 2 takvim etkinliği"). Bugün (lila) ve seçili (dolu mürekkep) kutuda da görünür. */
+.dayMark {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--ink2);
+  border-radius: 999px;
+  background: var(--bg1);
+  pointer-events: none;
+}
+
+/* Sakin bilgi satırı (bağlantı yenilenmeli): ikon + tek cümle + Ayarlar bağlantısı. */
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 10px 4px 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.noteLink {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin: -13px 0;
+  color: var(--pri-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.noteLink:hover {
+  text-decoration: underline;
+}
+
+/* Ayrıntı paneli. */
+.facts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 18px;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.fact + .fact {
+  border-top: 1px solid var(--line);
+}
+
+.factLabel {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.factValue {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.sheetCaption {
+  margin: 12px 4px 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}

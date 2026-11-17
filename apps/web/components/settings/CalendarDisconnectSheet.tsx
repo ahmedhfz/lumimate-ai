@@ -72,7 +72,7 @@ export function CalendarDisconnectSheet({
       open={open}
       onClose={onClose}
       title="Google Takvim bağlantısı kesilsin mi?"
-      description="Lumi takvimini artık göremez ve yazamaz. Etkinliklerin silinmez."
+      description="Lumi takvimini artık göremez ve yazamaz; etkinlikler Plan ve Bugün'den kalkar. Google'daki etkinliklerin silinmez."
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
       <DisconnectSheetBody key={session} disconnect={disconnect} onClose={onClose} />

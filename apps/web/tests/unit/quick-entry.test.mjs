@@ -285,3 +285,14 @@ test("readQuickAdd paylaşılan fotoğrafı kimliğiyle ya da nedeniyle okur; wi
   assert.deepEqual(readQuickAdd(new URLSearchParams("add=meal&method=shared&share_error=<b>")).shared, { problem: "failed" });
   assert.equal(withoutQuickAdd(new URLSearchParams("add=meal&method=shared&share=abcdefgh-1&share_error=retry&view=week")), "?view=week");
 });
+
+test("öğün hatırlatmasının adresi paneli o öğünle açar; bilinmeyen öğün yok sayılır ve parametre adresten silinir", () => {
+  assert.deepEqual(readQuickAdd(new URLSearchParams("add=meal&meal=dinner")), { kind: "meal", method: null, meal: "dinner" });
+  assert.deepEqual(readQuickAdd(new URLSearchParams("add=meal&method=camera&meal=breakfast")), {
+    kind: "meal",
+    method: "camera",
+    meal: "breakfast",
+  });
+  assert.deepEqual(readQuickAdd(new URLSearchParams("add=meal&meal=brunch")), { kind: "meal", method: null });
+  assert.equal(withoutQuickAdd(new URLSearchParams("add=meal&meal=lunch&view=week")), "?view=week");
+});

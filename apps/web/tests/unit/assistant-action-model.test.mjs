@@ -29,7 +29,7 @@ const {
   withUpdatedAction,
   TOOL_ANNOUNCE_GAP_MS,
 } = await import("../../components/assistant/action-model.ts");
-const { NUTRITION_CHANGED_EVENT, PROFILE_CHANGED_EVENT } = await import("../../lib/events.ts");
+const { CALENDAR_CHANGED_EVENT, NUTRITION_CHANGED_EVENT, PROFILE_CHANGED_EVENT } = await import("../../lib/events.ts");
 const { getActionControls } = await import("../../lib/ai/tools/action-view.ts");
 
 // Asistan eylem kartlarının saf modeli: kart durumu → görünen metin/düğmeler, süre dolması, tekilleştirme, uç nokta
@@ -416,15 +416,17 @@ test("cevap duyurusu kart özetini ekler", () => {
 // ---------------------------------------------------------------------------------------------------------------
 // Değişen veri → olaylar
 
-test("changed → gönderilecek olaylar: görevler profil olayı, beslenme kendi olayı, takvim yok", () => {
+test("changed → gönderilecek olaylar: görevler profil olayı, beslenme ve takvim kendi olayı", () => {
   assert.deepEqual(eventsForDomains(["tasks"]), [PROFILE_CHANGED_EVENT]);
   assert.deepEqual(eventsForDomains(["nutrition", "tasks"]), [PROFILE_CHANGED_EVENT, NUTRITION_CHANGED_EVENT]);
-  assert.deepEqual(eventsForDomains(["calendar"]), []);
+  // Asistan takvime yazınca Plan ve Bugün'ün etkinlik katmanı beklemeden yeniden okur.
+  assert.deepEqual(eventsForDomains(["calendar"]), [CALENDAR_CHANGED_EVENT]);
   assert.deepEqual(eventsForDomains([]), []);
-  assert.notEqual(NUTRITION_CHANGED_EVENT, PROFILE_CHANGED_EVENT);
-  // Kapalı beslenme ekranının cihaz önbelleği silinir; görev önbelleğini kabuk yeniden okuyup yazar.
+  assert.equal(new Set([NUTRITION_CHANGED_EVENT, PROFILE_CHANGED_EVENT, CALENDAR_CHANGED_EVENT]).size, 3);
+  // Kapalı beslenme ekranının ve takvim etkinliklerinin cihaz önbelleği silinir; görev önbelleğini kabuk yeniden
+  // okuyup yazar.
   assert.deepEqual(cachePrefixesForDomains(["nutrition", "tasks"]), ["nutrition:"]);
-  assert.deepEqual(cachePrefixesForDomains(["tasks", "calendar"]), []);
+  assert.deepEqual(cachePrefixesForDomains(["tasks", "calendar"]), ["calendar-events:"]);
 
   assert.deepEqual(parseChangedDomains(["nutrition", "x", "tasks", "tasks"]), ["tasks", "nutrition"]);
   assert.deepEqual(parseChangedDomains("tasks"), []);

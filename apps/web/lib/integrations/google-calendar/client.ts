@@ -24,6 +24,9 @@ import type {
   CalendarResponseStatus,
   CalendarSummary,
   DeleteEventResult,
+  DisplayCalendar,
+  DisplayEvent,
+  DisplayEventsResult,
   FailedCalendar,
   FreeSlotsOptions,
   FreeSlotsResult,
@@ -629,6 +632,197 @@ export async function findFreeSlots(
     ...computation,
     complete: !collected.truncated && collected.failedCalendars.length === 0,
     failedCalendars: collected.failedCalendars,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Ekran okuması (Plan ve Bugün)
+
+/** Gösterilebilecek en çok takvim (Ayarlar'daki seçim de bununla sınırlı; veritabanı aynı tavanı uygular). */
+export const MAX_DISPLAY_CALENDARS = 10;
+/** Plan'ın okuduğu aralık en çok 48 gün (ayın 6 haftalık ızgarası + "dünden kalanlar"); pay bırakılır. */
+export const MAX_DISPLAY_RANGE_DAYS = 62;
+/** Cevaptaki en çok etkinlik; aşılırsa `truncated`. */
+export const MAX_DISPLAY_EVENTS = 1500;
+const DISPLAY_PAGE_SIZE = 250;
+const DISPLAY_MAX_PAGES = 4;
+const DISPLAY_TEXT_LIMITS = { title: 300, location: 300 } as const;
+/**
+ * Kısmi yanıt (Google `fields`): yalnız ekranın kullandığı alanlar istenir. Not (açıklama), katılımcı e-postaları,
+ * konferans, ekler ve düzenleyici Google'dan hiç gelmez. `maxAttendees=1` ile katılımcı listesinde yalnız kullanıcının
+ * kendisi kalır (davete yanıtı için).
+ */
+export const DISPLAY_EVENT_FIELDS =
+  "nextPageToken,items(id,status,summary,location,start,end,recurringEventId,transparency,eventType," +
+  "attendees(self,responseStatus),htmlLink)";
+const DISPLAY_LINK_HOSTS = new Set(["www.google.com", "calendar.google.com"]);
+
+/** Ekranda gösterilmeyen etkinlik türleri: çalışma yeri işareti ("Ev", "Ofis") bir etkinlik değil, gün etiketidir. */
+const HIDDEN_DISPLAY_EVENT_TYPES = new Set(["workingLocation"]);
+
+function displayLink(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && DISPLAY_LINK_HOSTS.has(url.hostname) ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+type TimedDisplayEvent = { event: DisplayEvent; startMs: number; endMs: number };
+
+/** Ham etkinlik → ekran etkinliği. İptal edilmiş, reddedilmiş ya da gizli türdeki etkinlik → null. */
+function toDisplayEvent(raw: unknown, calendarId: string): TimedDisplayEvent | null {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.eventType === "string" && HIDDEN_DISPLAY_EVENT_TYPES.has(raw.eventType)) return null;
+  const event = normalizeEvent(raw, calendarId, null);
+  if (!event || event.myResponse === "declined") return null;
+  const interval = eventIntervalMs(event);
+  const display: DisplayEvent = {
+    id: event.id,
+    calendarId,
+    title: toPlainText(raw.summary, { maxLength: DISPLAY_TEXT_LIMITS.title }),
+    allDay: event.allDay,
+    start: { date: event.start.date, time: event.start.time },
+    end: { date: event.end.date, time: event.end.time },
+    recurring: event.recurring,
+  };
+  const location = toPlainText(raw.location, { maxLength: DISPLAY_TEXT_LIMITS.location });
+  if (location) display.location = location;
+  const link = displayLink(event.htmlLink);
+  if (link) display.link = link;
+  if (event.myResponse === "tentative" || event.myResponse === "needsAction") display.tentative = true;
+  return { event: display, startMs: interval.startMs, endMs: interval.endMs };
+}
+
+/** Seçim normalizasyonu: null/undefined → birincil takvim; tekrarlar atılır; en çok 10. Boş dizi boş kalır. */
+function normalizeDisplayCalendarIds(value: unknown): string[] {
+  if (value === undefined || value === null) return ["primary"];
+  if (!Array.isArray(value)) throw invalidInput("Takvim listesi dizi olmalı.");
+  const ids = Array.from(new Set(value.map((id) => assertId(id, "Takvim kimliği"))));
+  if (ids.length > MAX_DISPLAY_CALENDARS) throw invalidInput(`En fazla ${MAX_DISPLAY_CALENDARS} takvim gösterilebilir.`);
+  return ids;
+}
+
+async function fetchDisplayCalendarEvents(
+  auth: GoogleCalendarAuth,
+  calendarId: string,
+  range: ResolvedDateRange,
+  options: GoogleCalendarRequestOptions,
+): Promise<{ requestedId: string; events: TimedDisplayEvent[]; hasMore: boolean }> {
+  const events: TimedDisplayEvent[] = [];
+  let pageToken: string | undefined;
+  let pages = 0;
+  do {
+    const { body } = await googleRequest(
+      auth,
+      {
+        method: "GET",
+        path: `/calendars/${encodeSegment(calendarId)}/events`,
+        query: {
+          singleEvents: true,
+          orderBy: "startTime",
+          timeZone: CALENDAR_TIME_ZONE,
+          timeMin: range.timeMin,
+          timeMax: range.timeMax,
+          maxResults: DISPLAY_PAGE_SIZE,
+          maxAttendees: 1,
+          fields: DISPLAY_EVENT_FIELDS,
+          pageToken,
+        },
+        retryOnServerError: true,
+      },
+      options,
+    );
+    pages += 1;
+    const page = isRecord(body) ? body : {};
+    for (const item of Array.isArray(page.items) ? page.items : []) {
+      const timed = toDisplayEvent(item, calendarId);
+      if (timed) events.push(timed);
+    }
+    pageToken = typeof page.nextPageToken === "string" && page.nextPageToken ? page.nextPageToken : undefined;
+  } while (pageToken && pages < DISPLAY_MAX_PAGES);
+  return { requestedId: calendarId, events, hasMore: Boolean(pageToken) };
+}
+
+/**
+ * Plan ve Bugün için seçili takvimlerin etkinlikleri (salt okunur, dar alanlar). `calendarIds` null ise birincil
+ * takvim, boş dizi ise hiçbir takvim (Google'a gidilmez). Takvim listesi ile etkinlikler paralel okunur (adlar ve
+ * birincil takvimin gerçek kimliği listeden gelir; liste okunamazsa etkinlikler yine döner). Seçili takvimlerin her
+ * birinde Google'da görünür olup olmadığına bakılmaz: kullanıcı onu Ayarlar'da bilerek seçmiştir.
+ *
+ * Kurallar: tekrarlayan etkinlikler tek tek örnek (singleEvents); iptal edilen, reddedilen ve çalışma yeri etkinlikleri
+ * gelmez; aynı etkinlik iki takvimde görünüyorsa bir kez (seçim sırasındaki ilk takvim). Aralık en çok 62 gün, takvim
+ * başına en çok 4×250, toplam en çok 1500 etkinlik. Bir takvimin hatası diğerlerini durdurmaz (`failedCalendarCount`);
+ * kimlik sorunu ya da bütün takvimlerin hatası fırlatılır.
+ */
+export async function listDisplayEvents(
+  auth: GoogleCalendarAuth,
+  input: { from: string; to?: string; calendarIds?: readonly string[] | null },
+  options: GoogleCalendarRequestOptions = {},
+): Promise<DisplayEventsResult> {
+  if (!input || typeof input !== "object") throw invalidInput("Etkinlik sorgusu eksik.");
+  const range = resolveDateRange(input.from, input.to, MAX_DISPLAY_RANGE_DAYS);
+  const requested = normalizeDisplayCalendarIds(input.calendarIds);
+  if (requested.length === 0) return { events: [], calendars: [], failedCalendarCount: 0, truncated: false };
+
+  const shared = shareAuth(auth);
+  const [listed, ...settled] = await Promise.allSettled([
+    fetchCalendars(shared, options),
+    ...requested.map((id) => fetchDisplayCalendarEvents(shared, id, range, options)),
+  ]);
+
+  const rejections = [listed, ...settled].filter((result) => result.status === "rejected");
+  const reauth = rejections.find(
+    (result) => isGoogleCalendarError(result.reason) && (result.reason as GoogleCalendarError).code === "reauth",
+  );
+  if (reauth) throw reauth.reason;
+
+  const failed = settled.filter((result) => result.status === "rejected");
+  if (failed.length === settled.length) {
+    const first = failed[0]?.reason;
+    throw isGoogleCalendarError(first) ? first : new GoogleCalendarError("unavailable", undefined, { cause: first });
+  }
+
+  const allCalendars = listed.status === "fulfilled" ? listed.value : [];
+  const primary = allCalendars.find((calendar) => calendar.primary);
+  const resolveId = (id: string) => (id === "primary" && primary ? primary.id : id);
+
+  const calendars: DisplayCalendar[] = [];
+  const byId = new Map<string, TimedDisplayEvent>();
+  let hasMore = false;
+  for (const result of settled) {
+    if (result.status !== "fulfilled") continue;
+    const calendarId = resolveId(result.value.requestedId);
+    const known = allCalendars.find((calendar) => calendar.id === calendarId);
+    if (!calendars.some((calendar) => calendar.id === calendarId)) {
+      calendars.push({
+        id: calendarId,
+        name: known?.name ?? "Takvim",
+        primary: known?.primary ?? result.value.requestedId === "primary",
+      });
+    }
+    hasMore ||= result.value.hasMore;
+    for (const item of result.value.events) {
+      if (byId.has(item.event.id)) continue;
+      byId.set(item.event.id, { ...item, event: { ...item.event, calendarId } });
+    }
+  }
+
+  const timed = Array.from(byId.values()).sort(
+    (a, b) =>
+      a.startMs - b.startMs ||
+      Number(b.event.allDay) - Number(a.event.allDay) ||
+      a.endMs - b.endMs ||
+      a.event.title.localeCompare(b.event.title, "tr"),
+  );
+  const limited = timed.slice(0, MAX_DISPLAY_EVENTS);
+  return {
+    events: limited.map((item) => item.event),
+    calendars,
+    failedCalendarCount: failed.length,
+    truncated: hasMore || timed.length > limited.length,
   };
 }
 

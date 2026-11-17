@@ -107,8 +107,27 @@ function recurrenceParams(rule: TaskRecurrenceRule) {
 }
 
 /**
+ * Formda değiştirilen bildirim zamanını yazar (görevin ya da tekrarın kendi seçimi; null = üst düzeye dön). Görev
+ * yazıldıktan sonra ayrı çağrıdır: başarısız olursa görev kaydı geri alınmaz, yalnız konsola yazılır ve görev genel
+ * ayarın zamanıyla hatırlatılır.
+ */
+async function saveReminderLead(
+  supabase: SupabaseAppClient,
+  target: { taskId: string } | { recurrenceId: string },
+  lead: number | null | undefined,
+) {
+  if (lead === undefined) return;
+  const { error } =
+    "taskId" in target
+      ? await supabase.rpc("set_task_reminder_lead", { p_task_id: target.taskId, p_lead_minutes: lead })
+      : await supabase.rpc("set_recurrence_reminder_lead", { p_recurrence_id: target.recurrenceId, p_lead_minutes: lead });
+  if (error) console.error("[tasks] reminder_lead_failed", error.code ?? "", error.message);
+}
+
+/**
  * Yeni görev. `values.recurrence` varsa tekrarlı görev oluşturulur (create_recurring_task): sunucu bugünden itibaren
- * örnekleri üretir ve dönen kimlik ilk örneğin (`values.dueDate` günündeki) görev kimliğidir.
+ * örnekleri üretir ve dönen kimlik ilk örneğin (`values.dueDate` günündeki) görev kimliğidir. Formda bildirim zamanı
+ * seçildiyse tekrarlı görevde tekrara, tekrarsızda göreve yazılır.
  */
 export async function createTask(
   supabase: SupabaseAppClient,
@@ -131,6 +150,7 @@ export async function createTask(
     });
     const first = Array.isArray(data) ? data[0] : null;
     if (error || !first?.task_id) return mutationFailure("create_recurring", error, "Görev kaydedilemedi.");
+    if (first.recurrence_id) await saveReminderLead(supabase, { recurrenceId: first.recurrence_id }, values.reminderLead);
     return { ok: true, data: first.task_id };
   }
 
@@ -146,6 +166,7 @@ export async function createTask(
   });
 
   if (error || !data) return mutationFailure("create", error, "Görev kaydedilemedi.");
+  await saveReminderLead(supabase, { taskId: data }, values.reminderLead);
   return { ok: true, data };
 }
 
@@ -179,6 +200,7 @@ export async function createTaskWithId(
   });
 
   if (error || !data) return sendFailure("create_with_id", error, status, "Görev kaydedilemedi.");
+  await saveReminderLead(supabase, { taskId: data }, values.reminderLead);
   return { ok: true, data };
 }
 
@@ -214,6 +236,7 @@ export async function updateTask(
   });
 
   if (error) return mutationFailure("update", error, "Görev kaydedilemedi.");
+  await saveReminderLead(supabase, { taskId }, values.reminderLead);
   return { ok: true, data: undefined };
 }
 
@@ -296,10 +319,12 @@ export async function updateTaskRecurrence(
   });
 
   if (error) return mutationFailure("update_recurrence", error, "Tekrar kaydedilemedi.");
+  await saveReminderLead(supabase, { recurrenceId }, values.reminderLead);
   return { ok: true, data: undefined };
 }
 
-type RecurrenceRow = Database["public"]["Tables"]["task_recurrences"]["Row"];
+// Bildirim zamanı (reminder_lead_minutes) kural formunda ayrıca okunur (get_task_reminder_settings); burada seçilmez.
+type RecurrenceRow = Omit<Database["public"]["Tables"]["task_recurrences"]["Row"], "reminder_lead_minutes">;
 
 /** "07:00:00" → "07:00"; boşsa "". */
 function dbTimeToForm(value: string | null) {

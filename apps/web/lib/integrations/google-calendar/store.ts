@@ -153,6 +153,39 @@ export async function markGoogleCalendarNeedsReauth(
   if (error) throw storeError("mark_needs_reauth", error);
 }
 
+/** Plan ve Bugün'ün takvim ayarı: bağlantı durumu ve gösterilecek takvimler (null = birincil, [] = hiçbiri). */
+export type GoogleCalendarDisplaySettings = {
+  status: GoogleCalendarConnectionStatus;
+  calendarIds: string[] | null;
+};
+
+/** `get_google_calendar_display_settings` (20261117110000): şifreli metin, e-posta ve kapsam taşımaz. */
+export async function readGoogleCalendarDisplaySettings(db: GoogleCalendarDb): Promise<GoogleCalendarDisplaySettings> {
+  const { data, error } = await db.rpc("get_google_calendar_display_settings");
+  if (error) throw storeError("get_display_settings", error);
+  const row = isRecord(data) ? data : {};
+  const status: GoogleCalendarConnectionStatus =
+    row.connected === true && row.status === "active"
+      ? "active"
+      : row.connected === true && row.status === "needs_reauth"
+        ? "needs_reauth"
+        : "not_connected";
+  const calendarIds = status !== "not_connected" && Array.isArray(row.calendar_ids) ? stringArray(row.calendar_ids) : null;
+  return { status, calendarIds };
+}
+
+/** Gösterilecek takvimleri yazar (null = varsayılana dön). Bağlantı satırı yoksa false. */
+export async function saveGoogleCalendarDisplayCalendars(
+  db: GoogleCalendarDb,
+  calendarIds: readonly string[] | null,
+): Promise<boolean> {
+  const { data, error } = await db.rpc("set_google_calendar_display_calendars", {
+    p_calendar_ids: calendarIds === null ? null : [...calendarIds],
+  });
+  if (error) throw storeError("set_display_calendars", error);
+  return data === true;
+}
+
 /** Satırı siler; silinecek satır yoksa false. */
 export async function deleteGoogleCalendarConnection(db: GoogleCalendarDb): Promise<boolean> {
   const { data, error } = await db.rpc("delete_google_calendar_connection");

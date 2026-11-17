@@ -1,27 +1,43 @@
 "use client";
 
-import type { CSSProperties, Ref } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
+import { CalendarEventRow } from "@/components/dashboard/calendar/CalendarEventRow";
 import { TaskCheckButton } from "@/components/dashboard/day-flow/TaskCheckButton";
 import { SolarIcon } from "@/components/icons/solar";
 import { PendingMark, pendingA11yLabel } from "@/components/offline/PendingMark";
 import { RecurrenceMark } from "@/components/tasks/RecurrenceMark";
 import { longDateLabel, relativeDayLabel, shortDateLabel, taskHex } from "@/components/tasks/task-visuals";
+import {
+  calendarNameOf,
+  mergeAgenda,
+  type DayEvent,
+  type DisplayCalendar,
+} from "@/lib/features/calendar/calendar-events-model";
 import { recurrenceA11yLabel } from "@/lib/features/tasks/recurrence";
 import type { AppTask } from "@/lib/features/tasks/types";
 import { usePendingTaskIds } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
 import styles from "./plan.module.css";
 
+const noEvents: DayEvent[] = [];
+const noCalendars: DisplayCalendar[] = [];
+
 type PlanAgendaProps = {
   dateKey: string;
   todayKey: string;
   /** Saate göre sıralı görevler; null: veri yükleniyor. */
   tasks: AppTask[] | null;
+  /** Günün Google Takvim etkinlikleri (salt okunur; görev sayısına girmez). */
+  events?: readonly DayEvent[];
+  calendars?: readonly DisplayCalendar[];
+  /** Etkinlikler yerine gösterilecek sakin not (ör. bağlantı yenilenmeli). */
+  calendarNotice?: ReactNode;
   /** Veri yüklenemedi (hata kartı sayfada); "yükleniyor" yerine kısa bilgi gösterilir. */
   unavailable?: boolean;
   onOpenTask: (task: AppTask) => void;
   /** Satırın solundaki daire: tek dokunuşla tamamlar / geri alır ("Geri al"lı toast sayfada). */
   onToggleTask: (task: AppTask) => void;
+  onOpenEvent?: (item: DayEvent) => void;
   onAddTask: () => void;
   style?: CSSProperties;
   ref?: Ref<HTMLElement>;
@@ -42,21 +58,28 @@ function titleLabel(dateKey: string, todayKey: string) {
 /**
  * Seçili gün ajandası: başlık, görev sayısı ve bu güne görev ekleme zeminde; görev satırları tek kartta, ince
  * çizgilerle ayrılmış (soldaki daire tamamlar, satırın kalanı görev detayını açar; Gün Akışı ızgarasıyla aynı).
+ * Google Takvim etkinlikleri aynı kartta: tüm gün olanlar başta, saatliler görevlerle saat sırasıyla; dairenin yerinde
+ * takvim karosu taşır, salt okunurdur ve görev sayısına girmez.
  * Kök odaklanabilir (tabIndex -1): silmeden sonra panelin odak dönüş yedeği.
  */
 export function PlanAgenda({
   dateKey,
   todayKey,
   tasks,
+  events = noEvents,
+  calendars = noCalendars,
+  calendarNotice,
   unavailable = false,
   onOpenTask,
   onToggleTask,
+  onOpenEvent,
   onAddTask,
   style,
   ref,
 }: PlanAgendaProps) {
   // Çevrimdışı eklenen ya da tamamlanan görev gönderilene kadar "bekliyor" işareti taşır.
   const pendingIds = usePendingTaskIds();
+  const entries = tasks ? mergeAgenda(tasks, onOpenEvent ? events : noEvents) : [];
   return (
     <section
       ref={ref}
@@ -97,11 +120,23 @@ export function PlanAgenda({
             <span key={index} aria-hidden="true" className="block h-[48px] rounded-[12px] bg-lm-track motion-safe:animate-pulse" />
           ))}
         </div>
-      ) : tasks.length === 0 ? (
+      ) : entries.length === 0 ? (
         <p className={styles.agendaNote}>Planlı görev yok.</p>
       ) : (
         <ul className={cn("glass-card", styles.agendaList)}>
-          {tasks.map((task) => {
+          {entries.map((entry) => {
+            if (entry.kind === "event") {
+              return (
+                <li key={`event:${entry.item.key}`}>
+                  <CalendarEventRow
+                    item={entry.item}
+                    calendarName={calendarNameOf(calendars, entry.item.event.calendarId)}
+                    onOpen={(item) => onOpenEvent?.(item)}
+                  />
+                </li>
+              );
+            }
+            const task = entry.task;
             const done = task.status === "done";
             return (
               <li key={task.id}>
@@ -127,6 +162,7 @@ export function PlanAgenda({
           })}
         </ul>
       )}
+      {calendarNotice}
     </section>
   );
 }
