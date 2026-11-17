@@ -90,7 +90,7 @@ export function CalendarConnectSheet({
       open={open}
       onClose={onClose}
       title="Google Takvim'i bağla"
-      description="Lumi takvimindeki etkinlikleri görür. Ekleme, değiştirme ya da silme için her seferinde onayını ister; kimseye davet ya da e-posta göndermez."
+      description="Etkinliklerin Plan ve Bugün'de görevlerinin yanında görünür ve Lumi onları görür. Ekleme, değiştirme ya da silme için Lumi her seferinde onayını ister; kimseye davet ya da e-posta göndermez."
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
       <ConnectSheetBody key={session} connect={connect} onClose={onClose} />

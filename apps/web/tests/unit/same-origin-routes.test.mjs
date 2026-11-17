@@ -45,7 +45,10 @@ const ROUTES = {
         "(state + PKCE doğrulayıcısı) ve akışı başlatan kullanıcıyla eşleşme korur.",
     ),
   },
+  // Google'a giden okumalar da POST + köken denetimi: kotayı karşı site harcatamaz (aynı kökenli GET Origin taşımaz).
+  "api/integrations/google-calendar/calendars": { POST: ORIGIN, PUT: ORIGIN },
   "api/integrations/google-calendar/connect": { POST: ORIGIN },
+  "api/integrations/google-calendar/events": { POST: ORIGIN },
   "api/nutrition/barcode": { GET: READ },
   "api/nutrition/parse": { POST: ORIGIN },
   "api/nutrition/search": { GET: READ },

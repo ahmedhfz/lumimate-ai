@@ -2334,6 +2334,7 @@ export type Database = {
         }[]
       }
       get_google_calendar_credentials: { Args: never; Returns: Json }
+      get_google_calendar_display_settings: { Args: never; Returns: Json }
       get_google_calendar_status: { Args: never; Returns: Json }
       get_notification_preferences: {
         Args: never
@@ -2641,6 +2642,10 @@ export type Database = {
           p_week_start: string
         }
         Returns: string
+      }
+      set_google_calendar_display_calendars: {
+        Args: { p_calendar_ids: string[] | null }
+        Returns: boolean
       }
       set_recurrence_reminder_lead: {
         Args: { p_lead_minutes: number | null; p_recurrence_id: string }

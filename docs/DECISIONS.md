@@ -181,10 +181,16 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Kapsam dışı: web fetch, dinamik filtreleme, MCP.
   - Hava durumu için web araması değil `get_weather` aracı kullanılır (web eki `+web.2`).
 - 2026-11-11 Google Takvim (ayrıntı `GOOGLE_CALENDAR_INTEGRATION.md`):
-  - Kullanıcının Google'da görünen bütün takvimleri okunur; yazma her zaman onaylıdır. Davetli eklenmez, yazmalar `sendUpdates=none` ile gider. Kullanıcının düzenleyebildiği katılımcılı etkinlik onayla değiştirilebilir ve silinebilir. Basit tekrar oluşturulabilir. Silme, tekrarlı oluşturma ve not değişikliği geri alınamaz. Eşitleme/webhook yoktur: takvim istenince okunur.
+  - Kullanıcının Google'da görünen bütün takvimleri okunur; yazma her zaman onaylıdır. Davetli eklenmez, yazmalar `sendUpdates=none` ile gider. Kullanıcının düzenleyebildiği katılımcılı etkinlik onayla değiştirilebilir ve silinebilir. Basit tekrar oluşturulabilir. Silme, tekrarlı oluşturma ve not değişikliği geri alınamaz. Eşitleme/webhook yoktur: takvim istenince okunur (asistan ya da açık Plan/Bugün ekranı; 2026-11-17 kararı).
   - Bağlantı ayrı bir GCP projesindeki ayrı OAuth client'ıyla kurulur; giriş client'ına ve Supabase `provider_token` yoluna dokunulmaz. Neden: Google'ın iptal uç noktası projedeki bütün izinleri düşürür; aynı projede takvimi kesmek girişi de bozabilirdi.
   - Kişisel kullanım (100 kullanıcıdan az) olduğu için Google doğrulaması yapılmaz; yayın durumu "In production" olmalıdır ("Testing"de refresh token 7 günde düşer).
   - Refresh token uygulamada AES-256-GCM ile şifrelenir (kullanıcıya bağlı AAD) ve `app_private` tablosunda tutulur; service-role ve Supabase Vault kullanılmaz; access token saklanmaz.
+- 2026-11-17 Google Takvim etkinlikleri Plan ve Bugün'de (ayrıntı `GOOGLE_CALENDAR_INTEGRATION.md` > Plan ve Bugün'de etkinlikler):
+  - Seçili takvimlerin etkinlikleri görevlerin yanında salt okunur görünür; görev sayısına, seriye ve yüzdeye girmez. Görevleri Google Takvim'e yazmak (iki yönlü eşitleme) kapsam dışıdır; dışarıda görünmesi takvim adresiyle olur.
+  - Etkinlikler veritabanına kopyalanmaz: ekran açıkken kullanıcının kendi oturumuyla Google'dan okunur (aynı köken + oturum, POST route) ve yalnız cihazda (IndexedDB okuma önbelleği) saklanır; 5 dakikadan yeni veri için Google'a gidilmez. Sunucu önbellek tablosu, etkinlik başlıklarını kalıcı tutma ve silme yükü karşılığında yalnız cihazlar arası ilk açılışı hızlandıracağı için seçilmedi.
+  - Zamanlanmış arka plan eşitlemesi (pg_cron → pg_net → sırla korunan route) yok: kullanıcı oturumu olmadan bütün kullanıcıların token'larına erişen yeni bir yol açar; etkinliklerin tek tüketicisi açık ekranlar olduğu için somut ihtiyaç yok. Toplantı bildirimi ya da asistan bağlamında etkinlik istenirse yeniden değerlendirilir.
+  - Google'dan kısmi yanıtla yalnız gösterilen alanlar istenir; not, katılımcı e-postaları ve konferans bilgisi hiç alınmaz. Gösterilecek takvim seçimi bağlantı satırında tutulur (varsayılan birincil, en çok 10; hesap değişince sıfırlanır).
+  - Etkinliklerin rengi yoktur (renk ekranda tek anlam taşır); görevden ayrım biçimle yapılır (takvim karosu, ince çerçeve, iki satır).
 - 2026-11-13 hava durumu (ayrıntı `WEATHER_INTEGRATION.md`):
   - Kaynak Open-Meteo'nun ücretsiz, ticari olmayan API'sidir (anahtarsız, kişisel ve reklamsız kullanım). Uygulama ücretli ya da reklamlı olursa ticari plan gerekir.
   - Cihaz konumu alınmaz: şehir Ayarlar'da seçilir ve şehir düzeyinde (2 ondalık koordinat) `weather_locations`'ta tutulur; model başka bir yer söylerse o an aranır.

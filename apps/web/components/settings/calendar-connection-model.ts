@@ -104,7 +104,7 @@ export function calendarRowView(connection: CalendarConnection): CalendarRowView
     };
   }
   return {
-    detail: "Lumi etkinliklerini görür, onayınla takvimine yazar.",
+    detail: "Etkinliklerin Plan ve Bugün'de görünür; Lumi onayınla takvimine yazar.",
     tone: "neutral",
     srStatus: "Bağlı değil",
     ...actionView("connect"),

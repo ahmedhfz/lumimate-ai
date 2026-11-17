@@ -14,7 +14,8 @@ import {
   type ToolDomain,
 } from "@/lib/ai/tools/action-view";
 import { buildClientLinkUrl, parseClientLink } from "@/lib/ai/tools/client-link";
-import { NUTRITION_CHANGED_EVENT, PROFILE_CHANGED_EVENT } from "@/lib/events";
+import { CALENDAR_CHANGED_EVENT, NUTRITION_CHANGED_EVENT, PROFILE_CHANGED_EVENT } from "@/lib/events";
+import { CALENDAR_EVENTS_CACHE_PREFIX } from "@/lib/features/calendar/calendar-events-model";
 import { ONLINE_REQUIRED } from "@/lib/offline/messages";
 import type { ChatMessage } from "./types";
 
@@ -167,22 +168,29 @@ export function mergeDomains(...groups: readonly (readonly ToolDomain[])[]): Too
 
 /**
  * Değişen ekran → gönderilecek olay. Görevler mevcut profil olayıyla yenilenir (use-dashboard-data görev listesini
- * yeniden okur); beslenme ekranı kendi olayını dinler; takvimin uygulama içinde yenilenecek ekranı yok.
+ * yeniden okur); beslenme ekranı kendi olayını dinler; takvim etkinlikleri (Plan ve Bugün) takvim olayıyla Google'dan
+ * yeniden okunur.
  */
 export function eventsForDomains(domains: readonly ToolDomain[]): string[] {
   const events: string[] = [];
   if (domains.includes("tasks")) events.push(PROFILE_CHANGED_EVENT);
   if (domains.includes("nutrition")) events.push(NUTRITION_CHANGED_EVENT);
+  if (domains.includes("calendar")) events.push(CALENDAR_CHANGED_EVENT);
   return events;
 }
 
 /**
  * Değişen ekran → silinecek okuma önbelleği önekleri (lib/offline/read-cache.ts). Asistan ekranı açıkken beslenme
  * ekranları kapalıdır: önbellekte asistandan önceki gün kalır ve ekran açılınca ağ cevabından önce o gösterilirdi.
- * Görevlerin önbelleği silinmez: kabuktaki veri katmanı profil olayıyla listeyi yeniden okuyup önbelleği yazar.
+ * Takvim etkinliklerinin önbelleği de aynı nedenle silinir (açık olmayan Plan'ın başka bir ayı asistandan önceki hâli
+ * göstermesin). Görevlerin önbelleği silinmez: kabuktaki veri katmanı profil olayıyla listeyi yeniden okuyup önbelleği
+ * yazar.
  */
 export function cachePrefixesForDomains(domains: readonly ToolDomain[]): string[] {
-  return domains.includes("nutrition") ? ["nutrition:"] : [];
+  const prefixes: string[] = [];
+  if (domains.includes("nutrition")) prefixes.push("nutrition:");
+  if (domains.includes("calendar")) prefixes.push(CALENDAR_EVENTS_CACHE_PREFIX);
+  return prefixes;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
