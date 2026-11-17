@@ -92,6 +92,7 @@ function TaskFormModalPanel({ open, mode, task, defaultDate, initialTitle, onClo
           initialValues={initialValues}
           todayKey={todayKey}
           notice={editing?.recurrence ? SINGLE_OCCURRENCE_NOTICE : undefined}
+          reminder={editing ? { kind: "task", taskId: editing.id } : { kind: "new" }}
           onSubmit={handleSubmit}
           onCancel={onClose}
           titleInputRef={(element) => {
