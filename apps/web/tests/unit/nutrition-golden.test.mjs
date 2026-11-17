@@ -7,10 +7,11 @@ import { NUTRITION_MEAL_PROMPT_VERSION, validateMealParseOutput } from "../../li
 import { NUTRITION_PLATE_PROMPT_VERSION } from "../../lib/ai/nutrition/plate-parser.ts";
 import { getReferenceIndex } from "../../lib/nutrition-reference/dataset.ts";
 
-// Gerçek Claude çıktılarıyla regresyon (AI çağrısı yok): 2026-10-30'da canlı alınan öğün cümleleri ve tabak
-// fotoğraflarının ham cevapları saklanır; bugünkü doğrulayıcı + bağlama hattının sonucu (kaynak, referans, kcal) kayda
-// geçirilir. Eşleştirici ya da referans verisi değişip sonuç değişirse test düşer: değişikliğin bilinçli olduğu
-// doğrulanıp fixture'daki expected güncellenir. Prompt sürümü değişince fixture gerçek anahtarla yeniden alınmalıdır.
+// Gerçek Claude çıktılarıyla regresyon (AI çağrısı yok): canlı modelden alınan öğün cümleleri ve tabak fotoğraflarının
+// ham cevapları saklanır (alınma tarihi ve istem sürümü fixture'da); bugünkü doğrulayıcı + bağlama hattının sonucu
+// (kaynak, referans, kcal) kayda geçirilir. Eşleştirici ya da referans verisi değişip sonuç değişirse test düşer:
+// değişikliğin bilinçli olduğu doğrulanıp fixture'daki expected güncellenir. Prompt sürümü değişince fixture gerçek
+// anahtarla (ücretli) yeniden alınmalıdır: apps/web/scripts/capture-nutrition-golden.mjs.
 
 const fixture = JSON.parse(readFileSync(new URL("../fixtures/nutrition-ai-outputs.json", import.meta.url), "utf8"));
 const index = getReferenceIndex();
@@ -23,20 +24,41 @@ const ground = (raw) =>
     kcal: item.kcal,
   }));
 
-// 2026-11-16: istemler v3/v2 oldu (added_fat_g alanı). Fixture v2/v1 çıktılarıdır; yeni alanı taşımaz, doğrulayıcı onu
-// null sayar ve bağlama regresyonu aynı kalır. Yeniden alım gerçek anahtarla (ücretli) yapılır ve kullanıcı onayı ister;
-// o zamana kadar bu kontrol "todo" olarak görünür (başarısız sayılmaz, çıktıda yazar).
-const fixtureCurrent =
-  fixture.prompt_versions.meal === NUTRITION_MEAL_PROMPT_VERSION && fixture.prompt_versions.plate === NUTRITION_PLATE_PROMPT_VERSION;
+// Vakanın istem sürümü kendi prompt_version alanı, yoksa üst düzeydeki prompt_versions'tır. 2026-11-17'de 12 öğün vakası
+// v3 istemiyle gerçek modelden yeniden alındı (scripts/capture-nutrition-golden.mjs, 12 çağrılık bütçe); 4 öğün ve 11
+// tabak vakası hâlâ v2/v1 çıktısıdır: added_fat_g taşımaz, doğrulayıcı onu null sayar, bağlama regresyonu geçerlidir.
+// Kalanlar yeniden alınana kadar sürüm kontrolü "todo" olarak görünür (başarısız sayılmaz, çıktıda eski vaka sayısını yazar).
+const CURRENT_VERSIONS = { meal: NUTRITION_MEAL_PROMPT_VERSION, plate: NUTRITION_PLATE_PROMPT_VERSION };
+const allCases = [...fixture.meals.map((row) => ["meal", row]), ...fixture.plates.map((row) => ["plate", row])];
+const versionOf = (kind, row) => row.prompt_version ?? fixture.prompt_versions[kind];
+const staleCases = allCases.filter(([kind, row]) => versionOf(kind, row) !== CURRENT_VERSIONS[kind]);
 
 test(
   "fixture güncel prompt sürümleriyle alınmıştır",
-  { todo: fixtureCurrent ? false : "fixture eski istemle alındı; gerçek anahtarla yeniden alınmalı (added_fat_g)" },
+  {
+    todo:
+      staleCases.length > 0
+        ? `${staleCases.length}/${allCases.length} vaka eski istemle alındı; gerçek anahtarla yeniden alınmalı (added_fat_g)`
+        : false,
+  },
   () => {
-    assert.equal(fixture.prompt_versions.meal, NUTRITION_MEAL_PROMPT_VERSION);
-    assert.equal(fixture.prompt_versions.plate, NUTRITION_PLATE_PROMPT_VERSION);
+    assert.deepEqual(
+      staleCases.map(([kind, row]) => `${kind}: ${row.input}`),
+      [],
+    );
   },
 );
+
+test("güncel istemle alınan vakaların ham çıktısı added_fat_g taşır ve yağı aşmaz", () => {
+  const current = allCases.filter(([kind, row]) => versionOf(kind, row) === CURRENT_VERSIONS[kind]);
+  assert.ok(current.length > 0);
+  for (const [, { input, raw }] of current) {
+    for (const item of raw.items) {
+      assert.ok("added_fat_g" in item, `${input}: ${item.name}`);
+      assert.ok(item.added_fat_g === null || item.added_fat_g <= item.fat_g, `${input}: ${item.name}`);
+    }
+  }
+});
 
 for (const [kind, cases] of [
   ["öğün", fixture.meals],
