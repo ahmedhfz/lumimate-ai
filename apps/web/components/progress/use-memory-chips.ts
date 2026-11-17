@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { parseMemoryView } from "@/lib/ai/memory/view";
+import { MEMORY_CHANGED_EVENT } from "@/lib/events";
 
-// "Senden öğrenilenler": Lumi'nin kayıtlı bilgileri (GET /api/ai/memories, önem ve güncellik sırasıyla).
-// Yalnız okuma; yönetim (ekle/sil) Ayarlar → AI sekmesindedir.
+// "Senden öğrenilenler": Lumi'nin bellek belgesindeki notlar (GET /api/ai/memory; belgenin bölüm sırasıyla).
+// Yalnız okuma; yönetim (düzenleme, geçmiş, aç/kapa) Ayarlar → AI sekmesindedir. Bellek kapalıysa not gösterilmez.
 
 type MemoryRow = { id: string; content: string };
 
@@ -12,15 +14,6 @@ export type MemoryChipsState =
   /** retrying: hata satırı yeniden denenirken yerinde kalır (iskelete dönmez, odaktaki düğme kaybolmaz). */
   | { status: "error"; retrying: boolean; retried: boolean }
   | { status: "ready"; items: MemoryRow[] };
-
-function isMemoryRow(value: unknown): value is MemoryRow {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as MemoryRow).id === "string" &&
-    typeof (value as MemoryRow).content === "string"
-  );
-}
 
 export function useMemoryChips() {
   const [state, setState] = useState<MemoryChipsState>({ status: "loading" });
@@ -40,17 +33,22 @@ export function useMemoryChips() {
     };
 
     try {
-      const response = await fetch("/api/ai/memories", { signal: controller.signal, cache: "no-store" });
-      const data = (await response.json().catch(() => null)) as { memories?: unknown } | null;
+      const response = await fetch("/api/ai/memory", { signal: controller.signal, cache: "no-store" });
+      const data = (await response.json().catch(() => null)) as { memory?: unknown } | null;
       if (controller.signal.aborted) return;
-      if (!response.ok || !Array.isArray(data?.memories)) {
+      const memory = response.ok ? parseMemoryView(data?.memory) : null;
+      if (!memory) {
         fail();
         return;
       }
       failedRef.current = false;
       setState({
         status: "ready",
-        items: data.memories.filter(isMemoryRow).filter((memory) => memory.content.trim().length > 0),
+        items: memory.enabled
+          ? memory.sections.flatMap((section) =>
+              section.lines.map((content, index) => ({ id: `${section.section}-${index}`, content })),
+            )
+          : [],
       });
     } catch {
       if (!controller.signal.aborted) fail();
@@ -59,7 +57,12 @@ export function useMemoryChips() {
 
   useEffect(() => {
     void load();
-    return () => controllerRef.current?.abort();
+    const reload = () => void load();
+    window.addEventListener(MEMORY_CHANGED_EVENT, reload);
+    return () => {
+      window.removeEventListener(MEMORY_CHANGED_EVENT, reload);
+      controllerRef.current?.abort();
+    };
   }, [load]);
 
   return { state, reload: load };

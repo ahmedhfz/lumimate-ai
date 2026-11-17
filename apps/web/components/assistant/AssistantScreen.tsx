@@ -501,7 +501,7 @@ export function AssistantScreen() {
             <ThreadList variant="aside" groups={groups} onSelect={handlePickFromAside} {...threadListProps} />
           </div>
           <div className="glass-tint mt-[12px] flex flex-none flex-col gap-[10px] rounded-[22px] p-[14px]">
-            {/* Kayıt sayısı yalnız gerçek sayıdır (SPEC §8: "belleği kullan" anahtarı yok, durum iddiası yazılmaz). */}
+            {/* Kayıt sayısı yalnız gerçek sayıdır: belgedeki not sayısı; bellek kapalıysa hiç not gösterilmez. */}
             <div className="flex items-baseline justify-between gap-[8px]">
               <p className="lm-cap">Senden öğrenilenler</p>
               {memoryCount ? (
@@ -529,7 +529,9 @@ export function AssistantScreen() {
                   ? "Yükleniyor…"
                   : memories.status === "error"
                     ? "Okunamadı."
-                    : "“Bunu hatırla: …” yazarak ekleyebilirsin."}
+                    : !memories.enabled
+                      ? "Bellek kapalı."
+                      : "Sohbet ettikçe Lumi buraya not alır."}
               </p>
             )}
             <Link

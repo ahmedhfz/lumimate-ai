@@ -12,7 +12,8 @@ import type { ChatMemoryAction, ChatMessage, ChatPending, ChatPendingPhase } fro
 import type { AssistantActionsState } from "./use-assistant-actions";
 import { WebSourceList } from "./WebSourceList";
 
-export const memorySettingsHref = "/dashboard/settings?tab=ai-memory";
+/** Eski sohbetlerdeki "Bellek güncellendi · Yönet" notu ve yan paneldeki "Belleği yönet": Ayarlar › AI, bellek paneli açık. */
+export const memorySettingsHref = "/dashboard/settings?tab=ai-memory&open=memory";
 
 /** Bu kadar beklemeden sonra "Lumi düşünüyor" yerine uzun bekleme metni gösterilir. */
 const SLOW_REPLY_MS = 6_000;

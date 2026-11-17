@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createToolCallsDb } from "./helpers/ai-tools-fakes.mjs";
+import { createMemoryDb, fakeMemoryModel, op } from "./helpers/memory-fakes.mjs";
 import { SUPABASE_SERVER_STUB, fakeSupabase, registerRouteHooks } from "./helpers/route-hooks.mjs";
 
 // Lumi sohbet route'ları gerçek haliyle çalışır; Supabase, Sentry, bağlam üreticileri ve Anthropic istemcisi sahtedir
 // (ağa, veritabanına ve sağlayıcıya gidilmez). Sözleşme doğrulanır: kota ne zaman tüketilir, mesajlar ne zaman kaydedilir,
 // ne loglanır, akış (SSE) hangi olayları hangi sırayla verir, hata kodları ve "Tekrar dene" / "Yeniden yanıtla" kipleri.
 // Araç defteri testte değiştirilebilir (`globalThis.__toolRegistry`); verilmezse boştur (bugünkü araçsız davranış).
+// Bellek revizyon modeli (`memoryModelProvider`) her testte kapalıdır (null); bellek testleri sahte modeli kendisi verir.
 registerRouteHooks({
   "@/lib/supabase/server": SUPABASE_SERVER_STUB,
   "@sentry/nextjs": `export function withScope(fn) { fn({ setTag() {}, setContext() {} }); }
@@ -18,7 +20,6 @@ registerRouteHooks({
       return { unavailableSections: [], contextMeta: { hasEnoughSignal: true } };
     }
     export async function buildActionLedger() { return globalThis.__actionLedger ?? null; }`,
-  "@/lib/ai/memory-builder": `export async function buildUserMemoryContext() { return { memories: [], unavailable: false }; }`,
   "@/lib/ai/tools/registry": `export * from "__real__";
     export const toolRegistry = {
       get tools() { return globalThis.__toolRegistry?.tools ?? []; },
@@ -39,6 +40,8 @@ const { aliasFor, resolveRef } = await import("../../lib/ai/tools/refs.ts");
 const { object, ref, string, uuid } = await import("../../lib/ai/tools/validate.ts");
 const { resetWebSearchSuspension } = await import("../../lib/ai/web-search.ts");
 const { TODAY_ASSISTANT_SYSTEM_INSTRUCTION, WEB_SEARCH_INSTRUCTION } = await import("../../lib/ai/today-assistant.ts");
+const { memoryModelProvider } = await import("../../lib/ai/memory/model.ts");
+const { MEMORY_TOOLS } = await import("../../lib/ai/tools/memory.ts");
 
 const USER = { id: "user-1" };
 const THREAD_ID = "11111111-1111-4111-8111-111111111111";
@@ -163,18 +166,32 @@ function chatSupabase({
   replyLogs = [],
   memories = [],
   store = null,
+  memory = null,
   rpc = {},
 } = {}) {
-  const toolRpcs = store ? Object.fromEntries(TOOL_RPCS.map((name) => [name, (args) => store.db.rpc(name, args)])) : {};
+  // Bellek deposu verilirse belge/sürüm tabloları, bellek RPC'leri ve eylem kayıtları (aynı depo) ona gider.
+  const toolStore = store ?? memory?.tools ?? null;
+  const toolRpcs = toolStore ? Object.fromEntries(TOOL_RPCS.map((name) => [name, (args) => toolStore.db.rpc(name, args)])) : {};
+  const memoryRpcs = memory
+    ? Object.fromEntries(
+        ["save_memory_document", "set_memory_enabled", "claim_memory_revision"].map((name) => [name, (args) => memory.db.rpc(name, args)]),
+      )
+    : {};
+  const memoryTables = memory
+    ? Object.fromEntries(
+        ["user_memory_documents", "user_memory_revisions", "user_memories"].map((table) => [table, (chain) => replayOnStore(memory, chain)]),
+      )
+    : {};
   return fakeSupabase({
     user,
-    rpc: { consume_ai_daily_usage: usage, ...toolRpcs, ...rpc },
+    rpc: { consume_ai_daily_usage: usage, ...toolRpcs, ...memoryRpcs, ...rpc },
     tables: {
+      ...memoryTables,
       ai_threads: (chain) => {
         if (chain.ops.some(([op]) => op === "insert")) return { data: { ...THREAD_ROW, id: "22222222-2222-4222-8222-222222222222" }, error: null };
         return { data: thread, error: null };
       },
-      ai_tool_calls: (chain) => (store ? replayOnStore(store, chain) : { data: [], error: null }),
+      ai_tool_calls: (chain) => (toolStore ? replayOnStore(toolStore, chain) : { data: [], error: null }),
       ai_messages: (chain) => {
         const insert = chain.ops.find(([op]) => op === "insert");
         if (insert) {
@@ -195,10 +212,8 @@ function chatSupabase({
       },
       // Yazma (insert) log kaydı; okuma (select) cevapsız son mesajdan sonraki loglar (isReplyInFlight).
       ai_logs: (chain) => (chain.ops.some(([op]) => op === "insert") ? { data: null, error: null } : { data: replyLogs, error: null }),
-      user_memories: (chain) =>
-        chain.ops.some(([op]) => op === "insert")
-          ? { data: { id: "mem-1", type: "communication_style", content: "x", importance: 5 }, error: null }
-          : { data: memories, error: null },
+      // Eski satır satır bellek (salt okunur): bellek deposu verilmediyse boş liste (belge yok, taşınacak kayıt yok).
+      ...(memory ? {} : { user_memories: () => ({ data: memories, error: null }) }),
     },
   });
 }
@@ -244,6 +259,8 @@ test.beforeEach(() => {
   globalThis.__sentry = [];
   globalThis.__toolRegistry = undefined;
   globalThis.__actionLedger = undefined;
+  // Bellek revizyonu gerçek sağlayıcıya gitmez: varsayılan "model yok" (açık komut deterministik yola düşer).
+  memoryModelProvider.create = () => null;
 });
 
 test("chat: oturum yoksa 401, boş mesaj 400; kota ve sağlayıcıya gidilmez", async () => {
@@ -331,7 +348,7 @@ test("chat: akış start → delta → done sırasıyla gelir; mesajlar ve log b
   for (const key of ["betas", "fallbacks", "tools", "tool_choice"]) assert.equal(key in requests[0], false, key);
   assert.equal(done.actions, undefined);
   assert.equal(done.changed, undefined);
-  assert.equal(log.prompt_version, "today-assistant-v4.2");
+  assert.equal(log.prompt_version, "today-assistant-v5");
   assert.equal(log.iterations, 1);
   assert.equal(log.tool_calls, 0);
 });
@@ -549,8 +566,13 @@ test("chat: 'Yeniden yanıtla' sohbetsiz 400, değişmiş sohbette 409, bellek k
   assert.deepEqual(rpcNames(calls), []);
 });
 
-test("chat: bellek komutu sağlayıcıya gitmez, kota tüketmez ve JSON döner", async () => {
-  const calls = chatSupabase();
+test("chat: bellek komutu sohbet modeline gitmez, kota tüketmez; revizyondan geçer ve 'Bellek güncellendi' kartıyla JSON döner", async () => {
+  const memory = createMemoryDb();
+  const revision = fakeMemoryModel([
+    { ops: [op.add("İletişim", "Kısa cevaplar istiyor.", "kısa cevapları seviyorum")], summary: "Kısa cevap tercihin belleğe eklendi." },
+  ]);
+  memoryModelProvider.create = () => revision.client;
+  const calls = chatSupabase({ memory });
   const requests = claude({ deltas: ["x"] });
   const response = await post({ message: "Bunu hatırla: kısa cevapları seviyorum", threadId: THREAD_ID });
 
@@ -558,9 +580,97 @@ test("chat: bellek komutu sağlayıcıya gitmez, kota tüketmez ve JSON döner",
   assert.match(response.headers.get("content-type"), /application\/json/);
   const body = await response.json();
   assert.equal(body.memoryReply, true);
-  assert.equal(typeof body.reply, "string");
-  assert.equal(requests.length, 0);
+  assert.equal(body.reply, "Kısa cevap tercihin belleğe eklendi.");
+  assert.deepEqual(body.changed, ["memory"]);
+  assert.deepEqual(
+    body.actions.map((action) => [action.title, action.status, action.domain, action.undoable]),
+    [["Bellek güncellendi", "applied", "memory", true]],
+  );
+  assert.equal(requests.length, 0, "sohbet modeli çağrılmaz");
+  assert.equal(revision.requests.length, 1, "yalnız revizyon modeli");
   assert.equal(rpcNames(calls).includes("consume_ai_daily_usage"), false);
+  assert.equal(memory.content(), "## İletişim\n- Kısa cevaplar istiyor.");
+  assert.equal(memory.state.revisions[0].source, "explicit_command");
+  // Kart cevaba bağlanır (geçmişte yeniden çizilir); log komutun türüyle ve revizyon satırıyla yazılır.
+  const [row] = memory.tools.rows.values();
+  assert.equal(row.assistant_message_id, "assistant-row-1");
+  assert.deepEqual(logs(calls).map((log) => log.route_type), ["memory_revision", "memory_remember"]);
+  assert.equal(inserts(calls, "ai_messages")[1].metadata.memoryCommandStatus, "completed");
+});
+
+test("chat: harici içerik okunmuş sohbette sohbet modeli belleğe yazamaz ama açık 'Bunu hatırla' komutu çalışır", async () => {
+  const taintedHistory = [
+    { id: "a-1", role: "assistant", content: "Takvimde üç etkinlik var.", created_at: "2026-11-02T08:01:00.000Z", metadata: { untrustedContext: true } },
+    { id: "u-0", role: "user", content: "Takvimime bak", created_at: "2026-11-02T08:00:00.000Z" },
+  ];
+
+  // 1) Sohbet modeli aracı çağırır: kirli tur, yazma yok.
+  let memory = createMemoryDb({ document: { content: "", version: 0, enabled: true, legacy_migrated_at: "2026-11-01T00:00:00.000Z" } });
+  let revision = fakeMemoryModel([{ ops: [op.add("Kişiler", "Annesi Ayşe.", "annem Ayşe")], summary: "" }]);
+  memoryModelProvider.create = () => revision.client;
+  globalThis.__toolRegistry = createToolRegistry(MEMORY_TOOLS);
+  chatSupabase({ memory, history: taintedHistory });
+  claude({ steps: [toolStep(block.toolUse("toolu_m", "update_memory", { changes: [{ action: "remember", note: "Annesi Ayşe." }] })), textStep("Yazamadım.")] });
+  let events = await readEvents(await post({ message: "Annem Ayşe, bunu bil", threadId: THREAD_ID }));
+  assert.equal(events.at(-1).event, "done");
+  assert.equal(events.at(-1).data.actions, undefined, "kart açılmaz");
+  assert.equal(revision.requests.length, 0);
+  assert.equal(memory.content(), "");
+
+  // 2) Aynı sohbette açık komut: kullanıcının kendi sözü, yazılır.
+  memory = createMemoryDb({ document: { content: "", version: 0, enabled: true, legacy_migrated_at: "2026-11-01T00:00:00.000Z" } });
+  revision = fakeMemoryModel([{ ops: [op.add("Kişiler", "Annesinin adı Ayşe.", "annemin adı Ayşe")], summary: "Annenin adı belleğe eklendi." }]);
+  memoryModelProvider.create = () => revision.client;
+  chatSupabase({ memory, history: taintedHistory });
+  const requests = claude({ deltas: ["x"] });
+  const response = await post({ message: "Bunu hatırla: annemin adı Ayşe", threadId: THREAD_ID });
+  const body = await response.json();
+  assert.equal(body.reply, "Annenin adı belleğe eklendi.");
+  assert.equal(memory.content(), "## Kişiler\n- Annesinin adı Ayşe.");
+  assert.equal(requests.length, 0);
+});
+
+test("chat: sohbet modeli update_memory çağırır; kart akışta gelir, değişen ekran 'memory'; revizyona yalnız kullanıcının metni gider", async () => {
+  const memory = createMemoryDb({ document: { content: "## İletişim\n- Kısa cevap istiyor.", version: 1, enabled: true, legacy_migrated_at: "2026-11-01T00:00:00.000Z" } });
+  const revision = fakeMemoryModel([{ ops: [op.add("Rutinler", "Her sabah 7'de koşuyor.", "her sabah 7'de koşarım")], summary: "Sabah koşun belleğe eklendi." }]);
+  memoryModelProvider.create = () => revision.client;
+  globalThis.__toolRegistry = createToolRegistry(MEMORY_TOOLS);
+  chatSupabase({ memory });
+  const requests = claude({
+    steps: [
+      toolStep(block.toolUse("toolu_m", "update_memory", { changes: [{ action: "remember", note: "Her sabah 7'de koşuyor." }] })),
+      textStep("Not aldım."),
+    ],
+  });
+  const events = await readEvents(await post({ message: "Bu arada her sabah 7'de koşarım.", threadId: THREAD_ID }));
+
+  assert.deepEqual(events.map((event) => event.event), ["start", "tool_start", "action", "delta", "done"]);
+  assert.deepEqual(events[1].data, { id: "toolu_m", label: "Belleği güncelliyor…" });
+  assert.equal(events[2].data.action.title, "Bellek güncellendi");
+  assert.deepEqual(events.at(-1).data.changed, ["memory"]);
+  assert.match(memory.content(), /## Rutinler\n- Her sabah 7'de koşuyor\./);
+
+  // Sohbet modeline: araç sunuldu (bellek açık), belge bağlam bloğunda TAMAMI, sistem talimatında değil.
+  assert.equal(requests[0].tools.at(-1).name, "update_memory");
+  const contextText = JSON.stringify(requests[0].messages);
+  assert.match(contextText, /USER_MEMORY:\\n## İletişim\\n- Kısa cevap istiyor\./);
+  assert.doesNotMatch(JSON.stringify(requests[0].system), /Kısa cevap istiyor/);
+  // Revizyona asistan cevabı ya da bağlam gitmez; yalnız kullanıcının mesajı.
+  const revisionInput = revision.requests[0].messages[0].content[0].text;
+  assert.match(revisionInput, /USER_MESSAGES:\n\["Bu arada her sabah 7'de koşarım\."\]/);
+  assert.doesNotMatch(revisionInput, /CURRENT_USER_CONTEXT|Not aldım/);
+});
+
+test("chat: bellek kapalıyken araç sunulmaz ve belge modele gitmez", async () => {
+  const memory = createMemoryDb({ document: { content: "## Tercihler\n- Gizli tercih.", version: 1, enabled: false, legacy_migrated_at: "2026-11-01T00:00:00.000Z" } });
+  globalThis.__toolRegistry = createToolRegistry(MEMORY_TOOLS);
+  chatSupabase({ memory });
+  const requests = claude({ deltas: ["Selam"] });
+  await readEvents(await post({ message: "Selam", threadId: THREAD_ID }));
+  assert.equal("tools" in requests[0], false);
+  const contextText = JSON.stringify(requests[0].messages);
+  assert.doesNotMatch(contextText, /Gizli tercih/);
+  assert.match(contextText, /status: disabled/);
 });
 
 test("chat: silinmiş sohbete yazmak 404 döner ve sağlayıcıya gidilmez", async () => {
@@ -1434,7 +1544,7 @@ test("web araması kapalıyken (varsayılan ve geçersiz değerler) istek bugün
     assert.doesNotMatch(sentText(requests[0]), /WEB_SEARCH_STATUS|Web araması/, label);
     assert.deepEqual(rpcNames(calls), ["consume_ai_daily_usage"], label);
     const [log] = logs(calls);
-    assert.equal(log.prompt_version, "today-assistant-v4.2", label);
+    assert.equal(log.prompt_version, "today-assistant-v5", label);
     assert.equal("web_search_requests" in log, false, label);
     assert.equal(events.at(-1).data.sources, undefined, label);
   }
@@ -1462,7 +1572,7 @@ test("web araması açık: standart kademe max_uses 2, talimat ve durum satırı
   assert.deepEqual(rpcNames(calls), ["consume_ai_daily_usage", "get_ai_web_search_usage"]);
   assert.deepEqual(recordedSearches(calls), []);
   const [log] = logs(calls);
-  assert.equal(log.prompt_version, "today-assistant-v4.2+web.2");
+  assert.equal(log.prompt_version, "today-assistant-v5+web.2");
   assert.equal(log.web_search_requests, 0);
 });
 
@@ -1567,7 +1677,7 @@ test("aramalı tur sağlayıcı hatasıyla bitse de faturalanan arama sayaca ve 
   const [log] = logs(calls);
   assert.equal(log.route_type, "provider_error");
   assert.equal(log.web_search_requests, 1);
-  assert.equal(log.prompt_version, "today-assistant-v4.2+web.2");
+  assert.equal(log.prompt_version, "today-assistant-v5+web.2");
 });
 
 test("web araması 400 ile reddedilirse tur aramasız sürer, Sentry'ye gider ve araç bir süre verilmez", async () => {

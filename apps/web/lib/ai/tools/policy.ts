@@ -13,6 +13,9 @@
 //     doğrudan yazma tavanına sayılmaz. Mesajı gönderen her zaman kullanıcıdır (bağlantıyı açar, WhatsApp'ta "gönder"e
 //     basar); bu dokunuş onaydır, ayrıca "Onayla" kartı aynı kararı iki kez sorardı. Kirli turda kart ayrıca "metni ve
 //     alıcıyı kontrol et" uyarısı taşır (`CLIENT_LINK_TAINT_NOTE`; yürütücü ekler).
+//   - Bellek aracı (`effect: "memory"`, `update_memory`) kullanıcı kararıyla (2026-11-18) onaysız yazar ve doğrudan
+//     yazma tavanına sayılmaz. Kirli turda onay kartı yerine hiç yazmaz (araç `memory_untrusted_context` döner); açık
+//     "Bunu hatırla:" komutu modelden geçmediği için kirlilikten bağımsızdır.
 //
 // Döngü kullanımı:
 //   const turn = createTurnState();            // geçmişte harici içerik varsa: createTurnState({ tainted: true })
@@ -26,7 +29,9 @@ import type { ApprovalReason, ToolEffect, ToolOrigin, ToolRisk, TurnState } from
  * `tainted`: kirlilik geçmişten devralındı (yazmalar onaya düşer ama `externalRead` false kalır: cevap işaretlenmez).
  * `userTexts`: kullanıcının bu turda modele giden kendi mesaj metinleri (yalnız sohbet turunda; bkz. `TurnState`).
  */
-export function createTurnState(options: { tainted?: boolean; userTexts?: readonly string[] } = {}): TurnState {
+export function createTurnState(
+  options: { tainted?: boolean; userTexts?: readonly string[]; memoryCommand?: "remember" | "forget" } = {},
+): TurnState {
   return {
     modelRequests: 0,
     toolCalls: 0,
@@ -37,6 +42,7 @@ export function createTurnState(options: { tainted?: boolean; userTexts?: readon
     writes: new Map(),
     availability: new Map(),
     userTexts: Object.freeze([...(options.userTexts ?? [])]),
+    ...(options.memoryCommand ? { memoryCommand: options.memoryCommand } : {}),
   };
 }
 
@@ -80,6 +86,8 @@ export function decideWriteMode(input: WriteModeInput): WriteDecision {
   if (input.origin === "scheduled") return { mode: "approval", reason: "scheduled_origin" };
   // Sunucuda yan etki yok; kullanıcının kendi dokunuşu onaydır. Kirlilik ve tavan burada onay istemez (bkz. üst not).
   if (input.effect === "client_link") return { mode: "direct" };
+  // Bellek: kullanıcı kararıyla sormadan yazılır (kart + 24 saat geri al). Kirli turda araç yazmayı kendisi reddeder.
+  if (input.effect === "memory") return { mode: "direct" };
   if (input.effect === "external") return { mode: "approval", reason: "external_effect" };
   if (input.risk === "approval") return { mode: "approval", reason: "tool_risk" };
   if (input.requiresApproval) return { mode: "approval", reason: "call_risk" };

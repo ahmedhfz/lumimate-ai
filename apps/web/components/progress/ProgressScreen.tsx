@@ -32,7 +32,7 @@ type RetryPhase = "idle" | "retrying" | "done";
 
 // İlerleme (SPEC §2): seri, rank/XP, son 7 gün, içgörüler ve bellek tek akışta. Eski Seri, Raporlar ve
 // Öneriler sayfaları buraya yönlenir. Veri: useDashboardAnalytics (get_task_dashboard_analytics),
-// useDashboardProfile (XP/rank), useLumiSuggestions (buildSuggestions), GET /api/ai/memories.
+// useDashboardProfile (XP/rank), useLumiSuggestions (buildSuggestions), GET /api/ai/memory.
 // Boş "Son 7 gün" kartındaki görev ekleme, Bugün/Plan'daki gibi görev panelini (TaskFormModal, bugün tarihli) açar.
 // Düzen: seri (kandil + boncuk zinciri) ve rank (XP tüpü) kartsız, zeminde; altında Son 7 gün ve İçgörüler kartları.
 // ≤1100 tek kolon (seri ve rank ilk ekranda birlikte), >1100 iki kolon: Seri | XP, Son 7 gün | İçgörüler.

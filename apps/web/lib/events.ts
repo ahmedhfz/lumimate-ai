@@ -9,3 +9,9 @@ export const NUTRITION_CHANGED_EVENT = "lumimate-ai:nutrition-changed";
  * (`lib/features/calendar/use-calendar-events.ts`) beklemeden yeniden okur.
  */
 export const CALENDAR_CHANGED_EVENT = "lumimate-ai:calendar-changed";
+
+/**
+ * Lumi'nin bellek belgesi değişti (sohbette "Bellek güncellendi", geri al, Ayarlar'da düzenleme/geri yükleme/aç-kapa).
+ * Asistan yan paneli, İlerleme'deki "Senden öğrenilenler" ve Ayarlar'daki bellek yeniden okunur.
+ */
+export const MEMORY_CHANGED_EVENT = "lumimate-ai:memory-changed";
