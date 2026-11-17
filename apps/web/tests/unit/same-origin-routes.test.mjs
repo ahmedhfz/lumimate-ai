@@ -37,6 +37,7 @@ const ROUTES = {
   "api/ai/chat/threads": { POST: ORIGIN, PATCH: ORIGIN, DELETE: ORIGIN },
   "api/ai/memories": { GET: READ, POST: ORIGIN, PATCH: ORIGIN, DELETE: ORIGIN },
   "api/ai/usage": { GET: READ },
+  "api/ai/weekly-review": { POST: ORIGIN },
   "api/integrations/google-calendar": { GET: READ, DELETE: ORIGIN },
   "api/integrations/google-calendar/callback": {
     GET: exempt(
