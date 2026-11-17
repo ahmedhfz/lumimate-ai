@@ -711,6 +711,41 @@
   color: var(--ink2);
 }
 
+/* Google Takvim etkinlikleri: telefonda rakamın köşesinde halka (calendar.module.css .dayMark), ≥768'de hücrenin
+   dibinde "N etkinlik" satırı. Görev tüpüne ve noktalarına girmez. */
+.stripNum,
+.cellNum {
+  position: relative;
+}
+
+.cellEventCount {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .cellDayMark {
+    display: none;
+  }
+
+  .cellEventCount {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 3px;
+    margin-top: auto;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 12px;
+    line-height: 14px;
+    font-weight: 500;
+    color: var(--ink2);
+  }
+
+  .cellEvents ~ .cellEventCount {
+    margin-top: 0;
+  }
+}
+
 @media (min-width: 768px) {
   .month {
     overflow: hidden;

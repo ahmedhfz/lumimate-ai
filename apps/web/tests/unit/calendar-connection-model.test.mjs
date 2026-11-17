@@ -49,7 +49,7 @@ test("calendar: bağlı değil → kısa açıklama + Bağla", () => {
   assert.equal(view.actionLabel, "Bağla");
   assert.equal(view.actionName, "Bağla: Google Takvim");
   assert.equal(view.tone, "neutral");
-  assert.equal(view.detail, "Lumi etkinliklerini görür, onayınla takvimine yazar.");
+  assert.equal(view.detail, "Etkinliklerin Plan ve Bugün'de görünür; Lumi onayınla takvimine yazar.");
   assert.equal(view.srStatus, "Bağlı değil");
   assert.equal(view.secondary, null);
 });

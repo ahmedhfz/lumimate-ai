@@ -7,6 +7,7 @@ import { Button, ErrorNotice, useRetry } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import { CalendarConnectSheet } from "./CalendarConnectSheet";
 import { CalendarDisconnectSheet } from "./CalendarDisconnectSheet";
+import { CalendarDisplaySheet } from "./CalendarDisplaySheet";
 import { calendarRowView, calendarServiceName, googlePermissionsUrl, type CalendarConnection as CalendarConnectionState } from "./calendar-connection-model";
 import { useCalendarReturnNotice, type CalendarConnectionApi } from "./use-calendar-connection";
 import styles from "./settings.module.css";
@@ -17,8 +18,9 @@ import styles from "./settings.module.css";
 // açar; "Bağlantıyı kes" onay ister.
 // "Yeniden bağlanmalı" durumunda "Yeniden bağla"nın yanında ikincil, sakin "Bağlantıyı kaldır" metin düğmesi kaydı
 // tamamen kaldırmak için aynı onay panelini açar. OAuth dönüşündeki ?calendar= sonucu bir kez toast olarak gösterilir.
+// Bağlıyken altında "Plan ve Bugün" satırı: etkinliklerin gösterileceği takvimlerin seçimi (CalendarDisplaySheet).
 
-type OpenSheet = "connect" | "disconnect" | null;
+type OpenSheet = "connect" | "disconnect" | "display" | null;
 
 // Google Takvim'in resmi logosu (marka logosu istisnası, DESIGN_SYSTEM.md › İkonlar); her durumda ve iskelette aynı.
 function CalendarLogo() {
@@ -94,6 +96,27 @@ function CalendarRow({
 }
 
 /**
+ * Bağlıyken Google Takvim satırının altında: Plan ve Bugün'de hangi takvimlerin etkinliklerinin görüneceği. Düğme seçim
+ * panelini açar (liste o an Google'dan okunur; satır her açılışta Google'a gitmez).
+ */
+function CalendarDisplayRow({ actionRef, onOpen }: { actionRef: RefObject<HTMLButtonElement | null>; onOpen: () => void }) {
+  return (
+    <div className={cn(styles.item, styles.connection)}>
+      <SolarIcon name="checklist-minimalistic" size={20} className={cn(styles.rowIcon, styles.connectionIcon)} />
+      <div className="min-w-0">
+        <span className={styles.connectionLabel}>Plan ve Bugün</span>
+        <p className={styles.connectionDetail}>Seçtiğin takvimlerin etkinlikleri görevlerinin yanında görünür.</p>
+      </div>
+      <div className={styles.connectionAction}>
+        <Button ref={actionRef} variant="tint" aria-haspopup="dialog" aria-label="Plan ve Bugün'deki takvimleri seç" onClick={onOpen}>
+          Takvimler
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Bağlantı kesildi ama Google'daki izin kaldırılamadı: kullanıcı erişimi Google hesabından ayrıca kaldırmalı. Kalıcıdır
  * (sayfadan ayrılana kadar). Canlı bölge değildir: aynı anda çıkan toast durumu duyurur (çift okuma olmasın).
  */
@@ -128,6 +151,7 @@ export function CalendarConnection({ calendar }: { calendar: CalendarConnectionA
   const { retrying, retry } = useRetry(reload);
   const [sheet, setSheet] = useState<OpenSheet>(null);
   const actionRef = useRef<HTMLButtonElement>(null);
+  const displayRef = useRef<HTMLButtonElement>(null);
   const closeSheet = useCallback(() => setSheet(null), []);
   const openConnect = useCallback(() => setSheet("connect"), []);
 
@@ -150,7 +174,12 @@ export function CalendarConnection({ calendar }: { calendar: CalendarConnectionA
               className={cn(styles.item, styles.connectionError)}
             />
           ) : status === "ready" && connection ? (
-            <CalendarRow connection={connection} actionRef={actionRef} onAction={setSheet} />
+            <>
+              <CalendarRow connection={connection} actionRef={actionRef} onAction={setSheet} />
+              {connection.status === "active" ? (
+                <CalendarDisplayRow actionRef={displayRef} onOpen={() => setSheet("display")} />
+              ) : null}
+            </>
           ) : (
             <CalendarRowSkeleton />
           )}
@@ -166,6 +195,7 @@ export function CalendarConnection({ calendar }: { calendar: CalendarConnectionA
         disconnect={disconnect}
         returnFocusFallbackRef={actionRef}
       />
+      <CalendarDisplaySheet open={sheet === "display"} onClose={closeSheet} returnFocusFallbackRef={displayRef} />
     </>
   );
 }

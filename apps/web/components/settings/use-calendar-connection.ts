@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ui/glass";
+import { notifyCalendarChanged } from "@/lib/features/calendar/use-calendar-events";
 import {
   calendarReturnToast,
   disabledCalendarConnection,
@@ -109,6 +110,8 @@ export function useCalendarConnection(enabled: boolean) {
     setConnection(disconnectedCalendarConnection);
     setStatus("ready");
     setRevokeFailed(revokeFailed);
+    // Plan ve Bugün'ün etkinlikleri cihazdan da silinir (bağlantı yokken gösterilmez).
+    notifyCalendarChanged();
     return { ok: true, data: { revokeFailed } };
   }, []);
 
@@ -142,6 +145,8 @@ export function useCalendarReturnNotice(onRetry: () => void) {
       if (result) {
         // Next, history.replaceState'i useSearchParams ile eşler (Ayarlar sekmesi aynı yolu kullanır).
         window.history.replaceState(null, "", `${window.location.pathname}${result.cleanedSearch}${window.location.hash}`);
+        // Yeni (belki başka hesabın) bağlantısı: cihazdaki eski etkinlikler bırakılır, Plan ve Bugün yeniden okur.
+        if (result.outcome === "connected") notifyCalendarChanged();
       }
     }
     const outcome = outcomeRef.current;

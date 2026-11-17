@@ -1,7 +1,10 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
+import calendarStyles from "@/components/dashboard/calendar/calendar.module.css";
+import { SolarIcon } from "@/components/icons/solar";
 import { dayNumber, taskHex } from "@/components/tasks/task-visuals";
+import { eventCountLabel, type DayEvent } from "@/lib/features/calendar/calendar-events-model";
 import { cn } from "@/lib/utils";
 import { dayAriaLabel, monthWeekdayLabels, type PlanDay } from "./plan-dates";
 import styles from "./plan.module.css";
@@ -18,6 +21,8 @@ type PlanMonthGridProps = {
   title: string;
   /** Kart başlığındaki dönem gezinmesi (≥768). */
   nav: ReactNode;
+  /** Google Takvim etkinlikleri: telefonda rakamda küçük halka, ≥768'de "N etkinlik" satırı (görev tüpüne girmez). */
+  eventsByDate?: ReadonlyMap<string, DayEvent[]>;
   onSelect: (dateKey: string, source: DaySelectSource) => void;
   style?: CSSProperties;
 };
@@ -26,7 +31,7 @@ type PlanMonthGridProps = {
 // yükü, ayın en yoğun gününe oranla; koyu kısım tamamlananlar: hafta şişelerinin küçük karşılığı). ≥768: cam kartta ince
 // çizgili ızgara, 96 px hücre, görev renk noktaları ve "N görev" / "Tamamlandı". Aynı DOM; görünüm CSS ile değişir (kart
 // yüzeyi ayrı bir katmandır, telefonda gizli).
-export function PlanMonthGrid({ cells, selectedKey, todayKey, title, nav, onSelect, style }: PlanMonthGridProps) {
+export function PlanMonthGrid({ cells, selectedKey, todayKey, title, nav, eventsByDate, onSelect, style }: PlanMonthGridProps) {
   const { containerRef, onKeyDown } = useDayRoving<HTMLDivElement>({ selectedKey, onSelect, mode: "month" });
   // Tüp ölçeği: ayın en yoğun günü (en az 4 görev; tek görevli günler dolu tüp gibi görünmesin).
   const busiest = Math.max(4, ...cells.map((day) => day?.tasks?.length ?? 0));
@@ -59,6 +64,7 @@ export function PlanMonthGrid({ cells, selectedKey, todayKey, title, nav, onSele
           const on = day.key === selectedKey;
           const today = day.key === todayKey;
           const tasks = day.tasks ?? [];
+          const eventCount = eventsByDate?.get(day.key)?.length ?? 0;
           const doneCount = tasks.filter((task) => task.status === "done").length;
           const allDone = tasks.length > 0 && doneCount === tasks.length;
           // Tek görev de görünür kalsın diye en az %30.
@@ -71,11 +77,14 @@ export function PlanMonthGrid({ cells, selectedKey, todayKey, title, nav, onSele
               aria-checked={on}
               tabIndex={on ? 0 : -1}
               data-day={day.key}
-              aria-label={dayAriaLabel(day, todayKey)}
+              aria-label={`${dayAriaLabel(day, todayKey)}${eventCountLabel(eventCount)}`}
               onClick={() => onSelect(day.key, "pointer")}
               className={cn(styles.cell, today && styles.isToday)}
             >
-              <span className={styles.cellNum}>{dayNumber(day.key)}</span>
+              <span className={styles.cellNum}>
+                {dayNumber(day.key)}
+                {eventCount > 0 ? <span aria-hidden="true" className={cn(calendarStyles.dayMark, styles.cellDayMark)} /> : null}
+              </span>
               {tasks.length > 0 ? (
                 <>
                   <span aria-hidden="true" className={styles.cellTube}>
@@ -100,6 +109,12 @@ export function PlanMonthGrid({ cells, selectedKey, todayKey, title, nav, onSele
                     <span className={styles.cellCount}>{allDone ? "Tamamlandı" : `${tasks.length} görev`}</span>
                   </span>
                 </>
+              ) : null}
+              {eventCount > 0 ? (
+                <span aria-hidden="true" className={styles.cellEventCount}>
+                  <SolarIcon name="calendar" size={11} className="flex-none" />
+                  {eventCount} etkinlik
+                </span>
               ) : null}
             </button>
           );
