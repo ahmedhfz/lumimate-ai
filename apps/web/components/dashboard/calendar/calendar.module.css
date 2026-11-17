@@ -171,12 +171,13 @@
   }
 }
 
-/* Gün düğmesindeki etkinlik işareti (hafta şişeleri ve telefondaki ay ızgarası): rakamın sağ üstünde küçük mürekkep
-   halkası. Renk taşımaz; anlamı düğmenin erişilebilir adındadır (", 2 takvim etkinliği"). */
+/* Gün düğmesindeki etkinlik işareti (hafta şişeleri ve telefondaki ay ızgarası): rakam kutusunun iç sağ üst köşesinde
+   küçük mürekkep halkası (kutunun içinde: komşu satırın gününe ait sanılmasın). Renk taşımaz; anlamı düğmenin
+   erişilebilir adındadır (", 2 takvim etkinliği"). Bugün (lila) ve seçili (dolu mürekkep) kutuda da görünür. */
 .dayMark {
   position: absolute;
-  top: -2px;
-  right: -2px;
+  top: 3px;
+  right: 3px;
   width: 7px;
   height: 7px;
   border: 1.5px solid var(--ink2);
