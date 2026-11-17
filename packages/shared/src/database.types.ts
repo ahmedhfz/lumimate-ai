@@ -1844,6 +1844,56 @@ export type Database = {
           },
         ]
       }
+      weekly_reviews: {
+        Row: {
+          created_at: string
+          generated_at: string | null
+          generation_count: number
+          input_hash: string | null
+          model: string | null
+          observations: Json | null
+          prompt_version: string | null
+          suggestion: string | null
+          updated_at: string
+          user_id: string
+          week_start: string
+        }
+        Insert: {
+          created_at?: string
+          generated_at?: string | null
+          generation_count?: number
+          input_hash?: string | null
+          model?: string | null
+          observations?: Json | null
+          prompt_version?: string | null
+          suggestion?: string | null
+          updated_at?: string
+          user_id: string
+          week_start: string
+        }
+        Update: {
+          created_at?: string
+          generated_at?: string | null
+          generation_count?: number
+          input_hash?: string | null
+          model?: string | null
+          observations?: Json | null
+          prompt_version?: string | null
+          suggestion?: string | null
+          updated_at?: string
+          user_id?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weekly_reviews_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       weight_logs: {
         Row: {
           created_at: string
@@ -2165,6 +2215,10 @@ export type Database = {
           ttl_seconds: number
         }[]
       }
+      claim_weekly_review_generation: {
+        Args: { p_week_start: string }
+        Returns: Json
+      }
       complete_onboarding: {
         Args: {
           p_answers: Json
@@ -2354,6 +2408,7 @@ export type Database = {
           task_lead: number | null
         }[]
       }
+      get_weekly_review: { Args: { p_week_start: string }; Returns: Json }
       list_personal_api_keys: {
         Args: never
         Returns: {
@@ -2575,6 +2630,17 @@ export type Database = {
           p_region?: string | null
         }
         Returns: undefined
+      }
+      save_weekly_review: {
+        Args: {
+          p_input_hash: string
+          p_model?: string | null
+          p_observations: Json
+          p_prompt_version?: string | null
+          p_suggestion: string
+          p_week_start: string
+        }
+        Returns: string
       }
       set_recurrence_reminder_lead: {
         Args: { p_lead_minutes: number | null; p_recurrence_id: string }

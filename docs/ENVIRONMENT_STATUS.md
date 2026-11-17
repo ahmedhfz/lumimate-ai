@@ -164,6 +164,8 @@ Hatırlatma paketi (bekleyen, hosted'a UYGULANMADI; dal `feat/hatirlatma-paketi`
 
 Takvim adresi (görevlerin iCalendar beslemesi, `CALENDAR_FEED.md`): `20261116120000_add_calendar_feeds` hosted'a henüz uygulanmadı (2026-11-16; yalnız yerel izole Supabase'de `db reset`, `db lint` ve pgTAP ile denendi). Yeni env yok. Merge'den önce uygulanır; migration'sız yayında Ayarlar'daki "Takvim adresi" satırı "durumu okunamadı" der ve adres oluşturulamaz, başka bir akış etkilenmez.
 
+Haftalık değerlendirme (İlerleme): `20261116130000_add_weekly_reviews` hosted'a henüz uygulanmadı (2026-11-16; yalnız yerel izole Supabase'de migration zinciri ve pgTAP ile denendi). Yeni env yok (model sohbetin `ANTHROPIC_MODEL` / `ANTHROPIC_API_KEY`'ini kullanır). Web deploy'undan ÖNCE uygulanır; migration'sız yayında İlerleme'deki haftalık değerlendirme paneli "Haftanın verileri yüklenemedi" der, `weekly_review` log satırları route_type check'ine takılır (log yazımı hatayı yutar), başka akış etkilenmez. Migration `ai_logs_route_type_check`'i `20261111160000`'deki son listeye `weekly_review` ekleyerek yeniden kurar: sonradan route_type ekleyen migration bu değeri korumalıdır.
+
 ### Bildirimler (hosted kurulum)
 
 Migration `pg_cron` (pg_catalog), `pg_net` (extensions) ve `supabase_vault` uzantılarını `if not exists` ile açar ve üç cron işi kurar: `lumimate-push-tick` (her dakika), `lumimate-recurring-tasks` (21:05 UTC = 00:05 İstanbul, `generate_recurring_tasks_for_all_users(7)`), `lumimate-push-cleanup` (00:20 UTC). Vault'a sır yazmaz; sırlar yokken tick hiçbir istek atmaz. Gönderimi açmak için iki Vault sırrı gerekir (değerler yazılmaz):

@@ -131,6 +131,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - 2026-11-13 web araması sayacı (`20261113180000_add_ai_web_search_usage`):
   - Günlük arama sayacı `ai_usage_daily.web_search_count`'tadır ve yalnız security definer `record_ai_web_searches` ile atomik, yalnız artarak değişir (iade/sıfırlama RPC'si yok; kullanıcı sayacını düşüremez). `ai_logs`'tan toplamak yerine bu yol seçildi: `ai_logs`'a kullanıcı istediği satırı yazabilir ve log yazımı hatayı yutar; sınırın kaynağı olamaz. `ai_logs.web_search_requests` yalnız gözlem ve maliyet içindir.
   - Veritabanı yalnız kademeyi (`privileged`/`standard`) ve sayacı verir; sınırların sayıları uygulamada tek yerdedir (`WEB_SEARCH_LIMITS`), migration'sız değişsin diye.
+- 2026-11-16 haftalık değerlendirme (`20261116130000_add_weekly_reviews`): `public.weekly_reviews` kullanıcı + hafta başına metni, parmak izini ve üretim sayacını tutar; sayılar saklanmaz. Üretim hakkı security definer `claim_weekly_review_generation` ile model çağrısından önce atomik alınır (`insert … on conflict do update … where sayaç < 3`); iade yok, kullanıcı sayacı düşüremez. Web araması sayacındaki gibi sınırın sayıları burada veritabanındadır (3 üretim, 12 hafta): sınırı aşan istek modele hiç gitmesin diye kontrol ve artırma tek SQL ifadesidir. `get_weekly_review` sınırı uygulamaya döner.
 
 ## AI
 
@@ -188,6 +189,15 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Kaynak Open-Meteo'nun ücretsiz, ticari olmayan API'sidir (anahtarsız, kişisel ve reklamsız kullanım). Uygulama ücretli ya da reklamlı olursa ticari plan gerekir.
   - Cihaz konumu alınmaz: şehir Ayarlar'da seçilir ve şehir düzeyinde (2 ondalık koordinat) `weather_locations`'ta tutulur; model başka bir yer söylerse o an aranır.
   - `get_weather` turu kirletmez: sonuç yalnız sayılar, bizim Türkçe metinlerimiz ve sıkı temizlenmiş kısa yer adından kurulur; hava okuması sonrası küçük yazmalar doğrudan kalır. Kalan risk (kurala uyan kısa bir yer adının talimat gibi okunması) kabul edildi.
+- 2026-11-16 haftalık değerlendirme (İlerleme; işleyiş `ARCHITECTURE.md` > AI / LLM, arayüz `DESIGN_SYSTEM.md` > İlerleme):
+  - Sayılar kodda hesaplanır, model yalnız onlardan 2-3 gözlem ve tek öneri yazar (structured output). Model ham veri, görev başlığı, öğün adı ya da tarih görmez; metindeki her sayı girdide olmalıdır (olmayan gözlem atılır). Neden: kalıp ya da uydurma AI özeti benzer uygulamalarda en çok şikâyet edilen şey; sayıyı model değil uygulama söylemeli.
+  - Üretim tembeldir: kullanıcı o haftayı ilk açtığında kendi oturumuyla yazılır ve saklanır. Sunucuda zamanlanmış üretim (cron) yok: kullanıcı yokken kimlik ve servis anahtarı gerekmez, açılmayan hafta için para harcanmaz. Pazar akşamı bildirimi ayrı iştir; bildirim `?review=week` ile paneli açar.
+  - Hafta Pazartesi-Pazar (Europe/Istanbul). Pazar günü bu hafta değerlendirilebilir (bildirim Pazar akşamı gelecek); o gün bugün ortalamalara girmez, veri sonradan değişirse metin yeniden yazılır.
+  - Günlük AI hakkından düşülmez. Normal kullanıcının günlük 5 hakkından birini, açtığı anda kendiliğinden gelen bir özete yakmak kötü deneyim olurdu; hak bitmişse de özet AI'sız kalırdı. Maliyet sınırı ayrıdır ve veritabanındadır: kullanıcı + hafta başına en çok 3 üretim (ilk yazım + veri değişince ya da "Yeniden yaz" ile 2 kez; başarısız deneme de sayılır), yalnız Pazar'ı gelmiş ve en çok 12 hafta önceki haftalar. Bir çağrı Haiku 5.5'te kabaca 0,1 sentin altındadır; ilk kullanımda geçmiş 12 haftanın açılması dahil kullanıcı başına üst sınır küçüktür.
+  - Saklanan yalnız metin, parmak izi ve sayaçtır; sayılar her açılışta canlı hesaplanır. Parmak izi tutmazsa (geç girilen öğün gibi) hak varsa metin yeniden yazılır, yoksa aynı sayılardan kural tabanlı metin gösterilir: ekranda sayıyla çelişen metin kalmaz.
+  - Lumi'ye ulaşılamazsa (hak dolu, çevrimdışı, sağlayıcı hatası, anahtar yok) kural tabanlı metin gösterilir; ekran AI'ya bağlı değildir. Model sohbetle aynı küçük modeldir (`ANTHROPIC_MODEL`), effort `medium`.
+  - Eksik kayıtlı gün beslenme ortalamasına girmez (Beslenme'nin hafta görünümüyle aynı hesap); kayıtlı gün sayısı her zaman yazılır, 1-3 gün kayıtta bu açıkça söylenir ve eğilim çıkarılmaz.
+  - Geçmiş hafta bugünkü beslenme hedefleriyle değerlendirilir (hedef geçmişi tutulmuyor); kabul edildi.
 
 ## Teknik
 
