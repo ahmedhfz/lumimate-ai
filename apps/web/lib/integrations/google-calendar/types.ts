@@ -202,6 +202,53 @@ export type FreeSlotsResult = FreeSlotsComputation & {
   failedCalendars: FailedCalendar[];
 };
 
+/** Ekran (Plan, Bugün) için yerel an: İstanbul tarihi ve saatli etkinlikte saat. */
+export type DisplayMoment = {
+  date: string;
+  /** Tüm gün etkinlikte null. */
+  time: string | null;
+};
+
+/**
+ * Plan ve Bugün'de gösterilen salt-okunur etkinlik. Bilinçli olarak dar: not (açıklama), katılımcılar, konferans,
+ * ekler ve düzenleme yetkisi yoktur; bunlar Google'dan hiç istenmez (`fields`). Tüm gün etkinlikte `end.date` DAHİL son
+ * gündür; saatli etkinlik gece yarısını geçebilir (`end.date` sonraki gün).
+ */
+export type DisplayEvent = {
+  /** Google etkinlik kimliği (tekrarlayan etkinlikte o tekrarın kimliği). */
+  id: string;
+  calendarId: string;
+  /** Düz metin; başlıksızsa boş dize (arayüz "(başlıksız)" yazar). */
+  title: string;
+  allDay: boolean;
+  start: DisplayMoment;
+  end: DisplayMoment;
+  location?: string;
+  /** Etkinliğin Google Takvim'deki adresi (yalnız https, Google alan adı). */
+  link?: string;
+  recurring: boolean;
+  /** Kullanıcı davete "belki" dedi ya da henüz yanıtlamadı. Reddedilen etkinlik hiç gelmez. */
+  tentative?: boolean;
+};
+
+export type DisplayCalendar = {
+  id: string;
+  /** Kullanıcının verdiği ad ya da takvim adı (temizlenmiş, kırpılmış). */
+  name: string;
+  primary: boolean;
+};
+
+export type DisplayEventsResult = {
+  /** Başlangıca göre sıralı; aynı etkinlik iki takvimde görünüyorsa bir kez. */
+  events: DisplayEvent[];
+  /** Okunan takvimler (adlar için). */
+  calendars: DisplayCalendar[];
+  /** Okunamayan (silinmiş, erişimi kalkmış ya da geçici hata) seçili takvim sayısı. */
+  failedCalendarCount: number;
+  /** Etkinlik tavanı aşıldı: liste eksik. */
+  truncated: boolean;
+};
+
 export type InsertEventResult = {
   event: CalendarEvent;
   /** Aynı `clientEventId` ile daha önce oluşturulmuştu (çift onay); mevcut etkinlik döndü. */
