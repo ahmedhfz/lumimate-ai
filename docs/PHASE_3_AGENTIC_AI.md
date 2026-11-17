@@ -1,6 +1,6 @@
 # Phase 3 Agentic AI
 
-Son güncelleme: 2026-11-11
+Son güncelleme: 2026-11-18
 
 Bu dosya AI assistant yönünü özetler. Araç çağırma `AI_TOOL_CALLING_PLAN.md`, Google Takvim `GOOGLE_CALENDAR_INTEGRATION.md`, log kapsamı `AI_OBSERVABILITY.md` içindedir.
 
@@ -11,7 +11,7 @@ LumiMate AI, generic chatbot değil; kullanıcının gününü sadeleştiren, co
 İlk hedef full autonomous agent değildir. Sıra:
 
 1. Context-aware chat.
-2. Explicit Memory v1.
+2. Explicit Memory v1 (2026-11-18'de yerini tek bellek belgesi aldı: Lumi sohbette sormadan not alır).
 3. Güvenli observability.
 4. Read-only insight.
 5. Confirmation-based tool calling: 2026-11-11'de kodda tamamlandı (`feat/agentik-asistan`; PR açılmadı, hosted'a uygulanmadı, gerçek model ve gerçek Google ile denenmedi; `CURRENT_STATUS.md`).
@@ -24,8 +24,8 @@ LumiMate AI, generic chatbot değil; kullanıcının gününü sadeleştiren, co
 - Thread/message persistence vardır.
 - Sohbet Asistan sekmesindedir (`/dashboard/companion`, 2026-10-22'de Bugün'den taşındı); birden fazla thread ve geçmiş seçimi destekler.
 - Thread title ilk kullanıcı mesajından deterministic türetilir.
-- Explicit Memory v1 uygulanmıştır; implicit extraction yoktur.
-- Settings içinde AI ve Bellek yönetimi ile Google Takvim bağlantısı (Ayarlar > AI > Bağlantılar) vardır.
+- Bellek kullanıcı başına tek belgedir; Lumi kayda değer bir şey duyunca `update_memory` aracıyla sormadan yazar, sohbette "Bellek güncellendi" kartı çıkar (2026-11-18; `AI_TOOL_CALLING_PLAN.md` > Bellek).
+- Settings içinde AI ve Bellek yönetimi (bellek aç/kapa, belge düzenleme, sürüm geçmişi) ile Google Takvim bağlantısı (Ayarlar > AI > Bağlantılar) vardır.
 - `ai_logs` ve Sentry ayrımı kuruludur.
 - Playwright AI QA smoke vardır.
 - Günlük AI kullanım limiti server-side uygulanır.
@@ -45,21 +45,20 @@ LumiMate AI, generic chatbot değil; kullanıcının gününü sadeleştiren, co
 
 ## Memory Kuralları
 
-- Memory extraction varsayılan kapalıdır.
-- Açık hatırla komutu memory oluşturabilir.
-- Açık unut komutu matching memory'yi soft delete edebilir.
-- Belirsiz veya hassas memory komutlarında DB write yapılmaz.
-- Memory user-owned ve RLS korumalıdır.
-- Memory context raw row/id/user_id/timestamp içermez.
-- Aktif memory limiti kullanıcı başına 50'dir; soft-delete edilen kayıtlar limite dahil değildir.
-- Explicit memory komutları AI sağlayıcısına gitmez ve günlük AI kotası tüketmez.
+Kanonik kurallar `DECISIONS.md` > AI > 2026-11-18 bellek belgesi ve `AI_TOOL_CALLING_PLAN.md` > Bellek'tedir. Özet:
+
+- Bellek kullanıcı başına tek Markdown belgedir; Ayarlar'daki genel anahtarla kapatılabilir (kapalıyken modele gitmez, yazılmaz).
+- Lumi kalıcı ve işe yarayacak bilgiyi sormadan yazar; her değişiklik sohbette kartla görünür ve 24 saat geri alınabilir. Açık hatırla/unut komutları aynı yoldan geçer.
+- Her ekleme kullanıcının kendi sözüne dayanmalıdır (kanıt alıntısı sunucuda aranır). Sır ve kimlik verisi yazılmaz; dış içerik okunan turda otomatik yazma yoktur.
+- Belge modele veri olarak gider, raw row/id/user_id/timestamp içermez. Memory user-owned ve RLS korumalıdır.
+- Sınırlar: yumuşak 4000, sert 6000 karakter; son 30 sürüm; günde 30 revizyon. Bellek yazımı günlük AI kotası tüketmez.
 
 ## Observability Kuralları
 
 - `ai_logs` product-level AI sinyali içindir.
 - Sentry runtime exception içindir.
 - Raw prompt, raw context, raw user message, raw memory content, araç argümanı/sonucu, takvim metni ve secret loglanmaz.
-- Prompt version değişirse `TODAY_ASSISTANT_PROMPT_VERSION` güncellenir (2026-11-11: `today-assistant-v4.0`; güncel: `today-assistant-v4.2`, `AI_OBSERVABILITY.md`).
+- Prompt version değişirse `TODAY_ASSISTANT_PROMPT_VERSION` güncellenir (2026-11-11: `today-assistant-v4.0`; güncel: `today-assistant-v5`, `AI_OBSERVABILITY.md`).
 
 ## Evaluation
 
@@ -80,6 +79,7 @@ Public beta öncesi tekrar bakılacak senaryolar:
 - Düşük streak.
 - Explicit remember/forget.
 - Belirsiz forget.
+- Sohbette kendiliğinden bellek yazımı: kalıcı tercih yazılır, tek seferlik iş ve geçici ruh hali yazılmaz; takvim okunan turda yazılmaz.
 - AI limit `429`.
 - Observability leak guard.
 - Görev ekle → kart → geri al; silme onaysız veriyi değiştirmez (`AI_QA_PLAYWRIGHT.md`).

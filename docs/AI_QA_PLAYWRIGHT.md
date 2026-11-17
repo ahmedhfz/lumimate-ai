@@ -1,22 +1,22 @@
 # AI QA Playwright
 
-Son güncelleme: 2026-11-13
+Son güncelleme: 2026-11-18
 
-Bu dosya AI chat, explicit memory, asistan eylemleri, auth guard ve observability E2E kapsamını ve asistanın elle doğrulama listesini özetler.
+Bu dosya AI chat, bellek, asistan eylemleri, auth guard ve observability E2E kapsamını ve asistanın elle doğrulama listesini özetler.
 
 ## Testlerin Amacı
 
 Playwright smoke seti şunları yakalamak için var:
 
-- Unauthenticated API ve route guard'ları: chat, thread oluştur / yeniden adlandır / sil, `GET /api/ai/usage`, memory listele / ekle / düzenle / sil. Chat isteği `Origin` başlığıyla gider (route aynı köken ister); geçerli oturumla başka kökenden gelen chat isteği `403` alır.
+- Unauthenticated API ve route guard'ları: chat, thread oluştur / yeniden adlandır / sil, `GET /api/ai/usage`, bellek oku / taşı / düzenle / aç-kapa ve sürüm listesi / sürüme dön (`/api/ai/memory`, `/api/ai/memory/versions`). Chat isteği `Origin` başlığıyla gider (route aynı köken ister); geçerli oturumla başka kökenden gelen chat isteği `403` alır.
 - Authenticated AI chat'in cevap döndürmesi.
 - Raw context/prompt/memory sızıntısı.
 - Asistanın eylem kartları: küçük iş hemen uygulanır ve geri alınabilir, silme onay kartı ister (aşağıda).
-- Explicit remember/forget akışları.
-- Duplicate/ambiguous/sensitive memory guard'ları.
+- Açık "Bunu hatırla / unut" akışları: belge sürümü artar, "Bellek güncellendi" kartı ve "Yönet" bağlantısı görünür, `memory_revision` logu ham içerik taşımaz. Revizyon modeli metni yeniden yazdığı için içerik değil sürüm, kart ve log doğrulanır; test sonunda belge eski içeriğine döner (`restoreMemoryContent`, yeni bir sürüm olarak).
+- Ambiguous/sensitive memory guard'ları.
 - Chat history ve deterministic thread title davranışı. "Yeni sohbet" sunucuya istek atmaz; thread ilk mesajla oluşur ve listeye o zaman girer.
 - Chat cevabının SSE akışı. Spec cevabı akıştan okur (`start` olayındaki thread, `done` olayındaki cevap, `actions` ve `changed`, `error` olayındaki `status`); akış öncesi hatalar ve bellek komutları JSON'dur.
-- `ai_logs` minimal ve güvenli kayıtları (`prompt_version` `today-assistant-v4.2`).
+- `ai_logs` minimal ve güvenli kayıtları (`prompt_version` `today-assistant-v5`).
 - Auth session redirect davranışı.
 - AI usage limit RPC entegrasyonu.
 
@@ -36,7 +36,7 @@ Ek gereksinimler:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- migrated `user_memories`
+- migrated `user_memory_documents` / `user_memory_revisions` (`20261118100000`; bellek senaryoları için)
 - migrated `ai_logs`
 - migrated `ai_usage_daily`
 - migrated `ai_tool_calls` (`20261111160000`; eylem senaryosu için)
@@ -78,6 +78,7 @@ Asistan:
 - Görev ekle / tamamla / düzenle; su, öğün, kilo yaz; öğün düzelt: kart "Yapıldı" ve "Geri al" ile gelir, Bugün/Beslenme ekranı yenilenir, "Geri al" eski hâle döndürür.
 - "İki bardak su" tek kayıt (400 ml) olur; aynı mesajda "Tekrar dene" ikinci kayıt açmaz.
 - Görev silme ve toplu taşıma onay kartı ister; 30 dk sonra kart "Süresi doldu" olur; Onayla / Vazgeç / Geri al günlük hakkı düşürmez.
+- Bellek (2026-11-18 itibarıyla yapılmadı; migration `20261118100000` önce): Ayarlar > AI > "Lumi'nin belleği" ilk açılışta eski notları tek belgeye taşır (toast), her eski not belgede görünür. Sohbette "Kısa cevapları severim" gibi kalıcı bir tercih "Bellek güncellendi" kartıyla yazılır; "yarın 10'da dişçi" gibi tek seferlik iş ve "bugün yorgunum" yazılmaz. Bilgi değişince ("artık vejetaryen değilim") satır güncellenir, eskisi kalmaz. "Geri al" belgeyi önceki hâline döndürür. Takvim okunan sohbette Lumi belleğe yazmaz, "Bunu hatırla: …" yazar. Şifre/kart numarası reddedilir. Anahtar kapalıyken Lumi bellekten söz etmez ve yazmaz. Revizyonun Türkçe satır kalitesi (kısa, üçüncü şahıs, doğru bölüm) göz kontrolüdür.
 - WhatsApp taslağı (2026-11-13 itibarıyla yapılmadı): "Ahmet'e yarın 10'da geliyorum diye yaz, numarası 0532 …" kartı "Taslak hazır · gönderilmedi", alıcı `+90 532 …` ve metnin tamamıyla gelir; Lumi "gönderdim" demez. Numarasız istekte "WhatsApp'ta sen seçeceksin". Android PWA'da "WhatsApp'ta aç" WhatsApp uygulamasını hazır metinle açmalı (Chrome sekmesine mi uygulamaya mı gittiği not edilir); mesajı göndermeden geri dönülür. Takvim okunduktan sonraki taslakta kontrol uyarısı çıkar.
 
 Google Takvim:
@@ -103,7 +104,7 @@ Doğrulanan davranış:
 - `user` rolünde bugünkü sayaç 5/5 iken normal `/api/ai/chat` isteği `429` döndü.
 - Limit doluyken reply üretilmedi, chat message persist edilmedi ve `ai_usage_daily.request_count` 5'te kaldı.
 - İlgili `ai_logs` kaydı `validation_error` + `ai_daily_limit_reached` olarak yazıldı; model/token alanları boş kaldı.
-- Limit doluyken explicit memory command `200` + `memory_ambiguous` döndü ve AI kotası tüketmedi.
+- Limit doluyken explicit memory command `200` + `memory_ambiguous` döndü ve AI kotası tüketmedi (2026-11-18'den beri komut revizyon modeline gider ama yine günlük AI kotası tüketmez; ayrı günlük revizyon hakkı vardır).
 - Smoke sırasında oluşan geçici memory-command chat mesajları test sonrası temizlendi.
 
 Bu smoke varsayılan E2E paketine eklenmez; ekstra LLM maliyeti doğurur.

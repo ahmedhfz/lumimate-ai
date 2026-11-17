@@ -1,17 +1,19 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { hasE2ECredentials } from "./auth";
 
-type MemoryRow = {
-  id: string;
-  type: string;
-  content: string;
-  importance: number;
-  deleted_at: string | null;
-};
+// Lumi'nin bellek belgesi (public.user_memory_documents, migration 20261118100000). Doğrulama test kullanıcısının
+// oturumlu anon istemcisiyle yapılır (RLS gerçek kullanıcı gibi). Belgeye doğrudan yazma yetkisi yoktur; test sonunda
+// eski içerik uygulamanın kendi yoluyla (save_memory_document, kaynak "settings") geri yazılır.
 
 type MemoryClientContext = {
   supabase: SupabaseClient;
   userId: string;
+};
+
+export type MemoryDocumentRow = {
+  content: string;
+  version: number;
+  enabled: boolean;
 };
 
 export const hasMemoryTestEnv = Boolean(
@@ -28,37 +30,40 @@ export async function isMemoryTableReady() {
 
   try {
     const { supabase } = await createE2EMemoryClient();
-    const { error } = await supabase.from("user_memories").select("id").limit(1);
+    const { error } = await supabase.from("user_memory_documents").select("version").limit(1);
     return !error;
   } catch {
     return false;
   }
 }
 
-export async function listActiveMemoriesByContent(content: string) {
+/** Belgenin güncel hâli; belge yoksa boş sürüm 0. */
+export async function readMemoryDocument(): Promise<MemoryDocumentRow> {
   const { supabase, userId } = await createE2EMemoryClient();
   const { data, error } = await supabase
-    .from("user_memories")
-    .select("id,type,content,importance,deleted_at")
+    .from("user_memory_documents")
+    .select("content,version,enabled")
     .eq("user_id", userId)
-    .eq("content", content)
-    .is("deleted_at", null);
+    .maybeSingle();
 
   if (error) {
     throw error;
   }
 
-  return (data ?? []) as MemoryRow[];
+  return (data as MemoryDocumentRow | null) ?? { content: "", version: 0, enabled: true };
 }
 
-export async function softDeleteMemoriesByContent(content: string) {
-  const { supabase, userId } = await createE2EMemoryClient();
-  const { error } = await supabase
-    .from("user_memories")
-    .update({ deleted_at: new Date().toISOString() })
-    .eq("user_id", userId)
-    .eq("content", content)
-    .is("deleted_at", null);
+/** Testin değiştirdiği belgeyi önceki içeriğine döndürür (yeni bir sürüm olarak; geçmiş korunur). */
+export async function restoreMemoryContent(content: string) {
+  const { supabase } = await createE2EMemoryClient();
+  const current = await readMemoryDocument();
+  if (current.content === content) return;
+  const { error } = await supabase.rpc("save_memory_document", {
+    p_expected_version: current.version,
+    p_content: content,
+    p_ops: [],
+    p_source: "settings",
+  });
 
   if (error) {
     throw error;
@@ -66,7 +71,6 @@ export async function softDeleteMemoriesByContent(content: string) {
 }
 
 async function createE2EMemoryClient(): Promise<MemoryClientContext> {
-  // Test DB doğrulaması authenticated anon client ile yapılır; RLS davranışı gerçek kullanıcı gibi çalışır.
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const email = process.env.E2E_USER_EMAIL;

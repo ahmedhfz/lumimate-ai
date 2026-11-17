@@ -11,7 +11,9 @@ export type AIChatLogRouteType =
   | "validation_error"
   | "auth_error"
   | "nutrition_parse"
-  | "nutrition_label";
+  | "nutrition_label"
+  | "memory_revision"
+  | "memory_migration";
 
 export type AIChatLogRow = {
   id: string;

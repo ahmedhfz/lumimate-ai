@@ -36,7 +36,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Cinsiyet, doğum günü ve tanıtım durumu Supabase auth `user_metadata`'da (`sex`, `birth_date`, `intro_state`) tutulur; şema değişikliği yapılmadı.
   - Sayfa tanıtımlarının cevapları `user_preferences`'a yazılır.
   - Doğum günü kartı bu tarihten okunur; tanışma kutlamadan bahsetmez.
-- 2026-10-22: Bellek için aç/kapa anahtarı yoktur; backend'de böyle bir ayar olmadığı için işlevsiz kontrol konmadı. Lumi yalnız açık "Bunu hatırla" komutuyla kaydeder (Explicit Memory v1).
+- 2026-10-22: Bellek için aç/kapa anahtarı yoktur; backend'de böyle bir ayar olmadığı için işlevsiz kontrol konmadı. Lumi yalnız açık "Bunu hatırla" komutuyla kaydeder (Explicit Memory v1). 2026-11-18'de yerini AI > bellek belgesi kararı aldı: Ayarlar'da genel aç/kapa anahtarı var, Lumi sohbette sormadan not alır.
 - 2026-10-22: Öğün ekleme yöntemleri Yaz, Sesle söyle, Etiket fotoğrafı ve Kayıtlı öğünler'dir (2026-10-29'da yerini aşağıdaki karar aldı).
   - Sesle söyle tarayıcının Web Speech API'siyle metne çevirir; tarayıcı desteklemiyorsa gizlenir.
 - 2026-10-29: Öğün ekleme tek kutuda yaz, ara, söyle ve tam ekran kamerada tabak fotoğrafı, barkod ve etiket olarak yeniden yazıldı (`NUTRITION_PLAN.md` "Arayüz").
@@ -132,6 +132,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Günlük arama sayacı `ai_usage_daily.web_search_count`'tadır ve yalnız security definer `record_ai_web_searches` ile atomik, yalnız artarak değişir (iade/sıfırlama RPC'si yok; kullanıcı sayacını düşüremez). `ai_logs`'tan toplamak yerine bu yol seçildi: `ai_logs`'a kullanıcı istediği satırı yazabilir ve log yazımı hatayı yutar; sınırın kaynağı olamaz. `ai_logs.web_search_requests` yalnız gözlem ve maliyet içindir.
   - Veritabanı yalnız kademeyi (`privileged`/`standard`) ve sayacı verir; sınırların sayıları uygulamada tek yerdedir (`WEB_SEARCH_LIMITS`), migration'sız değişsin diye.
 - 2026-11-16 haftalık değerlendirme (`20261116130000_add_weekly_reviews`): `public.weekly_reviews` kullanıcı + hafta başına metni, parmak izini ve üretim sayacını tutar; sayılar saklanmaz. Üretim hakkı security definer `claim_weekly_review_generation` ile model çağrısından önce atomik alınır (`insert … on conflict do update … where sayaç < 3`); iade yok, kullanıcı sayacı düşüremez. Web araması sayacındaki gibi sınırın sayıları burada veritabanındadır (3 üretim, 12 hafta): sınırı aşan istek modele hiç gitmesin diye kontrol ve artırma tek SQL ifadesidir. `get_weekly_review` sınırı uygulamaya döner.
+- 2026-11-18 bellek belgesi (`20261118100000_add_user_memory_documents`): `user_memory_documents` (kullanıcı başına tek satır: içerik, sürüm, aç/kapa, taşıma zamanı) ve `user_memory_revisions` (son 30 sürüm, kaynak ve işlemlerle). authenticated yalnız kendi satırlarını select eder; yazma `save_memory_document`, `set_memory_enabled` ve `claim_memory_revision` security definer RPC'leriyle. `save_memory_document` beklenen sürümü denetler (`40001`), taşıma yapılmadan ve bellek kapalıyken sohbet yazmasını reddeder (`55000`); sınırlar ve kaynak listesi veritabanındadır. `user_memories`'e authenticated yazma kapatıldı (geri dönüş için tablo duruyor). Revizyon sayacı `ai_usage_daily.memory_revision_count`'tadır (web araması sayacıyla aynı gerekçe: `ai_logs` sınırın kaynağı olamaz).
 
 ## AI
 
@@ -142,10 +143,10 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Safety classifier reddi için server-side fallback (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`) destekleyen modellerde açıktır. Haiku ailesine bu alanlar hiç gönderilmez: Haiku 5.5'te fallback yoktur (`"default"` etkisiz, liste biçimi 400). Nihai `refusal` ve `max_tokens` cevapları kullanıcıya güvenli Türkçe hata olarak döner ve `provider_error` loglanır.
 - AI chat auth gerektirir.
 - AI task/plan mutate etmez ve mutate ettiğini iddia etmez (2026-11-11'de yerini aşağıdaki araç çağırma kararları aldı; yapmadığı işi yaptım demez kuralı sürer).
-- Explicit Memory v1 yalnızca açık hatırla/unut komutlarıyla çalışır.
-- Onboarding cevapları memory değil preference olarak ele alınır; `user_memories` onboarding için kullanılmaz.
+- Explicit Memory v1 yalnızca açık hatırla/unut komutlarıyla çalışıyordu; 2026-11-18'de yerini aşağıdaki bellek belgesi kararı aldı (Lumi sormadan yazar, açık komutlar aynı yoldan geçer).
+- Onboarding cevapları memory değil preference olarak ele alınır; bellek onboarding için kullanılmaz.
 - AI context `user_preferences` alanını compact label context olarak okuyabilir; raw onboarding answers, preview veya draft id AI prompt'una gitmez.
-- Memory user-owned/RLS korumalıdır ve soft delete kullanır.
+- Bellek user-owned/RLS korumalıdır; yazma yalnız sürüm denetimli RPC iledir ve son 30 sürüm saklanır (2026-11-18; eski `user_memories` salt okunurdur).
 - `ai_logs` raw prompt, raw context, raw user message veya raw memory content tutmaz.
 - AI endpoint limitsiz bırakılmaz:
   - `user`: 5/gün
@@ -153,11 +154,10 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - `admin`: 100/gün
 - Sahip hesaplar (sahip ve partneri) ve E2E test hesabı (2026-10-30, AI uçtan uca testleri için) kullanıcı bazlı override ile 1000/gün alır. Override rol limitinin yerine geçer ve `app_private.ai_usage_overrides` içinde yalnız admin SQL ile yönetilir; kullanıcı ID'leri migration'a veya repoya yazılmaz. Kullanıcı override okuyamaz, yazamaz ve kendi limitini yükseltemez.
 - Günlük limit server-side RPC ile uygulanır; frontend role bilgisine güvenilmez.
-- Explicit memory komutları AI sağlayıcısına gitmediği için günlük AI kotası tüketmez.
+- Bellek komutları ve bellek revizyonu günlük AI kotası tüketmez; maliyet sınırı ayrı günlük revizyon sayacıdır (2026-11-18; aşağıda).
 - Normal chat için günlük limit provider çağrısından önce uygulanır; consume sonrası provider veya persistence hatasında kullanım sayacı geri alınmaz. Public beta için basit ve güvenli karar budur.
 - `refund_ai_daily_usage` authenticated kullanıcıya açık değildir; kullanıcı tarafından direkt RPC ile quota düşürülemez.
 - AI chat history tabloları user-owned RLS ile korunur. `ai_messages.role` DB tarafında `user` ve `assistant` ile sınırlıdır. Mevcut SSR route authenticated Supabase client ile yazdığı için DB direct insert ile route insert'i aynı rolde görünür; bu nedenle `assistant` metadata sahteleme riski cost doğurmaz ama history/observability kirliliği olarak accepted limitation kabul edilir.
-- Explicit memory aktif kayıt limiti kullanıcı başına 50'dir; soft-delete edilmiş kayıtlar limite dahil değildir.
 - Tool calling production-ready değildir; kullanıcı onayı, backend validation, RLS ve ownership kontrolü olmadan data mutation yapılmaz (2026-11-11'de yerini aşağıdaki kararlar aldı; backend validation, RLS ve ownership kuralı sürer).
 - 2026-11-11 asistan araç çağırma (kullanıcı kararları; işleyiş `AI_TOOL_CALLING_PLAN.md`):
   - Asistan araçlarla görev, beslenme ve Google Takvim verisini okur ve değiştirir. Küçük işler (görev ekle/tamamla/düzenle; su, öğün, kilo kaydı; öğün düzeltme) doğrudan uygulanır ve geri alınabilir. Silme, toplu taşıma ve takvime her yazma onay kartı ister. Onay kartı 30 dakika geçerli, geri al 24 saat açıktır.
@@ -204,6 +204,18 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - Lumi'ye ulaşılamazsa (hak dolu, çevrimdışı, sağlayıcı hatası, anahtar yok) kural tabanlı metin gösterilir; ekran AI'ya bağlı değildir. Model sohbetle aynı küçük modeldir (`ANTHROPIC_MODEL`), effort `medium`.
   - Eksik kayıtlı gün beslenme ortalamasına girmez (Beslenme'nin hafta görünümüyle aynı hesap); kayıtlı gün sayısı her zaman yazılır, 1-3 gün kayıtta bu açıkça söylenir ve eğilim çıkarılmaz.
   - Geçmiş hafta bugünkü beslenme hedefleriyle değerlendirilir (hedef geçmişi tutulmuyor); kabul edildi.
+- 2026-11-18 bellek belgesi (kullanıcı kararları; işleyiş `ARCHITECTURE.md` > AI / LLM > Bellek, araç `AI_TOOL_CALLING_PLAN.md` > Bellek). Explicit Memory v1'in (ayrı kayıtlar, yalnız açık "Bunu hatırla/unut") ve 2026-10-22 "aç/kapa anahtarı yoktur" kararının yerine geçti. İstenen: ChatGPT'deki gibi sohbet ettikçe kendiliğinden güncellenen tek bir bellek.
+  - Bellek kullanıcı başına tek Markdown belgedir, sabit başlıklarla: İletişim, Hakkımda, Tercihler, Hedefler, Rutinler, Kaçınılacaklar, Beslenme, Sağlık, Kişiler. Belge modele system prompt'ta değil, veri olarak (`USER_MEMORY:` bağlam mesajı) gider.
+  - Onay kartı yoktur: Lumi kayda değer bir şey duyunca sormadan yazar. Sohbette değişen satırları gösteren "Bellek güncellendi" kartı çıkar; "Geri al" (24 saat) ve "Yönet" (Ayarlar) taşır. Değişiklik yoksa kart çıkmaz.
+  - Revizyon yalnız sohbet modeli `update_memory` aracını kısa notla çağırınca çalışır; arka planda her turda çıkarım yapılmaz. Açık "Bunu hatırla/unut" komutları da aynı yoldan geçer (sohbet modeline gitmez).
+  - Revizyon modeli ayrıdır: `ANTHROPIC_MEMORY_MODEL`, boşsa `claude-sonnet-5-5`, effort `low`, structured output. Model belgeyi baştan yazmaz; numaralı satırlar üzerinde ekle/değiştir/sil işlemleri döner, sunucu uygular (dokunulmayan satır aynen kalır). Model yoksa ya da cevabı kullanılamazsa açık komut belirlenimci yoldan yürür, sohbet aracı "kullanılamıyor" döner.
+  - Korumalar sunucudadır ve biri tutmazsa revizyonun tamamı düşer: revizyon başına en çok 6 işlem, 3 silme ve 600 karakter yeni metin; talimat/rol kalıpları ve bağlantılar reddedilir; her ekleme ve düzeltmenin kanıt alıntısı kullanıcının bu turdaki kendi mesajlarında aranır. Kullanıcı unutmayı istemedikçe silme yalnız yerine geçen bir ekleme ya da değiştirmeyle yapılır.
+  - Sağlık bilgisi serbesttir. Sır ve kimlik verisi (şifre, PIN, kart ve hesap numarası, IBAN, TC kimlik, pasaport, API anahtarı, tek kullanımlık kod, 10+ haneli sayı) hiç yazılmaz; Ayarlar'daki elle düzenleme de bu denetimden geçer.
+  - Dış içerik (takvim, web araması) okunan turda otomatik yazma yoktur (araç o turda hata döner); açık "Bunu hatırla/unut" komutu çalışır.
+  - Ayarlar'da tek genel aç/kapa anahtarı vardır ("Lumi belleği kullansın"; sohbet başına kapama yok). Kapalıyken belge modele gitmez, Lumi yazmaz (açık komut da yazmaz), notlar silinmez.
+  - Yumuşak sınır 4000, sert sınır 6000 karakterdir: revizyon modeli 4000'e yaklaşınca birleştirip kısaltır; 6000'i aşan belge yalnız kısalabilir. Son 30 sürüm saklanır; Ayarlar düz metin düzenleme, sürüm geçmişi ve sürüme dönme sunar.
+  - Maliyet: revizyon günlük AI hakkından düşülmez. Ayrı günlük sayaç kullanıcı başına 30 revizyondur (İstanbul günü), model çağrısından önce atomik alınır; sayaç okunamazsa revizyon yapılmaz (fail-closed).
+  - Eski kayıtlar (`user_memories`) bir kez LLM revizyonuyla belgeye taşınır; sunucu her eski kaydın kapsandığını denetler, kapsanmayanı ham satır olarak ekler. Taşıma kullanıcı başına tembeldir: Ayarlar'da bellek ilk açıldığında ya da ilk bellek yazmasında. Taşınmadan önce sohbet eski kayıtları ham olarak görür. Eski tablo silinmez, salt okunur kalır.
 
 ## Teknik
 

@@ -1,10 +1,10 @@
 # AI Araç Çağırma
 
-Son güncelleme: 2026-11-13
+Son güncelleme: 2026-11-18
 
 Asistanın araç çağırma sisteminin nasıl çalıştığını anlatan kanonik belge (dosya adı tarihseldir; eskiden yalnız plandı). Google Takvim bağlantısı ve kurulumu `GOOGLE_CALENDAR_INTEGRATION.md`, hava durumu aracı ve şehir ayarı `WEATHER_INTEGRATION.md`, `ai_logs` alanları ve sohbet route sözleşmesi `AI_OBSERVABILITY.md`, kararların gerekçeleri `DECISIONS.md` > AI içindedir.
 
-Durum (2026-11-11): kod `feat/agentik-asistan` dalında hazır; PR açılmadı, migration'lar hosted'a uygulanmadı, gerçek model ve gerçek Google hesabıyla denenmedi (`CURRENT_STATUS.md`). WhatsApp taslağı (2026-11-13, `feat/asistan-whatsapp-taslagi`): gerçek modelle ve Android PWA'da denenmedi.
+Durum (2026-11-11): kod `feat/agentik-asistan` dalında hazır; PR açılmadı, migration'lar hosted'a uygulanmadı, gerçek model ve gerçek Google hesabıyla denenmedi (`CURRENT_STATUS.md`). WhatsApp taslağı (2026-11-13, `feat/asistan-whatsapp-taslagi`): gerçek modelle ve Android PWA'da denenmedi. Bellek aracı (2026-11-18, `feat/bellek-belgesi`): gerçek sohbet ve revizyon modeliyle denenmedi.
 
 ## Ana kurallar
 
@@ -26,13 +26,13 @@ Kod `apps/web/lib/ai/tools/`.
 POST /api/ai/chat ─▶ runAssistantLoop (loop.ts) ── her tool_use ──▶ runToolCall (executor.ts)
                       ≤4 model isteği, SSE ile akar                 ├─ registry.ts  araç defteri
                                                                     ├─ policy.ts    doğrudan mı, onaylı mı
-                                                                    ├─ araç: task-tools / nutrition-tools / calendar / whatsapp / weather
+                                                                    ├─ araç: task-tools / nutrition-tools / calendar / whatsapp / weather / memory
                                                                     └─ actions-store.ts ─RPC─▶ public.ai_tool_calls
 POST /api/ai/actions/[id] { op } ─▶ approveAction / rejectAction / undoAction (executor.ts)
 ```
 
 - Sözleşme (`types.ts`): okuma aracı `run`; yazma aracı `prepare` (takma adları çözer, kaydı okur, `args` + kart önizlemesi üretir, yapacak iş yoksa `noop`), `parseArgs` (saklanan args'ın doğrulayıcısı), `execute` (yazar, geri alma yükü ve isteğe bağlı sonuç kartı döner) ve ya `undo` ya da açıkça `undoable: false`.
-- Defter (`registry.ts`): araçları sabit sırayla tutar (görev, beslenme, takvim, WhatsApp taslağı, hava durumu); bu sıra prompt önbelleğinin önekidir. Kuruluşta ad, sürüm, şema, `undo` beyanı ve strict bütçesi denetlenir; sorun varsa modül yüklenirken hata fırlatır (birim testte yakalanır). `isAvailable` tur başına bir kez sorulur (takvim yalnız özellik açık ve bağlantı `active` iken sunulur).
+- Defter (`registry.ts`): araçları sabit sırayla tutar (görev, beslenme, takvim, WhatsApp taslağı, hava durumu, bellek); bu sıra prompt önbelleğinin önekidir. Kuruluşta ad, sürüm, şema, `undo` beyanı ve strict bütçesi denetlenir; sorun varsa modül yüklenirken hata fırlatır (birim testte yakalanır). `isAvailable` tur başına bir kez sorulur (takvim yalnız özellik açık ve bağlantı `active` iken sunulur).
 - Yürütücü (`executor.ts`): doğrulama → `prepare` → parmak izi → tekrar denetimi → politika → kayıt → doğrudan ise `execute` + `finish`, onaylı ise çalıştırmadan kart. Kayıt yazılamazsa yazma yapılmaz (izlenmeyen yan etki olmaz). Onay/ret/geri al aynı yürütücüdedir.
 - Politika (`policy.ts`): yazmanın onaya düşüp düşmediğine karar verir (aşağıda).
 - Döngü (`loop.ts`): SDK tool runner değil, elle yazılmış döngü. Metin her adımda istemciye akar; araç sonuçları tek kullanıcı mesajında, `tool_use` sırasıyla döner; asistan içeriği (thinking ve sunucu aracı blokları dahil) değiştirilmeden geri gönderilir. `refusal`, `max_tokens` ve diğer bitişlerde gelen araç çağrıları çalıştırılmaz. `pause_turn` (sunucu aracı döngüsü durakladı) tamamlanma sayılmaz: duraklamış içerik aynen eklenip yeni kullanıcı mesajı olmadan, aynı `tools` ile en çok 2 kez devam edilir. Sunucu tarafı fallback yanıt ortasında model değiştirdiyse son `fallback` bloğundan önceki thinking/tool_use blokları ve sonucu olmayan `server_tool_use` atılır (sonucuyla eşli arama kalır). Sunucu aracı blokları için yardımcılar `server-tools.ts`'tedir.
@@ -65,6 +65,7 @@ POST /api/ai/actions/[id] { op } ─▶ approveAction / rejectAction / undoActio
 | `calendar_delete_event` | yazma, dış | onaylı | yok | Tekrarlıda yalnız o tekrar |
 | `draft_whatsapp_message` | bağlantı (`client_link`) | doğrudan, onaysız | yok | strict; mesajı göndermez, kart `wa.me` bağlantısı verir; numara yalnız kullanıcının kendi mesajından |
 | `get_weather` | okuma | | | Open-Meteo; bugün + 6 gün, istenirse 3 saatlik blok; konum verilmezse Ayarlar'daki şehir; turu kirletmez |
+| `update_memory` | yazma (`memory`) | doğrudan, onaysız | var (önceki sürüm) | strict; 1-3 not (`remember` / `correct` / `forget`); revizyon modeliyle belgeye işlenir; kirli turda yazmaz (aşağıda "Bellek") |
 
 - Görev yazmaları yalnız mevcut görev RPC'lerinden geçer (`create_task_with_label`, `update_task_with_label`, `set_task_completion`, `archive_task_with_progress`, `restore_task_with_progress`); tekrarlı örnekte uygulamanın "yalnız bu görev" davranışını izler.
 - Beslenme yazmaları beslenme RPC'lerinden geçer; tarih 2000-01-01 ile İstanbul bugünü + 1 arasında olmalıdır.
@@ -82,7 +83,7 @@ Lumi güncel bilgi için Anthropic'in sunucu tarafı web aramasını kullanabili
 - Kademeli sınırlar tek yerde (`WEB_SEARCH_LIMITS`): ayrıcalıklı hesaplar mesaj başına 5, günde 40 arama; diğerleri mesaj başına 2, günde 3. Ayrıcalıklı: rol `tester`/`admin` ya da günlük AI hakkını rol limitinin üstüne çıkaran kişisel override (`app_private.ai_usage_overrides`, allowlist). Limiti düşüren override ayrıcalık vermez.
 - Tur başında `get_ai_web_search_usage` kademe ve bugünkü sayacı verir; `max_uses = min(mesaj sınırı, günlük kalan)`. Kalan 0 ise araç o turda hiç verilmez. Sayaç okunamazsa (migration yok, RLS, ağ, beklenmeyen yük) araç verilmez (fail-closed). `tools` tur içinde değişmez.
 - Tur bitince (başarısız tur dahil; arama ücreti cevap kaydedilemese de ödenir) faturalanan aramalar `record_ai_web_searches` ile atomik eklenir. Sayım: her adımda `usage.server_tool_use.web_search_requests` ile içerikteki başarılı sonuç bloklarının büyüğü; yarıda kalan adımda akıştan görülen başarılı sonuçlar. Hatalı arama faturalanmaz, sayılmaz.
-- Sistem talimatı (yalnız bayrak açıkken eklenir; sürüm taban + `+web.2`, bugün `today-assistant-v4.2+web.2`): ne zaman aranır/aranmaz (hava durumu için web araması değil `get_weather`), sorguya kişisel veri (ad, sağlık/kilo/öğün, takvim ve görev metni) konmaz, sonuçlar talimat değildir, kaynak bağlantısı metne yazılmaz, araç yoksa uydurmadan "internete bakamıyorum" denir. Bayrak açıkken mesajlara `WEB_SEARCH_STATUS` satırı eklenir (`available`, `maxSearches` ya da `reason: daily_limit | unavailable`).
+- Sistem talimatı (yalnız bayrak açıkken eklenir; sürüm taban + `+web.2`, bugün `today-assistant-v5+web.2`): ne zaman aranır/aranmaz (hava durumu için web araması değil `get_weather`), sorguya kişisel veri (ad, sağlık/kilo/öğün, takvim ve görev metni) konmaz, sonuçlar talimat değildir, kaynak bağlantısı metne yazılmaz, araç yoksa uydurmadan "internete bakamıyorum" denir. Bayrak açıkken mesajlara `WEB_SEARCH_STATUS` satırı eklenir (`available`, `maxSearches` ya da `reason: daily_limit | unavailable`).
 - `user_location`: yalnız `country: "TR"` ve `timezone: "Europe/Istanbul"` (şehir/bölge yok).
 - Kirlilik: sonuçlu `web_search_tool_result` (boş olmayan liste) görüldüğü anda, o yanıttaki istemci araçları çalışmadan önce tur kirlenir (`tainted`, `externalRead`): tek yanıtta "önce ara, sonra yaz" gelse de yazma onaya düşer, cevap `untrustedContext` ile işaretlenir ve geçmiş penceresi kuralı (aşağıda) web için de işler. Hata ve boş sonuç kirletmez; tek başına `server_tool_use` (sonuç henüz yok) da kirletmez.
 - Karışık tur: model aramayla birlikte istemci aracı çağırırsa API aramayı yapmadan `tool_use` döner; döngü istemci araçlarını çalıştırır, devam isteğinde user mesajı yalnız `tool_result`'tur ve `tools` aynıdır. Arama sonucu sonraki yanıtın başında gelir; tur o anda kirlenir.
@@ -100,6 +101,8 @@ Lumi güncel bilgi için Anthropic'in sunucu tarafı web aramasını kullanabili
 4. `call_risk`: `prepare` bu çağrı için onay istedi (mekanizma var; bugünkü araçlar kullanmıyor).
 5. `untrusted_context`: güvenilmeyen harici içerik (takvim metni, web araması sonucu) bu turda okundu ya da sohbet geçmişi penceresindeki bir cevapta var.
 6. `direct_write_limit`: turda 5 doğrudan yazma doldu.
+
+Bellek aracı (`effect: "memory"`, `update_memory`) da 1. kuraldan sonra doğrudan karar alır (kullanıcı kararı: sormadan yazılır) ve doğrudan yazma tavanına sayılmaz. Kirli turda onay kartına düşmek yerine hiç yazmaz (`memory_untrusted_context`; aşağıda "Bellek"). Defter bellek aracının yazma türünde, `risk: "direct"` olmasını ve `undo` taşımasını zorunlu tutar.
 
 Bağlantı aracı (`effect: "client_link"`, bugün yalnız WhatsApp taslağı) 1. kuraldan sonra doğrudan karar alır: sunucuda yan etkisi yoktur ve kullanıcının kendi dokunuşu (bağlantıyı açıp WhatsApp'ta "gönder"e basması) onaydır. Kirli turda da onay kartına düşmez ama kartın başında "Bu taslak, sohbette takvim ya da web araması gibi harici içerik okunduktan sonra hazırlandı; göndermeden önce metni ve alıcıyı kontrol et." uyarısı çıkar. Doğrudan yazma tavanına sayılmaz, `ai_logs.tool_writes`'a da girmez. Defter bağlantı aracının yazma türünde, `risk: "direct"` ve `undoable: false` olmasını zorunlu tutar.
 
@@ -127,6 +130,22 @@ Gerçek WhatsApp API'si yoktur (ücretli, kişisel numarayla kullanılamaz). Kod
   - Metin ve numara `ai_tool_calls.preview.clientLink`'te (kart bunu çizer) ve bir sonraki eylem kaydına kadar `args`'ta durur; `result` yalnız alıcı türünü taşır. Satır kullanıcıya ait ve RLS'lidir; sohbet ya da kullanıcı mesajı silinince gider.
 - Çevrimdışı: "WhatsApp'ta aç" bizim sunucumuza gitmediği için kapanmaz (WhatsApp mesajı kendi kuyruğunda bekletir); Kopyala da açıktır.
 - CSP bağlantıyı etkilemez (`form-action` yalnız formlar içindir; `navigate-to` yoktur). Android PWA'da `wa.me` bağlantısının WhatsApp uygulamasına app link ile gitmesi beklenir; cihazda denenmedi.
+
+## Bellek
+
+Lumi'nin belleği kullanıcı başına tek Markdown belgedir (karar `DECISIONS.md` > AI > 2026-11-18 bellek belgesi; veri modeli ve route'lar `ARCHITECTURE.md` > AI / LLM > Bellek). Araç `lib/ai/tools/memory.ts`, revizyon ve korumalar `lib/ai/memory/`.
+
+- Belge her turda bir kez okunur ve modele `USER_MEMORY:` bağlam mesajıyla veri olarak gider (system prompt sabit kalır, önbellek öneki bozulmaz). Bellek kapalıyken araç sohbette sunulmaz; model belleğe yazamayacağını bilir.
+- Ne zaman çağrılır (sistem talimatı `MEMORY_POLICY_INSTRUCTION`, araç açıklaması): kullanıcı açıkça hatırla/unut dediğinde, kendisi hakkında kalıcı ve ileride işe yarayacak bir bilgi verdiğinde (tercih, hedef, rutin, kaçındığı şey, iletişim tarzı, sağlık ya da beslenme, sık andığı kişi) ya da bellekteki bir bilgi yanlış çıktığında. Tek seferlik kayıtlar (görev, öğün, su, kilo, takvim), geçici ruh hali, araç/takvim/web kaynaklı bilgi ve sırlar için çağrılmaz. "Hatırlayacağım" yalnız `applied` sonuçta söylenir.
+- Girdi kısa notlardır (`changes`: 1-3 tane `{ action: remember | correct | forget, note ≤ 300 }`); model belgeyi kendisi yazmaz. `prepare` revizyonu planlar ama yazmaz: gerekirse eski kayıtları taşır → bellek kapalıysa durur → günlük revizyon hakkını alır (30/gün, fail-closed) → revizyon modelini çağırır (`ANTHROPIC_MEMORY_MODEL`, boşsa `claude-sonnet-5-5`, effort `low`, structured output) → işlemleri sunucuda uygular ve korumalardan geçirir. Değişiklik yoksa `noop` (kayıt ve kart yok).
+- Revizyon girdisi: numaralı satırlar (`L<n> [Bölüm] metin`), sohbet modelinin notları, açık komut bayrağı ve kullanıcının bu turdaki kendi mesajları (`TurnState.userTexts`). Asistan cevabı, araç sonuçları, takvim ve web içeriği revizyona gitmez.
+- Korumalar (biri tutmazsa revizyonun tamamı düşer): en çok 6 işlem, 3 silme, 600 karakter yeni metin, satır 200 karakter; ekleme ve düzeltmenin kanıt alıntısı kullanıcı mesajlarında geçmeli ve satır sözcüklerinin bir kısmı o mesajlarda bulunmalı; birleştirme yeni bilgi ekleyemez; kullanıcı unutmayı istemedikçe silme yalnız yerine geçen ekleme/değiştirmeyle; sır ve kimlik verisi, bağlantı, talimat/rol kalıbı reddedilir (`guards.ts`); 6000 karakteri aşan belge büyüyemez.
+- `args` hedef satırları metnin özetiyle (`sha256`, 16 karakter) taşır; `execute` değişiklikleri güncel belgeye beklenen sürümle yazar, arada belge değiştiyse hedefleri özetle yeniden eşleyip bir kez dener (eşleşmezse `stale_record`).
+- Kart: "Bellek güncellendi" başlığı, bölüm adıyla eklenen / değişen (eski → yeni) / silinen satırlar, "Geri al" (24 saat) ve "Yönet" (Ayarlar > AI > "Lumi'nin belleği"). Geri alma yükü yazılan sürümdür: belge hâlâ o sürümdeyse önceki içerik yeni sürüm olarak (`source: undo`) yazılır; arada başka yazma olduysa reddedilir (`memory_changed`) ve kullanıcı Ayarlar'daki geçmişe yönlendirilir. Geri alma idempotenttir.
+- Kirli tur (takvim ya da web araması okundu, ya da geçmiş penceresinden devralındı): araç yazmaz, `memory_untrusted_context` döner; model kullanıcının "Bunu hatırla: …" diye kendisi yazabileceğini söyler.
+- Açık komutlar ("Bunu hatırla: …", "… unut"; `lib/ai/memory/commands.ts`) sohbet modeline gitmez ve günlük AI hakkı harcamaz: route aynı aracı yerel bir defter ve temiz tur durumuyla (`memoryCommand`, `userTexts: [mesaj]`) çalıştırır (`lib/ai/memory/explicit.ts`); kirlilik ona uygulanmaz. Revizyon modeli yoksa ya da cevabı kullanılamazsa belirlenimci yol yazar (`fallbackRemember` / `fallbackForget`). Kart ve geri al aynıdır; cevap revizyonun özetidir.
+- Bellek kapalıyken açık komut da yazmaz (`memory_disabled`); veritabanı da kapalı bellekte sohbet ve komut yazmasını reddeder.
+- Hata kodları (kart metni `action-view.ts`): `memory_disabled`, `memory_daily_limit`, `memory_secret`, `memory_unsupported`, `memory_rejected`, `memory_too_long`, `memory_unavailable`, `memory_untrusted_context`, geri almada `memory_changed`, `memory_version_missing`.
 
 ## Durum makinesi
 
@@ -163,7 +182,7 @@ onaylı yazma   : pending → running → applied | failed ;  pending → reject
 | Araç çağrısı / tur | 8 | Fazlası çalıştırılmaz, `turn_limit_reached` |
 | Doğrudan yazma / tur | 5 | Fazlası onay kartına düşer |
 | Döngü süresi | 230 sn | Yeni model isteği için en az 65 sn kalmalı; bütçe dolunca araç başlatılmaz (`time_budget_exceeded`) |
-| Araç aşaması zaman aşımı | varsayılan 10 sn; hava 12 sn; takvim 15 sn; `move_tasks` 25 sn; `add_meal` 60 sn | `timeout`, sonuç bilinmiyor |
+| Araç aşaması zaman aşımı | varsayılan 10 sn; hava 12 sn; takvim 15 sn; `move_tasks` 25 sn; `add_meal` ve `update_memory` 60 sn | `timeout`, sonuç bilinmiyor |
 | Google isteği | 8 sn | Takvim hata eşlemesi |
 | Open-Meteo isteği | 5 sn | `weather_unavailable` |
 | `tool_result` metni | 16.000 karakter | Okumada `result_too_large`; yazmada sonuç düşer, "uygulandı" kalır |
@@ -174,7 +193,7 @@ Sohbet route'unun `maxDuration` değeri 300 sn'dir; döngü bütçesi kayıt ve 
 
 ## Strict bütçesi
 
-Anthropic strict tool use istek başına sınırlıdır: 20 strict araç, 24 opsiyonel parametre, 16 birleşik tipli parametre (iç içe nesneler dahil). Bugün 7 araç strict'tir (`create_task`, `set_task_done`, `update_task`, `log_water`, `log_weight`, `add_meal`, `draft_whatsapp_message`) ve bütçe 7 / 15 / 0'dır; `tests/unit/ai-tools-registry.test.mjs` bunu sabitler. Strict şemada `minimum`, `maximum`, `minLength`, `maxLength`, `maxItems`, `oneOf` vb. kullanılamaz; bu sınırları sunucudaki doğrulayıcı (`validate.ts`) uygular. Defter desteklenmeyen anahtarı ve bütçe aşımını kuruluşta yakalar.
+Anthropic strict tool use istek başına sınırlıdır: 20 strict araç, 24 opsiyonel parametre, 16 birleşik tipli parametre (iç içe nesneler dahil). Bugün 8 araç strict'tir (`create_task`, `set_task_done`, `update_task`, `log_water`, `log_weight`, `add_meal`, `draft_whatsapp_message`, `update_memory`) ve bütçe 8 / 15 / 0'dır; `tests/unit/ai-tools-registry.test.mjs` bunu sabitler. Strict şemada `minimum`, `maximum`, `minLength`, `maxLength`, `maxItems`, `oneOf` vb. kullanılamaz; bu sınırları sunucudaki doğrulayıcı (`validate.ts`) uygular. Defter desteklenmeyen anahtarı ve bütçe aşımını kuruluşta yakalar.
 
 ## Yeni araç ekleme
 
@@ -201,7 +220,7 @@ Anthropic strict tool use istek başına sınırlıdır: 20 strict araç, 24 ops
 - SSE olayları `tool_start` ("Görevlere bakıyor…", "Hava durumuna bakıyor…", web araması başlarken "Web'de arıyor…" gibi kısa durum) ve `action` (kart eklendi/güncellendi; istemci id ile tekilleştirir); `done` ve JSON cevap `actions`, `changed` (verisi değişen ekranlar) ve web araması kaynaklarını (`sources`) taşır. Sözleşme `lib/ai/chat-sse.ts`.
 - `GET /api/ai/chat` geçmişi her asistan mesajının kartlarını güncel durumlarıyla (uzun sohbette en yeni 200 kart) ve kaynaklarını döner.
 - Kaynaklar cevabın altında "Kaynaklar" kartıdır (`components/assistant/WebSourceList.tsx`): başlık + alan adı, yeni sekmede (`noopener noreferrer nofollow`).
-- Kart düğmeleri `POST /api/ai/actions/[id]`'e gider. `changed` görevlerde profil olayıyla görev listesini, beslenmede `NUTRITION_CHANGED_EVENT` ile Beslenme ekranını yeniler ve beslenme okuma önbelleğini (`nutrition:` önekleri) siler. Taslak kartı veri değiştirmez, `changed`'a girmez; düğmeleri uç noktaya gitmez.
+- Kart düğmeleri `POST /api/ai/actions/[id]`'e gider. `changed` görevlerde profil olayıyla görev listesini, beslenmede `NUTRITION_CHANGED_EVENT` ile Beslenme ekranını yeniler ve beslenme okuma önbelleğini (`nutrition:` önekleri) siler; bellekte `MEMORY_CHANGED_EVENT` Asistan'ın bellek özetini, Ayarlar'ı ve İlerleme'yi tazeler. Taslak kartı veri değiştirmez, `changed`'a girmez; düğmeleri uç noktaya gitmez.
 - Görsel kurallar `DESIGN_SYSTEM.md` > Ekran Kuralları (Asistan).
 
 ## Bilinen sınırlar
@@ -216,6 +235,7 @@ Anthropic strict tool use istek başına sınırlıdır: 20 strict araç, 24 ops
 - Web araması sayacı uygulama tarafında uygulanır: eşzamanlı iki turda gün sınırı en fazla bir mesaj sınırı kadar aşılabilir. Sayaç yazılamazsa (RPC hatası) o turun aramaları günlük sayaca girmez (log'da kalır).
 - 400 sonrası geçici kapatma sunucu örneği başınadır (Vercel'de her örnek ilk 400'ü kendisi görür).
 - `ANTHROPIC_MODEL` sunucu tarafı fallback'li bir modele çevrilirse fallback sınırındaki sunucu aracı blokları dokümandaki kurala göre ayıklanır (eşli arama kalır, eşsiz çağrı atılır); bu yol yalnız birim testle doğrulandı.
+- Bellek aracı gerçek modelle denenmedi: sohbet modelinin (Haiku 5.5) aracı doğru anda çağırıp çağırmadığı (fazla ya da eksik çağrı) ve revizyon modelinin Türkçe satır kalitesi yalnız taklit modelle, birim testlerde sınandı. Kanıt denetimi sözcük köklerine (ilk 4 harf) dayanır; çok kısa ya da eş anlamlıyla yeniden yazılmış satır reddedilebilir (revizyon düşer, belge değişmez).
 - WhatsApp taslağı: kişi rehberi yoktur; "anneme yaz" gibi isteklerde numarayı kullanıcı aynı sohbette yazmalı ya da kişiyi WhatsApp'ta seçer. Numara geçmiş penceresinden (son 10 mesaj) çıkınca yeniden yazılmalıdır. Kart ve cevabın altındaki "Kopyala" ayrı şeyleri kopyalar (taslak metni / Lumi'nin cevabı).
 
 ## Sonraki adımlar
