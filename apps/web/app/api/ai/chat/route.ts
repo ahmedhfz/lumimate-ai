@@ -18,8 +18,9 @@ import {
   toAIUsageSummary,
 } from "@/lib/ai/rate-limit";
 import { buildActionLedger, buildUserAIContext } from "@/lib/ai/context-builder";
-import { buildUserMemoryContext } from "@/lib/ai/memory-builder";
-import { handleExplicitMemoryCommand, isExplicitMemoryCommand } from "@/lib/ai/memory-service";
+import { isExplicitMemoryCommand } from "@/lib/ai/memory/commands";
+import { buildMemoryContextMessage, loadMemoryForTurn, memorySignals } from "@/lib/ai/memory/context";
+import { handleExplicitMemoryCommand } from "@/lib/ai/memory/explicit";
 import {
   type AiMessageRow,
   DEFAULT_CHAT_MODEL,
@@ -30,7 +31,6 @@ import {
   buildActionLedgerMessage,
   buildTodayAssistantRequest,
   buildUserAIContextMessage,
-  buildUserMemoryContextMessage,
   buildWebSearchStatusMessage,
   createClaudeClient,
   describeProviderError,
@@ -386,11 +386,8 @@ function getLatencyMs(startedAt: number) {
   return Math.max(0, Date.now() - startedAt);
 }
 
-function getContextUnavailableCount(
-  aiContext: Awaited<ReturnType<typeof buildUserAIContext>>,
-  memoryContext: Awaited<ReturnType<typeof buildUserMemoryContext>>,
-) {
-  return aiContext.unavailableSections.length + (memoryContext.unavailable ? 1 : 0);
+function getContextUnavailableCount(aiContext: Awaited<ReturnType<typeof buildUserAIContext>>, memoryUnavailable: boolean) {
+  return aiContext.unavailableSections.length + (memoryUnavailable ? 1 : 0);
 }
 
 function captureAIChatException({
@@ -723,9 +720,10 @@ async function prepareTurn(job: ReplyJob, apiKey: string): Promise<PreparedTurn>
   });
   const ctx: ToolContext = { db: job.supabase, userId: job.userId, now, timeZone: TASK_TIME_ZONE, origin: "chat", turn };
 
-  // App state, memory ve eylem defteri ayrı builder'lardan gelir; biri düşerse diğerleri chat akışını bozmaz. Takvim
-  // notu, takvim araçlarının tur okumasını kullanır: bağlantı durumu turda bir kez okunur.
-  const [aiContext, memoryContext, actionLedger, clientTools, webSearch] = await Promise.all([
+  // App state, bellek ve eylem defteri ayrı builder'lardan gelir; biri düşerse diğerleri chat akışını bozmaz. Takvim
+  // notu, takvim araçlarının tur okumasını kullanır: bağlantı durumu turda bir kez okunur. Bellek belgesi de turda bir
+  // kez okunur (bağlam ve `update_memory`'nin sunulup sunulmadığı aynı okumayı paylaşır) ve TAMAMI modele gider.
+  const [aiContext, memoryState, actionLedger, clientTools, webSearch] = await Promise.all([
     buildUserAIContext({
       supabase: job.supabase,
       userId: job.userId,
@@ -734,19 +732,16 @@ async function prepareTurn(job: ReplyJob, apiKey: string): Promise<PreparedTurn>
       now,
       calendarStatus: () => calendarAvailability(ctx),
     }),
-    buildUserMemoryContext({
-      supabase: job.supabase,
-      userId: job.userId,
-      latestMessage: job.message,
-    }),
+    loadMemoryForTurn(ctx),
     buildActionLedger({ supabase: job.supabase, userId: job.userId, threadId: job.threadId, now }),
     toAnthropicTools(ctx, toolRegistry),
     planWebSearchTurn(job.supabase),
   ]);
+  const memory = memorySignals(memoryState);
   const searchStatus = webSearchStatus(webSearch);
   const userContext = [
     buildUserAIContextMessage(aiContext),
-    buildUserMemoryContextMessage(memoryContext),
+    buildMemoryContextMessage(memoryState),
     ...(actionLedger && actionLedger.length > 0 ? [buildActionLedgerMessage(actionLedger)] : []),
     ...(searchStatus ? [buildWebSearchStatusMessage(searchStatus)] : []),
   ].join("\n\n");
@@ -760,11 +755,11 @@ async function prepareTurn(job: ReplyJob, apiKey: string): Promise<PreparedTurn>
     messages: toClaudeMessages(job.historyRows, job.message, userContext),
     replyContext: {
       signals: {
-        memoryCount: memoryContext.memories.length,
-        contextUnavailableCount: getContextUnavailableCount(aiContext, memoryContext),
+        memoryCount: memory.memoryCount,
+        contextUnavailableCount: getContextUnavailableCount(aiContext, memory.unavailable),
         hasEnoughSignal: aiContext.contextMeta.hasEnoughSignal,
       },
-      memoryContextUnavailable: memoryContext.unavailable,
+      memoryContextUnavailable: memory.unavailable,
     },
   };
 }
@@ -1453,11 +1448,11 @@ export async function POST(request: Request) {
   if (retrying && latestRow?.role === "assistant" && rowBeforeLatest?.role === "user" && rowBeforeLatest.content === message) {
     const memoryAction = getMemoryActionFromMetadata(latestRow.metadata);
     const memoryReply = isMemoryCommand || isMemoryCommandReply(latestRow.metadata) || memoryAction !== null;
-    // Cevabın eylem kartları da döner (istemci tur bitmeden ayrılmıştı); yazma yeniden yapılmaz.
-    const actions =
-      !memoryReply && rowBeforeLatest.id
-        ? ((await readActionsForUserMessage(supabase, user.id, rowBeforeLatest.id, new Date())) ?? [])
-        : [];
+    // Cevabın eylem kartları da döner (istemci tur bitmeden ayrılmıştı; bellek komutunun "Bellek güncellendi" kartı
+    // dahil); yazma yeniden yapılmaz.
+    const actions = rowBeforeLatest.id
+      ? ((await readActionsForUserMessage(supabase, user.id, rowBeforeLatest.id, new Date())) ?? [])
+      : [];
 
     return NextResponse.json({
       reply: latestRow.content,
@@ -1529,11 +1524,14 @@ export async function POST(request: Request) {
     }
   }
 
-  // Explicit memory komutları AI sağlayıcısına gitmez; DB işlemi başarılıysa deterministic cevap döner.
+  // Açık bellek komutları sohbet modeline gitmez ve günlük hak harcamaz; bellek revizyonundan geçer (sohbet aracıyla aynı
+  // yol: korumalar, sürüm, "Bellek güncellendi" kartı ve geri al). Cevap deterministik ya da revizyonun özetidir.
   const memoryCommandResult = await handleExplicitMemoryCommand({
     supabase,
     userId: user.id,
     message,
+    threadId,
+    userMessageId,
   });
 
   if (memoryCommandResult.handled) {
@@ -1545,14 +1543,7 @@ export async function POST(request: Request) {
       metadata: {
         source: "today",
         memoryCommandStatus: memoryCommandResult.status,
-        memoryAction:
-          memoryCommandResult.status === "completed"
-            ? {
-                routeType: memoryCommandResult.routeType,
-                status: memoryCommandResult.status,
-                content: memoryCommandResult.memoryContent ?? null,
-              }
-            : null,
+        ...(memoryCommandResult.action ? { toolActions: 1 } : {}),
       },
     });
 
@@ -1576,11 +1567,20 @@ export async function POST(request: Request) {
       return threadErrorResponse({ threadId, responseThread }, LUMI_REPLY_SAVE_FAILED_MESSAGE, 500);
     }
 
+    const memoryMessageId = (memoryAssistantMessage?.id as string | undefined) ?? null;
+    let memoryActions = memoryCommandResult.action ? [memoryCommandResult.action] : [];
+    // Kart cevaba bağlanır (geçmişte cevabın altında yeniden çizilir) ve güncel haliyle döner.
+    if (memoryMessageId && userMessageId && memoryActions.length > 0) {
+      const linked = await linkToolCalls(supabase, userMessageId, memoryMessageId);
+      if (!linked.ok) logAiChatError("ai_tool_calls.link", linked.error.code);
+      memoryActions = (await readActionsForUserMessage(supabase, user.id, userMessageId, new Date())) ?? memoryActions;
+    }
+
     await createAIChatLog({
       supabase,
       userId: user.id,
       threadId,
-      messageId: (memoryAssistantMessage?.id as string | undefined) ?? null,
+      messageId: memoryMessageId,
       routeType: memoryCommandResult.routeType,
       promptVersion: TODAY_ASSISTANT_PROMPT_VERSION,
       latencyMs: getLatencyMs(startedAt),
@@ -1593,13 +1593,9 @@ export async function POST(request: Request) {
       reply: memoryCommandResult.reply,
       threadId,
       thread: responseThread,
-      messageId: (memoryAssistantMessage?.id as string | undefined) ?? null,
+      messageId: memoryMessageId,
       memoryReply: true,
-      memoryAction: {
-        routeType: memoryCommandResult.routeType,
-        status: memoryCommandResult.status,
-        content: memoryCommandResult.memoryContent ?? null,
-      },
+      ...actionFields(memoryActions, memoryCommandResult.changed ? (["memory"] as ToolDomain[]) : []),
     });
   }
 

@@ -188,6 +188,19 @@ test("kişisel API anahtarı (lm_…) hangi alanda geçerse geçsin Sentry'ye gi
   assert.equal(event.extra.note, "api/v1 rpc_failed 54000");
 });
 
+test("bellek belgesi ve revizyon girdisi (USER_MEMORY:, MEMORY_DOCUMENT, USER_MESSAGES) Sentry'ye gitmez", () => {
+  const event = sanitizeSentryEvent({
+    exception: { values: [{ type: "Error", value: "USER_MEMORY:\n## Sağlık\n- Laktoz intoleransı var." }] },
+    breadcrumbs: [{ category: "console", message: 'MEMORY_DOCUMENT:\nL1 [Sağlık] Laktoz intoleransı var.\nUSER_MESSAGES:\n["ham mesaj"]' }],
+    extra: { note: "[ai-memory] revision.provider_error 529" },
+  });
+  const serialized = JSON.stringify(event);
+
+  assert.equal(serialized.includes("Laktoz"), false, "bellek içeriği sızdı");
+  assert.equal(serialized.includes("ham mesaj"), false, "kullanıcı mesajı sızdı");
+  assert.equal(event.extra.note, "[ai-memory] revision.provider_error 529");
+});
+
 test("takvim adresinin belirteci (lmc_…) yolda, span'de ve işlem adında Sentry'ye gitmez", () => {
   const token = `lmc_${"Zx9-_q".repeat(7)}W`;
   const path = `/api/v1/calendar/${token}.ics`;

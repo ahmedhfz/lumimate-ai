@@ -670,7 +670,7 @@ async function applyWrite(attempt: WriteAttempt): Promise<CallReply> {
   if (prior.value) return replyFromPrior(tool, prior.value, ctx);
 
   // Karar ve sayaç artışı aynı senkron adımda: paralel yazmalar doğrudan yazma tavanını aşamaz. Bağlantı aracı sunucuda
-  // yazmadığı için tavana sayılmaz.
+  // yazmadığı için, bellek aracı kendi günlük sınırı olduğu için tavana sayılmaz.
   const clientLink = tool.effect === "client_link";
   const decision: WriteDecision = decideWriteMode({
     risk: tool.risk,
@@ -680,7 +680,7 @@ async function applyWrite(attempt: WriteAttempt): Promise<CallReply> {
     tainted: ctx.turn.tainted,
     directWrites: ctx.turn.directWrites,
   });
-  const countsAsDirectWrite = decision.mode === "direct" && !clientLink;
+  const countsAsDirectWrite = decision.mode === "direct" && !clientLink && tool.effect !== "memory";
   if (countsAsDirectWrite) ctx.turn.directWrites += 1;
 
   const reason = decision.mode === "approval" ? decision.reason : null;
@@ -799,7 +799,9 @@ async function executeAndFinish(
   row: ToolCallRow,
   ctx: ToolContext,
 ): Promise<ExecutionResult> {
-  const outcome = await runPhase(tool, "execute", ctx, (callCtx) => tool.execute(args, { ...callCtx, actionId: row.id }));
+  const outcome = await runPhase(tool, "execute", ctx, (callCtx) =>
+    tool.execute(args, { ...callCtx, actionId: row.id, userMessageId: row.user_message_id }),
+  );
 
   if (!outcome.ok) {
     const finished = await finishWithRetry(ctx.db, row.id, { status: "failed", errorCode: outcome.error.code });

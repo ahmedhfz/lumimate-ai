@@ -392,84 +392,63 @@
   color: var(--ink);
 }
 
-/* --- Kayıtlı bilgiler paneli: liste ve satır içi düzenleme ---------------------
-   Kayıtlar tek listede, ince çizgiyle ayrılır (kutu kutu değil). Satırın metin bölümü düğmedir (dokununca düzenleme
-   açılır); silme düğmesi yanında ayrı kalır. Düzenleyici ikinci bir tint katmanı açmaz: yalnız ince nötr kenar, alan
-   kendi tint yüzeyini taşır. */
-.memItem {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 56px;
-  border-top: 1px solid var(--line);
-}
-
-.memItem:first-child,
-.memEditor + .memItem {
-  border-top-color: transparent;
-}
-
-.memEdit {
-  flex: 1 1 auto;
-  align-self: stretch;
-  display: block;
-  min-width: 0;
-  min-height: 44px;
+/* --- Lumi'nin belleği paneli -----------------------------------------------------
+   Bölümler kartsız başlık + tint grup; notlar grubun içinde ince çizgiyle ayrılır (kutu kutu değil). Düzenleyici tek
+   tint alan (düz metin), geçmiş aynı grup kalıbında satırlar. */
+.memList {
   margin: 0;
-  padding: 10px 0 10px 2px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.memEditor {
-  margin: 6px 0;
-  padding: 10px;
-  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  padding: 0 14px;
+  list-style: none;
   border-radius: 16px;
 }
 
-@media (min-width: 1024px) {
-  .memEdit {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 0 6px 2px;
-  }
-
-  .memEditor {
-    padding: 12px;
-  }
+.memLine {
+  padding: 11px 0;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .memEdit:hover > span:last-child {
-    text-decoration: underline;
-    text-decoration-color: color-mix(in srgb, var(--ink) 35%, transparent);
-    text-underline-offset: 3px;
-  }
+.memLine + .memLine,
+.memVersion + .memVersion {
+  border-top: 1px solid var(--line);
 }
 
-/* Bellek türü etiketi (durum etiketi: hap biçimi). */
-.tag {
+/* Düzenleyici: telefonda ekranın yarısı kadar, uzun belgede içinde kayar. 16 px yazı (iOS yakınlaştırmasın). */
+.memArea {
+  display: block;
+  width: 100%;
+  min-height: 240px;
+  max-height: 52vh;
+  padding: 12px 0;
+  resize: vertical;
+  font-size: 16px;
+  line-height: 23px;
+  white-space: pre-wrap;
+}
+
+.memVersion {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+}
+
+.memCurrent {
   display: inline-block;
-  flex: none;
-  padding: 3px 8px;
+  padding: 2px 8px;
   border-radius: 999px;
+  background: var(--pri-soft);
+  color: var(--pri-text);
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
-  white-space: nowrap;
 }
 
 @media (min-width: 1024px) {
-  .tag {
-    padding: 4px 9px;
+  .memArea {
+    min-height: 320px;
   }
 }
 

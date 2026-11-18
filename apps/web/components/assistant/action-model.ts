@@ -14,7 +14,7 @@ import {
   type ToolDomain,
 } from "@/lib/ai/tools/action-view";
 import { buildClientLinkUrl, parseClientLink } from "@/lib/ai/tools/client-link";
-import { CALENDAR_CHANGED_EVENT, NUTRITION_CHANGED_EVENT, PROFILE_CHANGED_EVENT } from "@/lib/events";
+import { CALENDAR_CHANGED_EVENT, MEMORY_CHANGED_EVENT, NUTRITION_CHANGED_EVENT, PROFILE_CHANGED_EVENT } from "@/lib/events";
 import { CALENDAR_EVENTS_CACHE_PREFIX } from "@/lib/features/calendar/calendar-events-model";
 import { ONLINE_REQUIRED } from "@/lib/offline/messages";
 import type { ChatMessage } from "./types";
@@ -22,7 +22,10 @@ import type { ChatMessage } from "./types";
 /** Kart düğmelerinin uç noktaya gönderdiği işlem. */
 export type ActionOp = "approve" | "reject" | "undo";
 
-const DOMAINS: readonly ToolDomain[] = ["tasks", "nutrition", "calendar"];
+const DOMAINS: readonly ToolDomain[] = ["tasks", "nutrition", "calendar", "memory"];
+
+/** Bellek kartındaki "Yönet": Ayarlar › AI sekmesi ve bellek paneli. */
+export const MEMORY_MANAGE_HREF = "/dashboard/settings?tab=ai-memory&open=memory";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Ayrıştırma ve birleştirme
@@ -176,6 +179,7 @@ export function eventsForDomains(domains: readonly ToolDomain[]): string[] {
   if (domains.includes("tasks")) events.push(PROFILE_CHANGED_EVENT);
   if (domains.includes("nutrition")) events.push(NUTRITION_CHANGED_EVENT);
   if (domains.includes("calendar")) events.push(CALENDAR_CHANGED_EVENT);
+  if (domains.includes("memory")) events.push(MEMORY_CHANGED_EVENT);
   return events;
 }
 
@@ -267,7 +271,23 @@ export type ActionCardModel = {
   description: string;
   /** Yalnız `link` kartında: açılacak bağlantı ve metin. */
   link: ActionLinkModel | null;
+  /** Yalnız bellek kartında ("Bellek güncellendi"): değişen satırlar ve "Yönet" bağlantısı. */
+  memory: ActionMemoryModel | null;
 };
+
+export type ActionMemoryChange = { kind: "add" | "delete" | "replace"; section: string; before: string | null; after: string | null };
+
+export type ActionMemoryModel = { changes: ActionMemoryChange[]; manageHref: string };
+
+/** Kartın önce → sonra satırlarından bellek değişiklikleri: yalnız sonra = eklendi, yalnız önce = silindi. */
+export function memoryChanges(view: Pick<ActionView, "diff">): ActionMemoryChange[] {
+  return (view.diff ?? []).map((row) => ({
+    kind: row.before === null ? "add" : row.after === null ? "delete" : "replace",
+    section: row.label,
+    before: row.before,
+    after: row.after,
+  }));
+}
 
 const BUTTON_LABELS: Record<ActionOp, string> = { approve: "Onayla", reject: "Vazgeç", undo: "Geri al" };
 
@@ -347,6 +367,7 @@ export function actionCardModel(
         text: view.clientLink.text,
         hasRecipient: view.clientLink.phone !== null,
       },
+      memory: null,
     };
   }
 
@@ -395,6 +416,8 @@ export function actionCardModel(
     offline: offlineBlocked,
     description,
     link: null,
+    // Bellek kartı uygulanmışken değişen satırları ve "Yönet"i gösterir (geri alınınca sessiz tek satır).
+    memory: view.domain === "memory" && kind === "done" ? { changes: memoryChanges(view), manageHref: MEMORY_MANAGE_HREF } : null,
   };
 }
 

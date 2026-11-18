@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BrandLogo } from "@/components/icons/brand";
 import { SolarIcon } from "@/components/icons/solar";
@@ -17,6 +18,7 @@ import {
   type ActionCardModel,
   type ActionGlyph,
   type ActionLinkModel,
+  type ActionMemoryModel,
   type ActionOp,
   type ActionTone,
 } from "./action-model";
@@ -259,6 +261,59 @@ function DraftLink({ link, children }: { link: ActionLinkModel; /** Metinle dü�
   );
 }
 
+const MEMORY_CHANGE_LABEL = { add: "Eklendi", delete: "Silindi", replace: "Güncellendi" } as const;
+
+/**
+ * "Bellek güncellendi" kartının ayrıntısı: değişen her satır (bölüm adı küçük ve soluk; eklenen satır düz, silinen satır
+ * üstü çizili ve soluk, değişen satırda eski hâl üstü çizili, yenisi altında) ve altta "Yönet" (Ayarlar'daki bellek).
+ * Satır başındaki işaret görseldir; ekran okuyucu "Eklendi / Silindi / Güncellendi" duyar.
+ */
+function MemoryChanges({ memory }: { memory: ActionMemoryModel }) {
+  return (
+    <>
+      {memory.changes.length ? (
+        <ul className="m-0 mt-[4px] flex list-none flex-col gap-[6px] p-0">
+          {memory.changes.map((change, index) => (
+            <li key={index} className="grid grid-cols-[14px_minmax(0,1fr)] gap-x-[6px] text-lm-footnote [overflow-wrap:anywhere]">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "font-semibold leading-[18px]",
+                  change.kind === "add" ? "text-[var(--ok-text)]" : change.kind === "delete" ? "text-[var(--rose-text)]" : "text-[var(--pri-text)]",
+                )}
+              >
+                {change.kind === "add" ? "+" : change.kind === "delete" ? "−" : "~"}
+              </span>
+              <span className="min-w-0">
+                <span className="sr-only">{MEMORY_CHANGE_LABEL[change.kind]}: </span>
+                <span className="text-[var(--ink2)]">{change.section} · </span>
+                {change.kind === "delete" ? (
+                  <s className="text-[var(--ink2)]">{change.before}</s>
+                ) : change.kind === "replace" ? (
+                  <>
+                    <s className="text-[var(--ink2)]">{change.before}</s>
+                    <span className="sr-only">, yeni hâli: </span>
+                    <span className="block text-[var(--ink)]">{change.after}</span>
+                  </>
+                ) : (
+                  <span className="text-[var(--ink)]">{change.after}</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <Link
+        href={memory.manageHref}
+        className="lm-link -mb-[8px] -ml-[6px] mt-[2px] inline-flex min-h-[44px] items-center gap-[4px] px-[6px] text-lm-footnote"
+      >
+        Yönet
+        <SolarIcon name="alt-arrow-right" size={14} />
+      </Link>
+    </>
+  );
+}
+
 function CardBody({
   model,
   titleId,
@@ -369,6 +424,7 @@ function CardBody({
       {undo ? <UndoButton button={undo} onPress={() => onPress("undo")} /> : null}
       <div className="col-span-2 min-w-0">
         <Lines lines={model.lines} asList={model.linesAsList} />
+        {model.memory ? <MemoryChanges memory={model.memory} /> : null}
         <Warnings warnings={model.warnings} />
         <Reason text={model.reason} />
       </div>

@@ -162,6 +162,7 @@ const READ_LABELS: Record<ToolDomain, string> = {
   calendar: "Takvime bakıyor…",
   messaging: "Hazırlanıyor…",
   weather: "Hava durumuna bakıyor…",
+  memory: "Belleğe bakıyor…",
 };
 
 /** `tool_start` olayının kısa Türkçe etiketi (aracın domain/kind bilgisinden). */
@@ -170,7 +171,8 @@ export function toolStartLabel(registry: ToolRegistry, name: string): string {
   if (!tool) return "Hazırlanıyor…";
   if (tool.kind === "read") return READ_LABELS[tool.domain];
   // Bağlantı aracı (WhatsApp taslağı) bir şey kaydetmez.
-  return tool.effect === "client_link" ? "Taslak hazırlıyor…" : "Kaydediyor…";
+  if (tool.effect === "client_link") return "Taslak hazırlıyor…";
+  return tool.effect === "memory" ? "Belleği güncelliyor…" : "Kaydediyor…";
 }
 
 const CACHEABLE_TAIL = new Set(["text", "tool_result"]);

@@ -7,6 +7,8 @@ const RAW_CONTEXT_PATTERNS = [
   /\bcontextMeta\b/i,
   /\bunavailableSections\b/i,
   /\bUSER_MEMORY_CONTEXT\b/i,
+  /\bUSER_MEMORY:/,
+  /MEMORY_DOCUMENT|USER_MESSAGES/,
   /\buser_memories\b/i,
   /\bmemoryContextUnavailable\b/i,
   /"today"\s*:/i,

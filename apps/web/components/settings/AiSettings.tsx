@@ -1,8 +1,8 @@
 "use client";
 
-import { SolarIcon } from "@/components/icons/solar";
+import { useId, useState } from "react";
 import { useEntryReady } from "@/components/progress/use-entry-ready";
-import { Button, ErrorNotice, LiquidTube, useRetry } from "@/components/ui/glass";
+import { ErrorNotice, LiquidTube, Switch, useRetry, useToast } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import { ConnectionsSection } from "./ConnectionsSection";
 import { preferenceDefs, preferenceOptionLabel, type PreferenceKey } from "./settings-data";
@@ -10,22 +10,22 @@ import { RowChevron, SettingsSection } from "./settings-ui";
 import { aiUsageValue, useAiUsage } from "./use-ai-usage";
 import type { CalendarConnectionApi } from "./use-calendar-connection";
 import type { CalendarFeedApi } from "./use-calendar-feed";
+import type { MemoryDocumentApi } from "./use-memory-document";
 import type { PersonalApiKeysApi } from "./use-personal-api-keys";
-import type { useMemories, usePreferences } from "./use-settings-data";
+import type { usePreferences } from "./use-settings-data";
 import type { WeatherLocationApi } from "./use-weather-location";
 import styles from "./settings.module.css";
+import local from "./notifications.module.css";
 
-// Ayarlar → AI: AI ve Bellek (günlük AI hakkı yatay cam tüpte, kayıtlı bilgiler), Bağlantılar (Google Takvim, takvim
-// adresi, hava durumu şehri ve ana ekran kısayolları; ConnectionsSection), AI tercihleri (6 satır → seçenek paneli). Her genişlikte tek kolon; satırlar kartın
-// kenarına uzanır, ince çizgiyle ayrılır. Prototipteki "Lumi'yi kişiselleştir" giriş kartı yalnız başlık ve açıklama
-// taşıdığı için kaldırıldı (sekme ve sayfa başlığı aynı şeyi söyler).
-// "Belleği kullan" anahtarı backend'de olmadığı için yok (SPEC §8); bunun yerine Lumi'nin ne zaman kaydettiği tek
-// cümleyle grubun altında yazılır (panelde tekrar edilmez).
+// Ayarlar → AI: AI ve Bellek (günlük AI hakkı yatay cam tüpte, "Lumi belleği kullansın" anahtarı, Lumi'nin belleği),
+// Bağlantılar (Google Takvim, takvim adresi, hava durumu şehri ve ana ekran kısayolları; ConnectionsSection), AI
+// tercihleri (6 satır → seçenek paneli). Her genişlikte tek kolon; satırlar kartın kenarına uzanır, ince çizgiyle
+// ayrılır. Lumi'nin belleğe ne zaman yazdığı tek cümleyle grubun altında yazılır.
 
 const visibleChipCount = 6;
 
 type AiSettingsProps = {
-  memories: ReturnType<typeof useMemories>;
+  memory: MemoryDocumentApi;
   preferences: ReturnType<typeof usePreferences>;
   /** Google Takvim bağlantısı ("Bağlantılar" bölümü; özellik kapalıysa takvim satırı gizli). */
   calendar: CalendarConnectionApi;
@@ -35,8 +35,7 @@ type AiSettingsProps = {
   weather: WeatherLocationApi;
   /** Ana ekran kısayollarının kişisel API anahtarları ("Bağlantılar" bölümü). */
   personalApi: PersonalApiKeysApi;
-  /** focusAdd: boş durumdaki "Bilgi ekle" (panel ekleme alanına odaklı açılır). */
-  onOpenMemory: (focusAdd?: boolean) => void;
+  onOpenMemory: () => void;
   onOpenPreference: (key: PreferenceKey) => void;
 };
 
@@ -55,11 +54,58 @@ function InlineError({ message, retrying, onRetry }: { message: string; retrying
   );
 }
 
-function MemoryOverview({ memories, onOpenMemory }: Pick<AiSettingsProps, "memories" | "onOpenMemory">) {
-  const { status, memories: items, loadError, reload } = memories;
+/**
+ * "Lumi belleği kullansın": kapalıyken bellek modele gitmez, Lumi yazmaz (açık "Bunu hatırla" komutu da yazmaz);
+ * notlar silinmez. İyimser değildir: anahtar sunucu onaylayınca döner, istek sürerken aria-busy.
+ */
+function MemorySwitch({ memory }: { memory: MemoryDocumentApi }) {
+  const id = useId();
+  const { showToast } = useToast();
+  const [pending, setPending] = useState(false);
+  const ready = memory.status === "ready" && memory.memory !== null;
+  const checked = memory.memory?.enabled ?? true;
+
+  const toggle = async (next: boolean) => {
+    if (pending || !ready) return;
+    setPending(true);
+    const result = await memory.setEnabled(next);
+    setPending(false);
+    showToast(result.ok ? { text: next ? "Bellek açıldı" : "Bellek kapatıldı", kind: "info" } : { text: result.error, kind: "info" });
+  };
+
+  return (
+    <div className={cn(styles.item, local.pref)}>
+      <div className={local.prefHead}>
+        <span className={local.prefText}>
+          <span id={`${id}-label`} className={local.prefLabel}>
+            Lumi belleği kullansın
+          </span>
+          <span id={`${id}-hint`} className={local.prefHint}>
+            {checked
+              ? "Sohbette öğrendiklerini sormadan not alır, her değişikliği sohbette gösterir."
+              : "Kapalı: notlar kullanılmaz ve yeni not alınmaz; silinmez."}
+          </span>
+        </span>
+        <Switch
+          aria-labelledby={`${id}-label`}
+          aria-describedby={`${id}-hint`}
+          aria-busy={pending || undefined}
+          checked={checked}
+          disabled={!ready}
+          onCheckedChange={(next) => void toggle(next)}
+        />
+      </div>
+    </div>
+  );
+}
+
+function MemoryOverview({ memory, onOpenMemory }: Pick<AiSettingsProps, "memory" | "onOpenMemory">) {
+  const { status, memory: view, loadError, reload } = memory;
   const { retrying, retry } = useRetry(reload);
-  const ready = status === "ready";
-  const hidden = Math.max(0, items.length - visibleChipCount);
+  const ready = status === "ready" && view !== null;
+  const lines = ready ? view.sections.flatMap((section) => section.lines) : [];
+  const hidden = Math.max(0, lines.length - visibleChipCount);
+  const value = !ready ? null : !view.enabled ? "Kapalı" : lines.length > 0 ? `${lines.length} not` : "Boş";
 
   return (
     <>
@@ -67,43 +113,33 @@ function MemoryOverview({ memories, onOpenMemory }: Pick<AiSettingsProps, "memor
         type="button"
         className={styles.row}
         aria-haspopup="dialog"
-        aria-label={ready ? `Kayıtlı bilgiler: ${items.length} kayıt. Yönet` : "Kayıtlı bilgiler. Yönet"}
-        onClick={() => onOpenMemory()}
+        aria-label={value ? `Lumi'nin belleği: ${value}. Göster ve düzenle` : "Lumi'nin belleği. Göster ve düzenle"}
+        onClick={onOpenMemory}
       >
-        <span className={styles.rowLabel}>Kayıtlı bilgiler</span>
-        {ready ? (
+        <span className={styles.rowLabel}>Lumi&apos;nin belleği</span>
+        {value ? (
           <span className={styles.rowValue} aria-hidden="true">
-            {items.length}
+            {value}
           </span>
         ) : null}
         <RowChevron />
       </button>
 
       {status === "error" || (retrying && status === "loading") ? (
-        <InlineError message={loadError || "Kayıtlı bilgiler yüklenemedi."} retrying={retrying} onRetry={retry} />
+        <InlineError message={loadError || "Bellek yüklenemedi."} retrying={retrying} onRetry={retry} />
       ) : null}
 
       {status === "loading" && !retrying ? (
         <p className="lm-mut m-0 hidden px-[16px] pb-[14px] pt-[2px] text-lm-footnote font-medium md:block" aria-live="polite">
-          Kayıtlı bilgiler yükleniyor…
+          Bellek yükleniyor…
         </p>
       ) : null}
 
-      {/* Boş durum (≥768): satırdaki 0 sayısı durumu söyler; yalnız panele giden ekleme butonu. */}
-      {ready && items.length === 0 ? (
-        <div className="hidden flex-col items-start px-[16px] pb-[14px] pt-[2px] md:flex">
-          <Button variant="tint" aria-haspopup="dialog" onClick={() => onOpenMemory(true)}>
-            <SolarIcon name="add" size={18} />
-            Bilgi ekle
-          </Button>
-        </div>
-      ) : null}
-
-      {ready && items.length > 0 ? (
-        <ul aria-label="Kayıtlı bilgilerden örnekler" className="m-0 hidden list-none flex-wrap gap-[8px] px-[16px] pb-[14px] pt-[2px] md:flex">
-          {items.slice(0, visibleChipCount).map((memory) => (
-            <li key={memory.id} className="min-w-0 max-w-full">
-              <span className={cn("glass-tint", styles.memChip)}>{memory.content}</span>
+      {ready && view.enabled && lines.length > 0 ? (
+        <ul aria-label="Bellekten örnekler" className="m-0 hidden list-none flex-wrap gap-[8px] px-[16px] pb-[14px] pt-[2px] md:flex">
+          {lines.slice(0, visibleChipCount).map((line, index) => (
+            <li key={index} className="min-w-0 max-w-full">
+              <span className={cn("glass-tint", styles.memChip)}>{line}</span>
             </li>
           ))}
           {hidden > 0 ? (
@@ -179,8 +215,24 @@ function UsageRow() {
   );
 }
 
+/** "AI ve Bellek" grubu: günlük AI hakkı, bellek anahtarı ve Lumi'nin belleği satırı (altında ne zaman yazıldığı). */
+export function AiMemoryGroup({ memory, onOpenMemory }: Pick<AiSettingsProps, "memory" | "onOpenMemory">) {
+  return (
+    <SettingsSection
+      id="settings-ai-memory"
+      title="AI ve Bellek"
+      delay={60}
+      footer="Lumi belleğe bir şey eklediğinde sohbette “Bellek güncellendi” kartı çıkar; oradan geri alabilir, buradan düzeltebilirsin."
+    >
+      <UsageRow />
+      <MemorySwitch memory={memory} />
+      <MemoryOverview memory={memory} onOpenMemory={onOpenMemory} />
+    </SettingsSection>
+  );
+}
+
 export function AiSettings({
-  memories,
+  memory,
   preferences,
   calendar,
   calendarFeed,
@@ -191,15 +243,7 @@ export function AiSettings({
 }: AiSettingsProps) {
   return (
     <div className="mt-d-22 flex min-w-0 flex-col gap-d-20">
-      <SettingsSection
-        id="settings-ai-memory"
-        title="AI ve Bellek"
-        delay={60}
-        footer="Lumi belleğine yalnız sen “Bunu hatırla” dediğinde yeni bilgi ekler."
-      >
-        <UsageRow />
-        <MemoryOverview memories={memories} onOpenMemory={onOpenMemory} />
-      </SettingsSection>
+      <AiMemoryGroup memory={memory} onOpenMemory={onOpenMemory} />
 
       <ConnectionsSection calendar={calendar} calendarFeed={calendarFeed} weather={weather} personalApi={personalApi} delay={80} />
 

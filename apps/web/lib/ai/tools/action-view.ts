@@ -30,9 +30,10 @@ export type ActionStatus = (typeof ACTION_STATUSES)[number];
 /**
  * Aracın ait olduğu ekran: istemci eylem uygulanınca/geri alınınca hangi veriyi yenileyeceğini buradan bilir.
  * `messaging`: mesaj taslağı (WhatsApp); uygulamada yenilenecek veri yok. `weather` yalnız okuma aracıdır (kart ve
- * değişen veri üretmez); domain araç durum etiketini ("Hava durumuna bakıyor…") seçer.
+ * değişen veri üretmez); domain araç durum etiketini ("Hava durumuna bakıyor…") seçer. `memory`: Lumi'nin bellek
+ * belgesi ("Bellek güncellendi" kartı; istemci bellek panellerini yeniler).
  */
-export type ToolDomain = "tasks" | "nutrition" | "calendar" | "messaging" | "weather";
+export type ToolDomain = "tasks" | "nutrition" | "calendar" | "messaging" | "weather" | "memory";
 
 /** Çağrının nasıl yürüdüğü: `direct` hemen uygulandı (geri al sunulur), `approval` onay kartı bekledi. */
 export type ActionMode = "direct" | "approval";
@@ -265,6 +266,17 @@ const ERROR_MESSAGES: Record<string, string> = {
   weather_out_of_range: "Tahmin yalnız bugün ve sonraki 6 gün için var.",
   weather_rate_limited: "Hava durumu servisi şu an yoğun; biraz sonra yeniden dene.",
   weather_unavailable: "Hava durumu servisine şu an ulaşılamıyor; biraz sonra yeniden dene.",
+  // Bellek (yazmadan önceki hatalar kart açmaz; model ve telemetri görür. Geri al hataları kartta görünür.)
+  memory_untrusted_context: "Sohbette harici içerik okunduğu için belleğe yazılmadı; istersen “Bunu hatırla: …” yaz.",
+  memory_disabled: "Bellek kapalı; Ayarlar › AI'dan açabilirsin.",
+  memory_daily_limit: "Bugünkü bellek güncelleme sınırı doldu; yarın yeniden dene.",
+  memory_secret: "Şifre, kart ya da kimlik numarası gibi bilgiler belleğe yazılmaz.",
+  memory_unsupported: "Senin mesajlarında dayanağı olmadığı için belleğe yazılmadı.",
+  memory_rejected: "Bellek kurallarına uymadığı için yazılmadı.",
+  memory_too_long: "Bellek dolu; Ayarlar'dan bazı satırları kısalt ya da sil.",
+  memory_unavailable: "Belleğe şu an ulaşılamadı; biraz sonra yeniden dene.",
+  memory_version_missing: "Bu sürüm artık geçmişte yok; Ayarlar'daki bellek geçmişine bak.",
+  memory_changed: "Bellek bu arada değişti; Ayarlar'daki geçmişten geri yükleyebilirsin.",
 };
 
 /** Kartta metni tanımlı hata kodları (test: araçların ürettiği her kodun metni olmalı). */

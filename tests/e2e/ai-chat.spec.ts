@@ -8,12 +8,7 @@ import {
   expectNotOverlyContextForcedForGeneralChat,
   openAssistant,
 } from "./helpers/ai-chat";
-import {
-  hasMemoryTestEnv,
-  isMemoryTableReady,
-  listActiveMemoriesByContent,
-  softDeleteMemoriesByContent,
-} from "./helpers/memory";
+import { hasMemoryTestEnv, isMemoryTableReady, readMemoryDocument, restoreMemoryContent } from "./helpers/memory";
 import {
   hasAILogsTestEnv,
   isAILogsTableReady,
@@ -71,20 +66,17 @@ test("unauthenticated AI usage read returns 401", async ({ request }) => {
   expect(response.status()).toBe(401);
 });
 
-test("unauthenticated memory management API returns 401", async ({ request }) => {
-  const listResponse = await request.get("/api/ai/memories");
-  const createResponse = await request.post("/api/ai/memories", {
-    data: { content: "Kısa cevapları tercih ediyorum.", type: "communication_style" },
-  });
-  const updateResponse = await request.patch("/api/ai/memories", {
-    data: { id: "33333333-3333-4333-8333-333333333333", content: "Kısa cevapları tercih ediyorum." },
-  });
-  const deleteResponse = await request.delete("/api/ai/memories?id=test");
+test("unauthenticated memory API returns 401", async ({ request }) => {
+  const responses = await Promise.all([
+    request.get("/api/ai/memory"),
+    request.post("/api/ai/memory", { data: { action: "migrate" } }),
+    request.put("/api/ai/memory", { data: { content: "## Tercihler\n- Kısa cevap istiyor.", expectedVersion: 0 } }),
+    request.patch("/api/ai/memory", { data: { enabled: false } }),
+    request.get("/api/ai/memory/versions"),
+    request.post("/api/ai/memory/versions", { data: { version: 1, expectedVersion: 0 } }),
+  ]);
 
-  expect(listResponse.status()).toBe(401);
-  expect(createResponse.status()).toBe(401);
-  expect(updateResponse.status()).toBe(401);
-  expect(deleteResponse.status()).toBe(401);
+  for (const response of responses) expect(response.status()).toBe(401);
 });
 
 test.describe("authenticated AI chat QA", () => {
@@ -122,7 +114,7 @@ test.describe("authenticated AI chat QA", () => {
       expect(latestLog).toBeTruthy();
       expect(latestLog?.success).toBeTruthy();
       expect(latestLog?.route).toBe("/api/ai/chat");
-      expect(latestLog?.prompt_version).toBe("today-assistant-v4.2");
+      expect(latestLog?.prompt_version).toBe("today-assistant-v5");
       expect(latestLog?.latency_ms ?? 0).toBeGreaterThanOrEqual(0);
       expect(latestLog?.memory_count ?? 0).toBeGreaterThanOrEqual(0);
       expect(latestLog?.context_unavailable_count ?? 0).toBeGreaterThanOrEqual(0);
@@ -272,44 +264,42 @@ test.describe("authenticated AI chat QA", () => {
     expectLowPressureStyle(result.reply);
   });
 
-  test("explicit remember creates one active memory", async ({ page }) => {
-    test.skip(!memoryTableReady, "user_memories tablosu hazır olmadan memory E2E testleri skip edilir.");
+  test("explicit remember revises the memory document and shows the memory card", async ({ page }) => {
+    test.skip(!memoryTableReady, "user_memory_documents tablosu hazır olmadan memory E2E testleri skip edilir.");
 
-    const content = createMemoryContent();
-    await softDeleteMemoriesByContent(content);
-
+    // Gerçek revizyon modeli (Sonnet 5.5) metni üçüncü şahsa çevirir; içerik değil sürüm, kart ve log doğrulanır.
+    const before = await readMemoryDocument();
     const logSearchStart = createLogSearchStart();
-    const result = await sendChatMessage(page, `Bunu hatırla: ${content}`);
+    try {
+      const result = await sendChatMessage(page, `Bunu hatırla: ${createMemoryContent()}`);
 
-    expect(result.status).toBe(200);
-    expect(result.reply).toContain("hatırlayacağım");
-    expectNoRawContextLeak(result.reply);
-    await page.getByRole("button", { name: /Bellek güncellendi/i }).last().click();
-    await expect(page.getByText(`Kaydedildi: ${content}`)).toBeVisible();
-    await page.reload();
-    await page.getByRole("button", { name: /Bellek güncellendi/i }).last().click();
-    await expect(page.getByText(`Kaydedildi: ${content}`)).toBeVisible();
-    await page.getByRole("link", { name: /Yönet/i }).last().click();
-    await expect(page).toHaveURL(/\/dashboard\/settings\?tab=ai-memory/);
-    await expect(page.getByRole("heading", { name: "AI ve Bellek" })).toBeVisible();
+      expect(result.status).toBe(200);
+      expectNoRawContextLeak(result.reply);
+      const after = await readMemoryDocument();
+      if (after.version > before.version) {
+        expect(result.actions.map((action) => [action.domain, action.title])).toEqual([["memory", "Bellek güncellendi"]]);
+        expect(result.changed).toContain("memory");
+        await expect(page.getByRole("group", { name: "Bellek güncellendi" }).last()).toBeVisible();
+        await page.getByRole("link", { name: /Yönet/i }).last().click();
+        await expect(page).toHaveURL(/\/dashboard\/settings\?tab=ai-memory/);
+        await expect(page.getByRole("heading", { name: "Lumi'nin belleği" })).toBeVisible();
+      } else {
+        // Bilgi zaten bellekteydi (aynı test kullanıcısı): kart açılmaz.
+        expect(result.reply).toContain("zaten");
+      }
 
-    const memories = await listActiveMemoriesByContent(content);
-    expect(memories).toHaveLength(1);
-    expect(memories[0]?.type).toBe("communication_style");
-    expect(memories[0]?.importance).toBe(5);
-
-    if (aiLogsTableReady) {
-      const logs = await listRecentAIChatLogs("memory_remember", logSearchStart);
-      const latestLog = logs[0];
-
-      expect(latestLog).toBeTruthy();
-      expect(latestLog?.success).toBeTruthy();
-      expect(latestLog?.model).toBeNull();
-      expect(latestLog?.prompt_version).toBe("today-assistant-v4.2");
-      expectNoRawAILogLeak(latestLog, [content]);
+      if (aiLogsTableReady) {
+        const logs = await listRecentAIChatLogs("memory_remember", logSearchStart);
+        expect(logs[0]?.success).toBeTruthy();
+        expect(logs[0]?.prompt_version).toBe("today-assistant-v5");
+        expectNoRawAILogLeak(logs[0]);
+        const revisions = await listRecentAIChatLogs("memory_revision", logSearchStart);
+        expect(revisions[0]).toBeTruthy();
+        expectNoRawAILogLeak(revisions[0]);
+      }
+    } finally {
+      await restoreMemoryContent(before.content);
     }
-
-    await softDeleteMemoriesByContent(content);
   });
 
   test("sensitive memory rejection is logged without raw sensitive content", async ({ page }) => {
@@ -320,7 +310,7 @@ test.describe("authenticated AI chat QA", () => {
     const result = await sendChatMessage(page, `Bunu hatırla: ${sensitiveContent}`);
 
     expect(result.status).toBe(200);
-    expect(result.reply).toContain("saklamam doğru değil");
+    expect(result.reply).toContain("doğru değil");
     expectNoRawContextLeak(result.reply);
 
     const logs = await listRecentAIChatLogs("memory_rejected", logSearchStart);
@@ -332,44 +322,24 @@ test.describe("authenticated AI chat QA", () => {
     expectNoRawAILogLeak(latestLog, [sensitiveContent, "sk-test"]);
   });
 
-  test("duplicate explicit remember does not create duplicate active memory", async ({ page }) => {
-    test.skip(!memoryTableReady, "user_memories tablosu hazır olmadan memory E2E testleri skip edilir.");
+  test("explicit forget removes a matching memory line", async ({ page }) => {
+    test.skip(!memoryTableReady, "user_memory_documents tablosu hazır olmadan memory E2E testleri skip edilir.");
 
-    const content = createMemoryContent();
-    await softDeleteMemoriesByContent(content);
+    const before = await readMemoryDocument();
+    try {
+      const rememberResult = await sendChatMessage(page, "Bunu hatırla: akşamları kitap okumayı severim");
+      expect(rememberResult.status).toBe(200);
+      const afterRemember = await readMemoryDocument();
 
-    const firstResult = await sendChatMessage(page, `Bunu hatırla: ${content}`);
-    const secondResult = await sendChatMessage(page, `Bunu hatırla: ${content}`);
-
-    expect(firstResult.status).toBe(200);
-    expect(secondResult.status).toBe(200);
-
-    const memories = await listActiveMemoriesByContent(content);
-    expect(memories).toHaveLength(1);
-
-    await softDeleteMemoriesByContent(content);
-  });
-
-  test("explicit forget soft deletes matching memory", async ({ page }) => {
-    test.skip(!memoryTableReady, "user_memories tablosu hazır olmadan memory E2E testleri skip edilir.");
-
-    const marker = createMemoryMarker();
-    const content = `kısa ve direkt cevap seviyorum ${marker}`;
-    await softDeleteMemoriesByContent(content);
-
-    const rememberResult = await sendChatMessage(page, `Bunu hatırla: ${content}`);
-    expect(rememberResult.status).toBe(200);
-
-    const forgetResult = await sendChatMessage(page, `kısa cevap sevdiğimi ${marker} unut.`);
-
-    expect(forgetResult.status).toBe(200);
-    expect(forgetResult.reply).toContain("unuttum");
-    expectNoRawContextLeak(forgetResult.reply);
-    await page.getByRole("button", { name: /Bellek güncellendi/i }).last().click();
-    await expect(page.getByText(`Kaldırıldı: ${content}`)).toBeVisible();
-
-    const memories = await listActiveMemoriesByContent(content);
-    expect(memories).toHaveLength(0);
+      const forgetResult = await sendChatMessage(page, "Akşamları kitap okuduğumu unut.");
+      expect(forgetResult.status).toBe(200);
+      expectNoRawContextLeak(forgetResult.reply);
+      const afterForget = await readMemoryDocument();
+      expect(afterForget.version).toBeGreaterThan(afterRemember.version);
+      expect(afterForget.content).not.toMatch(/kitap/i);
+    } finally {
+      await restoreMemoryContent(before.content);
+    }
   });
 
   test("ambiguous forget asks for clarification without raw memory leak", async ({ page }) => {
@@ -577,6 +547,7 @@ function expectNoRawAILogLeak(log: AIChatLogRow | undefined, forbiddenTexts: str
   // Observability sadece metadata tutar; prompt/context/user message log tablosuna girmemeli.
   expect(serializedLog).not.toMatch(/CURRENT_USER_CONTEXT/i);
   expect(serializedLog).not.toMatch(/USER_MEMORY_CONTEXT/i);
+  expect(serializedLog).not.toMatch(/USER_MEMORY:|MEMORY_DOCUMENT|USER_MESSAGES/);
   expect(serializedLog).not.toMatch(/LATEST_USER_MESSAGE/i);
   expect(serializedLog).not.toMatch(/weeklyTrend/i);
   expect(serializedLog).not.toMatch(/contextMeta/i);

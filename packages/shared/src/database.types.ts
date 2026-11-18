@@ -25,7 +25,10 @@ export type Database = {
           input_tokens: number | null
           iterations: number | null
           latency_ms: number | null
+          memory_adds: number | null
           memory_count: number
+          memory_deletes: number | null
+          memory_replaces: number | null
           message_id: string | null
           model: string | null
           output_tokens: number | null
@@ -51,7 +54,10 @@ export type Database = {
           input_tokens?: number | null
           iterations?: number | null
           latency_ms?: number | null
+          memory_adds?: number | null
           memory_count?: number
+          memory_deletes?: number | null
+          memory_replaces?: number | null
           message_id?: string | null
           model?: string | null
           output_tokens?: number | null
@@ -77,7 +83,10 @@ export type Database = {
           input_tokens?: number | null
           iterations?: number | null
           latency_ms?: number | null
+          memory_adds?: number | null
           memory_count?: number
+          memory_deletes?: number | null
+          memory_replaces?: number | null
           message_id?: string | null
           model?: string | null
           output_tokens?: number | null
@@ -316,6 +325,7 @@ export type Database = {
       ai_usage_daily: {
         Row: {
           created_at: string
+          memory_revision_count: number
           request_count: number
           updated_at: string
           usage_date: string
@@ -324,6 +334,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          memory_revision_count?: number
           request_count?: number
           updated_at?: string
           usage_date: string
@@ -332,6 +343,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          memory_revision_count?: number
           request_count?: number
           updated_at?: string
           usage_date?: string
@@ -1668,6 +1680,92 @@ export type Database = {
           },
         ]
       }
+      user_memory_documents: {
+        Row: {
+          content: string
+          created_at: string
+          enabled: boolean
+          legacy_migrated_at: string | null
+          updated_at: string
+          user_id: string
+          version: number
+        }
+        Insert: {
+          content?: string
+          created_at?: string
+          enabled?: boolean
+          legacy_migrated_at?: string | null
+          updated_at?: string
+          user_id: string
+          version?: number
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          enabled?: boolean
+          legacy_migrated_at?: string | null
+          updated_at?: string
+          user_id?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_memory_documents_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_memory_revisions: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          ops: Json
+          source: string
+          user_id: string
+          user_message_id: string | null
+          version: number
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          ops?: Json
+          source: string
+          user_id: string
+          user_message_id?: string | null
+          version: number
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          ops?: Json
+          source?: string
+          user_id?: string
+          user_message_id?: string | null
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_memory_revisions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_memory_revisions_user_message_id_fkey"
+            columns: ["user_message_id"]
+            isOneToOne: false
+            referencedRelation: "ai_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_preferences: {
         Row: {
           ai_tone: string
@@ -2202,6 +2300,7 @@ export type Database = {
           task_updated_at: string
         }[]
       }
+      claim_memory_revision: { Args: never; Returns: Json }
       claim_push_deliveries: {
         Args: { p_limit?: number; p_secret: string }
         Returns: {
@@ -2632,6 +2731,16 @@ export type Database = {
         }
         Returns: undefined
       }
+      save_memory_document: {
+        Args: {
+          p_content: string
+          p_expected_version: number
+          p_ops?: Json
+          p_source?: string
+          p_user_message_id?: string | null
+        }
+        Returns: Json
+      }
       save_weekly_review: {
         Args: {
           p_input_hash: string
@@ -2647,6 +2756,7 @@ export type Database = {
         Args: { p_calendar_ids: string[] | null }
         Returns: boolean
       }
+      set_memory_enabled: { Args: { p_enabled: boolean }; Returns: boolean }
       set_recurrence_reminder_lead: {
         Args: { p_lead_minutes: number | null; p_recurrence_id: string }
         Returns: undefined

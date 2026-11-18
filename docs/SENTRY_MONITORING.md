@@ -51,7 +51,7 @@ Canlı env var/yok ve scope durumu `ENVIRONMENT_STATUS.md` içinde takip edilir.
 Sentry event scrubber şu verileri drop/redact eder:
 
 - `CURRENT_USER_CONTEXT`.
-- `USER_MEMORY_CONTEXT`.
+- `USER_MEMORY_CONTEXT`, `USER_MEMORY:` (bellek belgesi bağlamı) ve bellek revizyon girdisinin `MEMORY_DOCUMENT` / `USER_MESSAGES` etiketleri.
 - `LATEST_USER_MESSAGE`.
 - Raw prompt.
 - Raw user message.

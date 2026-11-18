@@ -14,11 +14,14 @@ import { ProfileSheet } from "./ProfileSheet";
 import { aiTabQueryValue, normalizeSettingsTab, type PreferenceKey, type SettingsTab } from "./settings-data";
 import { useCalendarConnection } from "./use-calendar-connection";
 import { useCalendarFeed } from "./use-calendar-feed";
+import { useMemoryDocument } from "./use-memory-document";
 import { usePersonalApiKeys } from "./use-personal-api-keys";
-import { useMemories, usePreferences } from "./use-settings-data";
+import { usePreferences } from "./use-settings-data";
 import { useWeatherLocation } from "./use-weather-location";
 
-// Ayarlar ekranı: Genel | AI sekmeleri (URL ?tab=), paneller (profil, kayıtlı bilgiler, AI tercihi, çıkış).
+// Ayarlar ekranı: Genel | AI sekmeleri (URL ?tab=), paneller (profil, Lumi'nin belleği, AI tercihi, çıkış).
+// `?open=memory` (sohbetteki "Bellek güncellendi · Yönet", İlerleme ve Asistan'daki "Belleği yönet") AI sekmesinde bellek
+// panelini bir kez açar; parametre adresten silinir.
 // Düzen: her genişlikte tek kolon; geniş ekranda içerik en fazla 720 px (ayar satırları uzayıp dağılmasın).
 // Paneller Sheet'in kırılımında (<1024 alttan, ≥1024 diyalog).
 
@@ -39,7 +42,6 @@ export function SettingsScreen() {
   // Panel kapanırken (≈600 ms) içerik aynı tercihle kalsın diye anahtar kapanışta sıfırlanmaz.
   const [prefKey, setPrefKey] = useState<PreferenceKey>("aiTone");
   const [replayPending, setReplayPending] = useState(false);
-  const [memoryFocusAdd, setMemoryFocusAdd] = useState(false);
   const personalTimer = useRef<number | undefined>(undefined);
   const profileCardRef = useRef<HTMLButtonElement>(null);
   // Kişisel bilgi düzenleme katmanı: "pending" (açılması bekleniyor) → "open" → kapanınca odak profil kartına döner
@@ -56,7 +58,17 @@ export function SettingsScreen() {
   }, [introActive]);
 
   // AI verisi yalnız AI sekmesi ilk açıldığında yüklenir.
-  const memories = useMemories(tab === "ai");
+  const memory = useMemoryDocument(tab === "ai");
+  const openParam = searchParams.get("open");
+
+  // "Yönet" bağlantıları bellek panelini açar (bir kez; parametre adresten silinir, geri tuşu paneli yeniden açmaz).
+  useEffect(() => {
+    if (tab !== "ai" || openParam !== "memory") return;
+    setSheet("memory");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("open");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [tab, openParam]);
   const preferences = usePreferences(tab === "ai");
   const calendar = useCalendarConnection(tab === "ai");
   const calendarFeed = useCalendarFeed(tab === "ai");
@@ -140,16 +152,13 @@ export function SettingsScreen() {
             />
           ) : (
             <AiSettings
-              memories={memories}
+              memory={memory}
               preferences={preferences}
               calendar={calendar}
               calendarFeed={calendarFeed}
               weather={weather}
               personalApi={personalApi}
-              onOpenMemory={(focusAdd = false) => {
-                setMemoryFocusAdd(focusAdd);
-                setSheet("memory");
-              }}
+              onOpenMemory={() => setSheet("memory")}
               onOpenPreference={(key) => {
                 setPrefKey(key);
                 setSheet("preference");
@@ -160,7 +169,7 @@ export function SettingsScreen() {
       </div>
 
       <ProfileSheet open={sheet === "profile"} onClose={closeSheet} onEditPersonal={handleEditPersonal} />
-      <MemorySheet open={sheet === "memory"} onClose={closeSheet} data={memories} focusAdd={memoryFocusAdd} />
+      <MemorySheet open={sheet === "memory"} onClose={closeSheet} data={memory} />
       <PreferenceSheet open={sheet === "preference"} prefKey={prefKey} data={preferences} onClose={closeSheet} />
       <LogoutSheet open={sheet === "logout"} onClose={closeSheet} />
     </main>

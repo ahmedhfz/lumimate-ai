@@ -35,7 +35,9 @@ const ROUTES = {
   "api/ai/actions/[id]": { POST: ORIGIN },
   "api/ai/chat": { GET: READ, POST: ORIGIN },
   "api/ai/chat/threads": { POST: ORIGIN, PATCH: ORIGIN, DELETE: ORIGIN },
-  "api/ai/memories": { GET: READ, POST: ORIGIN, PATCH: ORIGIN, DELETE: ORIGIN },
+  // POST migrate bir model çağrısıdır (para harcatır); PUT/PATCH belgeyi ve anahtarı yazar.
+  "api/ai/memory": { GET: READ, POST: ORIGIN, PUT: ORIGIN, PATCH: ORIGIN },
+  "api/ai/memory/versions": { GET: READ, POST: ORIGIN },
   "api/ai/usage": { GET: READ },
   "api/ai/weekly-review": { POST: ORIGIN },
   "api/integrations/google-calendar": { GET: READ, DELETE: ORIGIN },

@@ -70,9 +70,10 @@ select ok(
   has_table_privilege('authenticated', 'public.ai_threads', 'INSERT')
   and has_column_privilege('authenticated', 'public.ai_messages', 'content', 'INSERT')
   and has_table_privilege('authenticated', 'public.ai_logs', 'INSERT')
-  and has_table_privilege('authenticated', 'public.user_memories', 'INSERT')
-  and has_table_privilege('authenticated', 'public.user_memories', 'UPDATE'),
-  'explicit AI write grants used by the app are unchanged'
+  -- Eski kayıt tablosu 20261118100000'den beri salt okunurdur (bellek tek belgeye taşındı; yazma RPC ile).
+  and not has_table_privilege('authenticated', 'public.user_memories', 'INSERT')
+  and not has_table_privilege('authenticated', 'public.user_memories', 'UPDATE'),
+  'explicit AI write grants used by the app are unchanged; legacy user_memories is read-only'
 );
 
 -- Migration'la açılan yeni tablolar anon/authenticated için hiçbir yetkiyle doğmaz.

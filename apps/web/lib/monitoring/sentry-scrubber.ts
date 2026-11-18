@@ -2,8 +2,10 @@ import type { Breadcrumb, Event } from "@sentry/nextjs";
 
 const FILTERED = "[Filtered]";
 const MAX_DEPTH = 8;
+// Bellek belgesi sohbet bağlamında `USER_MEMORY:` ile, revizyon girdisinde `MEMORY_DOCUMENT` / `USER_MESSAGES` ile gider
+// (`lib/ai/memory/`); bu etiketlerden birini taşıyan metin bellek ya da ham kullanıcı mesajı içerir.
 const HIGH_RISK_TEXT_PATTERN =
-  /(CURRENT_USER_CONTEXT|USER_MEMORY_CONTEXT|LATEST_USER_MESSAGE|raw[ _-]?prompt|raw[ _-]?user[ _-]?message|memory[ _-]?content|userContext|buildUserAIContextMessage|buildUserMemoryContextMessage|recovery[ _-]?code)/i;
+  /(CURRENT_USER_CONTEXT|USER_MEMORY_CONTEXT|USER_MEMORY:|MEMORY_DOCUMENT|USER_MESSAGES|LATEST_USER_MESSAGE|raw[ _-]?prompt|raw[ _-]?user[ _-]?message|memory[ _-]?content|userContext|buildUserAIContextMessage|buildUserMemoryContextMessage|recovery[ _-]?code)/i;
 // Son seçenek: kişisel API anahtarı ("lm_" + base64url; docs/PERSONAL_API.md) ya da takvim adresinin belirteci ("lmc_"
 // + base64url; adres yolunda durur, docs/CALENDAR_FEED.md) metnin herhangi bir yerinde geçerse.
 const CREDENTIAL_TEXT_PATTERN =

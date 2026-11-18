@@ -10,7 +10,7 @@ import { useMemoryChips } from "./use-memory-chips";
 import styles from "./progress.module.css";
 
 const MEMORY_CHIP_LIMIT = 3;
-export const memoryManageHref = "/dashboard/settings?tab=ai-memory";
+export const memoryManageHref = "/dashboard/settings?tab=ai-memory&open=memory";
 
 // İçgörüler kartı (P2/P3): son 7 günün içgörüleri + Lumi önerileri (her satırda tek gezinme eylemi: Bugün'e / Plana git),
 // "Senden öğrenilenler" bellek chip'leri ve "Belleği yönet" (Ayarlar → AI). rows null iken satırlar yükleniyor gösterilir. analyticsFailed: seri ve haftalık
@@ -140,7 +140,7 @@ function MemoryChips({ labelledBy, headingRef }: { labelledBy: string; headingRe
   if (state.items.length === 0) {
     return (
       <div className={styles.memNoteRow}>
-        <p className={styles.memNote}>Henüz kayıtlı bilgi yok.</p>
+        <p className={styles.memNote}>Henüz not yok; sohbet ettikçe Lumi buraya ekler.</p>
       </div>
     );
   }
