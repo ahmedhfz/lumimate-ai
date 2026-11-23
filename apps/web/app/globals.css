@@ -1557,6 +1557,437 @@ html[data-reduce-motion] *::after {
   }
 }
 
+/* ==========================================================================
+   Açılış introsu: kurulu uygulamanın soğuk açılışında sistem açılış ekranını devralan ~1,4 sn'lik sessiz katman.
+   Katman app/layout.tsx'te statik ve varsayılan gizli; ön-boyama betiği (lib/pre-paint-script.ts LAUNCH_INTRO)
+   koşullar tutarsa html[data-launch-intro] yazar, katman ilk boyamada görünür ve yalnız CSS ile oynar.
+   İlk kare açılış ekranının ikizidir (manifest background_color zemin, maskable ikonun logosu aynı boy ve yerde).
+   Sonra: ışık süpürmesi ve zeminin temaya geçişi (karanlıkta önce kenarlar söner) → logo Lumi küresine dönüşür, cam
+   halka dalgası → küre mercek gibi açılır, uygulama ortadan dışa doğru görünür (iris) → katman kalkar.
+   Yalnız transform ve opacity canlanır (visibility kesikli): hidrasyon sürerken compositor'da akar. Kare yüzdeleri
+   1400 ms'ye göre yazıldı (%1 = 14 ms); süre --lm-launch-duration ile birlikte ölçeklenir.
+   ========================================================================== */
+.lm-launch {
+  display: none;
+}
+
+html[data-launch-intro] .lm-launch {
+  /* Maskable tuvalin ekrandaki boyu. Android 12+ WebAPK açılış ekranı maskable ikonu 240 dp'lik adaptive ikon katmanına
+     çizer; Chrome maskable tuvali güvenli alanlar eşleşsin diye 0,8 / (66/108) oranında küçültür: 240 / 1,309 ≈ 183,3 dp
+     (CSS px = dp). Logo bu tuvalde maskable-1024.png'deki oran ve yerde durur (public/assets/launch-logo.webp). Telefonda
+     açılış ekranından introya geçerken logo büyüyüp küçülüyorsa buradan ayarlanır. */
+  --lm-launch-canvas: 183.3px;
+  /* Açılış ekranının ikonu tam ekranın ortasındadır; sayfa durum ve gezinme çubuklarının arasında açıldığı için merkez
+     (alt çubuk − üst çubuk) / 2 kadar kayabilir. Pozitif değer aşağı; telefonda ince ayar. */
+  --lm-launch-y: 0px;
+  --lm-launch-duration: 1400ms;
+  --lm-launch-splash: #f3edff;
+  --lm-launch-bg: var(--bg2);
+  --lm-launch-orb: max(60px, 6vmax);
+  /* İrisin deliği: 2.5vmax yarıçapla kürenin (yarıçap ≥ 3vmax) altında başlar, 30 kat büyüyünce 75vmax olur; her ekranın
+     yarım köşegeni ≤ 70.7vmax. */
+  --lm-launch-hole: 2.5vmax;
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  /* lmLaunchTone, karanlıkta ekranın üst kenarı karardığında biter: betik durum çubuğunu (theme-color) temanın rengine
+     döndürür. lmLaunchDone bitince katman gizlenir (visibility) ve betik özniteliği kaldırır. */
+  animation:
+    lmLaunchDone var(--lm-launch-duration) linear forwards,
+    lmLaunchTone calc(var(--lm-launch-duration) * 0.3) linear;
+}
+
+.lm-launch > * {
+  position: absolute;
+}
+
+/* Merkezli katmanlar: konum individual translate ile, canlanma transform ile (birbirini ezmez). */
+.lm-launch__iris,
+.lm-launch__glow,
+.lm-launch__ring,
+.lm-launch__orb,
+.lm-launch__logo,
+.lm-launch__sheen {
+  left: calc(50% - var(--lm-launch-size) / 2);
+  top: calc(50% - var(--lm-launch-size) / 2);
+  width: var(--lm-launch-size);
+  height: var(--lm-launch-size);
+  translate: 0 var(--lm-launch-y);
+}
+
+/* Temanın zemini; iris başlayana kadar dokunmaları da tutar (görünmeyen uygulamaya dokunulmasın). */
+.lm-launch__veil {
+  inset: 0;
+  background: var(--lm-launch-bg);
+  pointer-events: auto;
+  animation: lmLaunchVeil var(--lm-launch-duration) linear forwards;
+}
+
+/* Açılış ekranının lilası. Açık temada zemin zaten aynı renktir (--bg2), geçiş yoktur. Karanlıkta "ışıklar kısılır":
+   düz lila katman, ekranı aynı renkle kaplayan büyütülmüş bir ışık lekesine (glow) devreder; leke logoya doğru
+   çekildikçe karanlık kenarlardan içeri ilerler, sonra logonun etrafındaki son ışık söner. Düzgün bir lila→lacivert
+   karışımı ekranı bir an griye boyardı. */
+.lm-launch__splash {
+  inset: 0;
+  background: var(--lm-launch-splash);
+  animation: lmLaunchSplash var(--lm-launch-duration) linear forwards;
+}
+
+/* Işık iki katmandır: üstte lila (::before) önce söner, altındaki mor ışıma biraz sonra; yarı saydam lila lacivertin
+   üstünde griye dönmesin, ışık morla kararsın. */
+.lm-launch__glow {
+  --lm-launch-size: 150vmax;
+  display: none;
+  background: radial-gradient(
+    closest-side,
+    rgba(109, 74, 255, 0.42) 10%,
+    rgba(109, 74, 255, 0.2) 26%,
+    rgba(109, 74, 255, 0) 50%
+  );
+  animation: lmLaunchGlow var(--lm-launch-duration) linear forwards;
+}
+
+.lm-launch__glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    closest-side,
+    var(--lm-launch-splash) 12%,
+    rgba(214, 200, 255, 0.62) 24%,
+    rgba(150, 124, 255, 0.22) 40%,
+    rgba(109, 74, 255, 0) 62%
+  );
+  animation: lmLaunchGlowLight var(--lm-launch-duration) linear forwards;
+}
+
+html[data-appearance="Karanlık"] .lm-launch__glow {
+  display: block;
+}
+
+/* İris: ortası delik, gerisi zemin. Örtünün (veil) altında baştan çizilir; örtü kalkınca aynı renk olduğu için dikiş olmaz. */
+.lm-launch__iris {
+  --lm-launch-size: 110vmax;
+  background: radial-gradient(
+    circle,
+    transparent calc(var(--lm-launch-hole) - 0.75px),
+    var(--lm-launch-bg) calc(var(--lm-launch-hole) + 0.75px)
+  );
+  animation: lmLaunchIris var(--lm-launch-duration) linear forwards;
+}
+
+/* Merceğin cam kenarı: delikle birlikte büyür, kalınlaşmadan söner. */
+.lm-launch__rim {
+  position: absolute;
+  left: calc(50% - var(--lm-launch-hole));
+  top: calc(50% - var(--lm-launch-hole));
+  width: calc(var(--lm-launch-hole) * 2);
+  height: calc(var(--lm-launch-hole) * 2);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.85),
+    0 0 10px 1px rgba(134, 112, 255, 0.6),
+    inset 0 0 6px rgba(255, 255, 255, 0.6);
+  opacity: 0;
+  animation: lmLaunchRim var(--lm-launch-duration) linear forwards;
+}
+
+.lm-launch__ring {
+  --lm-launch-size: var(--lm-launch-orb);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.85),
+    inset 0 0 14px rgba(255, 255, 255, 0.35),
+    0 0 0 1px rgba(109, 74, 255, 0.28),
+    0 0 18px rgba(109, 74, 255, 0.35);
+  opacity: 0;
+  animation: lmLaunchRing var(--lm-launch-duration) linear forwards;
+}
+
+/* Lumi küresi (components/layout/LumiIsland.tsx LumiOrb + lumiOrbLarge): dönen konik gradyan, beyaz parlama, mor gölge.
+   Dönüş intro süresince, sonlu. */
+.lm-launch__orb {
+  --lm-launch-size: var(--lm-launch-orb);
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: 0 10px 24px rgba(109, 74, 255, 0.45);
+  opacity: 0;
+  animation: lmLaunchOrb var(--lm-launch-duration) linear forwards;
+}
+
+.lm-launch__orb::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--lm-launch-orb) * -0.18);
+  background: conic-gradient(from 0deg, #6d4aff, #4e8df7, #f06aa6, #6d4aff);
+  animation: lmLaunchSpin var(--lm-launch-duration) linear forwards;
+}
+
+.lm-launch__orb::after {
+  content: "";
+  position: absolute;
+  left: 20.8%;
+  top: 16.7%;
+  width: 37.5%;
+  height: 25%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.lm-launch__logo,
+.lm-launch__sheen {
+  --lm-launch-size: var(--lm-launch-canvas);
+  animation: lmLaunchLogo var(--lm-launch-duration) linear forwards;
+}
+
+/* Logo yolu lib/sw/rules.ts LAUNCH_LOGO_PATH ile aynı (betik ön yükler, worker ön önbellekte tutar). */
+.lm-launch__logo {
+  background: url("/assets/launch-logo.webp") center / 100% 100% no-repeat;
+}
+
+/* Cam ışık süpürmesi: logonun alfasıyla maskelenmiş eğik beyaz bant. */
+.lm-launch__sheen {
+  overflow: hidden;
+  -webkit-mask: url("/assets/launch-logo.webp") center / 100% 100% no-repeat;
+  mask: url("/assets/launch-logo.webp") center / 100% 100% no-repeat;
+}
+
+.lm-launch__sheen::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 55%;
+  background: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0) 18%,
+    rgba(255, 255, 255, 0.5) 42%,
+    rgba(255, 255, 255, 0.85) 50%,
+    rgba(255, 255, 255, 0.5) 58%,
+    rgba(255, 255, 255, 0) 82%
+  );
+  opacity: 0;
+  animation: lmLaunchSheen var(--lm-launch-duration) linear forwards;
+}
+
+/* Hareketi azalt: betik zaten oynatmaz; tercih intro sırasında değişirse de katman kalkar. */
+html[data-reduce-motion] .lm-launch {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lm-launch {
+    display: none !important;
+  }
+}
+
+@keyframes lmLaunchDone {
+  from {
+    visibility: visible;
+  }
+  to {
+    visibility: hidden;
+  }
+}
+
+@keyframes lmLaunchTone {
+  from {
+    --lm-launch-tone: 0;
+  }
+  to {
+    --lm-launch-tone: 1;
+  }
+}
+
+@keyframes lmLaunchVeil {
+  0%,
+  67.9% {
+    visibility: visible;
+  }
+  68%,
+  100% {
+    visibility: hidden;
+  }
+}
+
+@keyframes lmLaunchSplash {
+  0%,
+  7.9% {
+    visibility: visible;
+  }
+  8%,
+  100% {
+    visibility: hidden;
+  }
+}
+
+/* Işık lekesi 10 kat büyükken çekirdeği (yarıçap 9vmax × 10) ekranın her köşesini düz lilayla kaplar. */
+@keyframes lmLaunchGlow {
+  0%,
+  8% {
+    opacity: 1;
+    transform: scale(10);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
+  }
+  36% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  58%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+
+@keyframes lmLaunchGlowLight {
+  0%,
+  26% {
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  44%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes lmLaunchSheen {
+  0%,
+  8% {
+    opacity: 0;
+    transform: translateX(-100%);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.4, 1);
+  }
+  14%,
+  30% {
+    opacity: 1;
+  }
+  38%,
+  100% {
+    opacity: 0;
+    transform: translateX(182%);
+  }
+}
+
+/* Logo: süpürmede hafifçe nefes alır, sonra kürenin içine çöker. */
+@keyframes lmLaunchLogo {
+  0%,
+  10% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  32% {
+    transform: scale(1.035);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  44% {
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.4, 0, 1, 1);
+  }
+  54%,
+  100% {
+    opacity: 0;
+    transform: scale(0.32);
+  }
+}
+
+/* Küre: logo yarı boyuna inince içinden yayla belirir (--ease-spring), mercek açılırken büyüyüp söner. */
+@keyframes lmLaunchOrb {
+  0%,
+  46% {
+    opacity: 0;
+    transform: scale(0.3);
+    animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  50% {
+    opacity: 1;
+  }
+  62%,
+  68% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  70% {
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.6, 1);
+  }
+  77%,
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+@keyframes lmLaunchSpin {
+  0%,
+  46% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(300deg);
+  }
+}
+
+/* Cam halka dalgası: küre oturunca dışa açılır (--ease-premium). */
+@keyframes lmLaunchRing {
+  0%,
+  54% {
+    opacity: 0;
+    transform: none;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  58% {
+    opacity: 0.9;
+    animation-timing-function: linear;
+  }
+  82%,
+  100% {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+
+@keyframes lmLaunchIris {
+  0%,
+  68% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1);
+  }
+  90% {
+    opacity: 1;
+    animation-timing-function: linear;
+  }
+  97%,
+  100% {
+    opacity: 0;
+    transform: scale(30);
+  }
+}
+
+@keyframes lmLaunchRim {
+  0%,
+  68% {
+    opacity: 0;
+  }
+  71% {
+    opacity: 1;
+  }
+  84%,
+  100% {
+    opacity: 0;
+  }
+}
+
 /* Prototip keyframe'leri (P2/P3 helmet), adlar aynen; yalnız uygulamada kullanılanlar. Ekranlar bunları doğrudan kullanır. */
 @keyframes lmRise {
   from {
