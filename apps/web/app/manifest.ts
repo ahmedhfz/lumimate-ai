@@ -40,7 +40,9 @@ export default function manifest(): MetadataRoute.Manifest {
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      // Tek maskable, 1024 px: Android açılış ekranı (WebAPK) bunu 240 dp'lik adaptive ikon alanına çizer; daha küçük bir
+      // maskable eklenirse Chrome onu seçer ve logo yine büyütülüp bulanıklaşır (scripts/generate-pwa-icons.mjs).
+      { src: "/icons/maskable-1024.png", sizes: "1024x1024", type: "image/png", purpose: "maskable" },
     ],
     // Ana ekran simgesine basılı tutunca çıkan kısayollar (Android en çok 3 gösterir). Adresler panelleri açar ve
     // parametreler açılınca adresten silinir (lib/quick-entry.ts).
