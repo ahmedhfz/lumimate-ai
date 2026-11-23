@@ -5,7 +5,7 @@ import type { NutritionDaySummary, NutritionMeal } from "@lumimate/shared";
 import { SolarIcon, type SolarIconName } from "@/components/icons/solar";
 import { OnlineRequiredNote } from "@/components/offline/PendingMark";
 import { MEAL_LABELS } from "@/lib/features/nutrition/labels";
-import { MEAL_DISPLAY_ORDER, MEAL_TARGET_COPY, formatInteger, mealStartTime } from "@/lib/features/nutrition/view-model";
+import { MEAL_DISPLAY_ORDER, MEAL_TARGET_COPY, formatInteger, mealEntriesInOrder, mealStartTime } from "@/lib/features/nutrition/view-model";
 import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
 import { CountUpInteger } from "./CountUpInteger";
@@ -126,13 +126,14 @@ const rowClass =
   "lm-press flex w-full items-center gap-3 px-d-16 text-left text-lm-ink transition-colors duration-200 hover:bg-[var(--tint)] focus-visible:-outline-offset-2";
 
 // Dört öğün tek kartta, ince çizgiyle ayrılmış satırlar: dolu satır öğün detayını açar (ikon, öğün adı · saat, içerik
-// özeti, kcal, ok); boş satırın tamamı o öğüne ekleme panelini açar (ikon, öğün adı ve sakin bir "+").
+// özeti, kcal, ok); boş satırın tamamı o öğüne ekleme panelini açar (ikon, öğün adı ve sakin bir "+"). Satırlar sabit tür
+// sırasındadır (kahvaltı, öğle, akşam, ara öğün; saat sırayı değiştirmez), özetteki kalemler kayıt saatine göre.
 export function MealRows({ dayKey, entries, meals, onOpenMeal, onAddToMeal }: MealRowsProps) {
   return (
     <section aria-label="Öğünler" className="lm-rise" style={{ animationDelay: "180ms" }}>
       <ul className="glass-card m-0 list-none overflow-hidden rounded-[20px] p-0 [&>li:first-child>button]:rounded-t-[19px] [&>li:last-child>button]:rounded-b-[19px]">
         {MEAL_DISPLAY_ORDER.map((meal, index) => {
-          const list = entries.filter((entry) => entry.meal === meal);
+          const list = mealEntriesInOrder(entries, meal);
           const label = MEAL_LABELS[meal];
           const divider = index > 0 && "border-t border-[var(--line)]";
 

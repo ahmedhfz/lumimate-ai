@@ -13,6 +13,8 @@ import {
   formatMacroLine,
   formatSignedKg,
   hideEntries,
+  MEAL_DISPLAY_ORDER,
+  mealEntriesInOrder,
   mealStartTime,
   sameMacroTargets,
   stepGoalValue,
@@ -74,6 +76,35 @@ test("mealStartTime geçmiş güne sonradan girilen kaydın giriş saatini öğ�
   // Gün sınırı İstanbul saatine göre: 21:30Z = ertesi gün 00:30.
   assert.equal(mealStartTime([{ created_at: "2026-10-21T21:30:00Z" }], "2026-10-21"), null);
   assert.equal(mealStartTime([{ created_at: "2026-10-21T21:30:00Z" }], "2026-10-22"), "00:30");
+});
+
+test("öğünler sabit tür sırasında: kahvaltı, öğle, akşam, ara öğün (saat sırayı değiştirmez)", () => {
+  assert.deepEqual(MEAL_DISPLAY_ORDER, ["breakfast", "lunch", "dinner", "snack"]);
+  // Ara öğün öğleden önce girilmiş olsa da sırası değişmez: satırlar türe göre dizilir.
+  const entries = [
+    { id: "s", meal: "snack", created_at: "2026-10-21T07:00:00Z" },
+    { id: "d", meal: "dinner", created_at: "2026-10-21T16:00:00Z" },
+    { id: "l", meal: "lunch", created_at: "2026-10-21T09:30:00Z" },
+    { id: "b", meal: "breakfast", created_at: "2026-10-21T05:00:00Z" },
+  ];
+  const rows = MEAL_DISPLAY_ORDER.map((meal) => mealEntriesInOrder(entries, meal).map((entry) => entry.id).join(""));
+  assert.deepEqual(rows, ["b", "l", "d", "s"]);
+});
+
+test("mealEntriesInOrder aynı öğünün kalemlerini kayıt saatine göre dizer (geliş sırasından bağımsız)", () => {
+  const entries = [
+    { id: "c", meal: "breakfast", created_at: "2026-10-21T05:40:00Z" },
+    { id: "x", meal: "lunch", created_at: "2026-10-21T04:00:00Z" },
+    { id: "n", meal: "breakfast", created_at: null },
+    { id: "a", meal: "breakfast", created_at: "2026-10-21T05:10:00Z" },
+    { id: "g", meal: "breakfast", created_at: "geçersiz" },
+    { id: "b", meal: "breakfast", created_at: "2026-10-21T05:10:00.000+00:00" },
+  ];
+  // Eşit saatte geliş sırası korunur; saati okunamayanlar sona.
+  assert.deepEqual(mealEntriesInOrder(entries, "breakfast").map((entry) => entry.id), ["a", "b", "c", "n", "g"]);
+  assert.deepEqual(mealEntriesInOrder(entries, "snack"), []);
+  // Girdi dizisi değişmez.
+  assert.deepEqual(entries.map((entry) => entry.id), ["c", "x", "n", "a", "g", "b"]);
 });
 
 test("buildWeightTrend penceredeki ilk ve son kayıttan fark çıkarır, boş günleri atlar", () => {

@@ -16,8 +16,31 @@ import { formatDateKey, formatNumber } from "./labels.ts";
 
 const TIME_ZONE = "Europe/Istanbul";
 
-/** Ekrandaki öğün sırası (prototip): Kahvaltı, Ara öğün, Öğle, Akşam. */
-export const MEAL_DISPLAY_ORDER: readonly NutritionMeal[] = ["breakfast", "snack", "lunch", "dinner"];
+/**
+ * Ekrandaki öğün sırası: Kahvaltı, Öğle, Akşam, Ara öğün. Sabit tür sırasıdır; kayıt saati sırayı değiştirmez (16:00'daki
+ * ara öğün de akşamın altında kalır). Öğün satırları, öğün detayı ve öğün seçimleri bunu kullanır; get_nutrition_day ve
+ * AI araçları (NUTRITION_MEALS) aynı sıradadır.
+ */
+export const MEAL_DISPLAY_ORDER: readonly NutritionMeal[] = ["breakfast", "lunch", "dinner", "snack"];
+
+function entryTime(entry: { created_at?: string | null }) {
+  const time = entry.created_at ? new Date(entry.created_at).getTime() : Number.NaN;
+  return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
+}
+
+/**
+ * Bir öğünün kalemleri ekrandaki sırayla: kayıt saatine göre, en eski önce (get_nutrition_day'in sırası). Saati okunamayan
+ * kalem sona gider; saati eşit kalemler geldikleri sırada kalır. Girdi değişmez.
+ */
+export function mealEntriesInOrder<T extends { meal: string; created_at?: string | null }>(entries: readonly T[], meal: NutritionMeal): T[] {
+  return entries
+    .filter((entry) => entry.meal === meal)
+    .sort((a, b) => {
+      const left = entryTime(a);
+      const right = entryTime(b);
+      return left === right ? 0 : left < right ? -1 : 1;
+    });
+}
 
 /** "Öğle yemeğine ekle" gibi onay etiketleri ve toast metinleri için yönelme halleri. */
 export const MEAL_TARGET_COPY: Record<NutritionMeal, { add: string; dative: string }> = {

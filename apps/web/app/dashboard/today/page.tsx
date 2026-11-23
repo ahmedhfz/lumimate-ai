@@ -44,7 +44,8 @@ import {
   useToggleTaskWithToast,
   useUndoDeleteWithToast,
 } from "@/components/dashboard/today/today-hooks";
-import { datePillLabel, isOpenTask, isTaskMissed, missedTasks } from "@/components/dashboard/today/today-model";
+import { isOpenTask, isTaskMissed, missedTasks } from "@/components/dashboard/today/today-model";
+import { longDateLabel } from "@/components/tasks/task-visuals";
 import { useIntroSaved } from "@/components/onboarding/OnboardingContext";
 import { PROFILE_CHANGED_EVENT } from "@/lib/events";
 import { calendarNameOf, type DayEvent, type DisplayEvent } from "@/lib/features/calendar/calendar-events-model";
@@ -346,10 +347,11 @@ export default function TodayPage() {
     <main aria-labelledby={titleId} data-mood="today" className="lm-ambient flex flex-col gap-d-14 md:gap-d-20">
       <header className="lm-rise relative z-[6] flex flex-wrap items-end justify-between gap-x-[20px] gap-y-[16px]">
         <div className="w-full min-w-0 lg:w-auto">
-          {/* Tarih ve tempo düz metin (hap değil). Tempo görev sayılarından hesaplanır: yalnız açık görev varken
+          {/* Tarih ve tempo düz metin (hap değil). Tarih uygulamanın ortak biçimindedir ("23 Kasım Pazartesi"; Plan,
+              Gün Akışı ve etkinlik paneliyle aynı). Tempo görev sayılarından hesaplanır: yalnız açık görev varken
               anlamlı (görevsiz ya da bitmiş günde "Sakin" bir şey söylemez); liste okunmadan gösterilmez. */}
           <p className="lm-cap flex items-center justify-between gap-[8px] px-[4px] lg:justify-start lg:px-0">
-            <span>{datePillLabel(todayKey)}</span>
+            <span>{longDateLabel(todayKey, todayKey)}</span>
             {tasksReady && remainingCount > 0 ? (
               <span className="lg:before:mr-[8px] lg:before:content-['·']">{tempo} tempo</span>
             ) : null}

@@ -654,15 +654,17 @@ export function AssistantScreen() {
             aria-disabled={chat.sending || undefined}
             onClick={handleNewChatFromSheet}
             // Panel tutamacının 44 px vuruş alanı başlık satırının üstüne biner; buton onun üstünde kalsın.
-            // <360 px'te başlık iki satıra kırılmasın diye yalnız ikon (ad ekran okuyucuda kalır).
+            // Başlık satırında panelin X'i de var: <400 px'te başlık iki satıra kırılmasın diye yalnız ikon (ad ekran
+            // okuyucuda kalır; yanındaki X gibi daire). Başlık 144 px + düğme 135 px + X 44 px + iki aralık 20 px; panel içi
+            // genişlik = ekran − 52.
             className={cn(
               buttonClassName({ variant: "tint" }),
               styles.sheetNewChat,
-              "relative z-[2] flex-none gap-[6px] pl-[12px] pr-[14px] aria-disabled:cursor-default aria-disabled:opacity-50 max-[359px]:w-[44px] max-[359px]:px-0 lg:hidden",
+              "relative z-[2] flex-none gap-[6px] pl-[12px] pr-[14px] aria-disabled:cursor-default aria-disabled:opacity-50 max-[399px]:w-[44px] max-[399px]:rounded-full max-[399px]:px-0 lg:hidden",
             )}
           >
             <SolarIcon name="pen-new-square" size={17} color="var(--pri-text)" />
-            <span className="max-[359px]:sr-only">Yeni sohbet</span>
+            <span className="max-[399px]:sr-only">Yeni sohbet</span>
           </button>
         }
       >

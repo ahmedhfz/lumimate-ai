@@ -89,10 +89,12 @@ function focusFallback(fallbackRef: RefObject<HTMLElement | null> | undefined) {
   target.focus({ preventScroll: true });
 }
 
-// Panel: <1024 alttan cam panel (tutamaç + scrim, aşağı sürükleyince kapanır), ≥1024 ortalı cam diyalog.
+// Panel: <1024 alttan cam panel (tutamaç + scrim, aşağı sürükleyince kapanır), ≥1024 ortalı cam diyalog. Her genişlikte
+// başlığın sağında kapat (X) düğmesi vardır; tutamaç yalnız işaretçiyle çekme/dokunma tutacağıdır (sekme sırasına ve
+// ekran okuyucuya girmez, erişilebilir kapatma X'tir).
 // Başlık bölgesi (lm-sheet-head) sabit, içerik (lm-sheet-body) kendi içinde kayar; panelin kaydırma kabı gövdedir.
 // body'ye portal, role="dialog" + aria-modal, odak tuzağı (açık toast'ın "Geri al"ı dahil), Esc ve Android geri hareketi
-// (overlay-stack.ts) kapatır, kapanınca odak geri döner.
+// (overlay-stack.ts) kapatır, kapanınca odak geri döner. Bütün kapatma yolları aynı `onClose`'u çağırır.
 export function Sheet({
   open,
   onClose,
@@ -245,12 +247,15 @@ export function Sheet({
         data-size={size}
         className={cn("lm-sheet glass-card lm-glass-live", className)}
       >
-        {/* Başlık bölgesi kaymaz: uzun panelde de tutamaç (telefonda kapatma), başlık, ek ve kapat hep görünür. */}
+        {/* Başlık bölgesi kaymaz: uzun panelde de tutamaç, başlık, ek ve kapat (X) hep görünür. Tutamaç X'in işaretçi
+            kopyasıdır (çekerek ya da dokunarak kapatır): ekran okuyucu ve klavye iki kapatma düğmesi duymasın diye
+            perde gibi gizlidir. */}
         <div className="lm-sheet-head">
           <button
             type="button"
+            tabIndex={-1}
+            aria-hidden="true"
             className="lm-sheet-handle"
-            aria-label="Paneli kapat"
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerEnd}
@@ -265,7 +270,7 @@ export function Sheet({
           >
             <span aria-hidden="true" />
           </button>
-          <div className="flex items-center gap-[10px]">
+          <div className="lm-sheet-row flex items-center gap-[10px]">
             <h2 id={titleId} className="lm-sheet-title">
               {title}
             </h2>
