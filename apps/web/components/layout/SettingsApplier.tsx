@@ -6,7 +6,8 @@ import { useEffect, useSyncExternalStore } from "react";
 // SettingsApplier bunları <html> data özniteliklerine yazar, CSS token'ları buna göre değişir:
 //   data-appearance="Aydınlık|Karanlık" (Sistem → prefers-color-scheme, canlı izlenir), data-density="Rahat|Dengeli|Kompakt",
 //   data-reduce-transparency (cam düz zemin), data-reduce-motion (animasyonlar kısılır).
-// İlk boyamadan önceki karşılığı app/layout.tsx içindeki satır içi script'tir; davranış değişirse ikisi birlikte güncellenir.
+// İlk boyamadan önceki karşılığı root layout'un satır içi betiğidir (lib/pre-paint-script.ts); davranış değişirse ikisi
+// birlikte güncellenir.
 
 export type AppearanceMode = "Aydınlık" | "Karanlık" | "Sistem";
 export type DensityMode = "Rahat" | "Dengeli" | "Kompakt";

@@ -4,7 +4,8 @@
 // Önbellek kapsamı (karar kaydı DECISIONS.md > Teknik, mimari ARCHITECTURE.md > Service Worker):
 // - Kabuk: yalnız dashboard sayfalarının HTML'i (oturum kararından geçmiş, 200, yönlendirmesiz, text/html). Giriş,
 //   kayıt, kök, API ve yönlendirmeler asla. Anahtar yoldur (sorgusuz); sorgulu adres aynı kabuğu kullanır.
-// - Varlık: içerik hash'li `/_next/static/*` (worker'ın kendi paketi hariç) ve çevrimdışı sayfasının görseli.
+// - Varlık: içerik hash'li `/_next/static/*` (worker'ın kendi paketi hariç), çevrimdışı sayfasının görseli ve açılış
+//   introsunun logosu.
 // - RSC istekleri, `/api/**`, Supabase ve diğer farklı origin istekleri önbelleğe girmez; veri IndexedDB'dedir
 //   (lib/offline). RSC gezinmesi ağsız düşerse yalnız "tam sayfa yükle" cevabı döner (aşağıda `rsc`).
 
@@ -40,8 +41,15 @@ export const WARM_PATHS = [
  */
 export const OFFLINE_ART_PATH = "/assets/offline-signal.webp";
 
-/** Kabuk hazır olunca (ısıtmada) önbelleğe alınan küçük dosyalar (çevrimdışı sayfasının görseli). */
-export const PRECACHE_PATHS = [OFFLINE_ART_PATH] as const;
+/**
+ * Açılış introsunun logosu (lib/pre-paint-script.ts LAUNCH_INTRO, globals.css .lm-launch; maskable ikonun zeminsiz
+ * ikizi, scripts/generate-pwa-icons.mjs).
+ * Ön-boyama betiği yalnız intro oynarken ön yükler; çevrimdışı soğuk açılışta da gelsin diye ön önbellektedir.
+ */
+export const LAUNCH_LOGO_PATH = "/assets/launch-logo.webp";
+
+/** Kabuk hazır olunca (ısıtmada) önbelleğe alınan küçük dosyalar (çevrimdışı sayfasının görseli, intro logosu). */
+export const PRECACHE_PATHS = [OFFLINE_ART_PATH, LAUNCH_LOGO_PATH] as const;
 
 /** Ağ yavaşken önbellekteki kabuğa düşmeden önce beklenen süre. */
 export const NAVIGATION_TIMEOUT_MS = 3000;

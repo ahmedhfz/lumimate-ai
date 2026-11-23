@@ -170,6 +170,7 @@ test("istek sınıfları: kabuk, sayfa, RSC, varlık ve dokunulmayanlar", () => 
   assert.equal(kind("/_next/static/media/inter.woff2", { mode: "cors" }), "asset");
   assert.equal(kind("/_next/static/service-worker/sw.js", { mode: "same-origin" }), "pass");
   assert.equal(kind("/assets/offline-signal.webp", { mode: "no-cors" }), "asset", "çevrimdışı sayfasının görseli");
+  assert.equal(kind("/assets/launch-logo.webp", { mode: "no-cors" }), "asset", "açılış introsunun logosu");
   assert.equal(kind("/icons/icon-192.png", { mode: "no-cors" }), "pass");
   assert.equal(kind("/icons/badge-96.png", { mode: "no-cors" }), "pass");
   assert.equal(kind("/api/nutrition/parse", { mode: "cors" }), "pass");
@@ -601,6 +602,28 @@ test("çevrimdışı sayfasının görseli ısıtmada önbelleğe alınır, ağs
   assert.ok(bytes[20] & 0x10, "alfa kanalı var");
   assert.equal(1 + bytes.readUIntLE(24, 3), 408);
   assert.ok(bytes.length < 24 * 1024, "ön önbelleğe giren dosya küçük kalır");
+});
+
+test("açılış introsunun logosu ısıtmada önbelleğe alınır, ağsızken önbellekten gelir; dosya saydam, küçük WebP", async () => {
+  const routes = warmRoutes("A");
+  routes[rules.LAUNCH_LOGO_PATH] = () => new Response("logo", { headers: { "content-type": "image/webp" } });
+  const { core, caches, net } = await setup({ routes });
+  await core.handleMessage({ type: "lumimate:shell-ready", userId: USER_A });
+  assert.ok(caches.urls("lumimate-assets-b2").includes(rules.LAUNCH_LOGO_PATH));
+
+  net.setOffline(true);
+  // Logo hem arka plan görseli (no-cors) hem maske (cors) olarak istenir.
+  for (const mode of ["no-cors", "cors"]) {
+    const logo = await serve(core, request(rules.LAUNCH_LOGO_PATH, { mode }));
+    assert.equal(await logo.text(), "logo", `ağ olmadan önbellekten (${mode})`);
+  }
+
+  // Gerçek dosya: WebP (VP8X, alfa bayrağı açık), kare tuval (scripts/generate-pwa-icons.mjs).
+  const bytes = readFileSync(new URL(`../../public${rules.LAUNCH_LOGO_PATH}`, import.meta.url));
+  assert.equal(`${bytes.subarray(0, 4)}${bytes.subarray(8, 16)}`, "RIFFWEBPVP8X");
+  assert.ok(bytes[20] & 0x10, "alfa kanalı var");
+  assert.equal(1 + bytes.readUIntLE(24, 3), 1 + bytes.readUIntLE(27, 3), "kare");
+  assert.ok(bytes.length < 48 * 1024, "ön önbelleğe giren ve soğuk açılışta beklenen dosya küçük kalır");
 });
 
 test("ısıtma oturum yoksa (yönlendirme) ya da ağ düşerse durur, kabuk saklamaz", async () => {

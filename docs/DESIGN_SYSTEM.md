@@ -72,7 +72,7 @@ Kaçınılacaklar:
 - Sakin cam: yüksek opaklık, ince mürekkep kenar, küçük gölge; genel camda parlak beyaz çerçeve ve mor ışıma yoktur. Cam kaplar (`.lm-vessel`) bu malzemelerden bağımsızdır (bkz. Cam Kap + Sıvı).
 - Kart (`glass-card`) yalnız gruplanan içerik içindir; özetler ve imza görseller zeminde durur (bkz. Redesign Policy).
 - Cam içinde cam yok: `glass-card` içindeki yüzeyler `tint` varyantını kullanır (`GlassCard material`, `Button`/`IconButton variant`, `Chip`/`SegmentedControl surface`). Camın atasına boştayken `filter` ya da `opacity < 1` verilmez; ikisi de `backdrop-filter`'ı bozar.
-- Kırılma: `app/layout.tsx` içindeki ilk boyama betiği tarayıcıyı Chromium olarak pozitif tespit ederse `html.lm-refract` ekler; yalnız o zaman ve yalnız fareli cihazda (`hover: hover` ve `pointer: fine`) `.glass-control` `url(#lmRefract)` SVG filtresini alır (filtre aynı layout'ta gizli SVG'dir).
+- Kırılma: ilk boyama betiği (`lib/pre-paint-script.ts`) tarayıcıyı Chromium olarak pozitif tespit ederse `html.lm-refract` ekler; yalnız o zaman ve yalnız fareli cihazda (`hover: hover` ve `pointer: fine`) `.glass-control` `url(#lmRefract)` SVG filtresini alır (filtre aynı layout'ta gizli SVG'dir).
 - Dokunmatik cihaz performansı (`hover: none` ya da `pointer: coarse`): Her animasyon ya da kaydırma karesinde tarayıcı bütün `backdrop-filter` yüzeylerini yeniden bulanıklaştırır; 120 Hz telefonda (8,3 ms kare bütçesi) bu kasmaya yol açıyordu. Bu yüzden dokunmatikte:
   - İçerik camı (`glass-card`, `glass-control`) bulanıksız, yarı saydam dolgudur. Zemin zaten bulanık lekelerden oluştuğu ve cam yüksek opaklıkta olduğu için görünüm aynı kalır.
   - Kalıcı sabit kabuk `lm-glass-chrome` ile işaretlenir ve bulanıklık yerine neredeyse opak `--glass-chrome` dolgusu alır; altından kayan yazı sızmaz. Kapsadıkları: üst bar kapsayıcıları (doğrudan çocuk `glass-control`), Lumi adası, alt nav, çevrimdışı şeridi ve Asistan yazma alanı.
@@ -160,6 +160,15 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
 - JS tarafı (sayaçlar, rAF, gooey motoru, zamanlayıcılar) "Hareketi azalt"ı `useLmReducedMotion()` ile okur.
 - `html[data-reduce-motion]` ve `prefers-reduced-motion` bütün CSS animasyonlarını 0.01ms'ye, geçişleri 0s'ye indirir. Geçiş 0.01ms olsaydı kalıtılan `visibility` bir kare gecikir ve açılan katmandaki `focus()` başarısız olurdu. Bu modda `transitionend` gelmez; buna bağlı kod yazılmaz.
 
+### Açılış introsu
+
+- Ne: kurulu uygulamanın soğuk açılışında sistem açılış ekranını devralan ~1,4 sn'lik sessiz katman. İlk karesi açılış ekranının ikizidir (manifest `background_color` lila zemin, maskable ikonun logosu aynı boy ve yerde). Sonra logonun üstünden cam ışık süpürmesi geçer ve zemin temaya döner (karanlıkta ışık kenarlardan logoya doğru mor tonla çekilir), logo küçülüp Lumi küresine dönüşür, kürenin çevresinde cam halka dalgası açılır, küre mercek gibi açılıp uygulamayı ortadan dışa doğru gösterir (iris), katman kalkar. Uygulama altta normal yüklenir; intro yüklemeyi bekletmez.
+- Ne zaman: yalnız `display-mode: standalone` (iOS `navigator.standalone`) ve oturumun ilk belgesinde (`sessionStorage`). Yenileme, sayfa içi gezinme, sekme değişimi, geri dönüş, tarayıcı sekmesi, "Hareketi azalt" (sistem ya da uygulama) ve hızlı giriş adresleri (`?add=`: kısayol, paylaşım, bildirim) oynatmaz. Temalı rotada temaya uyar, temasız rotada açıktır.
+- Nasıl: statik HTML (`app/layout.tsx`, `.lm-launch`) + CSS keyframe'leri (`globals.css`, `lmLaunch*`); kütüphane, video ve hidrasyona bağlı JS yok. İlk boyama betiği (`lib/pre-paint-script.ts` `LAUNCH_INTRO`) koşulları denetler, `html[data-launch-intro]` yazar, logoyu ön yükler; animasyon olaylarıyla durum çubuğunu (`theme-color`, intro başında açılış ekranının lilası) temaya döndürür ve bitince özniteliği kaldırır (katman `display: none`, intro animasyonu kalmaz). Yalnız `transform`/`opacity` canlanır (iris: deliği küre altında başlayan radyal gradyanlı katmanın büyümesi); `visibility` kesiklidir. Örtü iris başlayana kadar dokunmaları tutar, sonra katman tıklamayı geçirir.
+- Ayar: süre `--lm-launch-duration` (keyframe yüzdeleri 1400 ms'ye göre); ilk karenin açılış ekranıyla örtüşmesi `--lm-launch-canvas` (maskable tuvalin ekrandaki boyu, varsayılan 183,3 px: 240 dp adaptive ikon alanı / Chrome'un maskable dolgusu 1,309) ve `--lm-launch-y` (dikey kayma). Bu iki değer tahmindir, telefonda açılış ekran kaydıyla ince ayar yapılır.
+- Logo `public/assets/launch-logo.webp`: maskable ikonun zeminsiz ikizi, logonun kaynak pikselleri 1:1 (`scripts/generate-pwa-icons.mjs`); servis worker ön önbelleğindedir (`PRECACHE_PATHS`), çevrimdışı soğuk açılışta da gelir.
+- Denetim: `tests/unit/pre-paint-script.test.mjs` (koşullar), `tests/live/audit/acilis-introsu/intro.spec.ts` (telefon ölçüsünde kare kare, video ve koşullar; standalone taklidi `matchMedia` sarmalıyla).
+
 ## Kabuk ve Bilgi Mimarisi
 
 - 5 hedef (`lib/navigation.ts`): Bugün `/dashboard/today`, Plan `/dashboard/plan`, Asistan `/dashboard/companion`, Beslenme `/dashboard/nutrition`, İlerleme `/dashboard/progress`.
@@ -246,9 +255,9 @@ Eski `components/ui/{Button,Card,Progress,AuthToast,AssetImage}`, `RobotMascot`,
   - "Görünümü varsayılana döndür" görünüm ayarlarını varsayılana (görünüm: Sistem) döndürür.
 - `SettingsApplier` ayarları `html` özniteliklerine yazar: `data-appearance`, `data-density`, `data-reduce-transparency`, `data-reduce-motion`. "Sistem" seçiliyse `prefers-color-scheme`'i izler.
   - Sistem tercihleri `prefers-reduced-transparency` ve `prefers-reduced-motion` uygulama ayarından bağımsız olarak da uygulanır.
-- İlk kare: `app/layout.tsx` ilk boyama betiği aynı ayarları (kayıtlı tercih yokken Sistem dahil) temalı route'larda boyamadan önce yazar. `theme-color`'u da uygulamanın geçerli temasına göre ekler ve günceller. Betik ve `SettingsApplier` birlikte güncellenir.
+- İlk kare: root layout'un ilk boyama betiği (`lib/pre-paint-script.ts`, `app/layout.tsx` head'ine satır içi girer) aynı ayarları (kayıtlı tercih yokken Sistem dahil) temalı route'larda boyamadan önce yazar. `theme-color`'u da uygulamanın geçerli temasına göre ekler ve günceller. Betik ve `SettingsApplier` birlikte güncellenir.
 - Tema kapsamı: `SettingsApplier`'ı bağlayan iki kabuk, `DashboardShell` (`/dashboard/*`) ve `AuthShell` (`/login`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`), ayrıca girişsiz gizlilik sayfası (`/gizlilik`).
-  - Liste `layout.tsx` içindeki `themedPathPrefixes`'tir; yeni bir kabuk `SettingsApplier` bağlarsa öneki buraya eklenir.
+  - Liste `lib/pre-paint-script.ts` içindeki `themedPathPrefixes`'tir; yeni bir kabuk `SettingsApplier` bağlarsa öneki buraya eklenir.
   - `/` ve `/onboarding` yalnız yönlendirir. Temalı kabuktan çıkınca öznitelikler kaldırılır.
 - Odak halkası: `button`, `a`, `input`, `select`, `textarea` için global `:focus-visible` 2px `--pri` outline'dır (offset 3px); yerel stil kaldırmaz. `overflow: hidden` halkayı kırpıyorsa halka köke taşınır (ör. Lumi adası).
 - Metin seçilebilir kalır; `select-none` yalnız basılı tutma ve sürükleme kontrollerinde kullanılır.
