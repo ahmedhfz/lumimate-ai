@@ -3,6 +3,7 @@
 import { memo, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { SolarIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
+import styles from "./assistant.module.css";
 import { formatThreadTime, threadLabel } from "./chat-format";
 import type { ChatThread, ThreadDateGroup } from "./types";
 import type { ThreadActionResult } from "./use-assistant-chat";
@@ -134,19 +135,27 @@ function ManagedRow({
           </button>
         </form>
       ) : (
+        // Soru metni kendi genişliğini ister (flex-auto): dar kenar kartında düğmeler kesilmiş metnin yanına sıkışmaz, alt
+        // satıra sağa yaslı iner. Yıkıcı "Sil" yumuşak gül zeminli hap (36 px, vuruş alanı 44 px), "Vazgeç"ten 8 px uzakta.
         <div role="group" aria-label={`“${label}” sohbetini sil`} className={cn(rowClass, "flex-wrap")}>
-          <span className="min-w-0 flex-1 truncate py-[10px] text-lm-footnote font-medium text-[var(--ink)]">Bu sohbet silinsin mi?</span>
-          <button ref={cancelRef} type="button" onClick={() => setMode("view")} className="lm-link min-h-[44px] px-[8px] text-lm-footnote text-[var(--ink2)]">
-            Vazgeç
-          </button>
-          <button
-            type="button"
-            onClick={() => void confirmDelete()}
-            disabled={saving}
-            className="lm-link min-h-[44px] px-[8px] text-lm-footnote text-[var(--rose-text)]"
-          >
-            {saving ? "Siliniyor…" : "Sil"}
-          </button>
+          <span className="min-w-0 flex-auto truncate py-[10px] text-lm-footnote font-medium text-[var(--ink)]">Bu sohbet silinsin mi?</span>
+          <span className="ml-auto flex flex-none items-center gap-[8px] pr-[3px]">
+            <button ref={cancelRef} type="button" onClick={() => setMode("view")} className="lm-link min-h-[44px] px-[10px] text-lm-footnote text-[var(--ink2)]">
+              Vazgeç
+            </button>
+            <button
+              type="button"
+              onClick={() => void confirmDelete()}
+              disabled={saving}
+              className={cn(
+                styles.failureText,
+                "relative inline-flex h-[36px] min-w-[56px] items-center justify-center rounded-full border-0 bg-[var(--rose-soft)] px-[14px] text-lm-footnote font-semibold",
+                "after:absolute after:inset-x-0 after:-inset-y-[4px] after:content-[''] disabled:cursor-default disabled:opacity-60",
+              )}
+            >
+              {saving ? "Siliniyor…" : "Sil"}
+            </button>
+          </span>
         </div>
       )}
       {error ? (
@@ -213,13 +222,14 @@ function ThreadRow({
           active
             ? cn(
                 "border-[var(--glass-border)] bg-[var(--tint)] font-semibold text-[var(--pri-text)] shadow-[inset_0_1px_0_var(--glass-hi)]",
-                // Etkin satırda sağda iki eylem düğmesi var: yazı onların altına girmesin.
-                "pr-[94px]",
+                // Etkin satırda sağda iki eylem düğmesi var: yazı onların altına girmesin. Ad iki satıra kadar sarar
+                // (düğmeler yüzünden tek satırda kenar kartında ~15 karakterde kesiliyordu).
+                "py-[6px] pr-[94px]",
               )
             : "border-transparent bg-transparent font-medium",
         )}
       >
-        <span className="min-w-0 flex-1 truncate text-lm-body">{label}</span>
+        <span className={cn("min-w-0 flex-1 text-lm-body", active ? "line-clamp-2 [overflow-wrap:anywhere]" : "truncate")}>{label}</span>
         {!aside && time && !active ? <span className="lm-mut flex-none text-lm-footnote font-medium">{time}</span> : null}
       </button>
       {active ? (

@@ -99,8 +99,11 @@ export function dayMonthLabel(dateKey: string): string {
   return format(dateKey, { day: "numeric", month: "long" });
 }
 
-/** Ay ızgarası başlığı (prototip: Pt Sa Ça Pe Cu Ct Pz). Görseldir; gün düğmelerinin adı tam gün adını taşır. */
-export const monthWeekdayLabels = ["Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz"] as const;
+/**
+ * Ay ızgarası başlığı: hafta şeridi ve panosuyla aynı üç harf (Pzt Sal Çar …; prototipteki iki harf Hafta ⇄ Ay
+ * geçişinde değişiyordu). Görseldir; gün düğmelerinin adı tam gün adını taşır.
+ */
+export const monthWeekdayLabels = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"] as const;
 
 /** Ay kaydırma: aynı gün numarası korunur, kısa ayda ayın son gününe sıkıştırılır (31 Ocak → 28/29 Şubat). */
 export function shiftMonth(dateKey: string, amount: number): string {

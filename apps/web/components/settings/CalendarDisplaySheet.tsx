@@ -154,7 +154,8 @@ function DisplaySheetBody({ onClose }: { onClose: () => void }) {
                   <SolarIcon name="check" size={14} />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-[1px]">
-                  <span className="truncate text-lm-body font-medium">{calendar.name}</span>
+                  {/* Ad kesilmez: benzer başlayan uzun adlar ayırt edilsin (dokunmatikte tam adı görmenin başka yolu yok). */}
+                  <span className="text-lm-body font-medium [overflow-wrap:anywhere]">{calendar.name}</span>
                   {calendar.primary ? <span className="lm-mut text-lm-footnote font-medium">Birincil takvim</span> : null}
                 </span>
               </label>

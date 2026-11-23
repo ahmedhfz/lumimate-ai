@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { SolarIcon } from "@/components/icons/solar";
 import { useLmReducedMotion } from "@/components/ui/glass";
@@ -41,6 +41,23 @@ function slotLayout(geo: Geometry, active: number): GooRect[] {
     x += w + GAP;
   }
   return rects;
+}
+
+/**
+ * Ölçümden (hidrasyondan) önceki yuva: ölçülmüş düzenle aynı geometri, CSS calc ile (etkin yuva 120 px, diğerleri
+ * kalan genişliği eşit böler). Yavaş hidrasyonda (ağır sayfa, yavaş telefon) etkin sekme etiketsiz bir daire olarak
+ * kalıp sonra hapa "zıplamasın". Çok dar sahnede (< 312 px) CSS eşit yuvalara döner (shell.module.css, kapsayıcı sorgusu).
+ */
+function preMeasureSlot(i: number, active: number): CSSProperties {
+  const index = { ["--lm-nav-i" as string]: i };
+  if (active < 0) return { left: `calc((100% + ${GAP}px) * ${i} / 5)`, width: `calc((100% - ${GAP * 4}px) / 5)`, ...index };
+  const others = `((100% - ${ACTIVE_W + GAP * 4}px) / 4)`;
+  const before = i > active ? i - 1 : i;
+  return {
+    left: `calc(${others} * ${before} + ${GAP * i + (i > active ? ACTIVE_W : 0)}px)`,
+    width: i === active ? `${ACTIVE_W}px` : `calc(${others})`,
+    ...index,
+  };
 }
 
 // SSR/ilk boyama: etkin sekme yerleşmiş hâlde (ölçüm gelince düzeltilir).
@@ -166,7 +183,11 @@ export function MobileNav({ activeIndex }: { activeIndex: number }) {
   const svgH = stageSize.h + MARGIN * 2;
 
   return (
-    <nav aria-label="Ana menü" className={cn("glass-control lm-glass-chrome lm-root", styles.bottomNav, styles.gooTints)}>
+    <nav
+      aria-label="Ana menü"
+      data-measured={measured ? "" : undefined}
+      className={cn("glass-control lm-glass-chrome lm-root", styles.bottomNav, styles.gooTints)}
+    >
       <GooSvg
         ids={ids}
         refs={svgRefs}
@@ -201,16 +222,18 @@ export function MobileNav({ activeIndex }: { activeIndex: number }) {
             aria-label={item.label}
             aria-current={i === activeIndex ? "page" : undefined}
             className={styles.navLink}
-            // Ölçümden önce (SSR) eşit yuvalar; ölçümden sonra konum ve genişlik her karede yazılır.
-            style={{ left: `calc((100% + ${GAP}px) * ${i} / 5)`, width: `calc((100% - ${GAP * 4}px) / 5)` }}
+            // Ölçümden önce (SSR) ölçülmüş düzenle aynı yuvalar (ilk etkin sekmeye göre; sabit kalır ki React sonradan
+            // motorun yazdığı konumu ezmesin); ölçümden sonra konum ve genişlik her karede yazılır.
+            style={preMeasureSlot(i, initialActive)}
             onClick={(event) => select(i, event)}
           >
-            {/* Hidrasyon/ölçüm öncesi yedek: eşit yuvalarda ikonlar, etkin sekme dolu daire. Ölçümden sonra SVG çizer. */}
+            {/* Hidrasyon/ölçüm öncesi yedek: etkin sekme ikon + adıyla dolu hap, diğerleri ikon. Ölçümden sonra SVG çizer. */}
             {measured ? null : (
               <span aria-hidden="true" className="grid h-full w-full place-items-center">
-                {i === activeIndex ? (
-                  <span className="grid h-[44px] w-[44px] place-items-center rounded-full bg-[var(--pri)] text-[var(--on-pri)]">
+                {i === initialActive ? (
+                  <span className="flex h-full w-full items-center justify-center gap-[6px] rounded-full bg-[var(--pri)] text-[var(--on-pri)]">
                     <SolarIcon name={item.icon} variant="duotone" size={ICON} />
+                    <span className={styles.navPreLabel}>{item.label}</span>
                   </span>
                 ) : (
                   <SolarIcon name={item.icon} size={ICON} color="var(--ink2)" />

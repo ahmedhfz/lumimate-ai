@@ -93,10 +93,14 @@
   transition: background-color 200ms ease;
 }
 
+/* Yalnız yatay dolgu (padding-inline): dikey dolguyu satırın kendi sınıfı verir (.setting, .usage, .connection,
+   notifications.module.css .pref/.help/.placeholder, ya da Tailwind py-*). "padding: 0 16px" kısaltması o sınıflarla
+   eşit özgüllükteydi; stil sayfalarının yüklenme sırasına göre dikey dolguyu sıfırlıyordu (bildirim ve bellek anahtar
+   satırları kart kenarına yapışıyordu). Burada dikey dolgu yazılmaz, sıradan bağımsızdır. */
 .item {
   box-sizing: border-box;
   min-width: 0;
-  padding: 0 16px;
+  padding-inline: 16px;
 }
 
 :is(.row, .item) + :is(.row, .item) {
@@ -276,12 +280,13 @@
   justify-self: start;
 }
 
-/* Birincil düğme ve (yalnız "yeniden bağlanmalı" durumunda) yanındaki ikincil metin düğme; sığmazsa alta iner. */
+/* Birincil düğme ve yanındaki ikincil metin düğme ("Kaldır", "Bağlantıyı kaldır"); sığmazsa alta iner. Aralık
+   yanlış düğmeye dokunmayı önleyecek kadar (yatay 12, alt satıra inince 8 px). */
 .connectionActions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
+  gap: 8px 12px;
 }
 
 @media (min-width: 640px) {
@@ -310,11 +315,23 @@
   padding-bottom: 4px;
 }
 
-/* Takvim bağlantısı okunamadı (kompakt ErrorNotice satırı). Dikey dolgu burada verilir: .item'ın "padding: 0 16px"
-   kısaltması aynı öğedeki Tailwind py-* sınıfını eziyordu ve not kartın üst/alt kenarına yapışıyordu. */
+/* Bağlantı satırı okunamadı (kompakt ErrorNotice satırı, yüzeysiz): dikey dolgu (.item yalnız yatay verir). */
 .connectionError {
   padding-top: 12px;
   padding-bottom: 12px;
+}
+
+/* Ayar kartındaki kompakt okuma hatası (ErrorNotice compact, yüzeysiz: ikon, metin, "Tekrar dene"). <640 düğme metnin
+   altına iner ve metinle aynı hizadan başlar (bağlantı satırlarıyla aynı kalıp); başlık dar sütunda 2-3 satıra bölünmez.
+   ≥640 tek satır. Seçiciler (0,1,1) ErrorNotice'in Tailwind sınıflarından özgül: stil sırasına bağlı değil. */
+@media (max-width: 639px) {
+  .inlineError > div {
+    flex: 1 1 calc(100% - 44px);
+  }
+
+  .inlineError > button {
+    margin-left: 44px;
+  }
 }
 
 .connection + .connectionNote {
@@ -371,8 +388,31 @@
   list-style: none;
 }
 
+/* Şehir panelinde kaynaklar iki satır ("Yer adları …", "Tahminler …"). Satırlar arası 12 px; bağlantıların vuruş alanı
+   dışa doğru 14 px büyür, iki satırın arasında ise ortada (6 px) biter: alanlar üst üste binmez (her biri ≈35 px). */
+.sourcesStack {
+  margin-top: 4px;
+}
+
+.sourcesStack > .sources {
+  margin: 0;
+}
+
+.sourcesStack > .sources + .sources {
+  margin-top: 12px;
+}
+
+.sourcesStack > .sources:first-child .sourceLink::after {
+  inset: -14px -4px -6px;
+}
+
+.sourcesStack > .sources:last-child .sourceLink::after {
+  inset: -6px -4px -14px;
+}
+
 .placeList + .sources,
-.placeList ~ .sources {
+.placeList ~ .sources,
+.placeList ~ .sourcesStack {
   margin-top: 14px;
 }
 
@@ -624,7 +664,8 @@
   user-select: all;
 }
 
-/* Anahtar satırı: ad + ön ek/zaman, sağda "İptal et"; onay satırın altına tam genişlikte açılır. */
+/* Anahtar satırı: ad + ön ek/zaman, sağda "İptal et"; onay satırın altına tam genişlikte açılır. İnce çizgi yalnız art
+   arda gelen iki satırın arasındadır (takvim adresinin tek satırında bölüm başlığının altında çizgi kalmaz). */
 .apiKey {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -632,11 +673,11 @@
   column-gap: 8px;
   min-height: 56px;
   padding: 8px 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid transparent;
 }
 
-.apiKey:first-child {
-  border-top-color: transparent;
+.apiKey + .apiKey {
+  border-top-color: var(--line);
 }
 
 .apiKeyName {
@@ -742,24 +783,33 @@
   color: var(--ink);
 }
 
-/* Etiket + kod + Kopyala: dar ekranda kod etiketin altına iner, Kopyala sağda kalır. */
+/* Etiket + Kopyala bir satırda, kod altında tam genişlikte: adres telefonda tek satıra sığar; sığmazsa "/" sonrasından
+   kırılır (ExampleRow <wbr> koyar), kelime ortasından bölünmez. */
 .apiExampleRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label copy"
+    "code code";
   align-items: center;
   column-gap: 8px;
-  padding-top: 4px;
+  padding-top: 2px;
 }
 
 .apiExampleLabel {
-  grid-column: 1 / -1;
+  grid-area: label;
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
   color: var(--ink2);
 }
 
+.apiExampleRow > button {
+  grid-area: copy;
+}
+
 .apiExampleRow > .apiInlineCode {
+  grid-area: code;
   justify-self: start;
   max-width: 100%;
 }

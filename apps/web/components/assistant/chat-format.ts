@@ -94,6 +94,131 @@ export function formatThreadTime(value: string) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Lumi cevabının sade biçimi. Model düz metin yazar ama zaman zaman Markdown işaretleri kullanır; tam bir Markdown
+// işleyicisi yerine sohbet balonunda okunur birkaç kalıp: madde ve numaralı satır (asılı girintiyle), başlık (kalın),
+// tablo (satırlar "·" ile; ayraç satırı düşer), kod çiti (işaretsiz blok), satır içi `kod` ve **kalın**. Bağlantı
+// üretilmez (adres düz metin kalır). Kopyala ham metni kopyalar.
+
+export type MessageBlock =
+  | { kind: "text"; text: string }
+  | { kind: "gap" }
+  | { kind: "heading"; text: string }
+  | { kind: "item"; marker: string; ordered: boolean; text: string }
+  | { kind: "row"; cells: string[]; header: boolean }
+  | { kind: "code"; lines: string[] };
+
+export type InlineSegment = { kind: "text" | "bold" | "code"; text: string };
+
+const FENCE_LINE = /^\s*```/;
+const BULLET_LINE = /^\s*[-*•]\s+(.*)$/;
+const ORDERED_LINE = /^\s*(\d{1,3})[.)]\s+(.*)$/;
+const HEADING_LINE = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/;
+const RULE_LINE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
+const TABLE_ROW_LINE = /^\s*\|(.*)\|\s*$/;
+const TABLE_DIVIDER_LINE = /^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*(?::?-{2,}:?\s*)?\|?\s*$/;
+
+/** Cevabı satır bloklarına ayırır. Kapanmamış kod çiti (akış sürerken) o ana kadarki satırlarla blok olur. */
+export function parseMessageBlocks(content: string): MessageBlock[] {
+  const blocks: MessageBlock[] = [];
+  let code: string[] | null = null;
+
+  for (const line of content.split("\n")) {
+    if (FENCE_LINE.test(line)) {
+      if (code) {
+        blocks.push({ kind: "code", lines: code });
+        code = null;
+      } else {
+        code = [];
+      }
+      continue;
+    }
+    if (code) {
+      code.push(line);
+      continue;
+    }
+    if (!line.trim() || RULE_LINE.test(line)) {
+      blocks.push({ kind: "gap" });
+      continue;
+    }
+    if (line.includes("|") && TABLE_DIVIDER_LINE.test(line)) {
+      const previous = blocks.at(-1);
+      if (previous?.kind === "row") previous.header = true;
+      continue;
+    }
+    const row = TABLE_ROW_LINE.exec(line);
+    if (row) {
+      blocks.push({ kind: "row", cells: row[1].split("|").map((cell) => cell.trim()), header: false });
+      continue;
+    }
+    const heading = HEADING_LINE.exec(line);
+    if (heading) {
+      blocks.push({ kind: "heading", text: heading[1] });
+      continue;
+    }
+    const ordered = ORDERED_LINE.exec(line);
+    if (ordered) {
+      blocks.push({ kind: "item", marker: `${ordered[1]}.`, ordered: true, text: ordered[2] });
+      continue;
+    }
+    const bullet = BULLET_LINE.exec(line);
+    if (bullet) {
+      blocks.push({ kind: "item", marker: "•", ordered: false, text: bullet[1] });
+      continue;
+    }
+    blocks.push({ kind: "text", text: line });
+  }
+  if (code) blocks.push({ kind: "code", lines: code });
+
+  // Baştaki/sondaki boş satırlar düşer, art arda boş satırlar tek boşluğa iner.
+  const result: MessageBlock[] = [];
+  for (const block of blocks) {
+    if (block.kind === "gap" && (!result.length || result.at(-1)?.kind === "gap")) continue;
+    result.push(block);
+  }
+  if (result.at(-1)?.kind === "gap") result.pop();
+  return result;
+}
+
+/**
+ * Satır içi biçim: **kalın** ve `kod`. Kapanmamış ** satır sonuna kadar kalındır (akarken yanıp sönmesin); kapanmamış
+ * ` düz metin kalır.
+ */
+export function parseInline(text: string): InlineSegment[] {
+  const segments: InlineSegment[] = [];
+  let cursor = 0;
+
+  while (cursor < text.length) {
+    const bold = text.indexOf("**", cursor);
+    const tick = text.indexOf("`", cursor);
+    const starts = [bold, tick].filter((index) => index !== -1);
+    if (!starts.length) {
+      segments.push({ kind: "text", text: text.slice(cursor) });
+      break;
+    }
+    const start = Math.min(...starts);
+    if (start > cursor) segments.push({ kind: "text", text: text.slice(cursor, start) });
+
+    if (start === tick) {
+      const end = text.indexOf("`", start + 1);
+      if (end === -1) {
+        segments.push({ kind: "text", text: text.slice(start) });
+        break;
+      }
+      if (end > start + 1) segments.push({ kind: "code", text: text.slice(start + 1, end) });
+      cursor = end + 1;
+      continue;
+    }
+
+    const end = text.indexOf("**", start + 2);
+    const inner = end === -1 ? text.slice(start + 2) : text.slice(start + 2, end);
+    if (inner) segments.push({ kind: "bold", text: inner });
+    cursor = end === -1 ? text.length : end + 2;
+  }
+
+  return segments;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Günlük AI hakkı göstergesi (sohbet ve beslenme ayrıştırması aynı kotayı kullanır).
 
 export type UsageLevel = "calm" | "low" | "out";

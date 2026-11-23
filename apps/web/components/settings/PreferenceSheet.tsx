@@ -124,6 +124,8 @@ export function PreferenceSheet({
   onClose: () => void;
 }) {
   const def = preferenceDef(prefKey);
+  // Açıklamalı seçenekler (ton, planlama) ≥1024'te iki kolonda 520 px'e sıkışmasın: geniş diyalog (640 px).
+  const described = CHOICES[prefKey].options.some((option) => Boolean(option.description));
   // Her açılış kayıtlı değerle başlar: kapanış animasyonu (≈600 ms) sürerken yeniden açılsa da vazgeçilen seçim kalmaz.
   // Kapanışta anahtar değişmez; panel son içeriğiyle kapanır.
   const session = useOpenSession(open);
@@ -131,6 +133,7 @@ export function PreferenceSheet({
     <Sheet
       open={open}
       onClose={onClose}
+      size={described ? "lg" : "md"}
       title={
         <>
           <span className="lg:hidden">{CHOICES[prefKey].question}</span>

@@ -55,7 +55,7 @@ export function MissedTasksSheet({ open, tasks, onClose, onOpenTask, onPostponeA
                   style={{ background: hex }}
                 />
                 <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                  <span className="truncate text-lm-body font-semibold">{task.title}</span>
+                  <span className="line-clamp-2 break-words text-lm-body font-semibold">{task.title}</span>
                   <span className="lm-mut flex min-w-0 items-center gap-[4px] text-lm-footnote font-medium">
                     <RecurrenceMark task={task} size={13} />
                     <span className="truncate">

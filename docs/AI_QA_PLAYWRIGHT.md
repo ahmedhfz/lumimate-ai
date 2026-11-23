@@ -1,6 +1,6 @@
 # AI QA Playwright
 
-Son güncelleme: 2026-11-18
+Son güncelleme: 2026-11-20
 
 Bu dosya AI chat, bellek, asistan eylemleri, auth guard ve observability E2E kapsamını ve asistanın elle doğrulama listesini özetler.
 
@@ -108,6 +108,65 @@ Doğrulanan davranış:
 - Smoke sırasında oluşan geçici memory-command chat mesajları test sonrası temizlendi.
 
 Bu smoke varsayılan E2E paketine eklenmez; ekstra LLM maliyeti doğurur.
+
+## Canlı Oturumla UI Denetimi (gerçek veri, yazmasız)
+
+Kod: `apps/web/tests/live/`. Gerçek hesabın verisiyle ekran denetimi için bir kez giriş yapılır, oturum repo dışında
+(`~/.lumimate-oturum/`, `LIVE_SESSION_DIR` ile değişir) saklanır; içeriği loglanmaz, commit edilmez.
+
+```powershell
+npm.cmd run session:login             # başlıklı Chrome açılır; e-posta ya da Google ile giriş yapınca kaydedip kapanır
+npm.cmd run session:login -- --plain  # Google otomasyonlu tarayıcıyı reddederse: otomasyonsuz Chrome, girişten sonra pencereyi kapat
+npm.cmd run session:refresh           # taramadan önce, tek süreçte: oturumu geçerli kılar, yeni token'ları geri yazar
+npm.cmd run session:smoke             # Bugün giriş ekranına düşmeden açılıyor ve görev okuması token'la geçiyor mu
+npm.cmd run test:live                 # apps/web/tests/live/**/*.spec.ts (global setup yenilemeyi kendisi yapar)
+```
+
+- Oturum ölürse (ör. çıkış yapıldı, token iptal edildi) yenileme ve smoke "Yeniden giriş gerekli: npm run session:login" der.
+- Refresh token yalnız `session.json`'da ve yenileme adımında kullanılır. Tarayıcı context'lerine giden çerezlerde
+  refresh token geçersiz bir yer tutucudur ve `**/auth/v1/token` engellenir: paralel context'ler (ya da süresi dolunca
+  sunucu proxy'si) oturum ailesini döndüremez, Supabase'in refresh token reuse tespitine takılmaz. Yenileme dosya
+  kilidiyle tek yazıcılıdır; her test context'i açılırken access token'ın en az 15 dk (`LIVE_SESSION_MIN_MINUTES`)
+  kalması sağlanır, bu yüzden 1 saati aşan taramalar da sürer.
+- Spec'ler `test`/`expect`'i `apps/web/tests/live/fixtures.ts`'ten alır: `tests/live/` kökünden `./fixtures.ts`,
+  `tests/live/audit/<alan>/` altından `../../fixtures.ts` (diğer modüller de aynı: `../../write-shield.ts`,
+  `../../session-store.ts`, `../../paths.ts`).
+  Her context'te yazma kalkanı vardır: yazma RPC'leri, tablo yazmaları, auth değişiklikleri (çıkış dahil), uygulamanın
+  `/api/**` yazmaları ve model uçları (`/api/ai/**`, `/api/nutrition/**`), Sentry/Vercel analitiği sahte cevapla
+  yutulur. Okuma RPC'leri (`get_`/`list_`, `calendar_feed_events`) ve salt-okunur POST'lar (Google Takvim
+  etkinlik/takvim listesi) geçer. Sunucunun kendi yazmaları (dashboard açılışındaki idempotent `bootstrap_user`)
+  engellenemez.
+- Kalkan logu koşu başınadır: `test-results/live/write-shield-<koşu>.jsonl` (koşu kimliği global setup'ta üretilir,
+  yolu koşu başında yazdırılır). Log hiç silinmez, paralel koşular birbirini ezmez; eski dosyalar elle temizlenir.
+  `WRITE_SHIELD_LOG=<yol>` verilirse o dosyaya eklenir. Global setup'sız kullanımda (responsive matris)
+  `test-results/live/write-shield.jsonl`.
+- Engellenen yazma RPC'si istemcinin beklediği sahte sonucu alır (bilinmeyen RPC `null`): sil/geri al görev kimliğini
+  (`archive_task_with_progress`, `restore_task_with_progress`), görev ekleme yeni kimliği, tekrarlı ekleme ilk örneğin
+  satırını, beslenme yazmaları (`upsert_food`, `save_recipe`, `save_saved_meal`, `add_water_log*`, `add_meal_entries`)
+  istekten kurulan satırı döner; liste `write-shield.ts` içindeki `DEFAULT_RPC_RESULTS`'tır. Spec kendi sonucunu
+  `test.use({ liveShield: { rpcResults } })` ya da `newLiveContext(browser, { shield: { rpcResults } })` ile verir:
+  düz değer ya da istek argümanlarıyla çağrılan `(args) => sonuç`.
+- Kendi context'ini açan spec: oturumlu için `newLiveContext(browser, opts)`, oturumsuz sayfa (ör. `/login`) için
+  `newAnonContext(browser, opts)` (boş storageState, yazma kalkanı yine açık). Bu `test` içinde düz
+  `browser.newContext()` canlı oturumu sessizce devralır ve kalkan kurmaz; kullanma.
+- Hazırlık sinyali olarak `networkidle` kullanma: bu hedefte hiç oluşmaz (açık kalan bağlantılar), bekleme hep zaman
+  aşımına kadar sürer. Somut sinyal bekle: İlerleme'de `main[aria-busy="false"]`, Plan'da yükleme bitince `main`'den
+  kalkan `aria-busy`, belirli bir cevap (smoke `page.waitForResponse(…/rpc/list_tasks_in_date_range)` bekler) ya da
+  beklenen öğenin görünmesi.
+- Zaman aşımları: `actionTimeout` 15 sn, `navigationTimeout` 30 sn (`LIVE_ACTION_TIMEOUT_MS`,
+  `LIVE_NAVIGATION_TIMEOUT_MS`; spec `test.use({ actionTimeout })` ile değiştirebilir). `newLiveContext`/`newAnonContext`
+  context'leri de bunları alır; bulunamayan seçici testi dakikalarca asmaz.
+- Gizli veri: trace varsayılan kapalıdır. `LIVE_TRACE=retain-on-failure` (ya da başka bir Playwright trace modu) yalnız
+  hata ayıklarken ve dar bir test için aç: trace istek başlıklarını (access token, apikey) ve sayfa verisini saklar;
+  işin bitince `test-results/live/artifacts`'ı sil, paylaşma. `route.fetch()` ağ hatasında Playwright başlıkları hata
+  mesajına yazar; kalkan, gördüğü ilk istekten sonra worker'daki tüm `route.fetch` hatalarında başlık/token
+  değerlerini gizler (konsol ve `error-context.md` temiz kalır). Açık koruma için `safeRouteFetch(route, opts)`
+  (`fixtures.ts`). Korunmayanlar: `page.request`/`context.request` hataları, kalkan henüz hiç istek görmeden yapılan
+  ilk `route.fetch`, açılmış trace ve HTML/JSON reporter'ın adım hataları (yapılandırma `list` kullanır).
+- Yerel hedef: `LIVE_BASE_URL=http://localhost:3001` (aynı oturum, çerez `localhost` için yeniden kurulur; yerel uygulama
+  aynı Supabase projesine bağlı olmalı). Responsive matris: `RESPONSIVE_E2E=1 RESPONSIVE_LIVE_SESSION=1` (hedef
+  `E2E_BASE_URL`). Başka araçlar için refresh token'sız storageState: `~/.lumimate-oturum/storage-state.live.json`
+  ve `storage-state.local.json` (yenileme adımı günceller).
 
 ## Garanti Etmez
 

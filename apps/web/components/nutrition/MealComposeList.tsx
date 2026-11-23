@@ -22,8 +22,8 @@ import styles from "./nutrition.module.css";
 // Öğün taslağının sade satırları (canvas "T"): ince çizgiyle ayrılmış ad, gram kutusu, kcal, çıkar. Mükerrer ya da
 // geçersiz kalemin satırı yumuşak uyarı zeminiyle ayrılır. Ad yalnız birden fazla eşleşmesi olan
 // kalemde dokunulabilir ("Bunu mu demek istedin?"). Kaynak adı, porsiyon önerisi ve açıklama gösterilmez; yalnız
-// tahmini gram ya da değer "tahmini", çiğ ağırlık "çiğ" diye işaretlenir. Dar listede (320 px altı) ad tam genişlikte
-// üstte, gram ve kcal altta durur (ad harf harf kırılmasın).
+// tahmini gram ya da değer "tahmini", çiğ ağırlık "çiğ" diye işaretlenir. Telefon genişliğinde (liste 400 px'ten dar) ad
+// tam satırda üstte, porsiyon notu, gram ve kcal altta durur (ad dar sütuna sıkışıp kesilmesin).
 
 type MealComposeListProps = {
   items: ComposeItem[];
@@ -166,28 +166,32 @@ export function MealComposeList({
               style={{ animationDelay: `${Math.min(index, 6) * 60}ms` }}
             >
               <div className={cn("min-w-0", styles.composeMain)}>
-                {hasAlternatives ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAltItem(item);
-                      setAltOpen(true);
-                    }}
-                    aria-label={`${item.name}. Başka bir eşleşme seç`}
-                    className="flex max-w-full items-center gap-1 text-left text-lm-body font-medium text-lm-ink"
-                  >
-                    <span className="line-clamp-3 [overflow-wrap:anywhere]">
+                <div className={styles.composeName}>
+                  {hasAlternatives ? (
+                    // Tek satırlık ad 21 px: dikey 12 px dolgu + negatif kenar boşluğu dokunma alanını 45 px yapar, satır
+                    // yüksekliği değişmez (konumlandırılmamış kalır: alttaki gram kutusunun dokunuşunu çalmaz).
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAltItem(item);
+                        setAltOpen(true);
+                      }}
+                      aria-label={`${item.name}. Başka bir eşleşme seç`}
+                      className="-my-3 flex max-w-full items-center gap-1 py-3 text-left text-lm-body font-medium text-lm-ink"
+                    >
+                      <span className="line-clamp-3 min-w-0 [overflow-wrap:anywhere]">
+                        <FoodName name={item.name} />
+                      </span>
+                      <SolarIcon name="alt-arrow-down" size={14} className="flex-none text-lm-ink2" />
+                    </button>
+                  ) : (
+                    <p className="line-clamp-3 text-lm-body font-medium [overflow-wrap:anywhere]">
                       <FoodName name={item.name} />
-                    </span>
-                    <SolarIcon name="alt-arrow-down" size={14} className="flex-none text-lm-ink2" />
-                  </button>
-                ) : (
-                  <p className="line-clamp-3 text-lm-body font-medium [overflow-wrap:anywhere]">
-                    <FoodName name={item.name} />
-                  </p>
-                )}
+                    </p>
+                  )}
+                </div>
                 {sub ? (
-                  <p className={`mt-[2px] text-lm-caption font-medium ${estimated ? "text-lm-warn-text" : "text-lm-ink2"}`}>{sub}</p>
+                  <p className={cn("text-lm-caption font-medium", estimated ? "text-lm-warn-text" : "text-lm-ink2", styles.composeSub)}>{sub}</p>
                 ) : null}
               </div>
               {portion && onPortionText ? (

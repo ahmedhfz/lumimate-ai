@@ -171,7 +171,7 @@ export function CalendarConnection({ calendar }: { calendar: CalendarConnectionA
               title="Takvim bağlantısı yüklenemedi."
               onRetry={retry}
               retrying={retrying}
-              className={cn(styles.item, styles.connectionError)}
+              className={cn(styles.item, styles.connectionError, styles.inlineError)}
             />
           ) : status === "ready" && connection ? (
             <>

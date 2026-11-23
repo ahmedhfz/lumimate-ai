@@ -1,0 +1,55 @@
+/* 404 (app/not-found.tsx): uygulama zemini üstünde ortalı sakin blok; çevrimdışı sayfasıyla aynı düzen (görsel, 24/600
+   başlık, 15 px tek cümle, birincil düğme). Telefon önce: 16 px yan boşluk, metin en fazla 360 px. */
+
+.root {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+
+.main {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) 16px calc(40px + env(safe-area-inset-bottom, 0px));
+  text-align: center;
+  font-feature-settings: "cv11" 1;
+}
+
+/* Kayıp yol: yumuşak mor daire içinde rota ikonu (süs). */
+.mark {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  background: var(--pri-soft);
+  color: var(--pri-text);
+}
+
+.title {
+  margin: 20px 0 0;
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.text {
+  max-width: 360px;
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--ink2);
+}
+
+.action {
+  margin-top: 24px;
+  min-width: 200px;
+}

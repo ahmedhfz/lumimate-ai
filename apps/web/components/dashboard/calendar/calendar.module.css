@@ -50,15 +50,24 @@
   border-radius: 10px;
 }
 
-/* Saat sütunu ajandadaki görev satırıyla aynı genişlikte (satırlar saat sırasıyla karışık dizilir). */
+/* Saat sütunu yalnız geniş ajanda kartında (Plan ajandası kapsayıcı sorgusu, plan.module.css .agendaList): dar kartta
+   görev satırı gibi saat yalnız alt satırda yazar, başlıklar aynı hizadan başlar. Geniş kartta sütun görev satırının
+   saat + renk noktası genişliğindedir (44 + 12 + 8): başlıklar yine aynı hizada (nokta yok, renk taşımaz). */
 .time {
+  display: none;
   flex: none;
-  width: 44px;
+  width: 64px;
   font-size: 13px;
   line-height: 18px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--ink2);
+}
+
+@container (min-width: 480px) {
+  .time {
+    display: block;
+  }
 }
 
 .body {
@@ -80,7 +89,7 @@
 .meta {
   display: flex;
   min-width: 0;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
   font-size: 13px;
   line-height: 18px;
@@ -88,11 +97,21 @@
   color: var(--ink2);
 }
 
+/* Tekrar işareti ilk satırın ortasında. */
+.meta > svg {
+  margin-top: 2.5px;
+}
+
+/* Alt satır iki satıra kadar iner: tüm gün etkinliğinde aralık + takvim adı ("Tüm gün · 20 – 24 Kasım · Aile ve
+   arkadaşlar ortak takvimi") tek satırda takvim adını yutuyordu. */
 .metaText {
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 /* Davete yanıt verilmemiş ya da "belki": başlık soluk. */
@@ -171,18 +190,20 @@
   }
 }
 
-/* Gün düğmesindeki etkinlik işareti (hafta şişeleri ve telefondaki ay ızgarası): rakam kutusunun iç sağ üst köşesinde
-   küçük mürekkep halkası (kutunun içinde: komşu satırın gününe ait sanılmasın). Renk taşımaz; anlamı düğmenin
-   erişilebilir adındadır (", 2 takvim etkinliği"). Bugün (lila) ve seçili (dolu mürekkep) kutuda da görünür. */
+/* Gün düğmesindeki etkinlik işareti (hafta şişeleri ve telefondaki ay ızgarası): rakam kutusunun içinde, rakamın
+   altında ortalı küçük nokta (takvim uygulamalarındaki "etkinlik var" noktası; kutunun içinde: komşu satırın gününe ait
+   sanılmasın). Sağ üst köşedeki halka rakamın yanında derece işareti gibi okunuyordu ("18°"). Renk taşımaz: rakamın
+   rengini alır (bugün mor, seçili kutuda açık); anlamı düğmenin erişilebilir adındadır (", 2 takvim etkinliği"). */
 .dayMark {
   position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 7px;
-  height: 7px;
-  border: 1.5px solid var(--ink2);
+  bottom: 3px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
   border-radius: 999px;
-  background: var(--bg1);
+  background: currentColor;
+  opacity: 0.72;
   pointer-events: none;
 }
 

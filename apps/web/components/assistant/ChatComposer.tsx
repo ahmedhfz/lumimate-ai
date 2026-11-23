@@ -25,8 +25,11 @@ const COUNTER_FROM = CHAT_MESSAGE_MAX_LENGTH - 200;
 // Yazma alanı satır yüksekliği ve en fazla satır: alan 1 satırdan 5 satıra kadar büyür, sonra içinde kayar.
 const LINE_HEIGHT = 22;
 const MAX_LINES = 5;
-// Tek satırda alan 56 px hap: (56 - 22) / 2 dikey dolgu.
-const FIELD_PADDING_Y = 17;
+// Tek satırda hap 56 px: (56 - 22) / 2 = 17 px dikey pay, 8'i alanın dışında (margin), 9'u içinde (padding). Kayan
+// alanın kenarı böylece hapın kenarından içeride kalır ve iç dolgu solar (CSS maskesi): 5 satırı aşan metinde üstteki
+// satır hapın kenarına yapışık yarım kesik durmaz.
+const FIELD_MARGIN_Y = 8;
+const FIELD_PADDING_Y = 9;
 // Alanın en az (1 satır) ve en çok (5 satır) yüksekliği alanın style'ına gider; yedek ölçüm de bu sınırlara uyar.
 const FIELD_MIN_HEIGHT = LINE_HEIGHT + FIELD_PADDING_Y * 2;
 const FIELD_MAX_HEIGHT = LINE_HEIGHT * MAX_LINES + FIELD_PADDING_Y * 2;
@@ -164,13 +167,28 @@ export function ChatComposer({
         "focus-within:border-[var(--pri)] focus-within:shadow-[0_0_0_3px_rgba(109,74,255,0.18)]",
       )}
     >
+      {showCounter ? (
+        // Sayaç hapın üst kenarının üstünde, solda küçük bir hap: metin sütununu daraltmaz (360'ta satırı ~15 karaktere
+        // indiriyordu). Sağ üstte ≥1024'te günlük hak satırı durur.
+        <span
+          id={counterId}
+          className="lm-mut absolute bottom-[calc(100%+6px)] left-[12px] rounded-full border border-[var(--glass-border)] bg-[var(--bg1)] px-[8px] py-[2px] text-lm-caption font-medium tabular-nums"
+        >
+          <span aria-hidden="true">
+            {value.length}/{CHAT_MESSAGE_MAX_LENGTH}
+          </span>
+          <span className="sr-only">
+            {CHAT_MESSAGE_MAX_LENGTH} karakterden {value.length} karakter kullanıldı
+          </span>
+        </span>
+      ) : null}
       {voiceError ? (
         <p
           id={voiceErrorId}
           role="alert"
           className={cn(
             styles.errorNote,
-            "absolute bottom-[calc(100%+8px)] left-[8px] right-[8px] m-0 rounded-[14px] px-[12px] py-[8px] text-lm-footnote font-medium shadow-glass",
+            "absolute bottom-[calc(100%+8px)] left-[8px] right-[8px] z-[1] m-0 rounded-[14px] px-[12px] py-[8px] text-lm-footnote font-medium shadow-glass",
           )}
         >
           {voiceError}
@@ -189,10 +207,16 @@ export function ChatComposer({
         // h-auto: sabit yükseklik field-sizing'i ezer. Genişlik flex-1'den gelir (içerikle oynamaz); form items-end
         // olduğu için alan dikeyde gerilmez, yüksekliği içeriği belirler. 5 satırı aşınca alanın içinde kayar.
         className={cn(
-          "lm-in h-auto min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-[17px] leading-[22px] [field-sizing:content] [overflow-wrap:anywhere] [scrollbar-width:thin] focus-visible:outline-none",
+          styles.composerField,
+          "lm-in h-auto min-w-0 flex-1 resize-none overflow-y-auto bg-transparent leading-[22px] [field-sizing:content] [overflow-wrap:anywhere] [scrollbar-width:thin] focus-visible:outline-none",
           listening && "caret-transparent",
         )}
-        style={{ minBlockSize: FIELD_MIN_HEIGHT, maxBlockSize: FIELD_MAX_HEIGHT }}
+        style={{
+          minBlockSize: FIELD_MIN_HEIGHT,
+          maxBlockSize: FIELD_MAX_HEIGHT,
+          marginBlock: FIELD_MARGIN_Y,
+          paddingBlock: FIELD_PADDING_Y,
+        }}
         placeholder={listening ? "Dinliyorum…" : "Bugün ne yapayım?"}
         value={value}
         readOnly={listening}
@@ -203,16 +227,6 @@ export function ChatComposer({
         autoComplete="off"
         enterKeyHint="send"
       />
-      {showCounter ? (
-        <span id={counterId} className="lm-mut mb-[18px] flex-none text-lm-caption font-medium tabular-nums">
-          <span aria-hidden="true">
-            {value.length}/{CHAT_MESSAGE_MAX_LENGTH}
-          </span>
-          <span className="sr-only">
-            {CHAT_MESSAGE_MAX_LENGTH} karakterden {value.length} karakter kullanıldı
-          </span>
-        </span>
-      ) : null}
       {voiceAvailable ? (
         <button
           type="button"

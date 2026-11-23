@@ -261,6 +261,8 @@ export function ShellLayout({ children }: { children: ReactNode }) {
               <div className={styles.mobileOnly}>
                 <span aria-hidden="true" className={styles.fadeTop} />
                 <MobileTopBar pathname={pathname} addAction={addAction} />
+                {/* Çevrimdışı şeridi, telefon: barın hemen altında sabit; yüksekliği kabuğun üst payına girer. */}
+                <OfflineStrip placement="chrome" />
               </div>
             )}
             <div className={styles.frame}>
@@ -272,8 +274,8 @@ export function ShellLayout({ children }: { children: ReactNode }) {
               />
               <div className={styles.content}>
                 <div className={styles.page}>
-                  {/* Çevrimdışı şeridi (components/offline): yalnız söylenecek bir şey varken görünür. */}
-                  <OfflineStrip />
+                  {/* Çevrimdışı şeridi, web (≥1024): içeriğin başında yapışkan. Yalnız söylenecek bir şey varken görünür. */}
+                  <OfflineStrip placement="page" />
                   {children}
                 </div>
               </div>

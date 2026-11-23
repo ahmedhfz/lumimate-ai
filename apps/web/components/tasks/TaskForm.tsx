@@ -41,6 +41,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { RecurrenceFields } from "./RecurrenceFields";
+import styles from "./task-form.module.css";
 import {
   appliedTokens,
   createFormState,
@@ -82,6 +83,9 @@ const timePresets = [
 
 type DateMode = "today" | "tomorrow" | "pick";
 
+/** Görev adı alanının öğesi (eklemede input, düzenlemede textarea). */
+export type TitleFieldElement = HTMLInputElement | HTMLTextAreaElement;
+
 export type TaskFormBodyProps = {
   /**
    * create: yeni görev (tekrar seçilebilir). edit: var olan görev (tekrarlı örnekte yalnız bu görev).
@@ -93,7 +97,8 @@ export type TaskFormBodyProps = {
   /** Hata durumunda fırlatmalı; mesajı form gösterir. */
   onSubmit: (values: TaskFormValues) => void | Promise<void>;
   onCancel: () => void;
-  titleInputRef?: Ref<HTMLInputElement>;
+  /** Ad alanı: eklemede tek satır input, düzenlemede (uzun ad görünsün diye) 1–3 satıra büyüyen textarea. */
+  titleInputRef?: Ref<TitleFieldElement>;
   /** Formun üstündeki kısa not (ör. tekrarlı görevde "yalnız bu görev"). */
   notice?: string;
   /** Kural düzenlemede: varsayılanların günü (açılan örnek) ve bitişin en erken günü. */
@@ -404,7 +409,7 @@ export function TaskFormBody({
     ) : null;
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="flex flex-col lg:mt-[2px]">
+    <form onSubmit={handleSubmit} noValidate className={cn("flex flex-col lg:mt-[2px]", styles.form)}>
       {notice ? (
         <p className="glass-tint mb-[10px] flex items-start gap-2 rounded-[14px] px-3 py-[10px] text-lm-footnote font-medium text-lm-ink2">
           <SolarIcon name="repeat" size={16} className="mt-[1px] text-lm-pri-text" />
@@ -414,13 +419,15 @@ export function TaskFormBody({
       <TitleField
         value={values.title}
         tokens={tokens}
+        multiline={!quick}
         inputRef={titleInputRef}
         enterKeyHint={quick ? "go" : "done"}
         onChange={handleTitle}
       />
 
       {quick ? (
-        <div className="mt-[10px] flex flex-wrap items-center gap-2">
+        // 6 px aralık ve "Ayrıntılar"ın sağ payı panel dolgusuna taşar: 360 px'te iki özet çipi ve "Ayrıntılar" tek satırda.
+        <div className="mt-[10px] flex flex-wrap items-center gap-[6px]">
           {form.date || !detailsOpen ? (
             <SummaryChip
               icon="calendar"
@@ -456,7 +463,7 @@ export function TaskFormBody({
             aria-expanded={detailsOpen}
             aria-controls={ids.details}
             onClick={() => setDetailsOpen((open) => !open)}
-            className="lm-link lm-hv ml-auto gap-1 rounded-[14px] px-2"
+            className="lm-link lm-hv -mr-[6px] ml-auto gap-1 rounded-[14px] px-2"
           >
             Ayrıntılar
             <SolarIcon
@@ -473,10 +480,16 @@ export function TaskFormBody({
           <label className="glass-tint lm-field mt-2 h-auto min-h-[52px] items-start rounded-[16px] lg:min-h-[54px] lg:pr-4">
             <span className="sr-only">Açıklama</span>
             <SolarIcon name="document-text" size={18} className="mt-[16px] lg:hidden" />
+            {/* En çok yükseklik satırın katı (2 × dolgu + 5 satır; `lh`: panelde dokunmatikte 24, masaüstünde 22 px) ve
+                alt dolgu solar: içi kayarken yarım satır görünmez. */}
             <textarea
               ref={descriptionRef}
               rows={1}
-              className="lm-in h-auto max-h-[152px] min-h-[50px] resize-none py-[13px] text-lm-input [field-sizing:content] lg:min-h-[72px] lg:py-3"
+              className={cn(
+                "lm-in h-auto min-h-[50px] resize-none py-[13px] text-lm-input [field-sizing:content] lg:min-h-[72px] lg:py-3",
+                styles.descriptionMax,
+                styles.fadeEnd,
+              )}
               placeholder="Açıklama (opsiyonel)"
               value={values.description}
               onChange={(event) => update("description", event.target.value)}
@@ -493,7 +506,7 @@ export function TaskFormBody({
                 ref={dateGroupRef}
                 role="group"
                 aria-labelledby={ids.date}
-                className="mt-2 grid grid-cols-3 gap-2 lg:gap-[6px]"
+                className="mt-2 grid grid-cols-3 gap-2"
               >
                 <Chip
                   selected={dateMode === "today"}
@@ -548,7 +561,7 @@ export function TaskFormBody({
                 onPick={(time) => pickTime("endTime", time)}
               />
             </div>
-            <div className="grid grid-cols-3 gap-2 lg:gap-[6px]">
+            <div className="grid grid-cols-3 gap-2">
               {timePresets.map((preset) => (
                 <Chip
                   key={preset.time}
@@ -578,7 +591,7 @@ export function TaskFormBody({
                 role="group"
                 aria-labelledby={ids.reminder}
                 aria-describedby={ids.reminderHint}
-                className="mt-2 grid grid-cols-3 gap-2 lg:gap-[6px]"
+                className="mt-2 grid grid-cols-3 gap-2"
               >
                 {TASK_LEAD_OPTIONS.map((lead) => (
                   <Chip
@@ -625,7 +638,7 @@ export function TaskFormBody({
           <p id={ids.priority} className="lm-cap mt-[14px] lg:mt-4">
             Öncelik
           </p>
-          <div role="group" aria-labelledby={ids.priority} className="mt-2 grid grid-cols-4 gap-[6px]">
+          <div role="group" aria-labelledby={ids.priority} className="mt-2 grid grid-cols-4 gap-2">
             {priorityOptions.map((priority) => (
               <Chip
                 key={priority.value}
@@ -690,34 +703,38 @@ export function TaskFormBody({
         </div>
       ) : null}
 
-      {submitError ? (
-        <p role="alert" className="lm-err mt-[14px]">
-          {submitError}
-        </p>
-      ) : null}
-      {offlineBlocked ? (
-        <OnlineRequiredNote
-          className="mt-[14px]"
-          text={mode === "create" ? "Tekrarlı görev için internet gerekli" : "Kaydetmek için internet gerekli"}
-        />
-      ) : null}
-      <div className="mt-[18px] flex gap-[10px] lg:mt-5">
-        <Button
-          variant="tint"
-          className="hidden h-[52px] flex-[1_1_auto] rounded-[18px] lg:inline-flex"
-          onClick={onCancel}
-        >
-          Vazgeç
-        </Button>
-        <Button
-          type="submit"
-          fullWidth
-          loading={submitting}
-          disabled={!canSubmit}
-          className="lg:w-auto lg:flex-[2_1_auto]"
-        >
-          {submitting ? "Kaydediliyor" : mode === "create" ? "Ekle" : "Kaydet"}
-        </Button>
+      {/* Uzun formda eylem satırı panelin dibine yapışır (kaydetmek için sona kaydırmak gerekmez). Hata ve "internet
+          gerekli" notu düğmenin yanında kalsın diye onunla birlikte. */}
+      <div className={styles.actions}>
+        {submitError ? (
+          <p role="alert" className="lm-err mb-[10px] mt-0">
+            {submitError}
+          </p>
+        ) : null}
+        {offlineBlocked ? (
+          <OnlineRequiredNote
+            className="mb-[10px]"
+            text={mode === "create" ? "Tekrarlı görev için internet gerekli" : "Kaydetmek için internet gerekli"}
+          />
+        ) : null}
+        <div className="flex gap-[10px]">
+          <Button
+            variant="tint"
+            className="hidden h-[52px] flex-[1_1_auto] rounded-[18px] lg:inline-flex"
+            onClick={onCancel}
+          >
+            Vazgeç
+          </Button>
+          <Button
+            type="submit"
+            fullWidth
+            loading={submitting}
+            disabled={!canSubmit}
+            className="lg:w-auto lg:flex-[2_1_auto]"
+          >
+            {submitting ? "Kaydediliyor" : mode === "create" ? "Ekle" : "Kaydet"}
+          </Button>
+        </div>
       </div>
     </form>
   );
@@ -744,20 +761,79 @@ type TitleFieldProps = {
   value: string;
   /** Başlıktan uygulanan ifadeler: alanda vurgulanır, kayıtta addan çıkar. */
   tokens: QuickToken[];
-  inputRef?: Ref<HTMLInputElement>;
+  /** Düzenleme: uzun ad tek satırda kesilmesin diye 1–3 satıra büyüyen alan (ifade vurgusu yalnız eklemede). */
+  multiline: boolean;
+  inputRef?: Ref<TitleFieldElement>;
   enterKeyHint: "go" | "done";
   onChange: (value: string) => void;
 };
 
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
+  if (typeof ref === "function") ref(value);
+  else if (ref) ref.current = value;
+}
+
 /**
- * Görev adı alanı. Uygulanan ifadeler alanın arkasındaki görünmez kopyada (`aria-hidden`) işaretlenir: yazı alanın
- * kendisidir, kopya yalnız vurgu zeminini çizer; kayma eşitlenir. İfade yoksa kopya çizilmez.
+ * Görev adı alanı. Eklemede tek satır: uygulanan ifadeler alanın arkasındaki görünmez kopyada (`aria-hidden`)
+ * işaretlenir: yazı alanın kendisidir, kopya yalnız vurgu zeminini çizer; kayma eşitlenir. İfade yoksa kopya çizilmez.
+ * Düzenlemede ad tamamı görünsün diye alan 3 satıra kadar büyür (sonra içinde kayar); ad yine tek satırlık metindir:
+ * Enter formu gönderir, yapıştırılan satır sonları (tek satır alandaki gibi) atılır.
  */
-function TitleField({ value, tokens, inputRef, enterKeyHint, onChange }: TitleFieldProps) {
+function TitleField({ value, tokens, multiline, inputRef, enterKeyHint, onChange }: TitleFieldProps) {
+  if (multiline) {
+    return <TitleTextarea value={value} inputRef={inputRef} enterKeyHint={enterKeyHint} onChange={onChange} />;
+  }
+  return <TitleInput value={value} tokens={tokens} inputRef={inputRef} enterKeyHint={enterKeyHint} onChange={onChange} />;
+}
+
+function TitleTextarea({ value, inputRef, enterKeyHint, onChange }: Omit<TitleFieldProps, "tokens" | "multiline">) {
+  const fieldRef = useRef<HTMLTextAreaElement | null>(null);
+  const setField = useCallback(
+    (element: HTMLTextAreaElement | null) => {
+      fieldRef.current = element;
+      assignRef(inputRef, element);
+    },
+    [inputRef],
+  );
+
+  // field-sizing desteklemeyen tarayıcıda yükseklik ölçülür (sınırlar sınıflarda).
+  useLayoutEffect(() => {
+    if (fieldRef.current) fitTextareaFallback(fieldRef.current);
+  }, [value]);
+
+  return (
+    <label className="glass-tint lm-field h-auto min-h-[52px] items-start rounded-[16px] lg:min-h-[54px] lg:pr-4">
+      <span className="sr-only">Görev adı</span>
+      <textarea
+        ref={setField}
+        rows={1}
+        // Tek satırda 52 px (input ile aynı), en çok 3 satır (task-form.module.css); alt dolgu solar, yarım satır görünmez.
+        className={cn(
+          "lm-in h-auto min-h-[50px] resize-none py-[13px] text-lm-input [field-sizing:content] lg:min-h-[52px] lg:py-[15px]",
+          styles.titleMax,
+          styles.fadeEnd,
+        )}
+        autoComplete="off"
+        enterKeyHint={enterKeyHint}
+        placeholder="Örn. Yarın 9'da dişçi"
+        value={value}
+        onChange={(event) => onChange(event.target.value.replace(/[\r\n]+/g, ""))}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          event.currentTarget.form?.requestSubmit();
+        }}
+      />
+    </label>
+  );
+}
+
+function TitleInput({ value, tokens, inputRef, enterKeyHint, onChange }: Omit<TitleFieldProps, "multiline">) {
   // Alanın ref'i dışarıya (odak için) verilir; kopya için alan kapsayıcıdan bulunur.
   const wrapperRef = useRef<HTMLSpanElement>(null);
   const mirrorRef = useRef<HTMLSpanElement>(null);
   const hasTokens = tokens.length > 0;
+  const setField = useCallback((element: HTMLInputElement | null) => assignRef(inputRef, element), [inputRef]);
 
   const syncScroll = useCallback(() => {
     const input = wrapperRef.current?.querySelector("input");
@@ -813,7 +889,7 @@ function TitleField({ value, tokens, inputRef, enterKeyHint, onChange }: TitleFi
           </span>
         ) : null}
         <input
-          ref={inputRef}
+          ref={setField}
           className="lm-in relative"
           type="text"
           autoComplete="off"
@@ -841,10 +917,11 @@ type SummaryChipProps = {
 
 function SummaryChip({ icon, applied, label, name, onApply, onDismiss }: SummaryChipProps) {
   return (
+    // Yükseklik çipin kendi ölçüsü: <1024 36 px (dokunma alanı uzatılmış), ≥1024 44 px.
     <Chip
       selected={applied || undefined}
       aria-label={applied ? `${name}: ${label}, addan alındı. Geri almak için dokun` : `${name}: ${label}. Değiştir`}
-      className="h-9 gap-[6px] pl-[10px] pr-3"
+      className="gap-[6px] pl-[10px] pr-3"
       onClick={applied ? onDismiss : onApply}
     >
       <SolarIcon name={icon} size={16} className={applied ? undefined : "text-lm-pri-text"} />

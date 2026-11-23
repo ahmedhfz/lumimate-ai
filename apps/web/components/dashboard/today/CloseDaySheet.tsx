@@ -100,7 +100,7 @@ export function CloseDaySheet({ open, model, nowMinutes, canWrite, onClose, onMo
                     </span>
                     <span aria-hidden="true" className="h-[8px] w-[8px] flex-none rounded-full" style={{ background: taskHex(task) }} />
                     <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                      <span className="truncate text-lm-body font-semibold">{task.title}</span>
+                      <span className="line-clamp-2 break-words text-lm-body font-semibold">{task.title}</span>
                       <span className="lm-mut truncate text-lm-footnote font-medium">
                         {timeRangeLabel(task, "–")} · {task.category}
                       </span>
@@ -123,7 +123,8 @@ export function CloseDaySheet({ open, model, nowMinutes, canWrite, onClose, onMo
       ) : null}
 
       {movable.length > 0 ? (
-        <div className="mt-[16px] flex flex-col items-center gap-[4px]">
+        // Metin düğme birincil düğmeye yapışmasın (yanlış dokunma payı): araya 10 px.
+        <div className="mt-[16px] flex flex-col items-center gap-[10px]">
           <Button fullWidth disabled={!canWrite || selected.length === 0} onClick={() => onMove(selected)}>
             {moveLabel}
           </Button>

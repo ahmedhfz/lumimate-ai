@@ -11,10 +11,14 @@ import {
   timeRangeLabel,
 } from "@/components/dashboard/today/today-model";
 import { cn } from "@/lib/utils";
-import { FlowNodeButton, FlowTube, flowCardLabel, flowLabelClass, flowLabelColor } from "./flow-visuals";
+import { FlowNodeButton, FlowTube, flowCardLabel, flowLabelClass, flowLabelTone } from "./flow-visuals";
 
-// Satır: etiket düğmesinin yüksekliği (dokunma alanı ≥ 44 px); düğüm 48 px, satırın ortasında.
+// Satır: düğüm 48 px, satırın ortasında. Etiket düğmesi düğümün hizasında ortalanır ve iki satırlık başlığa yer açar
+// (başlık 2 × 21 + alt satır 16 + 2 = 60 px); en fazla iki satır, tüpün yatay geçişine (düğüm ortasından ~37 px aşağı ve
+// yukarı) değmez. Kısa başlıkta içerik ortada kalır, görünüm değişmez.
 const ROW_H = 56;
+const LABEL_H = 64;
+const TOP_PAD = (LABEL_H - ROW_H) / 2;
 const PITCH = 116;
 // Düğüm içerik kenarına yaslanır (sayfadaki diğer öğelerle aynı hizada); etiket düğümden 10 px sonra başlar.
 const NODE_INSET = 24;
@@ -57,7 +61,7 @@ export function FlowSnake({ tasks, focusId, ready, nowMinutes, onOpenTask, onTog
   }, []);
 
   const count = tasks.length;
-  const height = count ? (count - 1) * PITCH + ROW_H : 0;
+  const height = count ? (count - 1) * PITCH + LABEL_H : 0;
   const states = flowStates(tasks, focusId);
   const { lastDone, focus } = flowProgressIndexes(tasks, focusId);
   const fraction = (index: number) => (index < 0 ? 0 : count > 1 ? index / (count - 1) : 1);
@@ -72,7 +76,7 @@ export function FlowSnake({ tasks, focusId, ready, nowMinutes, onOpenTask, onTog
   const textW = labelW - 16;
   const compactLabel = textW < 190;
   const xs = (index: number) => (index % 2 === 0 ? NODE_INSET : W - NODE_INSET);
-  const ys = (index: number) => ROW_H / 2 + index * PITCH;
+  const ys = (index: number) => TOP_PAD + ROW_H / 2 + index * PITCH;
   let d = count ? `M ${xs(0)} ${ys(0)}` : "M 0 0";
   for (let index = 1; index < count; index += 1) {
     d += ` C ${xs(index - 1)} ${ys(index)} ${xs(index)} ${ys(index - 1)} ${xs(index)} ${ys(index)}`;
@@ -127,27 +131,28 @@ export function FlowSnake({ tasks, focusId, ready, nowMinutes, onOpenTask, onTog
                   onClick={() => onOpenTask(task)}
                   style={{
                     left: left ? NODE_SLOT : 0,
-                    top: ys(index) - ROW_H / 2,
+                    top: ys(index) - LABEL_H / 2,
                     width: labelW,
-                    height: ROW_H,
+                    height: LABEL_H,
                     animation: `lmRise 700ms ${80 + index * 60}ms var(--ease-premium) backwards`,
                   }}
                 >
-                  <span className="flex max-w-full items-center gap-[4px]">
+                  {/* Başlık en fazla iki satır (tam ad aria-label'da ve görev detayında). */}
+                  <span className="flex max-w-full items-start gap-[4px]">
                     <span
-                      className="block min-w-0 truncate text-lm-body font-semibold"
+                      className="line-clamp-2 min-w-0 break-words text-lm-body font-semibold"
                       style={{ color: done ? "var(--ink2)" : undefined, textDecoration: done ? "line-through" : "none" }}
                     >
                       {task.title}
                     </span>
-                    <RecurrenceMark task={task} size={13} />
+                    <RecurrenceMark task={task} size={13} className="mt-[4px]" />
                   </span>
                   <span className="block max-w-full truncate text-lm-caption font-medium text-lm-ink2">
                     <span style={current ? { fontWeight: 600, color: "var(--ink)" } : undefined}>
                       {startOnly ? task.startTime : range}
                     </span>
                     {" · "}
-                    <span style={{ color: flowLabelColor[state] }}>{label}</span>
+                    <span className={flowLabelTone[state]}>{label}</span>
                   </span>
                 </button>
                 <FlowNodeButton

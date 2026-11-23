@@ -256,6 +256,12 @@ function MemoryHistory({
           {error}
         </p>
       ) : null}
+      {/* Uzun geçmişin sonunda da dönüş: en üstteki "Belleğe dön"e geri kaydırmak gerekmesin. */}
+      {state.status === "ready" && state.versions.length > 0 ? (
+        <Button variant="tint" size="lg" fullWidth className="mt-[16px]" onClick={onBack}>
+          Belleğe dön
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -300,15 +306,28 @@ function MemorySheetBody({ data, onClose }: { data: MemoryDocumentApi; onClose: 
   const [view, setView] = useState<View>("document");
   const { status, memory, loadError, reload, migrating } = data;
   const migrationStarted = useRef(false);
+  // Taşıma başarısız olduysa: panelde dönen gösterge yerine hata ve "Tekrar dene" (toast panel başlığını örtüyordu).
+  const [migrationError, setMigrationError] = useState("");
+  const { migrate } = data;
 
   // Eski kayıtlar henüz tek belgeye taşınmadıysa panel ilk açıldığında bir kez taşınır.
   useEffect(() => {
     if (!memory?.needsMigration || migrationStarted.current) return;
     migrationStarted.current = true;
-    void data.migrate().then((result) => {
-      showToast(result.ok ? { text: "Belleğin tek belgeye taşındı", kind: "done" } : { text: result.error, kind: "info" });
+    void migrate().then((result) => {
+      if (result.ok) showToast({ text: "Belleğin tek belgeye taşındı", kind: "done" });
+      else setMigrationError(result.error);
     });
-  }, [memory?.needsMigration, data, showToast]);
+  }, [memory?.needsMigration, migrate, showToast]);
+
+  const retryMigration = () => {
+    if (migrating) return;
+    setMigrationError("");
+    void migrate().then((result) => {
+      if (result.ok) showToast({ text: "Belleğin tek belgeye taşındı", kind: "done" });
+      else setMigrationError(result.error);
+    });
+  };
 
   if (status === "loading" && !memory) {
     return (
@@ -365,7 +384,16 @@ function MemorySheetBody({ data, onClose }: { data: MemoryDocumentApi; onClose: 
 
   return (
     <div className="flex flex-col">
-      {busy ? (
+      {busy && migrationError && !migrating ? (
+        <div className="mb-[12px] flex flex-wrap items-center gap-x-[8px] px-[4px]">
+          <p role="alert" className="lm-err m-0 min-w-0 flex-1">
+            {migrationError}
+          </p>
+          <Button variant="ghost" onClick={retryMigration}>
+            Tekrar dene
+          </Button>
+        </div>
+      ) : busy ? (
         <p className={cn("m-0 mb-[12px] flex items-center gap-[8px] px-[4px] text-lm-footnote text-[var(--ink2)]")} role="status">
           <span aria-hidden="true" className="lm-spin !h-[14px] !w-[14px] !border-2" />
           Eski kayıtların tek belgeye taşınıyor…

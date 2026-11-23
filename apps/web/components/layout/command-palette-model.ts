@@ -91,7 +91,8 @@ const fixedActions: (PaletteItem & { keywords: string })[] = [
   {
     id: "action-shortcuts",
     label: "Klavye kısayolları",
-    sub: "Tek tuşla görev ekle ve sayfalar arasında geç",
+    // Kısa tutulur: 390 px telefonda (fiziksel klavyeyle) satıra sığsın, "…" ile kesilmesin.
+    sub: "Tek tuşla görev ekle, sayfa değiştir",
     icon: "lightbulb",
     hint: "?",
     command: { type: "shortcuts" },

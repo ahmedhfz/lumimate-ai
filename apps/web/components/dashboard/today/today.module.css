@@ -168,6 +168,17 @@
   }
 }
 
+/* Renkli küçük yazı (12–13 px) sayfa zemininde ya da yumuşak amber zeminde: --warn-text / --help-text mürekkebe doğru
+   bir adım koyulaşır. Açık temada aurora lekesinin üstünde 4.5:1'in altına iniyordu (amber ~2.9–3.5, mavi ~4.0);
+   koyu temada mürekkep açık olduğu için aynı karışım rengi açar. Renk anlamı korunur (amber hedef/kaçırılan, mavi odak). */
+.warnInk {
+  color: color-mix(in srgb, var(--warn-text) 65%, var(--ink));
+}
+
+.helpInk {
+  color: color-mix(in srgb, var(--help-text) 78%, var(--ink));
+}
+
 /* ---------- Gün Akışı ---------- */
 /* İmza görsel "akan tüp": yol, içinden sıvı akan cam bir tüptür; düğümler tüpün üstündeki cam kürelerdir (uygulamanın
    "cam kap + sıvı" dili). Zeminde serbest durur (kart yok); etiketler düz yazıdır. */

@@ -90,6 +90,7 @@ function focusFallback(fallbackRef: RefObject<HTMLElement | null> | undefined) {
 }
 
 // Panel: <1024 alttan cam panel (tutamaç + scrim, aşağı sürükleyince kapanır), ≥1024 ortalı cam diyalog.
+// Başlık bölgesi (lm-sheet-head) sabit, içerik (lm-sheet-body) kendi içinde kayar; panelin kaydırma kabı gövdedir.
 // body'ye portal, role="dialog" + aria-modal, odak tuzağı (açık toast'ın "Geri al"ı dahil), Esc ve Android geri hareketi
 // (overlay-stack.ts) kapatır, kapanınca odak geri döner.
 export function Sheet({
@@ -244,44 +245,49 @@ export function Sheet({
         data-size={size}
         className={cn("lm-sheet glass-card lm-glass-live", className)}
       >
-        <button
-          type="button"
-          className="lm-sheet-handle"
-          aria-label="Paneli kapat"
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerEnd}
-          onPointerCancel={handlePointerEnd}
-          onClick={() => {
-            if (suppressClickRef.current) {
-              suppressClickRef.current = false;
-              return;
-            }
-            onCloseRef.current();
-          }}
-        >
-          <span aria-hidden="true" />
-        </button>
-        <div className="flex items-center gap-[10px]">
-          <h2 id={titleId} className="lm-sheet-title">
-            {title}
-          </h2>
-          {headerExtra}
+        {/* Başlık bölgesi kaymaz: uzun panelde de tutamaç (telefonda kapatma), başlık, ek ve kapat hep görünür. */}
+        <div className="lm-sheet-head">
           <button
             type="button"
-            className="lm-ib glass-tint lm-hv lm-sheet-close"
-            aria-label="Kapat"
-            onClick={() => onCloseRef.current()}
+            className="lm-sheet-handle"
+            aria-label="Paneli kapat"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerEnd}
+            onPointerCancel={handlePointerEnd}
+            onClick={() => {
+              if (suppressClickRef.current) {
+                suppressClickRef.current = false;
+                return;
+              }
+              onCloseRef.current();
+            }}
           >
-            <SolarIcon name="close" size={16} />
+            <span aria-hidden="true" />
           </button>
+          <div className="flex items-center gap-[10px]">
+            <h2 id={titleId} className="lm-sheet-title">
+              {title}
+            </h2>
+            {headerExtra}
+            <button
+              type="button"
+              className="lm-ib glass-tint lm-hv lm-sheet-close"
+              aria-label="Kapat"
+              onClick={() => onCloseRef.current()}
+            >
+              <SolarIcon name="close" size={16} />
+            </button>
+          </div>
+          {description ? (
+            <p id={descriptionId} className="lm-sub mt-[6px]">
+              {description}
+            </p>
+          ) : null}
         </div>
-        {description ? (
-          <p id={descriptionId} className="lm-sub mt-[6px]">
-            {description}
-          </p>
-        ) : null}
-        <div className="mt-[14px]">{children}</div>
+        {/* Kaydırma alanı: içerik yalnız burada kayar. İç boşluk panelin eski dolgusuyla aynıdır (yanlar 18/24, alt 20/24);
+            panel kenarına uzanan öğelerin negatif kenar boşlukları (ör. yapışkan alt çubuk) buna göre kalır. */}
+        <div className="lm-sheet-body">{children}</div>
       </section>
     </div>,
     document.body,

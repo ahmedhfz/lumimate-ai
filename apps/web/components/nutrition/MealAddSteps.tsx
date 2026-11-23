@@ -57,6 +57,8 @@ type ComposeSlotPickerProps = {
  * Öğün ekleme taslağının öğün seçimi: dört eşit seçenek (MealSlotPicker ile aynı görünüm), 360 px altında iki kolon.
  * Seçili olan kalemlerin gerçekten yazılacağı öğündür (kaydet düğmesiyle aynı hesap, `composeSlotView`); Lumi'nin
  * seçtiği öğün yıldızla işaretlenir. Elle seçim bütün kalemleri o öğüne yazar.
+ * 360–389 px'te seçenek ~77 px: "Kahvaltı" + yıldız kalkık yüzeyin kenarına değiyordu; bu aralıkta yazı caption
+ * puntosuna (12 px), yıldız 12 px'e, aralık 3 px'e iner (dört seçenek birlikte, satır tutarlı kalır).
  */
 export function ComposeSlotPicker({ selected, lumi, onChange, className }: ComposeSlotPickerProps) {
   return (
@@ -71,10 +73,17 @@ export function ComposeSlotPicker({ selected, lumi, onChange, className }: Compo
             aria-pressed={on}
             aria-label={byLumi ? `${MEAL_LABELS[meal]}, Lumi seçti` : undefined}
             onClick={() => onChange(meal)}
-            className={slotButtonClass(on)}
+            className={cn(slotButtonClass(on), "min-[360px]:max-[389px]:gap-[3px]")}
           >
-            <span className="relative text-lm-footnote lg:text-lm-body">{MEAL_LABELS[meal]}</span>
-            {byLumi ? <SolarIcon name="stars" variant="duotone" size={13} className="relative flex-none text-lm-pri-text" /> : null}
+            <span className="relative text-lm-footnote min-[360px]:max-[389px]:text-lm-caption lg:text-lm-body">{MEAL_LABELS[meal]}</span>
+            {byLumi ? (
+              <SolarIcon
+                name="stars"
+                variant="duotone"
+                size={13}
+                className="relative flex-none text-lm-pri-text min-[360px]:max-[389px]:h-3 min-[360px]:max-[389px]:w-3"
+              />
+            ) : null}
           </button>
         );
       })}

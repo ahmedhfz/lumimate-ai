@@ -158,13 +158,14 @@ export function breakSlot(nowMinutes: number | null, minutes = 10): { startTime:
 }
 
 /**
- * Göreve kalan süre (P2 eta): "48 dk sonra", "3 sa 18 dk sonra"; sürüyorsa "şimdi";
- * bitiş saati geçtiyse "süresi geçti" (prototipte saat sabit olduğu için bu durum yoktu).
+ * Göreve kalan süre (P2 eta): "48 dk sonra", "3 sa 18 dk sonra"; sürüyorsa "Şimdi" (takvim satırındaki "Şimdi" hapıyla
+ * aynı yazım); bitiş saati geçtiyse "Süresi geçti" (prototipte saat sabit olduğu için bu durum yoktu). Tek başına
+ * hap/etiket olarak durduğu için cümle başı büyük harfle.
  */
 export function etaLabel(task: AppTask, nowMinutes: number): string {
   const start = toMinutes(task.startTime);
   if (start > nowMinutes) return `${durationLabel(start - nowMinutes)} sonra`;
-  return isTaskInProgress(task, nowMinutes) ? "şimdi" : "süresi geçti";
+  return isTaskInProgress(task, nowMinutes) ? "Şimdi" : "Süresi geçti";
 }
 
 /** Orb çevresindeki işaretler (P2 ticks): en fazla 36; fazlası orantılı doldurulur. */
