@@ -235,3 +235,33 @@ test("G kısayolları Türkçe harfleri eşler (İ ve ı İlerleme'ye gider)", (
   assert.equal(goShortcutHint("/dashboard/progress"), "G İ");
   assert.equal(goShortcutHint("/dashboard/settings"), null);
 });
+
+// --- Tarih biçimi (Bugün, Gün Akışı, Plan) ----------------------------------------------
+
+const { longDateLabel } = await import("../../components/tasks/task-visuals.ts");
+const { agendaTitleLabel, dayAriaLabel } = await import("../../components/dashboard/plan/plan-dates.ts");
+
+test("tam tarih her ekranda tek biçimde: gün ay haftanın günü (başka yılda yıl da)", () => {
+  // Bugün üst satırı ve Gün Akışı bu biçimi kullanır; Plan, görev ve etkinlik panelleriyle aynı.
+  assert.equal(longDateLabel("2026-11-23", "2026-11-23"), "23 Kasım Pazartesi");
+  assert.equal(longDateLabel("2026-11-22", "2026-11-23"), "22 Kasım Pazar");
+  assert.equal(longDateLabel("2027-01-04", "2026-11-23"), "4 Ocak 2027 Pazartesi");
+  assert.equal(longDateLabel("geçersiz", "2026-11-23"), "geçersiz");
+});
+
+test("Plan ajanda başlığı göreli günde kısa, diğer günlerde Bugün ile aynı tam tarih", () => {
+  const today = "2026-11-23";
+  assert.equal(agendaTitleLabel(today, today), "Bugün, 23 Kasım");
+  assert.equal(agendaTitleLabel("2026-11-24", today), "Yarın, 24 Kasım");
+  assert.equal(agendaTitleLabel("2026-11-22", today), "Dün, 22 Kasım");
+  assert.equal(agendaTitleLabel("2026-11-25", today), longDateLabel("2026-11-25", today));
+  assert.equal(agendaTitleLabel("2026-11-25", today), "25 Kasım Çarşamba");
+});
+
+test("Plan gün düğmesinin adı aynı tam tarihle başlar", () => {
+  const today = "2026-11-23";
+  assert.equal(dayAriaLabel({ key: today, tasks: [] }, today), "23 Kasım Pazartesi, bugün, görev yok");
+  assert.equal(dayAriaLabel({ key: "2026-11-25", tasks: null }, today), "25 Kasım Çarşamba");
+  const tasks = [task("09:00", "10:00", { status: "done" }), task("11:00", "12:00")];
+  assert.equal(dayAriaLabel({ key: "2026-11-26", tasks }, today), "26 Kasım Perşembe, 2 görev, 1 tamamlandı");
+});

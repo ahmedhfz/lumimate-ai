@@ -89,6 +89,30 @@
   padding: var(--lm-top-chrome) var(--lm-gutter) var(--lm-bottom-chrome);
 }
 
+/* Toast payı (<1024): toast tam genişlikte nav'ın üstünde durur (alttan 98 + ~56 px) ve alt paydan (132) yüksektir;
+   sayfa sonundaki son satır altında kalırdı. Toast görünürken (html[data-toast-open], Toast.tsx) sayfa sonuna toast'ın
+   kapladığı yükseklik (--lm-toast-reserve) + 12 px boşluk ile alt pay arasındaki fark kadar pay eklenir; sayfa sondaysa
+   Toast.tsx o kadar kaydırır. Pay anında gelir, toast kapanınca geçişle çekilir (sondaki sayfa zıplamadan yerine iner).
+   Alt katman yuvası doluyken (Asistan yazma alanı) uygulanmaz: toast orada yazma alanının üstündedir ve sohbet kendi
+   kaydırmasını yönetir. ≥1024'te toast sağ altta küçük bir karttır; sayfa itilmez. */
+@media (max-width: 1023px) {
+  .content::after {
+    content: "";
+    display: block;
+    height: 0;
+    transition: height 420ms var(--ease-premium);
+  }
+
+  :global(html[data-toast-open]) .content::after {
+    height: max(0px, calc(var(--lm-toast-reserve, 0px) + 12px + env(safe-area-inset-bottom, 0px) - var(--lm-bottom-chrome)));
+    transition: none;
+  }
+
+  .root:has(.dock:not(:empty)) .content::after {
+    display: none;
+  }
+}
+
 @media (min-width: 1024px) {
   /* Kenar rayı + içerik. Ray zeminle bütünleşir (kart değildir); tek yüzeyler içerik kartlarıdır. */
   .frame {

@@ -2,14 +2,16 @@
 // Toast ayrı bir body portalındadır ve aria-modal katmanın dışında kalır. Açık toast tuzağa panelden sonra gelen ikinci
 // bölge olarak katılır: panel açıkken çıkan "Geri al" klavyeyle de erişilebilir olur.
 
-export const focusableSelector = [
+// tabindex="-1" taşıyan öğe sekme sırasında değildir (ör. panelin tutamacı, kayan seçimdeki seçili olmayan radyo):
+// tuzağın ilk/son öğesi sayılmaz, sarınca odak oraya gitmez.
+export const focusableSelector = `:is(${[
   "a[href]",
   "button:not([disabled])",
   "input:not([disabled]):not([type='hidden'])",
   "select:not([disabled])",
   "textarea:not([disabled])",
-  "[tabindex]:not([tabindex='-1'])",
-].join(",");
+  "[tabindex]",
+].join(",")}):not([tabindex='-1'])`;
 
 export function focusableIn(container: HTMLElement) {
   return Array.from(container.querySelectorAll<HTMLElement>(focusableSelector)).filter(

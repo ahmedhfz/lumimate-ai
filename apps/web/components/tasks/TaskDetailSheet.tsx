@@ -334,13 +334,6 @@ function TaskDetailPanel({
       returnFocusFallbackRef={returnFocusFallbackRef}
       title={title}
       size={isEdit ? "lg" : "md"}
-      headerExtra={
-        !isEdit && done ? (
-          <span className="glass-tint mt-[2px] flex-none self-start rounded-full px-[10px] py-[5px] text-lm-caption font-medium text-lm-pri-text lg:hidden">
-            Tamamlandı
-          </span>
-        ) : null
-      }
     >
       <div ref={contentRef} tabIndex={-1} className="outline-none" style={phaseStyle[current.phase]}>
         {isRule && template ? (
@@ -372,7 +365,15 @@ function TaskDetailPanel({
         ) : (
           <>
             {/* Tarih tek biçimde: Bugün / Yarın / Dün ya da uzun tarih (ikisi birlikte değil). */}
-            <p className="lm-sub -mt-[10px] pl-6 lg:hidden">{relative ?? dateLabel}</p>
+            {/* "Tamamlandı" çipi başlık satırında değil burada: başlık, X düğmesinin yanında tam genişlik kalır. */}
+            <p className="lm-sub -mt-[10px] flex flex-wrap items-center gap-2 pl-6 lg:hidden">
+              <span>{relative ?? dateLabel}</span>
+              {done ? (
+                <span className="glass-tint flex-none rounded-full px-[10px] py-[3px] text-lm-caption font-medium text-lm-pri-text">
+                  Tamamlandı
+                </span>
+              ) : null}
+            </p>
             <p className="lm-cap -mt-[8px] hidden lg:block">
               {relative ?? dateLabel} · {timeRangeLabel(shown)}
             </p>

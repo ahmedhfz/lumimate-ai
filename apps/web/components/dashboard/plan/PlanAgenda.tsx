@@ -6,7 +6,7 @@ import { TaskCheckButton } from "@/components/dashboard/day-flow/TaskCheckButton
 import { SolarIcon } from "@/components/icons/solar";
 import { PendingMark, pendingA11yLabel } from "@/components/offline/PendingMark";
 import { RecurrenceMark } from "@/components/tasks/RecurrenceMark";
-import { longDateLabel, relativeDayLabel, shortDateLabel, taskHex, timeRangeLabel } from "@/components/tasks/task-visuals";
+import { taskHex, timeRangeLabel } from "@/components/tasks/task-visuals";
 import {
   calendarNameOf,
   mergeAgenda,
@@ -17,6 +17,7 @@ import { recurrenceA11yLabel } from "@/lib/features/tasks/recurrence";
 import type { AppTask } from "@/lib/features/tasks/types";
 import { usePendingTaskIds } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
+import { agendaTitleLabel } from "./plan-dates";
 import styles from "./plan.module.css";
 
 const noEvents: DayEvent[] = [];
@@ -47,12 +48,6 @@ function countLabel(tasks: AppTask[]) {
   const done = tasks.filter((task) => task.status === "done").length;
   if (done === tasks.length) return `${tasks.length} görev · hepsi tamam`;
   return `${tasks.length} görev${done > 0 ? ` · ${done} tamamlandı` : ""}`;
-}
-
-/** "Bugün, 30 Ekim" / "Yarın, 31 Ekim" / "2 Kasım Pazartesi": göreli gün başlığın içinde, üstte ayrı etiket yok. */
-function titleLabel(dateKey: string, todayKey: string) {
-  const relative = relativeDayLabel(dateKey, todayKey);
-  return relative ? `${relative}, ${shortDateLabel(dateKey, todayKey)}` : longDateLabel(dateKey, todayKey);
 }
 
 /**
@@ -92,7 +87,7 @@ export function PlanAgenda({
       <div className={styles.agendaHead}>
         <div className="min-w-0">
           <h2 id="plan-agenda-title" className="lm-h2">
-            {titleLabel(dateKey, todayKey)}
+            {agendaTitleLabel(dateKey, todayKey)}
           </h2>
           {/* Sayı yalnız görev varken; boş, yükleniyor ve yüklenemedi durumunu aşağıdaki gövde anlatır. */}
           {tasks && tasks.length > 0 ? <p className={styles.agendaCount}>{countLabel(tasks)}</p> : null}

@@ -108,6 +108,7 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
   - Gün gezinmesi (`NutritionDayNav`, `use-nutrition-day.ts`): komşu günler önceden okunur (önceki gün; ileri tarih değilse sonraki gün), seçilince hemen gelir. Okunmamış gün yüklenirken önceki günün kartları soluk ve etkisiz kalır. Dokunmatikte başlıkta yatay kaydırma günü değiştirir.
   - `KcalSummaryCard`: kalan kalori halkası (dokununca hedefler paneli) ve üç makro. Açılışta 0'dan dolar; sonraki değişikliklerde (kalem düzenleme, gün değişimi) kısa bir geçişle güncellenir, sayılar sıçramaz.
   - `MealList`: dört öğün satırı. Boş satırdaki "+" o öğüne ekleme panelini açar. Satırdaki öğün saati o gün girilen ilk kaydın saatidir; geçmiş güne sonradan girilen kayıtta saat gösterilmez.
+    - Sıra sabittir: kahvaltı, öğle, akşam, ara öğün (`MEAL_DISPLAY_ORDER`); saat sırayı değiştirmez. Bir öğünün kalemleri kayıt saatine göre dizilir (`mealEntriesInOrder`). Öğün detayı ve öğün seçimleri aynı sırayı kullanır.
   - Öğün detayı (`MealDetailSheet`, dolu satırdan): kalemler, kalem düzenle, sil + geri al, "Bu öğüne ekle".
     - Kalem düzenleme sade açılır: gram, canlı makrolar ve öğün. Satırdaki miktar, kalori ve öğün toplamı kaydedilecek değeri gösterir.
     - "Tüm alanlar" ad, miktar, birim, kalori ve makroları açar; gramı olmayan kalemde açık başlar.

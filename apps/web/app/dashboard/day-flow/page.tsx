@@ -8,7 +8,7 @@ import { useShellAddAction } from "@/components/layout/shell-actions";
 import { TaskDetailSheet } from "@/components/tasks/TaskDetailSheet";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
-import { relativeDayLabel } from "@/components/tasks/task-visuals";
+import { longDateLabel, relativeDayLabel } from "@/components/tasks/task-visuals";
 import { Button, ErrorNotice, useRetry } from "@/components/ui/glass";
 import { FlowSnake } from "@/components/dashboard/day-flow/FlowSnake";
 import { FlowTaskGrid } from "@/components/dashboard/day-flow/FlowTaskGrid";
@@ -22,7 +22,6 @@ import {
   useUndoDeleteWithToast,
 } from "@/components/dashboard/today/today-hooks";
 import {
-  datePillLabel,
   dayNowMinutes,
   isOpenTask,
   isTaskInProgress,
@@ -143,12 +142,13 @@ export default function DayFlowPage() {
           <h1 id={titleId} className="lm-h1 flex min-h-[44px] items-center pr-[156px] max-[359px]:pr-[52px] md:block md:min-h-0 md:pr-0">
             Gün Akışı
           </h1>
-          {/* Bugün'deki tarih hapıyla aynı biçim ("Cuma, 30 Ekim"); yanında gün gezinmesi. Telefonda üstteki "Planı
-              düzenle"den 10 px aşağıda (dokunma alanları ayrışsın); dar ekranda alt satıra inerse de sağda kalır. */}
+          {/* Bugün'deki tarihle aynı biçim ("30 Ekim Cuma"; başka yılda yıl da yazılır); yanında gün gezinmesi. Telefonda
+              üstteki "Planı düzenle"den 10 px aşağıda (dokunma alanları ayrışsın); dar ekranda alt satıra inerse de
+              sağda kalır. */}
           <div className="mt-[10px] flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[8px] md:mt-[6px] md:justify-start">
             <p className="lm-sub m-0" aria-live="polite">
               {relative && relative !== "Bugün" ? `${relative} · ` : ""}
-              {datePillLabel(selectedDate)}
+              {longDateLabel(selectedDate, todayKey)}
             </p>
             <div className="ml-auto md:ml-0">
               <PlanPeriodNav

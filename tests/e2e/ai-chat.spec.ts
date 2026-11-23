@@ -184,7 +184,8 @@ test.describe("authenticated AI chat QA", () => {
     await expect(historyPanel).toBeVisible();
     await expect(historyPanel.getByRole("button", { name: "Yeni sohbet" })).toBeVisible();
 
-    await historyPanel.getByRole("button", { name: "Paneli kapat" }).click();
+    // Telefonda da başlıkta X ("Kapat") vardır; tutamaç yalnız sürükleme tutacağıdır (ekran okuyucuya kapalı).
+    await historyPanel.getByRole("button", { name: "Kapat", exact: true }).click();
     await expect(historyPanel).toBeHidden();
     await expect(openButton).toBeFocused();
 

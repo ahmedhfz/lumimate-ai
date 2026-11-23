@@ -1,4 +1,4 @@
-import { TASK_TIME_ZONE, isTaskDateKey, parseTaskDateKey } from "@lumimate/shared";
+import { TASK_TIME_ZONE } from "@lumimate/shared";
 import { priorityLabel } from "@/lib/features/tasks/constants";
 import type { AppTask } from "@/lib/features/tasks/types";
 import { taskEndTime, timeRangeLabel, toMinutes } from "@/components/tasks/task-visuals";
@@ -23,15 +23,6 @@ export function formatLiters(ml: number): string {
 /** Tamamlanmamış görev: durum "done" değil. */
 export function isOpenTask(task: AppTask): boolean {
   return task.status !== "done";
-}
-
-/** "Salı, 20 Ekim" (P2/P3 tarih hapı). */
-export function datePillLabel(dateKey: string): string {
-  if (!isTaskDateKey(dateKey)) return dateKey;
-  const date = parseTaskDateKey(dateKey);
-  const weekday = new Intl.DateTimeFormat("tr-TR", { weekday: "long", timeZone: "UTC" }).format(date);
-  const dayMonth = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", timeZone: "UTC" }).format(date);
-  return `${weekday}, ${dayMonth}`;
 }
 
 /**
