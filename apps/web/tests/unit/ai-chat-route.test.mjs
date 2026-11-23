@@ -348,7 +348,7 @@ test("chat: akış start → delta → done sırasıyla gelir; mesajlar ve log b
   for (const key of ["betas", "fallbacks", "tools", "tool_choice"]) assert.equal(key in requests[0], false, key);
   assert.equal(done.actions, undefined);
   assert.equal(done.changed, undefined);
-  assert.equal(log.prompt_version, "today-assistant-v5");
+  assert.equal(log.prompt_version, "today-assistant-v6");
   assert.equal(log.iterations, 1);
   assert.equal(log.tool_calls, 0);
 });
@@ -1112,12 +1112,15 @@ test("araç döngüsü akışta: start → tool_start → action → delta → d
   assert.equal(messages[1].metadata.toolActions, 1);
   assert.equal(messages[1].metadata.untrustedContext, undefined);
 
-  // Takvim notu, takvim araçlarının tur okumasını kullanır (turda tek durum okuması); env yoksa özellik kapalı.
+  // Google hesapları notu, takvim ve Google Görevler araçlarının tur okumasını kullanır (turda tek hesap okuması); env
+  // yoksa özellik kapalı ve veritabanına gidilmez.
   for (const key of ["GOOGLE_CALENDAR_CLIENT_ID", "GOOGLE_CALENDAR_CLIENT_SECRET", "GOOGLE_CALENDAR_REDIRECT_URI", "INTEGRATION_TOKEN_KEY"]) {
     delete process.env[key];
   }
-  assert.equal(typeof globalThis.__contextParams.calendarStatus, "function");
-  assert.equal(await globalThis.__contextParams.calendarStatus(), "disabled");
+  assert.equal(globalThis.__contextParams.calendarStatus, undefined);
+  assert.equal(typeof globalThis.__contextParams.googleAccounts, "function");
+  assert.deepEqual(await globalThis.__contextParams.googleAccounts(), { status: "disabled" });
+  assert.equal(rpcNames(calls).includes("list_google_calendar_accounts"), false);
   assert.equal(rpcNames(calls).includes("get_google_calendar_status"), false);
 
   // İki model isteği: araç listesi ikisinde de aynı; kullanım adımlar boyunca toplanır; log yalnız sayaç taşır.
@@ -1544,7 +1547,7 @@ test("web araması kapalıyken (varsayılan ve geçersiz değerler) istek bugün
     assert.doesNotMatch(sentText(requests[0]), /WEB_SEARCH_STATUS|Web araması/, label);
     assert.deepEqual(rpcNames(calls), ["consume_ai_daily_usage"], label);
     const [log] = logs(calls);
-    assert.equal(log.prompt_version, "today-assistant-v5", label);
+    assert.equal(log.prompt_version, "today-assistant-v6", label);
     assert.equal("web_search_requests" in log, false, label);
     assert.equal(events.at(-1).data.sources, undefined, label);
   }
@@ -1572,7 +1575,7 @@ test("web araması açık: standart kademe max_uses 2, talimat ve durum satırı
   assert.deepEqual(rpcNames(calls), ["consume_ai_daily_usage", "get_ai_web_search_usage"]);
   assert.deepEqual(recordedSearches(calls), []);
   const [log] = logs(calls);
-  assert.equal(log.prompt_version, "today-assistant-v5+web.2");
+  assert.equal(log.prompt_version, "today-assistant-v6+web.2");
   assert.equal(log.web_search_requests, 0);
 });
 
@@ -1677,7 +1680,7 @@ test("aramalı tur sağlayıcı hatasıyla bitse de faturalanan arama sayaca ve 
   const [log] = logs(calls);
   assert.equal(log.route_type, "provider_error");
   assert.equal(log.web_search_requests, 1);
-  assert.equal(log.prompt_version, "today-assistant-v5+web.2");
+  assert.equal(log.prompt_version, "today-assistant-v6+web.2");
 });
 
 test("web araması 400 ile reddedilirse tur aramasız sürer, Sentry'ye gider ve araç bir süre verilmez", async () => {

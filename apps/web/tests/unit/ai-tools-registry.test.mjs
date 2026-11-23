@@ -79,6 +79,7 @@ const CALENDAR_NAMES = [
 const WHATSAPP_NAMES = ["draft_whatsapp_message"];
 const WEATHER_NAMES = ["get_weather"];
 const MEMORY_NAMES = ["update_memory"];
+const GOOGLE_TASKS_NAMES = ["google_tasks_list", "google_tasks_create_task", "google_tasks_set_task_done"];
 
 test("uygulamanın gerçek araç defteri bütün kurallardan geçer", () => {
   assert.deepEqual(checkToolDefinitions(toolRegistry.tools), []);
@@ -92,10 +93,10 @@ test("uygulamanın gerçek araç defteri bütün kurallardan geçer", () => {
   }
 });
 
-test("gerçek defter: görev, beslenme, takvim, WhatsApp taslağı, hava durumu ve bellek araçları sabit sırayla kayıtlı; strict bütçesi sınırların altında", () => {
+test("gerçek defter: görev, beslenme, takvim, WhatsApp taslağı, hava durumu, bellek ve Google Görevler araçları sabit sırayla kayıtlı; strict bütçesi sınırların altında", () => {
   assert.deepEqual(
     toolRegistry.tools.map((tool) => tool.name),
-    [...TASK_NAMES, ...NUTRITION_NAMES, ...CALENDAR_NAMES, ...WHATSAPP_NAMES, ...WEATHER_NAMES, ...MEMORY_NAMES],
+    [...TASK_NAMES, ...NUTRITION_NAMES, ...CALENDAR_NAMES, ...WHATSAPP_NAMES, ...WEATHER_NAMES, ...MEMORY_NAMES, ...GOOGLE_TASKS_NAMES],
   );
   // Anthropic istek başına sınır: 20 strict araç, 24 opsiyonel, 16 birleşik tipli parametre.
   assert.deepEqual(strictBudget(toolRegistry.tools), { tools: 8, optionalParams: 15, unionParams: 0 });
@@ -177,6 +178,8 @@ test("ad, sürüm, undo beyanı ve dış etki kuralları denetlenir", () => {
   assert.match(problems([writeTool({ effect: "external" })]), /risk: "approval" olmalı/);
   assert.deepEqual(checkToolDefinitions([writeTool({ effect: "external", risk: "approval" })]), []);
   assert.match(problems([writeTool({ execute: undefined })]), /execute fonksiyonu yok/);
+  assert.match(problems([writeTool({ targetUnavailableError: "hesap" })]), /targetUnavailableError verildiyse fonksiyon/);
+  assert.deepEqual(checkToolDefinitions([writeTool({ targetUnavailableError: async () => null })]), []);
 
   // Bağlantı aracı (client_link): yazma türünde, doğrudan ve geri alınamaz olmalı.
   assert.match(problems([readTool({ effect: "client_link" })]), /bağlantı aracı \(effect: client_link\) yazma türünde/);

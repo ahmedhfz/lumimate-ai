@@ -81,10 +81,15 @@ select is(
   2::bigint,
   'public display wrappers are security invoker'
 );
+-- 20261123100000 (çok hesap): her Google hesabı kendi satırıdır, google_sub değişmez; sıfırlama tetikleyicisi kalktı.
 select ok(
-  not has_function_privilege('authenticated', 'app_private.reset_google_calendar_display_on_account_change()', 'execute')
-  and not has_function_privilege('anon', 'app_private.reset_google_calendar_display_on_account_change()', 'execute'),
-  'the account change trigger function is not callable by Data API roles'
+  to_regprocedure('app_private.reset_google_calendar_display_on_account_change()') is null
+  and not exists (
+    select 1 from pg_trigger
+    where tgrelid = 'app_private.google_calendar_connections'::regclass
+      and tgname = 'reset_google_calendar_display_on_account_change'
+  ),
+  'the account change reset trigger and its function are gone'
 );
 select throws_ok(
   $$insert into app_private.google_calendar_connections (user_id, google_sub, google_email, scopes, status, display_calendar_ids)
@@ -210,6 +215,8 @@ select is(
   '["a@example.com", "family@group.calendar.google.com"]'::jsonb,
   'reconnecting the same account keeps the selection'
 );
+-- Eski (tek hesap) save: farklı Google hesabı varsayılan hesabın yerine geçer ve seçim varsayılana döner
+-- (20261123100000; yeni kod save_google_calendar_account ile ayrı hesap ekler).
 select lives_ok(
   $$select public.save_google_calendar_connection('sub-other', 'other@example.com', array['openid'], 'cipher-a-3', 'k1')$$,
   'owner connects a different Google account'

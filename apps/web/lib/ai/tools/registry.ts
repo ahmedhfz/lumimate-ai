@@ -14,6 +14,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { CALENDAR_TOOLS } from "./calendar.ts";
 import { STRICT_STRING_FORMATS, STRICT_TOOL_LIMITS, TOOL_NAME_PATTERN } from "./constants.ts";
+import { GOOGLE_TASKS_TOOLS } from "./google-tasks.ts";
 import { MEMORY_TOOLS } from "./memory.ts";
 import { NUTRITION_TOOLS } from "./nutrition-tools.ts";
 import { TASK_TOOLS } from "./task-tools.ts";
@@ -23,7 +24,7 @@ import { WHATSAPP_TOOLS } from "./whatsapp.ts";
 
 // =====================================================================================================================
 // TOPLAMA NOKTASI: araç dosyalarının dizileri buraya, sabit sırayla eklenir (görev, beslenme, takvim, WhatsApp taslağı,
-// hava durumu, bellek).
+// hava durumu, bellek, Google Görevler).
 // =====================================================================================================================
 const REGISTERED_TOOLS: readonly AnyToolDefinition[] = [
   ...TASK_TOOLS,
@@ -32,6 +33,7 @@ const REGISTERED_TOOLS: readonly AnyToolDefinition[] = [
   ...WHATSAPP_TOOLS,
   ...WEATHER_TOOLS,
   ...MEMORY_TOOLS,
+  ...GOOGLE_TASKS_TOOLS,
 ];
 
 export type ToolRegistry = {
@@ -205,6 +207,9 @@ export function checkToolDefinitions(tools: readonly AnyToolDefinition[]): strin
       }
       for (const method of ["prepare", "parseArgs", "execute"] as const) {
         if (typeof tool[method] !== "function") problems.push(`${name}: yazma aracında ${method} fonksiyonu yok.`);
+      }
+      if (tool.targetUnavailableError !== undefined && typeof tool.targetUnavailableError !== "function") {
+        problems.push(`${name}: targetUnavailableError verildiyse fonksiyon olmalı.`);
       }
       const hasUndo = typeof tool.undo === "function";
       if (hasUndo === (tool.undoable === false)) {

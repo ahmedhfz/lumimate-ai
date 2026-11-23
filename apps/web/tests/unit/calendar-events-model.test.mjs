@@ -75,7 +75,10 @@ test("cevap doğrulama: özellik kapalı, bağlı değil, bozuk etkinlik atılı
   assert.deepEqual(parsed.payload.events.map((event) => event.id), ["ok", "kotu-baglanti"]);
   assert.equal(parsed.payload.events[0].link, "https://www.google.com/calendar/event?eid=x");
   assert.equal(parsed.payload.events[1].link, undefined);
-  assert.deepEqual(parsed.payload.calendars, [{ id: "ali@example.com", name: "Kişisel", primary: true }]);
+  // Hesapsız (eski biçimli) cevap: tek, adsız hesap (boş kimlik).
+  assert.deepEqual(parsed.payload.calendars, [{ id: "ali@example.com", name: "Kişisel", primary: true, accountId: "", accountEmail: "" }]);
+  assert.equal(parsed.payload.events[0].accountId, "");
+  assert.deepEqual(parsed.accounts, []);
   assert.equal(parsed.payload.partial, true);
 });
 
@@ -172,7 +175,7 @@ test("Bugün: biten saatli etkinlik düşer, süren 'Şimdi', tüm gün ve gece 
   );
   const view = todayEventsView(day, minutes("10:00"));
   assert.deepEqual(view.items.map((item) => item.event.id), ["tum", "suruyor", "sonra", "gece"]);
-  assert.deepEqual([...view.ongoing].map((key) => key.split("\u0000")[1]), ["suruyor"]);
+  assert.deepEqual([...view.ongoing].map((key) => key.split("\u0000")[2]), ["suruyor"]);
   assert.equal(todayEventsView(day, null).items.length, 6, "saat bilinmiyorsa hepsi");
   assert.deepEqual(todayEventsView(day, minutes("23:30")).items.map((item) => item.event.id), ["tum", "gece"]);
 });
@@ -385,4 +388,200 @@ test("depo: geçersizlemeden önce başlamış okumanın sonucu yazılmaz; aynı
   resolveFirst({ ok: true, body: activeBody(["eski"]) });
   await flush();
   assert.deepEqual(ids(store.getSnapshot(RANGE)), ["yeni"]);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Birden çok Google hesabı
+
+const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const SHARED_ID = "ortak@group.calendar.google.com";
+const accountState = (id, email, extra = {}) => ({ id, email, status: "active", hidden: false, partial: false, error: null, ...extra });
+
+function multiBody({ events = [], accounts, calendars, status = "active" } = {}) {
+  return {
+    enabled: true,
+    status,
+    accounts: accounts ?? [accountState(A, "ali@example.com"), accountState(B, "is@example.com")],
+    events,
+    calendars: calendars ?? [
+      { id: SHARED_ID, name: "Ortak", primary: false, accountId: A, accountEmail: "ali@example.com" },
+      { id: SHARED_ID, name: "Ortak (iş)", primary: false, accountId: B, accountEmail: "is@example.com" },
+    ],
+    partial: false,
+    truncated: false,
+    hidden: false,
+  };
+}
+
+test("çok hesap cevabı: hesaplar doğrulanır (bozuk ve tekrarlanan atılır); yenilenmeli cevapta da hesaplar kalır", () => {
+  const parsed = parseCalendarEventsResponse(
+    multiBody({
+      accounts: [
+        accountState(A, "ali@example.com"),
+        accountState(B, "is@example.com", { status: "needs_reauth", error: "garip" }),
+        accountState(A, "kopya@example.com"),
+        { id: "", email: "x@example.com", status: "active" },
+        { id: "c", email: "c@example.com", status: "bilinmiyor" },
+      ],
+      events: [timed("e1", "2026-11-17", "10:00", "2026-11-17", "11:00", { accountId: A, calendarId: SHARED_ID })],
+    }),
+  );
+  assert.deepEqual(parsed.accounts, [accountState(A, "ali@example.com"), accountState(B, "is@example.com", { status: "needs_reauth" })]);
+  assert.deepEqual(parsed.payload.accounts, parsed.accounts);
+  assert.equal(parsed.payload.events[0].accountId, A);
+  assert.deepEqual(parsed.payload.calendars.map((calendar) => [calendar.accountId, calendar.accountEmail]), [
+    [A, "ali@example.com"],
+    [B, "is@example.com"],
+  ]);
+
+  const reauth = parseCalendarEventsResponse({ enabled: true, status: "needs_reauth", accounts: [accountState(A, "ali@example.com", { status: "needs_reauth" })] });
+  assert.equal(reauth.connection, "needs_reauth");
+  assert.deepEqual(reauth.accounts.map((account) => account.email), ["ali@example.com"]);
+  assert.deepEqual(parseCalendarEventsResponse({ enabled: true, status: "not_connected", accounts: [accountState(A, "x@example.com")] }).accounts, []);
+});
+
+test("çok hesap: anahtar ve takvim adı hesap boyutlu (paylaşılan takvim iki hesapta çakışmaz); e-posta, panel etiketi, bağlantı", () => {
+  const inA = timed("ayni", "2026-11-17", "10:00", "2026-11-17", "11:00", { accountId: A, calendarId: SHARED_ID });
+  const inB = { ...inA, accountId: B };
+  assert.notEqual(model.eventKey(inA), model.eventKey(inB));
+  assert.equal(new Set(eventsOnDay([inA, inB], "2026-11-17").map((item) => item.key)).size, 2);
+
+  const { calendars, accounts } = multiBody();
+  assert.equal(model.calendarNameOf(calendars, inA), "Ortak");
+  assert.equal(model.calendarNameOf(calendars, inB), "Ortak (iş)");
+  assert.equal(model.calendarNameOf(calendars, { accountId: "yok", calendarId: SHARED_ID }), null);
+  assert.equal(model.accountEmailOf(calendars, accounts, inB), "is@example.com");
+  assert.equal(model.accountEmailOf([], accounts, inB), "is@example.com", "takvim yoksa hesap listesinden");
+  assert.equal(model.accountEmailOf([], [], inB), null);
+
+  // Panel: e-posta yalnız birden çok hesapta ve takvim adı zaten e-posta değilken.
+  assert.equal(model.sheetAccountLabel("Ortak", "is@example.com", true), "is@example.com");
+  assert.equal(model.sheetAccountLabel("Ortak", "is@example.com", false), null, "tek hesapta panel bugünkü gibi");
+  assert.equal(model.sheetAccountLabel("IS@example.com", "is@example.com", true), null, "birincil takvimin adı e-postadır");
+  assert.equal(model.sheetAccountLabel(null, "is@example.com", true), "is@example.com");
+  assert.equal(model.sheetAccountLabel("Ortak", null, true), null);
+
+  // "Google Takvim'de aç": etkinliğin hesabında (authuser); mevcut parametreler korunur; Google dışı bağlantı yok.
+  const link = model.eventLinkFor("https://www.google.com/calendar/event?eid=abc", "is+takvim@example.com");
+  const url = new URL(link);
+  assert.equal(url.searchParams.get("eid"), "abc");
+  assert.equal(url.searchParams.get("authuser"), "is+takvim@example.com");
+  assert.equal(model.eventLinkFor("https://www.google.com/calendar/event?eid=abc", null), "https://www.google.com/calendar/event?eid=abc");
+  assert.equal(model.eventLinkFor("https://evil.example/x", "is@example.com"), undefined);
+  assert.equal(model.eventLinkFor(undefined, "is@example.com"), undefined);
+});
+
+test("yeniden bağlanma notu: hangi hesabın yenilenmesi gerektiğini söyler", () => {
+  assert.equal(model.reauthNoteText([]), "Takvim etkinlikleri için Google Takvim bağlantısı yenilenmeli.");
+  assert.equal(model.reauthNoteText(["ali@example.com"]), "ali@example.com hesabının Google Takvim bağlantısı yenilenmeli.");
+  assert.equal(
+    model.reauthNoteText(["ali@example.com", "is@example.com"]),
+    "ali@example.com ve is@example.com hesaplarının Google Takvim bağlantısı yenilenmeli.",
+  );
+  assert.equal(
+    model.reauthNoteText(["a@example.com", "b@example.com", "c@example.com"]),
+    "a@example.com, b@example.com ve c@example.com hesaplarının Google Takvim bağlantısı yenilenmeli.",
+  );
+  assert.deepEqual(
+    model.reauthAccountsOf([accountState(A, "a@example.com"), accountState(B, "b@example.com", { status: "needs_reauth" })]).map((account) => account.id),
+    [B],
+  );
+});
+
+test("geçici hatalı hesabın etkinlikleri önceki yükten taşınır; yenilenmeli hesabınkiler ve yeni yükte olanlar taşınmaz", () => {
+  const event = (id, accountId) => timed(id, "2026-11-17", "10:00", "2026-11-17", "11:00", { accountId, calendarId: SHARED_ID });
+  const previous = model.parseCachedPayload(multiBody({ events: [event("a-eski", A), event("b-eski", B), event("ortak", B)] }));
+  const next = model.parseCachedPayload(
+    multiBody({
+      accounts: [accountState(A, "ali@example.com"), accountState(B, "is@example.com", { error: "unavailable" })],
+      events: [event("a-yeni", A), event("ortak", A)],
+      calendars: [{ id: SHARED_ID, name: "Ortak", primary: false, accountId: A, accountEmail: "ali@example.com" }],
+    }),
+  );
+  const merged = model.carryOverFailedAccounts(next, previous);
+  assert.deepEqual(merged.events.map((item) => `${item.id}@${item.accountId === A ? "A" : "B"}`), ["a-yeni@A", "ortak@A", "b-eski@B"]);
+  assert.deepEqual(merged.calendars.map((calendar) => calendar.accountId), [A, B]);
+  assert.equal(model.hasFailedAccounts(next), true);
+  assert.equal(model.carryOverFailedAccounts(next, null), next);
+
+  const reauthNext = model.parseCachedPayload(
+    multiBody({ accounts: [accountState(A, "ali@example.com"), accountState(B, "is@example.com", { status: "needs_reauth" })], events: [event("a-yeni", A)] }),
+  );
+  assert.equal(model.carryOverFailedAccounts(reauthNext, previous), reauthNext, "yenilenmeli hesabın eski etkinlikleri taşınmaz");
+});
+
+test("depo (çok hesap): bir hesap yenilenmeliyken diğerinin etkinlikleri görünür, hesaplar anlık görüntüde", async () => {
+  const h = harness();
+  h.queue.push({
+    ok: true,
+    body: multiBody({
+      accounts: [accountState(A, "ali@example.com"), accountState(B, "is@example.com", { status: "needs_reauth" })],
+      events: [timed("a1", "2026-11-17", "10:00", "2026-11-17", "11:00", { accountId: A })],
+    }),
+  });
+  h.store.retain(RANGE);
+  await flush();
+  await flush();
+  const snapshot = h.store.getSnapshot(RANGE);
+  assert.equal(snapshot.connection, "active");
+  assert.deepEqual(ids(snapshot), ["a1"]);
+  assert.deepEqual(snapshot.accounts.map((account) => [account.email, account.status]), [
+    ["ali@example.com", "active"],
+    ["is@example.com", "needs_reauth"],
+  ]);
+  assert.equal(snapshot.stale, false);
+  assert.equal(h.store.getSnapshot(RANGE), snapshot, "emit olmadan aynı anlık görüntü");
+  assert.ok(calendarEventsCacheKey(RANGE).startsWith(`${CALENDAR_EVENTS_CACHE_PREFIX}v2:`), "önbellek anahtarı sürümlü");
+  assert.ok(h.cache.has(calendarEventsCacheKey(RANGE)));
+});
+
+test("depo (çok hesap): hepsi yenilenmeliyse etkinlikler silinir ama hesaplar (not için) kalır", async () => {
+  const h = harness();
+  h.queue.push({
+    ok: true,
+    body: { enabled: true, status: "needs_reauth", accounts: [accountState(A, "ali@example.com", { status: "needs_reauth" })], events: [] },
+  });
+  h.store.retain(RANGE);
+  await flush();
+  await flush();
+  const snapshot = h.store.getSnapshot(RANGE);
+  assert.equal(snapshot.connection, "needs_reauth");
+  assert.equal(snapshot.payload, null);
+  assert.deepEqual(snapshot.accounts.map((account) => account.email), ["ali@example.com"]);
+  assert.deepEqual(h.store.getSnapshot(OTHER).accounts.map((account) => account.email), ["ali@example.com"], "hesaplar aralıktan bağımsız");
+});
+
+test("depo (çok hesap): bir hesabın geçici hatasında o hesabın son etkinlikleri kalır, aralık eskimiş sayılır ve yeniden denenir", async () => {
+  const h = harness();
+  const event = (id, accountId) => timed(id, "2026-11-17", "10:00", "2026-11-17", "11:00", { accountId });
+  h.queue.push({ ok: true, body: multiBody({ events: [event("a1", A), event("b1", B)] }) });
+  h.store.retain(RANGE);
+  await flush();
+  await flush();
+  assert.deepEqual(ids(h.store.getSnapshot(RANGE)), ["a1", "b1"]);
+
+  h.advance(CALENDAR_FRESH_MS);
+  h.queue.push({
+    ok: true,
+    body: multiBody({ accounts: [accountState(A, "ali@example.com"), accountState(B, "is@example.com", { error: "unavailable" })], events: [event("a2", A)] }),
+  });
+  h.store.refreshStale();
+  await flush();
+  let snapshot = h.store.getSnapshot(RANGE);
+  assert.deepEqual(ids(snapshot), ["a2", "b1"], "B'nin son etkinliği yerinde, A tazelendi");
+  assert.equal(snapshot.stale, true);
+  assert.deepEqual(ids({ payload: h.cache.get(calendarEventsCacheKey(RANGE)).data }), ["a2", "b1"]);
+
+  h.store.refreshStale();
+  await flush();
+  assert.equal(h.requests.length, 2, "yeniden deneme beklemesi dolmadan istek yok");
+  h.advance(CALENDAR_RETRY_MS);
+  h.queue.push({ ok: true, body: multiBody({ events: [event("a2", A), event("b2", B)] }) });
+  h.store.refreshStale();
+  await flush();
+  snapshot = h.store.getSnapshot(RANGE);
+  assert.equal(h.requests.length, 3, "eksik yük bir dakika sonra yeniden okunur");
+  assert.deepEqual(ids(snapshot), ["a2", "b2"]);
+  assert.equal(snapshot.stale, false);
 });

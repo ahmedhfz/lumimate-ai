@@ -125,7 +125,7 @@ export function PlanAgenda({
                 <li key={`event:${entry.item.key}`}>
                   <CalendarEventRow
                     item={entry.item}
-                    calendarName={calendarNameOf(calendars, entry.item.event.calendarId)}
+                    calendarName={calendarNameOf(calendars, entry.item.event)}
                     onOpen={(item) => onOpenEvent?.(item)}
                   />
                 </li>

@@ -1137,6 +1137,8 @@ main[tabindex="-1"]:focus {
   .lm-toast-text {
     flex: 1;
     min-width: 0;
+    /* Uzun e-posta ya da adres toast'tan taşmasın. */
+    overflow-wrap: anywhere;
     padding: 6px 0;
     font-size: 15px;
     line-height: 20px;

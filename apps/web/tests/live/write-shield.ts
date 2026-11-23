@@ -6,7 +6,10 @@
 // Service worker istekleri için context `serviceWorkers: "block"` ile açılır (fixtures.ts).
 //
 // Okuma RPC listesi 2026-11-20'de tarandı: apps/web içindeki `.rpc("…")` adları + supabase/migrations içindeki son
-// tanımlar. Tüm `get_`/`list_` RPC'leri gövdesinde yazma içermiyor; önek dışındaki tek okuma RPC'si
+// tanımlar. 2026-11-23: çok Google hesabı okumaları eklendi; uygulamanın artık çağırmadığı tek hesap dönemi okumaları
+// (`get_google_calendar_status`, `get_google_calendar_credentials`, `get_google_calendar_display_settings`) çıkarıldı.
+// Veritabanında duruyorlar; çağrılırlarsa önek kuralıyla geçer ve "listede olmayan okuma" diye işaretlenir. Tüm
+// `get_`/`list_` RPC'leri gövdesinde yazma içermiyor; önek dışındaki tek okuma RPC'si
 // `calendar_feed_events` (yalnız sunucu, /api/v1/calendar). Yazma RPC'leri: add_*, create_*, delete_*, save_*, set_*,
 // upsert_*, ensure_recurring_tasks (Plan/Bugün açılışında tekrar eden görev örneklerini üretir), track_product_event vb.
 
@@ -21,9 +24,7 @@ export const KNOWN_READ_RPCS: ReadonlySet<string> = new Set([
   "get_ai_usage",
   "get_ai_web_search_usage",
   "get_calendar_feed",
-  "get_google_calendar_credentials",
-  "get_google_calendar_display_settings",
-  "get_google_calendar_status",
+  "get_google_calendar_account_credentials",
   "get_notification_preferences",
   "get_notification_settings",
   "get_nutrition_day",
@@ -31,6 +32,7 @@ export const KNOWN_READ_RPCS: ReadonlySet<string> = new Set([
   "get_task_dashboard_analytics",
   "get_task_reminder_settings",
   "get_weekly_review",
+  "list_google_calendar_accounts",
   "list_personal_api_keys",
   "list_tasks_in_date_range",
 ]);

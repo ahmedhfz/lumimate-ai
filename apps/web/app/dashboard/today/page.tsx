@@ -48,7 +48,12 @@ import { isOpenTask, isTaskMissed, missedTasks } from "@/components/dashboard/to
 import { longDateLabel } from "@/components/tasks/task-visuals";
 import { useIntroSaved } from "@/components/onboarding/OnboardingContext";
 import { PROFILE_CHANGED_EVENT } from "@/lib/events";
-import { calendarNameOf, type DayEvent, type DisplayEvent } from "@/lib/features/calendar/calendar-events-model";
+import {
+  accountEmailOf,
+  calendarNameOf,
+  type DayEvent,
+  type DisplayEvent,
+} from "@/lib/features/calendar/calendar-events-model";
 import { useCalendarEvents } from "@/lib/features/calendar/use-calendar-events";
 import { getTaskListRange } from "@/lib/features/date/range";
 import { getRemainingKcal } from "@/lib/features/nutrition/calculations";
@@ -518,7 +523,9 @@ export default function TodayPage() {
       />
       <CalendarEventSheet
         event={openEvent}
-        calendarName={openEvent ? calendarNameOf(calendar.calendars, openEvent.calendarId) : null}
+        calendarName={openEvent ? calendarNameOf(calendar.calendars, openEvent) : null}
+        accountEmail={openEvent ? accountEmailOf(calendar.calendars, calendar.accounts, openEvent) : null}
+        multipleAccounts={calendar.multipleAccounts}
         onClose={() => setOpenEvent(null)}
         returnFocusFallbackRef={focusColumnRef}
       />

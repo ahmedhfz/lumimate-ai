@@ -15,6 +15,8 @@ import { isOnline, onReconnect, trackedFetch } from "@/lib/offline/connectivity"
 import { invalidateCache, readCache, writeCache } from "@/lib/offline/read-cache";
 import {
   eventsByDate,
+  reauthAccountsOf,
+  type CalendarAccountState,
   type CalendarConnectionState,
   type CalendarRange,
   type DayEvent,
@@ -91,7 +93,14 @@ export function CalendarEventsProvider({ children }: { children: ReactNode }) {
 }
 
 export type CalendarEventsView = {
+  /** Genel durum: en az bir hesap etkinse "active" (bkz. calendar-events-model.ts). */
   connection: CalendarConnectionState;
+  /** Bağlı Google hesapları ve son okumadaki durumları (bilinmiyorsa boş). */
+  accounts: readonly CalendarAccountState[];
+  /** Bağlantısı yenilenmesi gereken hesaplar: Plan'daki not bunları adıyla söyler; diğer hesapların etkinlikleri görünür. */
+  reauthAccounts: readonly CalendarAccountState[];
+  /** Birden çok hesap bağlı: ayrıntı paneli takvim adının yanında hesabın e-postasını gösterir. */
+  multipleAccounts: boolean;
   /** Gün → o günün etkinlikleri (yalnız etkinliği olan günler). Veri yoksa boş harita. */
   byDate: ReadonlyMap<string, DayEvent[]>;
   calendars: readonly DisplayCalendar[];
@@ -103,12 +112,14 @@ export type CalendarEventsView = {
 
 const emptyByDate: ReadonlyMap<string, DayEvent[]> = new Map();
 const noCalendars: readonly DisplayCalendar[] = [];
+const noAccounts: readonly CalendarAccountState[] = [];
 const noopSubscribe = () => () => {};
-const unavailableSnapshot = { connection: "disabled" as const, payload: null, fetchedAt: null, stale: false };
+const unavailableSnapshot = { connection: "disabled" as const, accounts: noAccounts, payload: null, fetchedAt: null, stale: false };
 
 /**
- * Aralığın etkinlikleri. Sağlayıcı yoksa (kabuksuz sayfa, test) etkinlik yoktur. Bağlantı yoksa ya da yenilenmesi
- * gerekiyorsa `byDate` boştur; ekran bugünkü gibi çalışır.
+ * Aralığın etkinlikleri. Sağlayıcı yoksa (kabuksuz sayfa, test) etkinlik yoktur. Hiçbir hesap bağlı değilse ya da
+ * hepsinin yenilenmesi gerekiyorsa `byDate` boştur; ekran bugünkü gibi çalışır. Bir hesap yenilenmeliyken diğer
+ * hesapların etkinlikleri görünür, o hesap `reauthAccounts`'tadır.
  */
 export function useCalendarEvents(range: CalendarRange): CalendarEventsView {
   const store = useContext(calendarEventsContext);
@@ -132,10 +143,20 @@ export function useCalendarEvents(range: CalendarRange): CalendarEventsView {
     [showEvents, payload, from, to],
   );
 
+  const accounts = snapshot.accounts;
+  const reauthAccounts = useMemo(() => reauthAccountsOf(accounts), [accounts]);
+  // Hesap listesi bilinmiyorsa (hesapsız eski biçimli cevap) takvimlerin hesaplarından çıkarılır.
+  const calendars = showEvents && payload ? payload.calendars : noCalendars;
+  const multipleAccounts =
+    accounts.length > 1 || (accounts.length === 0 && new Set(calendars.map((calendar) => calendar.accountId)).size > 1);
+
   return {
     connection: snapshot.connection,
+    accounts,
+    reauthAccounts,
+    multipleAccounts,
     byDate,
-    calendars: showEvents && payload ? payload.calendars : noCalendars,
+    calendars,
     ready: showEvents,
     incomplete: Boolean(showEvents && payload && (payload.partial || payload.truncated)),
   };

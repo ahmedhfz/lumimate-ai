@@ -242,6 +242,14 @@ type WriteToolCore<P, A extends JsonObject> = ToolDefinitionBase<P> & {
   parseArgs(stored: unknown): Result<A>;
   /** Yazmayı yapar. Onaylı yolda kart hazırlandıktan sonra kayıt değişmiş olabilir: gerekirse `stale_record`. */
   execute(args: A, ctx: ExecuteContext): Promise<Result<ExecuteOutcome>>;
+  /**
+   * İsteğe bağlı. Onay ve geri al öncesi, araç genel olarak kullanılabilirken (`isAvailable`) BU eylemin hedefi şu an
+   * kullanılamıyorsa nedeni: `stored` onayda saklanan args, geri alda saklanan geri alma yüküdür (ikisi de doğrulanmamış
+   * DB değeri). Ör. çok hesaplı takvimde eylemin Google hesabı yeniden bağlanmalı. Hata dönerse satır sahiplenilmez:
+   * kart beklemede (ya da "Geri al" ile) kalır, kullanıcı nedeni giderip süre içinde yeniden dener. Kalıcı sorunlar
+   * (hesap silinmiş) burada değil `execute`/`undo`'da hata olarak döner ve satırı kapatır. Ağa çıkmamalı (tur önbelleği).
+   */
+  targetUnavailableError?(stored: unknown, ctx: ToolContext): ToolError | null | Promise<ToolError | null>;
 };
 
 /** Yazma aracı ya geri alınabilir (`undo`) ya da bunu açıkça reddeder (`undoable: false`). */

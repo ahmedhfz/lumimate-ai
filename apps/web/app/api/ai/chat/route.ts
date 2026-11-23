@@ -43,7 +43,7 @@ import { planWebSearchTurn, recordWebSearchUsage, suspendWebSearch, type WebSear
 import { parseWebSources, type WebSource } from "@/lib/ai/web-sources";
 import type { ActionView, ToolDomain } from "@/lib/ai/tools/action-view";
 import { linkToolCalls, listToolCallsForThread, toActionView, type ToolCallRow } from "@/lib/ai/tools/actions-store";
-import { calendarAvailability } from "@/lib/ai/tools/calendar";
+import { googleAccountsSnapshot } from "@/lib/ai/tools/google-accounts";
 import {
   buildActionSummaryReply,
   changedDomains,
@@ -720,9 +720,10 @@ async function prepareTurn(job: ReplyJob, apiKey: string): Promise<PreparedTurn>
   });
   const ctx: ToolContext = { db: job.supabase, userId: job.userId, now, timeZone: TASK_TIME_ZONE, origin: "chat", turn };
 
-  // App state, bellek ve eylem defteri ayrı builder'lardan gelir; biri düşerse diğerleri chat akışını bozmaz. Takvim
-  // notu, takvim araçlarının tur okumasını kullanır: bağlantı durumu turda bir kez okunur. Bellek belgesi de turda bir
-  // kez okunur (bağlam ve `update_memory`'nin sunulup sunulmadığı aynı okumayı paylaşır) ve TAMAMI modele gider.
+  // App state, bellek ve eylem defteri ayrı builder'lardan gelir; biri düşerse diğerleri chat akışını bozmaz. Google
+  // hesapları notu, takvim ve Google Görevler araçlarının tur okumasını kullanır: hesap listesi turda bir kez okunur.
+  // Bellek belgesi de turda bir kez okunur (bağlam ve `update_memory`'nin sunulup sunulmadığı aynı okumayı paylaşır) ve
+  // TAMAMI modele gider.
   const [aiContext, memoryState, actionLedger, clientTools, webSearch] = await Promise.all([
     buildUserAIContext({
       supabase: job.supabase,
@@ -730,7 +731,7 @@ async function prepareTurn(job: ReplyJob, apiKey: string): Promise<PreparedTurn>
       date: job.responseThread.threadDate,
       refs: turn.refs,
       now,
-      calendarStatus: () => calendarAvailability(ctx),
+      googleAccounts: () => googleAccountsSnapshot(ctx),
     }),
     loadMemoryForTurn(ctx),
     buildActionLedger({ supabase: job.supabase, userId: job.userId, threadId: job.threadId, now }),

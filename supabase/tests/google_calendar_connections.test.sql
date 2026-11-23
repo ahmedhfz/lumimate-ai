@@ -4,6 +4,8 @@ set search_path = public, extensions, pg_catalog;
 
 select plan(64);
 
+-- Eski parametresiz RPC'ler (20261123100000'den beri varsayılan hesaba bakar; tek hesapta davranış aynı). Çok hesap:
+-- google_calendar_multi_account.test.sql.
 -- 90000000-...-0001 sahibi (A), ...-0002 başka kullanıcı (B), ...-0003 yalnız cascade kontrolü için (C).
 do $$
 declare

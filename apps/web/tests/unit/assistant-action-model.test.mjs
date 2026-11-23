@@ -631,6 +631,8 @@ test("marka logosu: Google Takvim eylemleri ve WhatsApp taslağı her durumda; u
   assert.equal(actionCardModel(view(), { now: NOW }).brand, null);
   assert.equal(actionCardModel(view({ tool: "log_water", domain: "nutrition" }), { now: NOW }).brand, null);
   assert.equal(actionBrand({ domain: "messaging" }), null);
+  // Google Görevler kartı takvim alanında ama Google Takvim logosu taşımaz.
+  assert.equal(actionCardModel(view({ tool: "google_tasks_create_task", domain: "calendar" }), { now: NOW }).brand, null);
 });
 
 test("taslak kartı kendi yüzeyinde; özet 'taslak hazır' der; ekran yenilemez", () => {

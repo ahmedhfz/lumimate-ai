@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { SolarIcon } from "@/components/icons/solar";
+import { EmailText } from "@/components/settings/EmailText";
 import {
   dayEventA11yLabel,
   dayEventRangeLabel,
   eventTitle,
+  reauthNoteText,
   type DayEvent,
 } from "@/lib/features/calendar/calendar-events-model";
 import { settingsHref } from "@/lib/navigation";
@@ -52,7 +54,10 @@ export function CalendarEventRow({ item, calendarName, variant = "agenda", now =
           <span className={styles.title}>{eventTitle(item.event)}</span>
           <span className={styles.meta}>
             {item.event.recurring ? <SolarIcon name="repeat" size={13} className="flex-none" /> : null}
-            <span className={styles.metaText}>{meta}</span>
+            {/* İkinci hesabın birincil takviminin adı e-postadır: rastgele harften bölünüp iki satırda kesilmesin. */}
+            <span className={styles.metaText}>
+              <EmailText text={meta} />
+            </span>
           </span>
         </span>
         {now ? <span className={styles.now}>Şimdi</span> : null}
@@ -62,13 +67,17 @@ export function CalendarEventRow({ item, calendarName, variant = "agenda", now =
   );
 }
 
-/** Bağlantı yenilenmeli: etkinliklerin yerinde tek satırlık sakin not ve Ayarlar bağlantısı (her açılışta dürtmez). */
-export function CalendarReauthNote({ className }: { className?: string }) {
+/**
+ * Bağlantı yenilenmeli: etkinliklerin altında tek satırlık sakin not ve Ayarlar bağlantısı (her açılışta dürtmez).
+ * Hangi hesabın (e-postasıyla) yenilenmesi gerektiğini söyler; diğer hesapların etkinlikleri görünmeye devam eder.
+ * Hesap bilinmiyorsa genel cümle.
+ */
+export function CalendarReauthNote({ emails = [], className }: { emails?: readonly string[]; className?: string }) {
   return (
     <p className={cn(styles.note, className)}>
       <SolarIcon name="info-circle" size={16} className="mt-[1px] flex-none" />
-      <span className="min-w-0">
-        Takvim etkinlikleri için Google Takvim bağlantısı yenilenmeli.{" "}
+      <span className={styles.noteText}>
+        <EmailText text={reauthNoteText(emails)} />{" "}
         <Link href={`${settingsHref}?tab=ai`} className={styles.noteLink}>
           Ayarlar
         </Link>

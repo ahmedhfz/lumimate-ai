@@ -11,7 +11,7 @@ const { createRefTable, resolveRef } = await import("../../lib/ai/tools/refs.ts"
 const DATE = "2026-10-29";
 const TASK_ROW = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", title: "Rapor", status: "todo", priority: "high", due_date: DATE, start_time: null, end_time: null };
 
-function contextSupabase({ analytics, tasks = [TASK_ROW], calendarStatus, toolCalls } = {}) {
+function contextSupabase({ analytics, tasks = [TASK_ROW], calendarAccounts, toolCalls } = {}) {
   const calls = fakeSupabase({
     tables: {
       tasks: () => ({ data: tasks, error: null }),
@@ -25,7 +25,7 @@ function contextSupabase({ analytics, tasks = [TASK_ROW], calendarStatus, toolCa
     rpc: {
       get_task_dashboard_analytics:
         analytics ?? (() => ({ data: [{ total_xp: 120, current_streak: 3, best_streak: 7, week_days: [], recent_days: [] }], error: null })),
-      ...(calendarStatus ? { get_google_calendar_status: calendarStatus } : {}),
+      ...(calendarAccounts ? { list_google_calendar_accounts: calendarAccounts } : {}),
     },
   });
   return { calls, supabase: globalThis.__routeSupabase() };
@@ -119,61 +119,130 @@ test("clock İstanbul saatine göre bugünün tarihini, haftanın gününü ve s
   assert.equal(context.date, DATE);
 });
 
-test("takvim durum satırı: özellik açık ama bağlı değilse ya da yenilenmeliyse not; bağlıysa ya da kapalıysa yok", async () => {
-  const status = (row) => () => ({ data: row, error: null });
+const ACCOUNT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+const ACCOUNT_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2";
+const CALENDAR_SCOPES = ["https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.calendarlist.readonly"];
+const TASKS_SCOPE = "https://www.googleapis.com/auth/tasks";
 
-  let { supabase } = contextSupabase({ calendarStatus: status({ connected: false }) });
+/** `list_google_calendar_accounts` satırı (RPC biçimi). */
+function accountRow(id, email, { isDefault = false, status = "active", tasks = false, createdAt = "2026-01-01T00:00:00.000Z" } = {}) {
+  return {
+    id,
+    google_sub: `sub-${id.slice(0, 4)}`,
+    google_email: email,
+    status,
+    last_error: status === "needs_reauth" ? "invalid_grant" : null,
+    is_default: isDefault,
+    scopes: tasks ? [...CALENDAR_SCOPES, TASKS_SCOPE] : CALENDAR_SCOPES,
+    calendar_ids: null,
+    connected_at: createdAt,
+    created_at: createdAt,
+  };
+}
+
+/** Sunucu içi hesap (store.ts `GoogleCalendarAccount`): tur okumasını taklit eden testler için. */
+function accountObject(id, email, { isDefault = false, status = "active", tasks = false } = {}) {
+  return {
+    id,
+    googleSub: `sub-${id.slice(0, 4)}`,
+    email,
+    status,
+    lastError: null,
+    isDefault,
+    scopes: [],
+    capabilities: { calendar: true, tasks },
+    calendarIds: null,
+    connectedAt: "2026-01-01T00:00:00.000Z",
+    createdAt: "2026-01-01T00:00:00.000Z",
+  };
+}
+
+test("Google hesapları bölümü: bağlı değilse not; bağlıysa hesaplar takma ad ve e-postayla, yenilenmeli ve Görevler izni; kapalıysa yok", async () => {
+  const rows = (list) => () => ({ data: list, error: null });
+
+  let { supabase } = contextSupabase({ calendarAccounts: rows([]) });
   let context = await buildUserAIContext({ supabase, userId: "user-1", date: DATE, calendarEnabled: true });
   assert.equal(context.calendar.status, "not_connected");
   assert.match(context.calendar.note, /bağlı değil/);
+  assert.equal(context.calendar.accounts, undefined);
 
-  ({ supabase } = contextSupabase({ calendarStatus: status({ connected: true, status: "needs_reauth", last_error: "invalid_grant" }) }));
+  // Tek hesap, Görevler izni yok: e-posta modele gider (kullanıcı kararı), hesap kimliği gitmez.
+  ({ supabase } = contextSupabase({ calendarAccounts: rows([accountRow(ACCOUNT_A, "a@b.c", { isDefault: true })]) }));
+  let refs = createRefTable();
+  context = await buildUserAIContext({ supabase, userId: "user-1", date: DATE, refs, calendarEnabled: true });
+  assert.equal(context.calendar.status, "connected");
+  assert.deepEqual(context.calendar.accounts, [{ id: "a1", email: "a@b.c", default: true, tasks: false }]);
+  assert.match(context.calendar.note, /varsayılan hesapta \(default\)/);
+  assert.match(context.calendar.note, /Google Görevler izni yok/);
+  assert.match(context.calendar.note, /Yeniden bağla/);
+  assert.doesNotMatch(JSON.stringify(context), new RegExp(ACCOUNT_A));
+  assert.deepEqual(resolveRef(refs, "google_account", "a1"), { ok: true, value: ACCOUNT_A });
+
+  // İki hesap: varsayılan (en eski olmasa da) a1; yenilenmeli hesap işaretli; Görevler izni hesap başına.
+  ({ supabase } = contextSupabase({
+    calendarAccounts: rows([
+      accountRow(ACCOUNT_A, "a@b.c", { status: "needs_reauth", tasks: true }),
+      accountRow(ACCOUNT_B, "is@b.c", { isDefault: true, tasks: true, createdAt: "2026-02-01T00:00:00.000Z" }),
+    ]),
+  }));
+  refs = createRefTable();
+  context = await buildUserAIContext({ supabase, userId: "user-1", date: DATE, refs, calendarEnabled: true });
+  assert.equal(context.calendar.status, "connected");
+  assert.deepEqual(context.calendar.accounts, [
+    { id: "a1", email: "is@b.c", default: true, tasks: true },
+    { id: "a2", email: "a@b.c", needsReauth: true, tasks: true },
+  ]);
+  assert.match(context.calendar.note, /needsReauth işaretli hesap/);
+  assert.doesNotMatch(context.calendar.note, /Google Görevler izni yok/);
+  assert.deepEqual(resolveRef(refs, "google_account", "a1"), { ok: true, value: ACCOUNT_B });
+
+  // Hepsi yenilenmeli: takvim ve görev işlemleri yapılamaz.
+  ({ supabase } = contextSupabase({ calendarAccounts: rows([accountRow(ACCOUNT_A, "a@b.c", { isDefault: true, status: "needs_reauth" })]) }));
   context = await buildUserAIContext({ supabase, userId: "user-1", date: DATE, calendarEnabled: true });
   assert.equal(context.calendar.status, "needs_reauth");
   assert.match(context.calendar.note, /yenilenmesi gerekiyor/);
 
-  ({ supabase } = contextSupabase({ calendarStatus: status({ connected: true, status: "active", email: "a@b.c" }) }));
-  context = await buildUserAIContext({ supabase, userId: "user-1", date: DATE, calendarEnabled: true });
-  assert.equal(context.calendar, undefined);
-  assert.doesNotMatch(JSON.stringify(context), /a@b\.c/);
-
+  // Özellik kapalı: veritabanına gidilmez.
   let calls;
-  ({ supabase, calls } = contextSupabase({ calendarStatus: status({ connected: false }) }));
+  ({ supabase, calls } = contextSupabase({ calendarAccounts: rows([]) }));
   context = await buildUserAIContext({ supabase, userId: "user-1", date: DATE, calendarEnabled: false });
   assert.equal(context.calendar, undefined);
-  assert.equal(calls.some((call) => call.name === "get_google_calendar_status"), false);
+  assert.equal(calls.some((call) => String(call.name).includes("google_calendar")), false);
 
-  ({ supabase } = contextSupabase({ calendarStatus: () => ({ data: null, error: { code: "PGRST202" } }) }));
+  // Okunamadı: bölüm eksik işaretlenir. Eski parametresiz durum RPC'si hiç çağrılmaz.
+  ({ supabase, calls } = contextSupabase({ calendarAccounts: () => ({ data: null, error: { code: "PGRST202" } }) }));
   context = await buildUserAIContext({ supabase, userId: "user-1", date: DATE, calendarEnabled: true });
   assert.equal(context.calendar, undefined);
   assert.ok(context.unavailableSections.includes("calendar_status_unavailable"));
+  assert.equal(calls.some((call) => call.name === "get_google_calendar_status"), false);
 });
 
-test("takvim notu turun takvim durumunu kullanır (araçlarla tek okuma): verilince veritabanına ayrıca gidilmez", async () => {
+test("Google hesapları notu turun okumasını kullanır (araçlarla tek okuma): verilince veritabanına ayrıca gidilmez", async () => {
   const cases = [
-    ["not_connected", "not_connected", false],
-    ["needs_reauth", "needs_reauth", false],
-    ["active", undefined, false],
-    ["disabled", undefined, false],
-    ["unreadable", undefined, true],
+    [{ status: "ready", accounts: [] }, "not_connected", false],
+    [{ status: "ready", accounts: [accountObject(ACCOUNT_A, "a@b.c", { isDefault: true, status: "needs_reauth" })] }, "needs_reauth", false],
+    [{ status: "ready", accounts: [accountObject(ACCOUNT_A, "a@b.c", { isDefault: true, tasks: true })] }, "connected", false],
+    [{ status: "disabled" }, undefined, false],
+    [{ status: "unreadable" }, undefined, true],
   ];
-  for (const [availability, expectedStatus, unavailable] of cases) {
-    const { supabase, calls } = contextSupabase({ calendarStatus: () => ({ data: { connected: false }, error: null }) });
+  for (const [snapshot, expectedStatus, unavailable] of cases) {
+    const { supabase, calls } = contextSupabase({ calendarAccounts: () => ({ data: [], error: null }) });
     let reads = 0;
     const context = await buildUserAIContext({
       supabase,
       userId: "user-1",
       date: DATE,
+      refs: createRefTable(),
       calendarEnabled: true,
-      calendarStatus: async () => {
+      googleAccounts: async () => {
         reads += 1;
-        return availability;
+        return snapshot;
       },
     });
-    assert.equal(context.calendar?.status, expectedStatus, availability);
-    assert.equal(context.unavailableSections.includes("calendar_status_unavailable"), unavailable, availability);
+    assert.equal(context.calendar?.status, expectedStatus, snapshot.status);
+    assert.equal(context.unavailableSections.includes("calendar_status_unavailable"), unavailable, snapshot.status);
     assert.equal(reads, 1);
-    assert.equal(calls.some((call) => call.name === "get_google_calendar_status"), false, "ayrı durum okuması yok");
+    assert.equal(calls.some((call) => call.name === "list_google_calendar_accounts"), false, "ayrı hesap okuması yok");
   }
 
   // Tur okuması fırlatırsa bağlam düşmez: bölüm eksik işaretlenir.
@@ -182,7 +251,7 @@ test("takvim notu turun takvim durumunu kullanır (araçlarla tek okuma): verili
     supabase,
     userId: "user-1",
     date: DATE,
-    calendarStatus: async () => {
+    googleAccounts: async () => {
       throw new Error("boom");
     },
   });

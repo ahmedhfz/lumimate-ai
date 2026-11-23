@@ -57,7 +57,7 @@ export function TodayCalendar({ todayKey, events, calendars, nowMinutes, onOpenE
             <CalendarEventRow
               item={item}
               variant="list"
-              calendarName={calendarNameOf(calendars, item.event.calendarId)}
+              calendarName={calendarNameOf(calendars, item.event)}
               now={view.ongoing.has(item.key)}
               onOpen={onOpenEvent}
             />

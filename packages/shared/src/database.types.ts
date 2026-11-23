@@ -2400,6 +2400,10 @@ export type Database = {
       }
       delete_calendar_feed: { Args: never; Returns: boolean }
       delete_food: { Args: { p_food_id: string }; Returns: undefined }
+      delete_google_calendar_account: {
+        Args: { p_account_id: string }
+        Returns: boolean
+      }
       delete_google_calendar_connection: { Args: never; Returns: boolean }
       delete_meal_entry: { Args: { p_entry_id: string }; Returns: undefined }
       delete_push_subscription: {
@@ -2431,6 +2435,10 @@ export type Database = {
           last_fetched_at: string | null
           token_prefix: string
         }[]
+      }
+      get_google_calendar_account_credentials: {
+        Args: { p_account_id?: string | null }
+        Returns: Json
       }
       get_google_calendar_credentials: { Args: never; Returns: Json }
       get_google_calendar_display_settings: { Args: never; Returns: Json }
@@ -2509,6 +2517,21 @@ export type Database = {
         }[]
       }
       get_weekly_review: { Args: { p_week_start: string }; Returns: Json }
+      list_google_calendar_accounts: {
+        Args: never
+        Returns: {
+          calendar_ids: string[] | null
+          connected_at: string
+          created_at: string
+          google_email: string
+          google_sub: string
+          id: string
+          is_default: boolean
+          last_error: string | null
+          scopes: string[]
+          status: string
+        }[]
+      }
       list_personal_api_keys: {
         Args: never
         Returns: {
@@ -2550,6 +2573,14 @@ export type Database = {
           title: string
           xp_reward: number
         }[]
+      }
+      mark_google_calendar_account_needs_reauth: {
+        Args: {
+          p_account_id: string
+          p_expected_ciphertext?: string | null
+          p_reason: string
+        }
+        Returns: boolean
       }
       mark_google_calendar_needs_reauth: {
         Args: { p_expected_ciphertext?: string | null; p_reason: string }
@@ -2594,6 +2625,15 @@ export type Database = {
       }
       record_ai_web_searches: { Args: { p_count: number }; Returns: number }
       refund_ai_daily_usage: { Args: never; Returns: undefined }
+      replace_google_calendar_account_token: {
+        Args: {
+          p_account_id: string
+          p_ciphertext: string
+          p_expected_ciphertext: string
+          p_key_id: string
+        }
+        Returns: boolean
+      }
       replace_google_calendar_token: {
         Args: {
           p_ciphertext: string
@@ -2612,6 +2652,16 @@ export type Database = {
         Returns: string
       }
       revoke_personal_api_key: { Args: { p_key_id: string }; Returns: boolean }
+      save_google_calendar_account: {
+        Args: {
+          p_ciphertext: string
+          p_google_email: string
+          p_google_sub: string
+          p_key_id: string
+          p_scopes: string[]
+        }
+        Returns: Json
+      }
       save_google_calendar_connection: {
         Args: {
           p_ciphertext: string
@@ -2752,8 +2802,20 @@ export type Database = {
         }
         Returns: string
       }
+      set_google_calendar_account_display_calendars: {
+        Args: { p_account_id: string; p_calendar_ids: string[] | null }
+        Returns: boolean
+      }
+      set_google_calendar_default_account: {
+        Args: { p_account_id: string }
+        Returns: boolean
+      }
       set_google_calendar_display_calendars: {
         Args: { p_calendar_ids: string[] | null }
+        Returns: boolean
+      }
+      set_google_calendar_display_selections: {
+        Args: { p_selections: Json }
         Returns: boolean
       }
       set_memory_enabled: { Args: { p_enabled: boolean }; Returns: boolean }

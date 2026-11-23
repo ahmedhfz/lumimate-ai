@@ -1,15 +1,22 @@
 import { addDaysToDateKey, isTaskDateKey, type TaskDateKey } from "@lumimate/shared";
-import type { DisplayCalendar, DisplayEvent } from "@/lib/integrations/google-calendar/types";
+import type { AccountDisplayCalendar, AccountDisplayEvent } from "@/lib/integrations/google-calendar/types";
 
 // Plan ve Bugün'deki Google Takvim etkinliklerinin saf modeli (React ve ağ yok, birim testli):
-// - sunucu cevabının doğrulanması (`parseCalendarEventsResponse`),
+// - sunucu cevabının doğrulanması (`parseCalendarEventsResponse`; birden çok Google hesabı: etkinlik ve takvim
+//   `accountId` taşır, hesap başına durum `accounts`'ta),
 // - bir etkinliğin hangi günde nasıl görüneceği (`eventsOnDay`, `eventsByDate`): tüm gün ve çok günlü etkinlikler her
 //   gününde; gece yarısını geçen saatli etkinlik iki günde (ilkinde başlangıç saatiyle, ertesinde "devam"),
 // - satır ve panel metinleri, Bugün'ün seçimi (biten etkinlik düşer, süren "Şimdi"), ajandada görevlerle birleştirme.
 // Etkinlikler görev değildir: hiçbir sayaca, seriye ya da yüzdeye girmez. Tarihler İstanbul takvim günüdür
 // (sunucu `timeZone=Europe/Istanbul` ile çevirir); burada saat dilimi hesabı yoktur, yalnız tarih/saat karşılaştırılır.
 
+/** Cihaz önbelleğindeki bütün takvim girdilerinin öneki (geçersizleme bununla yapılır; eski sürümlü girdiler de silinir). */
 export const CALENDAR_EVENTS_CACHE_PREFIX = "calendar-events:";
+/**
+ * Önbellek biçim sürümü (anahtarın parçası). 2: çok hesap (etkinlik ve takvim `accountId`, yük `accounts` taşır). Biçim
+ * değişince artırılır: eski girdiler okunmaz (ilk geçersizlemede ya da 45 gün sonra silinir).
+ */
+export const CALENDAR_EVENTS_CACHE_VERSION = 2;
 /** Bu süreden yeni etkinlik listesi yeniden okunmaz ("dakikalar düzeyinde" tazelik; her açılışta Google'a gidilmez). */
 export const CALENDAR_FRESH_MS = 5 * 60_000;
 /** Başarısız okumadan sonra aynı aralık için en erken yeniden deneme. */
@@ -20,15 +27,40 @@ export const CALENDAR_INACTIVE_RECHECK_MS = 30 * 60_000;
 export type CalendarRange = { from: string; to: string };
 
 export function calendarEventsCacheKey(range: CalendarRange): string {
-  return `${CALENDAR_EVENTS_CACHE_PREFIX}${range.from}:${range.to}`;
+  return `${CALENDAR_EVENTS_CACHE_PREFIX}v${CALENDAR_EVENTS_CACHE_VERSION}:${range.from}:${range.to}`;
 }
 
-/** unknown: henüz sunucuya sorulmadı (ör. çevrimdışı açılış); disabled: özellik bu ortamda kapalı. */
+/**
+ * Genel durum (bütün hesaplar): unknown henüz sunucuya sorulmadı (ör. çevrimdışı açılış); disabled özellik bu ortamda
+ * kapalı; active en az bir hesap etkin; needs_reauth hesapların hepsi yenilenmeli. Hesap başına durum `accounts`'ta.
+ */
 export type CalendarConnectionState = "unknown" | "disabled" | "not_connected" | "active" | "needs_reauth";
+
+/** Bir Google hesabının bu okumadaki durumu (sunucu `accounts[]`). */
+export type CalendarAccountState = {
+  id: string;
+  email: string;
+  status: "active" | "needs_reauth";
+  /** Hesapta seçili takvim yok. */
+  hidden: boolean;
+  /** Hesabın seçili takvimlerinden biri okunamadı. */
+  partial: boolean;
+  /** Hesap bu okumada okunamadı (geçici); diğer hesaplar geldi. */
+  error: "unavailable" | "rate_limited" | null;
+};
+
+/**
+ * İstemcideki etkinlik ve takvim hep bir hesaba aittir (`accountId`; eski biçimli cevapta boş dize). Takvim kimliği
+ * hesaplar arasında tekil değildir: takvim `(accountId, id)`, etkinlik `(accountId, calendarId, id)` ile tanınır.
+ */
+export type DisplayEvent = AccountDisplayEvent;
+export type DisplayCalendar = AccountDisplayCalendar;
 
 export type CalendarEventsPayload = {
   events: DisplayEvent[];
   calendars: DisplayCalendar[];
+  /** Bu okumadaki hesaplar (hesap sırasıyla). */
+  accounts: CalendarAccountState[];
   /** Seçili takvimlerden en az biri okunamadı. */
   partial: boolean;
   truncated: boolean;
@@ -38,15 +70,18 @@ export type CalendarEventsPayload = {
 
 export type CalendarEventsResponse = {
   connection: Exclude<CalendarConnectionState, "unknown">;
+  /** Bütün hesaplar (genel durum etkin olmasa da: yenilenmesi gereken hesaplar adlarıyla söylenir). */
+  accounts: CalendarAccountState[];
   payload: CalendarEventsPayload;
 };
-
-export type { DisplayCalendar, DisplayEvent };
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const LINK_HOSTS = new Set(["www.google.com", "calendar.google.com"]);
 const STATUSES = new Set(["not_connected", "active", "needs_reauth"]);
+const ACCOUNT_ERRORS = new Set(["unavailable", "rate_limited"]);
 const MAX_TEXT = 300;
+const MAX_ID = 1024;
+const MAX_EMAIL = 320;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -75,8 +110,8 @@ function safeLink(value: unknown): string | undefined {
 /** Tek etkinliği doğrular; bozuk olan atılır (bütün liste düşmez). */
 export function parseDisplayEvent(value: unknown): DisplayEvent | null {
   if (!isRecord(value)) return null;
-  const id = text(value.id, 1024);
-  const calendarId = text(value.calendarId, 1024);
+  const id = text(value.id, MAX_ID);
+  const calendarId = text(value.calendarId, MAX_ID);
   const title = text(value.title);
   if (!id || !calendarId || title === null || typeof value.allDay !== "boolean") return null;
   const start = readMoment(value.start, value.allDay);
@@ -84,6 +119,8 @@ export function parseDisplayEvent(value: unknown): DisplayEvent | null {
   if (!start || !end || compareMoment(end, start) < 0) return null;
   const event: DisplayEvent = {
     id,
+    // Eski biçimli (hesapsız) cevap: tek, adsız hesap.
+    accountId: text(value.accountId, MAX_ID) ?? "",
     calendarId,
     title,
     allDay: value.allDay,
@@ -101,29 +138,65 @@ export function parseDisplayEvent(value: unknown): DisplayEvent | null {
 
 function parseCalendar(value: unknown): DisplayCalendar | null {
   if (!isRecord(value)) return null;
-  const id = text(value.id, 1024);
+  const id = text(value.id, MAX_ID);
   const name = text(value.name, 100);
   if (!id || name === null) return null;
-  return { id, name: name || "Takvim", primary: value.primary === true };
+  return {
+    id,
+    name: name || "Takvim",
+    primary: value.primary === true,
+    accountId: text(value.accountId, MAX_ID) ?? "",
+    accountEmail: text(value.accountEmail, MAX_EMAIL) ?? "",
+  };
 }
 
-const emptyPayload: CalendarEventsPayload = { events: [], calendars: [], partial: false, truncated: false, hidden: false };
+function parseAccount(value: unknown): CalendarAccountState | null {
+  if (!isRecord(value)) return null;
+  const id = text(value.id, MAX_ID);
+  const email = text(value.email, MAX_EMAIL);
+  if (!id || email === null || (value.status !== "active" && value.status !== "needs_reauth")) return null;
+  return {
+    id,
+    email,
+    status: value.status,
+    hidden: value.hidden === true,
+    partial: value.partial === true,
+    error: typeof value.error === "string" && ACCOUNT_ERRORS.has(value.error) ? (value.error as CalendarAccountState["error"]) : null,
+  };
+}
+
+function parseAccounts(value: unknown): CalendarAccountState[] {
+  if (!Array.isArray(value)) return [];
+  const accounts: CalendarAccountState[] = [];
+  for (const item of value) {
+    const account = parseAccount(item);
+    if (account && !accounts.some((existing) => existing.id === account.id)) accounts.push(account);
+  }
+  return accounts;
+}
+
+function emptyPayload(accounts: CalendarAccountState[]): CalendarEventsPayload {
+  return { events: [], calendars: [], accounts, partial: false, truncated: false, hidden: false };
+}
 
 /** POST /api/integrations/google-calendar/events cevabı. Beklenen biçimde değilse null (okuma hatası sayılır). */
 export function parseCalendarEventsResponse(value: unknown): CalendarEventsResponse | null {
   if (!isRecord(value) || typeof value.enabled !== "boolean") return null;
-  if (!value.enabled) return { connection: "disabled", payload: emptyPayload };
+  if (!value.enabled) return { connection: "disabled", accounts: [], payload: emptyPayload([]) };
   if (typeof value.status !== "string" || !STATUSES.has(value.status)) return null;
   const connection = value.status as CalendarEventsResponse["connection"];
-  if (connection !== "active") return { connection, payload: emptyPayload };
+  const accounts = connection === "not_connected" ? [] : parseAccounts(value.accounts);
+  if (connection !== "active") return { connection, accounts, payload: emptyPayload(accounts) };
   if (!Array.isArray(value.events)) return null;
   return {
     connection,
+    accounts,
     payload: {
       events: value.events.map(parseDisplayEvent).filter((event): event is DisplayEvent => event !== null),
       calendars: Array.isArray(value.calendars)
         ? value.calendars.map(parseCalendar).filter((calendar): calendar is DisplayCalendar => calendar !== null)
         : [],
+      accounts,
       partial: value.partial === true,
       truncated: value.truncated === true,
       hidden: value.hidden === true,
@@ -136,6 +209,32 @@ export function parseCachedPayload(value: unknown): CalendarEventsPayload | null
   if (!isRecord(value) || !Array.isArray(value.events)) return null;
   const parsed = parseCalendarEventsResponse({ enabled: true, status: "active", ...value });
   return parsed?.payload ?? null;
+}
+
+/**
+ * Bu okumada geçici hatayla okunamayan hesapların (`error`) etkinlik ve takvimleri bir önceki yükten taşınır: bir
+ * hesabın anlık hatası onun etkinliklerini ekrandan silmez (diğer hesaplar tazelenir). Yenilenmesi gereken hesabınkiler
+ * taşınmaz (izin kaldırılmış olabilir). Önceki yükte aynı Google kimliğiyle gelen etkinlik (aynı etkinlik iki hesapta;
+ * sunucu kopyalardan birini seçer) yeni yükte zaten varsa taşınmaz.
+ */
+export function carryOverFailedAccounts(next: CalendarEventsPayload, previous: CalendarEventsPayload | null): CalendarEventsPayload {
+  if (!previous) return next;
+  const failed = new Set(next.accounts.filter((account) => account.error !== null).map((account) => account.id));
+  if (failed.size === 0) return next;
+  const presentIds = new Set(next.events.map((event) => event.id));
+  const events = previous.events.filter((event) => failed.has(event.accountId) && !presentIds.has(event.id));
+  const calendars = previous.calendars.filter(
+    (calendar) =>
+      failed.has(calendar.accountId) &&
+      !next.calendars.some((existing) => existing.accountId === calendar.accountId && existing.id === calendar.id),
+  );
+  if (events.length === 0 && calendars.length === 0) return next;
+  return { ...next, events: [...next.events, ...events], calendars: [...next.calendars, ...calendars] };
+}
+
+/** Okumada geçici hatayla okunamayan hesap var: yük eksik, kısa süre sonra yeniden okunmalı. */
+export function hasFailedAccounts(payload: CalendarEventsPayload): boolean {
+  return payload.accounts.some((account) => account.error !== null);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -172,8 +271,9 @@ export type DayEvent = {
   sortMinutes: number;
 };
 
-export function eventKey(event: Pick<DisplayEvent, "calendarId" | "id">): string {
-  return `${event.calendarId}\u0000${event.id}`;
+/** Etkinliğin tekil anahtarı: hesap + takvim + Google kimliği (paylaşılan takvim iki hesapta da okunabilir). */
+export function eventKey(event: Pick<DisplayEvent, "accountId" | "calendarId" | "id">): string {
+  return `${event.accountId}\u0000${event.calendarId}\u0000${event.id}`;
 }
 
 /**
@@ -339,8 +439,73 @@ export function dayEventA11yLabel(item: DayEvent, calendarName: string | null): 
   return `Takvim etkinliği: ${parts.join(", ")}. Ayrıntıları aç`;
 }
 
-export function calendarNameOf(calendars: readonly DisplayCalendar[], calendarId: string): string | null {
-  return calendars.find((calendar) => calendar.id === calendarId)?.name ?? null;
+/** Etkinliğin takvimi: takvim kimliği hesaplar arasında tekil olmadığı için hesapla birlikte eşleştirilir. */
+export function calendarOf(
+  calendars: readonly DisplayCalendar[],
+  event: Pick<DisplayEvent, "accountId" | "calendarId">,
+): DisplayCalendar | null {
+  return calendars.find((calendar) => calendar.accountId === event.accountId && calendar.id === event.calendarId) ?? null;
+}
+
+export function calendarNameOf(
+  calendars: readonly DisplayCalendar[],
+  event: Pick<DisplayEvent, "accountId" | "calendarId">,
+): string | null {
+  return calendarOf(calendars, event)?.name ?? null;
+}
+
+/** Etkinliğin hesabının e-postası (takvim listesinden, yoksa hesap listesinden); bilinmiyorsa null. */
+export function accountEmailOf(
+  calendars: readonly DisplayCalendar[],
+  accounts: readonly CalendarAccountState[],
+  event: Pick<DisplayEvent, "accountId" | "calendarId">,
+): string | null {
+  const fromCalendar = calendarOf(calendars, event)?.accountEmail;
+  if (fromCalendar) return fromCalendar;
+  return accounts.find((account) => account.id === event.accountId)?.email || null;
+}
+
+/**
+ * Ayrıntı panelinde takvim adının yanında gösterilecek hesap e-postası: yalnız birden çok hesap bağlıyken ve takvim adı
+ * zaten o e-posta değilken (birincil takvimin adı çoğu zaman hesabın e-postasıdır). Tek hesapta null: panel bugünkü gibi.
+ */
+export function sheetAccountLabel(
+  calendarName: string | null,
+  accountEmail: string | null,
+  multipleAccounts: boolean,
+): string | null {
+  if (!multipleAccounts || !accountEmail) return null;
+  if (calendarName && calendarName.trim().toLowerCase() === accountEmail.trim().toLowerCase()) return null;
+  return accountEmail;
+}
+
+/**
+ * "Google Takvim'de aç" bağlantısı etkinliğin okunduğu hesapta açılsın: Google `authuser=<e-posta>` ile tarayıcıda
+ * oturumu açık hesaplardan o hesabı seçer (açık değilse o hesapla girişe yönlendirir). E-posta bilinmiyorsa bağlantı
+ * olduğu gibi kalır. Bağlantı yalnız Google alan adlarında kabul edilir.
+ */
+export function eventLinkFor(link: string | undefined, accountEmail: string | null): string | undefined {
+  const safe = safeLink(link);
+  if (!safe || !accountEmail) return safe;
+  const url = new URL(safe);
+  url.searchParams.set("authuser", accountEmail);
+  return url.toString();
+}
+
+/** Bağlantısı yenilenmesi gereken hesaplar (yeniden bağlanma notu adlarını söyler). */
+export function reauthAccountsOf(accounts: readonly CalendarAccountState[]): CalendarAccountState[] {
+  return accounts.filter((account) => account.status === "needs_reauth");
+}
+
+/**
+ * Yeniden bağlanma notunun cümlesi (arkasından "Ayarlar" bağlantısı gelir). Türkçe ek doğrudan e-postaya yapışmasın diye
+ * "hesabının / hesaplarının" ile söylenir. Hesap bilinmiyorsa (eski biçimli cevap) genel cümle.
+ */
+export function reauthNoteText(emails: readonly string[]): string {
+  const list = emails.filter(Boolean);
+  if (list.length === 0) return "Takvim etkinlikleri için Google Takvim bağlantısı yenilenmeli.";
+  if (list.length === 1) return `${list[0]} hesabının Google Takvim bağlantısı yenilenmeli.`;
+  return `${list.slice(0, -1).join(", ")} ve ${list[list.length - 1]} hesaplarının Google Takvim bağlantısı yenilenmeli.`;
 }
 
 /** Gün düğmesinin adına eklenen etkinlik sayısı (", 2 etkinlik"); etkinlik yoksa boş. */

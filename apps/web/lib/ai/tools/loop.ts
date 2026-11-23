@@ -169,6 +169,8 @@ const READ_LABELS: Record<ToolDomain, string> = {
 export function toolStartLabel(registry: ToolRegistry, name: string): string {
   const tool = registry.get(name);
   if (!tool) return "Hazırlanıyor…";
+  // Google Görevler araçları takvimin domain'ini paylaşır (kart logosu, yenilenen veri); etiket kendi adlarıyla.
+  if (tool.kind === "read" && tool.name.startsWith("google_tasks_")) return "Google Görevler'e bakıyor…";
   if (tool.kind === "read") return READ_LABELS[tool.domain];
   // Bağlantı aracı (WhatsApp taslağı) bir şey kaydetmez.
   if (tool.effect === "client_link") return "Taslak hazırlıyor…";

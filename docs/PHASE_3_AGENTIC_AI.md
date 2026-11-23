@@ -1,6 +1,6 @@
 # Phase 3 Agentic AI
 
-Son güncelleme: 2026-11-18
+Son güncelleme: 2026-11-23
 
 Bu dosya AI assistant yönünü özetler. Araç çağırma `AI_TOOL_CALLING_PLAN.md`, Google Takvim `GOOGLE_CALENDAR_INTEGRATION.md`, log kapsamı `AI_OBSERVABILITY.md` içindedir.
 
@@ -29,7 +29,7 @@ LumiMate AI, generic chatbot değil; kullanıcının gününü sadeleştiren, co
 - `ai_logs` ve Sentry ayrımı kuruludur.
 - Playwright AI QA smoke vardır.
 - Günlük AI kullanım limiti server-side uygulanır.
-- Asistan araçlarla görev, beslenme ve Google Takvim verisini okur ve değiştirir. Küçük işler hemen uygulanır ve geri alınabilir; silme, toplu taşıma ve takvime her yazma onay kartı ister. Ayrıntı `AI_TOOL_CALLING_PLAN.md`.
+- Asistan araçlarla görev, beslenme ve Google Takvim verisini (birden çok Google hesabı; 2026-11-23) ve izin verilmiş hesapta Google Görevler'i okur ve değiştirir. Küçük işler hemen uygulanır ve geri alınabilir; silme, toplu taşıma, takvime ve Google Görevler'e her yazma onay kartı ister. Ayrıntı `AI_TOOL_CALLING_PLAN.md`.
 - Hedef ve alışkanlık araçları yoktur; tekrar kuralı kuran araç yoktur.
 
 ## Context Kuralları
@@ -37,7 +37,7 @@ LumiMate AI, generic chatbot değil; kullanıcının gününü sadeleştiren, co
 - Context raw DB dump değildir; karar sinyalidir.
 - Gereksiz kolonlar modele gönderilmez.
 - Gerçek kimlik (görev/kayıt UUID'si, takvim ve etkinlik kimliği) modele verilmez; kayıtlar tur içi takma adlarla anılır (`t1`, `m1`, `e1`; `lib/ai/tools/refs.ts`). Auth metadata ve private alanlar modele verilmez.
-- Context İstanbul saatiyle `clock`, bugünün görevlerini takma adla (`today.tasks`), takvim bağlı değilse ya da yenilenmeliyse kısa notu ve sohbetin son eylemlerinin güncel durumunu (`ACTION_LEDGER`) taşır.
+- Context İstanbul saatiyle `clock`, bugünün görevlerini takma adla (`today.tasks`), takvim özelliği açıkken Google hesaplarını (bağlı değilse kısa not; bağlıysa takma ad, e-posta, varsayılan mı, yenilenmeli mi, Görevler izni) ve sohbetin son eylemlerinin güncel durumunu (`ACTION_LEDGER`) taşır. Hesap e-postaları kullanıcı kararıyla modele gider (2026-11-23).
 - Context builder hatası route'u tamamen düşürmemeli.
 - Conversation history sınırsız gönderilmez.
 - Habit/goal schema var diye görünür flow varmış gibi davranılmaz.
@@ -58,7 +58,7 @@ Kanonik kurallar `DECISIONS.md` > AI > 2026-11-18 bellek belgesi ve `AI_TOOL_CAL
 - `ai_logs` product-level AI sinyali içindir.
 - Sentry runtime exception içindir.
 - Raw prompt, raw context, raw user message, raw memory content, araç argümanı/sonucu, takvim metni ve secret loglanmaz.
-- Prompt version değişirse `TODAY_ASSISTANT_PROMPT_VERSION` güncellenir (2026-11-11: `today-assistant-v4.0`; güncel: `today-assistant-v5`, `AI_OBSERVABILITY.md`).
+- Prompt version değişirse `TODAY_ASSISTANT_PROMPT_VERSION` güncellenir (2026-11-11: `today-assistant-v4.0`; güncel: `today-assistant-v6`, `AI_OBSERVABILITY.md`).
 
 ## Evaluation
 

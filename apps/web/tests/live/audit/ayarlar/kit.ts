@@ -106,8 +106,27 @@ export async function openAudit(
       }
     }, opts.push === "on" ? "granted" : opts.push === "off" ? "default" : "denied");
   }
+  await hideDevOverlay(context);
   const page = await context.newPage();
   return { context, page, shield };
+}
+
+/**
+ * Yerel dev sunucusunda (LIVE_BASE_URL=localhost) Next'in geliştirme göstergesi (sol alttaki "Issue/Insight" rozeti)
+ * görüntülerde panel düğmelerinin üstüne biner; uygulamanın parçası değildir, gizlenir. Canlı hedefte öğe yoktur.
+ */
+export async function hideDevOverlay(context: BrowserContext) {
+  await context.addInitScript(() => {
+    const add = () => {
+      if (document.getElementById("lm-audit-hide-dev-overlay")) return;
+      const style = document.createElement("style");
+      style.id = "lm-audit-hide-dev-overlay";
+      style.textContent = "nextjs-portal{display:none!important}";
+      (document.head ?? document.documentElement).appendChild(style);
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", add, { once: true });
+    else add();
+  });
 }
 
 export async function settle(page: Page, ms = 700) {
@@ -175,12 +194,13 @@ export async function waitSheet(page: Page) {
   return sheet;
 }
 
-/** Açık panelin içini en sona kaydırır (panelin kendisi kayar: .lm-sheet overflow-y auto). */
+/** Açık panelin içini en sona kaydırır. Kaydırma kabı panelin gövdesidir (.lm-sheet-body); eski yapıda panelin kendisi. */
 export async function scrollSheetToEnd(page: Page) {
   await page.evaluate((selector) => {
     const sheets = document.querySelectorAll<HTMLElement>(selector);
     const sheet = sheets[sheets.length - 1];
-    if (sheet) sheet.scrollTop = sheet.scrollHeight;
+    const scroller = sheet?.querySelector<HTMLElement>(".lm-sheet-body") ?? sheet;
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
   }, OPEN_SHEET);
   await page.waitForTimeout(400);
 }
@@ -223,6 +243,8 @@ export async function measure(page: Page, opts: MeasureOptions) {
       const sheets = document.querySelectorAll<HTMLElement>(sheetSelector);
       const sheet = scope === "sheet" ? (sheets[sheets.length - 1] ?? null) : null;
       const root: ParentNode = sheet ?? document;
+      // Panelin kaydırma kabı gövdesidir (.lm-sheet-body); eski yapıda panelin kendisi.
+      const scroller = sheet?.querySelector<HTMLElement>(".lm-sheet-body") ?? sheet;
 
       const clean = (value: string) =>
         value
@@ -275,7 +297,7 @@ export async function measure(page: Page, opts: MeasureOptions) {
         return !(el.closest("label") && el.tagName !== "LABEL" && el.closest("label")?.querySelector("input,select") === el);
       });
 
-      const savedScroll = { x: window.scrollX, y: window.scrollY, sheet: sheet?.scrollTop ?? 0 };
+      const savedScroll = { x: window.scrollX, y: window.scrollY, sheet: scroller?.scrollTop ?? 0 };
       const hits = (el: Element, x: number, y: number) => {
         if (x < 0 || y < 0 || x >= vw || y >= vh) return false;
         const at = document.elementFromPoint(x, y);
@@ -308,7 +330,7 @@ export async function measure(page: Page, opts: MeasureOptions) {
         if (w < 44 || h < 44) small.push({ ...describe(el), rect: rectOf(el), effective: { w, h } });
       }
       window.scrollTo(savedScroll.x, savedScroll.y);
-      if (sheet) sheet.scrollTop = savedScroll.sheet;
+      if (scroller) scroller.scrollTop = savedScroll.sheet;
 
       // --- yakın hedefler (sınır kutuları, aynı kaydırma konumunda)
       const boxes = targets.map((el) => ({ el, r: el.getBoundingClientRect() }));
@@ -370,10 +392,10 @@ export async function measure(page: Page, opts: MeasureOptions) {
         const cs = getComputedStyle(sheet);
         sheetInfo = {
           rect: rectOf(sheet),
-          scrollHeight: sheet.scrollHeight,
-          clientHeight: sheet.clientHeight,
-          scrollTop: sheet.scrollTop,
-          scrollable: sheet.scrollHeight > sheet.clientHeight + 1,
+          scrollHeight: (scroller ?? sheet).scrollHeight,
+          clientHeight: (scroller ?? sheet).clientHeight,
+          scrollTop: (scroller ?? sheet).scrollTop,
+          scrollable: (scroller ?? sheet).scrollHeight > (scroller ?? sheet).clientHeight + 1,
           padding: cs.padding,
           topGap: Math.round(r.top),
           bottomGap: Math.round(vh - r.bottom),

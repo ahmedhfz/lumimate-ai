@@ -196,31 +196,125 @@ const recurrenceTemplates: Record<string, Row> = {
   },
 };
 
+// Google Takvim etkinlik cevapları (POST /api/integrations/google-calendar/events; çok hesaplı biçim: hesap başına durum
+// `accounts`, etkinlik ve takvim `accountId`, takvim `accountEmail`). Hesap kimlikleri ve e-postalar sentetiktir.
+export const CALENDAR_ACCOUNT_PERSONAL = { id: "acc00000-0000-4000-8000-00000000000a", email: "denetim.kisisel@example.com" };
+// Uzun e-posta: dar ekranda (360-393 px) ayrıntı panelindeki e-posta satırı ve yeniden bağlanma notu taşmasın.
+export const CALENDAR_ACCOUNT_WORK = { id: "acc00000-0000-4000-8000-00000000000b", email: "denetim.uzun.is.hesabi.takvimi@sirket-ornegi.example.com" };
+
+type CalendarAccountFake = { id: string; email: string };
+
+const accountState = (account: CalendarAccountFake, extra: Row = {}) => ({
+  id: account.id,
+  email: account.email,
+  status: "active",
+  hidden: false,
+  partial: false,
+  error: null,
+  ...extra,
+});
+
+const calendarOf = (account: CalendarAccountFake, id: string, name: string, primary = false) => ({
+  id,
+  name,
+  primary,
+  accountId: account.id,
+  accountEmail: account.email,
+});
+
+const PERSONAL_CALENDARS = [
+  calendarOf(CALENDAR_ACCOUNT_PERSONAL, "c-kisisel", "Kişisel", true),
+  calendarOf(CALENDAR_ACCOUNT_PERSONAL, "c-aile", "Aile ve arkadaşlar ortak takvimi"),
+];
+
+const PERSONAL_EVENTS = [
+  { id: "e1", calendarId: "c-aile", title: "Ayşe'nin doğum günü", allDay: true, start: { date: TODAY, time: null }, end: { date: TODAY, time: null }, recurring: true },
+  {
+    id: "e2",
+    calendarId: "c-kisisel",
+    title: "Diş hekimi kontrolü – Moda Ağız ve Diş Sağlığı Polikliniği",
+    allDay: false,
+    start: { date: TODAY, time: "14:30" },
+    end: { date: TODAY, time: "15:30" },
+    location: "Moda Caddesi No: 123 Daire 4, Kadıköy / İstanbul",
+    link: "https://calendar.google.com/calendar/event?eid=ZGVuZW1l",
+    recurring: false,
+  },
+  { id: "e3", calendarId: "c-aile", title: "Antalya tatili", allDay: true, start: { date: "2026-11-20", time: null }, end: { date: "2026-11-24", time: null }, recurring: false },
+  { id: "e4", calendarId: "c-kisisel", title: "Proje durum toplantısı (Google Meet)", allDay: false, start: { date: "2026-11-18", time: "09:00" }, end: { date: "2026-11-18", time: "09:45" }, recurring: true, tentative: true },
+  { id: "e5", calendarId: "c-kisisel", title: "Öğle arası", allDay: false, start: { date: "2026-11-18", time: "13:00" }, end: { date: "2026-11-18", time: "14:00" }, recurring: false },
+  { id: "e6", calendarId: "c-aile", title: "Konser", allDay: false, start: { date: "2026-11-25", time: "19:30" }, end: { date: "2026-11-25", time: "22:00" }, recurring: false },
+].map((event) => ({ ...event, accountId: CALENDAR_ACCOUNT_PERSONAL.id }));
+
+/** Tek hesap (bugünkü görünüm: panelde e-posta yok). */
 export const CALENDAR = {
   enabled: true,
   status: "active",
+  accounts: [accountState(CALENDAR_ACCOUNT_PERSONAL)],
+  calendars: PERSONAL_CALENDARS,
+  events: PERSONAL_EVENTS,
+  partial: false,
+  truncated: false,
+  hidden: false,
+};
+
+/**
+ * İki hesap: iş hesabının birincil takvimi (adı e-postası) ve kişisel hesapla AYNI kimlikli paylaşılan takvim ("c-aile";
+ * iki hesapta ayrı takvim, adları farklı). Ayrıntı panelinde takvim adının altında hesabın e-postası görünür (birincil
+ * takvimde ad zaten e-posta olduğu için tekrar edilmez); "Google Takvim'de aç" authuser=<e-posta> taşır.
+ */
+export const CALENDAR_TWO_ACCOUNTS = {
+  enabled: true,
+  status: "active",
+  accounts: [accountState(CALENDAR_ACCOUNT_PERSONAL), accountState(CALENDAR_ACCOUNT_WORK)],
   calendars: [
-    { id: "c-kisisel", name: "Kişisel", primary: true },
-    { id: "c-aile", name: "Aile ve arkadaşlar ortak takvimi", primary: false },
+    ...PERSONAL_CALENDARS,
+    calendarOf(CALENDAR_ACCOUNT_WORK, CALENDAR_ACCOUNT_WORK.email, CALENDAR_ACCOUNT_WORK.email, true),
+    calendarOf(CALENDAR_ACCOUNT_WORK, "c-aile", "Aile (iş hesabından görünen)"),
   ],
   events: [
-    { id: "e1", calendarId: "c-aile", title: "Ayşe'nin doğum günü", allDay: true, start: { date: TODAY, time: null }, end: { date: TODAY, time: null }, recurring: true },
+    ...PERSONAL_EVENTS,
     {
-      id: "e2",
-      calendarId: "c-kisisel",
-      title: "Diş hekimi kontrolü – Moda Ağız ve Diş Sağlığı Polikliniği",
+      id: "w1",
+      accountId: CALENDAR_ACCOUNT_WORK.id,
+      calendarId: CALENDAR_ACCOUNT_WORK.email,
+      title: "Sprint planlama",
       allDay: false,
-      start: { date: TODAY, time: "14:30" },
-      end: { date: TODAY, time: "15:30" },
-      location: "Moda Caddesi No: 123 Daire 4, Kadıköy / İstanbul",
-      link: "https://calendar.google.com/calendar/event?eid=ZGVuZW1l",
+      start: { date: TODAY, time: "10:00" },
+      end: { date: TODAY, time: "11:00" },
+      link: "https://www.google.com/calendar/event?eid=c3ByaW50",
+      recurring: true,
+    },
+    {
+      id: "w2",
+      accountId: CALENDAR_ACCOUNT_WORK.id,
+      calendarId: "c-aile",
+      title: "Aile yemeği (iş hesabındaki paylaşılan takvim)",
+      allDay: false,
+      start: { date: TODAY, time: "19:00" },
+      end: { date: TODAY, time: "21:00" },
+      link: "https://www.google.com/calendar/event?eid=eWVtZWs",
       recurring: false,
     },
-    { id: "e3", calendarId: "c-aile", title: "Antalya tatili", allDay: true, start: { date: "2026-11-20", time: null }, end: { date: "2026-11-24", time: null }, recurring: false },
-    { id: "e4", calendarId: "c-kisisel", title: "Proje durum toplantısı (Google Meet)", allDay: false, start: { date: "2026-11-18", time: "09:00" }, end: { date: "2026-11-18", time: "09:45" }, recurring: true, tentative: true },
-    { id: "e5", calendarId: "c-kisisel", title: "Öğle arası", allDay: false, start: { date: "2026-11-18", time: "13:00" }, end: { date: "2026-11-18", time: "14:00" }, recurring: false },
-    { id: "e6", calendarId: "c-aile", title: "Konser", allDay: false, start: { date: "2026-11-25", time: "19:30" }, end: { date: "2026-11-25", time: "22:00" }, recurring: false },
   ],
+  partial: false,
+  truncated: false,
+  hidden: false,
+};
+
+/** İki hesap, iş hesabı yenilenmeli: kişisel hesabın etkinlikleri görünür, ajandanın altında iş hesabını adlandıran not. */
+export const CALENDAR_PARTIAL_REAUTH = {
+  ...CALENDAR,
+  accounts: [accountState(CALENDAR_ACCOUNT_PERSONAL), accountState(CALENDAR_ACCOUNT_WORK, { status: "needs_reauth" })],
+};
+
+/** Bütün hesaplar yenilenmeli: etkinlik yok, not iki hesabı da adlandırır. */
+export const CALENDAR_NEEDS_REAUTH = {
+  enabled: true,
+  status: "needs_reauth",
+  accounts: [accountState(CALENDAR_ACCOUNT_PERSONAL, { status: "needs_reauth" }), accountState(CALENDAR_ACCOUNT_WORK, { status: "needs_reauth" })],
+  events: [],
+  calendars: [],
   partial: false,
   truncated: false,
   hidden: false,
@@ -234,8 +328,10 @@ export type DataMode = {
   tasks?: "synthetic" | "error" | "real";
   /** list_tasks_in_date_range cevabını bu kadar geciktirir (iskelet için). */
   delayMs?: number;
-  /** Takvim: sentetik etkinlikler, yenilenmeli ya da gerçek. */
-  calendar?: "synthetic" | "needs_reauth" | "real";
+  /**
+   * Takvim: sentetik etkinlikler (tek hesap), iki hesap, iki hesaptan biri yenilenmeli, hepsi yenilenmeli ya da gerçek.
+   */
+  calendar?: "synthetic" | "two_accounts" | "partial_reauth" | "needs_reauth" | "real";
 };
 
 /** Okuma cevaplarını değiştirir. Eşleşmeyen her istek route.fallback ile kalkana gider. */
@@ -288,10 +384,13 @@ export async function installData(context: BrowserContext, mode: DataMode) {
   if (calendarMode !== "real") {
     await context.route("**/api/integrations/google-calendar/events", async (route) => {
       if (route.request().method() !== "POST") return route.fallback();
-      if (calendarMode === "needs_reauth") {
-        return json(route, 200, { enabled: true, status: "needs_reauth", events: [], calendars: [], partial: false, truncated: false, hidden: false });
-      }
-      return json(route, 200, CALENDAR);
+      const payloads = {
+        synthetic: CALENDAR,
+        two_accounts: CALENDAR_TWO_ACCOUNTS,
+        partial_reauth: CALENDAR_PARTIAL_REAUTH,
+        needs_reauth: CALENDAR_NEEDS_REAUTH,
+      } as const;
+      return json(route, 200, payloads[calendarMode]);
     });
   }
 }

@@ -1,6 +1,6 @@
 # Docs Index
 
-Son güncelleme: 2026-11-13
+Son güncelleme: 2026-11-23
 
 Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru source-of-truth dosyasını seçmesi için tutulur.
 
@@ -20,7 +20,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 | `docs/NUTRITION_PLAN.md` | Beslenme (kalori takibi) özelliğinin kaynak belgesi: kararlar, AI akışı, besin referansı, arayüz ve veri modeli | Beslenme kodu, AI ayrıştırma, besin verisi veya beslenme arayüzü değişirken | Karar, davranış veya veri modeli değişince |
 | `docs/PHASE_3_AGENTIC_AI.md` | AI phase amacı ve mevcut AI durumu | AI context, memory, prompt, evaluation işlerinde | AI phase durumu veya uygulama sırası değişince |
 | `docs/AI_TOOL_CALLING_PLAN.md` | Asistan araç çağırma: araçlar, yazma politikası, onay/geri al durum makinesi, tavanlar, yeni araç ekleme | Asistan araçları, eylem kartları, `/api/ai/actions` veya `ai_tool_calls` işlerinde | Araç, politika, tavan, durum makinesi veya kart sözleşmesi değişince |
-| `docs/GOOGLE_CALENDAR_INTEGRATION.md` | Google Takvim bağlantısı: OAuth akışı, kapsamlar, token şifreleme ve anahtar döndürme, takvim araçlarının kuralları, Plan ve Bugün'deki salt-okunur etkinlikler (okuma, takvim seçimi, önbellek, gün yerleşimi), GCP/Vercel kurulumu | Takvim bağlantısı, `lib/integrations/google-calendar`, `lib/features/calendar` veya takvim araçları işlerinde | Akış, kapsam, token saklama, kurulum adımı veya takvim davranışı değişince |
+| `docs/GOOGLE_CALENDAR_INTEGRATION.md` | Google Takvim bağlantısı: birden çok Google hesabı ve veri modeli, OAuth akışı, kapsamlar, token şifreleme ve anahtar döndürme, takvim ve Google Görevler araçlarının kuralları, Plan ve Bugün'deki salt-okunur etkinlikler (okuma, takvim seçimi, çift ayıklama, önbellek, gün yerleşimi), GCP/Vercel kurulumu | Takvim bağlantısı, `lib/integrations/google-calendar`, `lib/integrations/google-tasks`, `lib/features/calendar`, takvim ya da Google Görevler araçları işlerinde | Akış, kapsam, hesap kuralı, token saklama, kurulum adımı, takvim ya da Görevler davranışı değişince |
 | `docs/WEATHER_INTEGRATION.md` | Hava durumu: Open-Meteo koşulları ve kotaları, şehir ayarı ve `weather_locations`, `get_weather` aracı, kirlilik kararı, önbellek, atıf | Hava aracı, `lib/integrations/weather`, `/api/weather/*` ya da Bağlantılar'daki hava satırı işlerinde | Sağlayıcı, kota/koşul, saklanan konum, araç davranışı veya atıf değişince |
 | `docs/PERSONAL_API.md` | Kişisel API (ana ekran kısayolları): `/api/v1/tasks` ve `/api/v1/water` sözleşmesi, anahtar, güvenlik modeli ve tehdit modeli, hız sınırı, HTTP Shortcuts kurulumu | `/api/v1/*`, `lib/personal-api`, kişisel anahtar RPC'leri veya Ayarlar'daki kısayol paneli işlerinde | Uç, sınır, anahtar biçimi, güvenlik modeli veya kurulum adımı değişince |
 | `docs/CALENDAR_FEED.md` | Takvim adresi: görevlerin gizli, salt-okunur iCalendar beslemesi (`/api/v1/calendar/<belirteç>.ics`), etkinlik kuralları, belirteç, güvenlik ve tehdit modeli, Google Takvim'e ekleme | `lib/calendar-feed`, takvim adresi RPC'leri veya Ayarlar'daki takvim adresi paneli işlerinde | Besleme içeriği, aralık, belirteç biçimi, güvenlik modeli veya kurulum adımı değişince |
@@ -47,7 +47,7 @@ Bu dosya agent'ların tüm docs klasörünü rastgele okumak yerine doğru sourc
 - Onboarding akışı ve planı: `ONBOARDING_IMPLEMENTATION_PLAN.md`
 - AI phase: `PHASE_3_AGENTIC_AI.md`
 - AI araç çağırma: `AI_TOOL_CALLING_PLAN.md`
-- Google Takvim entegrasyonu: `GOOGLE_CALENDAR_INTEGRATION.md`
+- Google Takvim ve Google Görevler entegrasyonu: `GOOGLE_CALENDAR_INTEGRATION.md`
 - Hava durumu (Open-Meteo): `WEATHER_INTEGRATION.md`
 - Kişisel API (ana ekran kısayolları): `PERSONAL_API.md`
 - Takvim adresi (görevlerin iCalendar beslemesi): `CALENDAR_FEED.md`

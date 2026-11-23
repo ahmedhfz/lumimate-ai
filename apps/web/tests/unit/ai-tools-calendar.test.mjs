@@ -7,9 +7,9 @@ import { registerRouteHooks } from "./helpers/route-hooks.mjs";
 // durumlu fetch), sahte kimlik ve bellek içi `ai_tool_calls`. Gerçek Google'a, OAuth'a ya da veritabanına gidilmez.
 registerRouteHooks();
 
-const { CALENDAR_TOOLS, calendarAvailability, createCalendarToolkit, createCalendarTools } = await import(
-  "../../lib/ai/tools/calendar.ts"
-);
+const { CALENDAR_TOOLS, createCalendarToolkit, createCalendarTools } = await import("../../lib/ai/tools/calendar.ts");
+const { createGoogleAccounts, googleAccountsSnapshot } = await import("../../lib/ai/tools/google-accounts.ts");
+const { aliasFor } = await import("../../lib/ai/tools/refs.ts");
 const { approveAction, runToolCall, undoAction } = await import("../../lib/ai/tools/executor.ts");
 const { checkToolDefinitions, createToolRegistry, toAnthropicTools } = await import("../../lib/ai/tools/registry.ts");
 const { createTurnState } = await import("../../lib/ai/tools/policy.ts");
@@ -25,6 +25,15 @@ const ANCHORS = { threadId: "thread-1", userMessageId: "msg-1" };
 const API = "https://www.googleapis.com/calendar/v3/";
 
 const PRIMARY = "ali@example.com";
+const ACCOUNT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+const ACCOUNT_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2";
+const B_EMAIL = "veli@is.example.com";
+const CALENDAR_SCOPES = [
+  "openid",
+  "email",
+  "https://www.googleapis.com/auth/calendar.events",
+  "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+];
 const WORK = "is@group.calendar.google.com";
 const HOLIDAYS = "tr.turkish#holiday@group.v.calendar.google.com";
 const HIDDEN = "gizli@group.calendar.google.com";
@@ -187,37 +196,86 @@ function createFakeGoogle({ calendars = CALENDARS, events = {} } = {}) {
   };
 }
 
-function fakeAuth({ reauth = false } = {}) {
-  const state = { created: 0, userIds: [], tokenCalls: 0, reauth };
-  const token = async (value) => {
-    state.tokenCalls += 1;
-    if (state.reauth) throw new GoogleCalendarError("reauth");
-    return value;
+/** `list_google_calendar_accounts` satırının sunucu biçimi (store.ts `GoogleCalendarAccount`). */
+function account(id, email, { isDefault = false, status = "active", tasks = false, createdAt = "2026-01-01T00:00:00.000Z" } = {}) {
+  const scopes = tasks ? [...CALENDAR_SCOPES, "https://www.googleapis.com/auth/tasks"] : [...CALENDAR_SCOPES];
+  return {
+    id,
+    googleSub: `sub-${id.slice(0, 8)}`,
+    email,
+    status,
+    lastError: status === "needs_reauth" ? "invalid_grant" : null,
+    isDefault,
+    scopes,
+    capabilities: { calendar: true, tasks },
+    calendarIds: null,
+    connectedAt: createdAt,
+    createdAt,
   };
+}
+
+const accountA = (options = {}) => account(ACCOUNT_A, PRIMARY, { isDefault: true, ...options });
+const accountB = (options = {}) => account(ACCOUNT_B, B_EMAIL, { createdAt: "2026-02-01T00:00:00.000Z", ...options });
+
+/** Tek hesaplı eski durum adları → hesap listesi. */
+function accountsForStatus(status) {
+  if (status === "not_connected") return [];
+  return [accountA({ status: status === "needs_reauth" ? "needs_reauth" : "active" })];
+}
+
+/** Hesap başına sahte kimlik: belirteç hesabı taşır (`token-1-<hesap>`), sahte Google isteği hesaba göre yönlendirir. */
+function fakeAuth({ reauth = [] } = {}) {
+  const state = { created: 0, userIds: [], accountIds: [], tokenCalls: 0, tokenCallsBy: {}, reauth: new Set(reauth) };
   return {
     state,
-    createAuth(_db, userId) {
+    createAuth(_db, userId, accountId) {
       state.created += 1;
       state.userIds.push(userId);
+      state.accountIds.push(accountId);
+      const token = async (value) => {
+        state.tokenCalls += 1;
+        state.tokenCallsBy[accountId] = (state.tokenCallsBy[accountId] ?? 0) + 1;
+        if (state.reauth.has(accountId)) throw new GoogleCalendarError("reauth");
+        return `${value}-${accountId}`;
+      };
       return { getAccessToken: () => token("token-1"), refreshAccessToken: () => token("token-2") };
     },
   };
 }
 
+/** İsteği belirteçteki hesabın sahte Google'ına yönlendirir. */
+function routeByAccount(googles) {
+  return async (input, init = {}) => {
+    const token = String(init.headers?.Authorization ?? "").replace(/^Bearer token-[12]-/, "");
+    const google = googles[token];
+    assert.ok(google, `bilinmeyen hesabın isteği: ${token}`);
+    return google.fetch(input, init);
+  };
+}
+
 let toolUseSequence = 0;
 
-function setup({ events = {}, status = "active", enabled = true, reauth = false } = {}) {
-  const google = createFakeGoogle({ events });
-  const auth = fakeAuth({ reauth });
-  const statusReads = { count: 0, value: status };
-  const tools = createCalendarTools({
+/**
+ * Takvim araçları dünyası. Tek hesap (varsayılan): `status` eski bağlantı durumu adlarıyla ("active", "needs_reauth",
+ * "not_connected"), `events` o hesabın sahte Google'ına. Çok hesap: `accounts` (dizi) ve `googles` ({ hesapId: sahte }).
+ * `statusReads.value` değişince sonraki turun (ve onay/geri al bağlamının) hesap listesi değişir.
+ */
+function setup({ events = {}, status = "active", enabled = true, reauth = false, accounts, googles } = {}) {
+  const google = googles ? googles[ACCOUNT_A] : createFakeGoogle({ events });
+  const allGoogles = googles ?? { [ACCOUNT_A]: google };
+  const auth = fakeAuth({ reauth: reauth === true ? [ACCOUNT_A] : reauth || [] });
+  const statusReads = { count: 0, value: status, accounts: accounts ?? null };
+  const googleAccounts = createGoogleAccounts({
     isEnabled: () => enabled,
-    readStatus: async () => {
+    listAccounts: async () => {
       statusReads.count += 1;
-      return { status: statusReads.value };
+      return statusReads.accounts ?? accountsForStatus(statusReads.value);
     },
-    createAuth: (db, userId) => auth.createAuth(db, userId),
-    requestOptions: { fetch: google.fetch, sleep: async () => {} },
+    createAuth: (db, userId, accountId) => auth.createAuth(db, userId, accountId),
+  });
+  const tools = createCalendarTools({
+    accounts: googleAccounts,
+    requestOptions: { fetch: routeByAccount(allGoogles), sleep: async () => {} },
   });
   const registry = createToolRegistry(tools);
   const store = createToolCallsDb({ userId: USER, now: NOW });
@@ -234,8 +292,10 @@ function setup({ events = {}, status = "active", enabled = true, reauth = false 
 
   return {
     google,
+    googles: allGoogles,
     auth,
     statusReads,
+    googleAccounts,
     tools,
     registry,
     store,
@@ -342,17 +402,27 @@ test("isAvailable: kapalı, bağlı değil, yeniden bağlanmalı → araç yok (
   }
 });
 
-test("varsayılan araçlar: env yoksa özellik kapalı ve veritabanına gidilmez; gerçek durum okuyucusu tur başına tek RPC", async () => {
+test("varsayılan araçlar: env yoksa özellik kapalı ve veritabanına gidilmez; gerçek hesap okuyucusu tur başına tek RPC", async () => {
   for (const key of ["GOOGLE_CALENDAR_CLIENT_ID", "GOOGLE_CALENDAR_CLIENT_SECRET", "GOOGLE_CALENDAR_REDIRECT_URI", "INTEGRATION_TOKEN_KEY"]) {
     delete process.env[key];
   }
   const rpcCalls = [];
+  const row = {
+    id: ACCOUNT_A,
+    google_sub: "sub-a",
+    google_email: PRIMARY,
+    status: "active",
+    last_error: null,
+    is_default: true,
+    scopes: CALENDAR_SCOPES,
+    calendar_ids: null,
+    connected_at: "2026-01-01T00:00:00.000Z",
+    created_at: "2026-01-01T00:00:00.000Z",
+  };
   const db = {
     rpc: async (name) => {
       rpcCalls.push(name);
-      return name === "get_google_calendar_status"
-        ? { data: { connected: true, status: "active", email: PRIMARY, scopes: [] }, error: null }
-        : { data: null, error: { code: "PGRST202" } };
+      return name === "list_google_calendar_accounts" ? { data: [row], error: null } : { data: null, error: { code: "PGRST202" } };
     },
   };
   const ctx = () => ({ db, userId: USER, now: NOW, timeZone: "Europe/Istanbul", origin: "chat", turn: createTurnState() });
@@ -360,50 +430,55 @@ test("varsayılan araçlar: env yoksa özellik kapalı ve veritabanına gidilmez
   assert.deepEqual(await toAnthropicTools(ctx(), createToolRegistry(CALENDAR_TOOLS)), []);
   assert.deepEqual(rpcCalls, []);
 
-  const enabledTools = createToolRegistry(createCalendarTools({ isEnabled: () => true }));
+  // Gerçek okuyucu: eski parametresiz durum RPC'si (get_google_calendar_status) değil, hesap listesi.
+  const enabledTools = createToolRegistry(createCalendarTools({ accounts: createGoogleAccounts({ isEnabled: () => true }) }));
   const listed = await toAnthropicTools(ctx(), enabledTools);
   assert.equal(listed.length, 7);
-  assert.deepEqual(rpcCalls, ["get_google_calendar_status"]);
+  assert.deepEqual(rpcCalls, ["list_google_calendar_accounts"]);
 
-  // Uygulamanın tur durumu (sohbet bağlamının takvim notu): env yoksa "disabled", veritabanına gidilmez.
-  assert.equal(await calendarAvailability(ctx()), "disabled");
-  assert.deepEqual(rpcCalls, ["get_google_calendar_status"]);
+  // Uygulamanın tur okuması (sohbet bağlamının hesap notu): env yoksa "disabled", veritabanına gidilmez.
+  assert.deepEqual(await googleAccountsSnapshot(ctx()), { status: "disabled" });
+  assert.deepEqual(rpcCalls, ["list_google_calendar_accounts"]);
 });
 
-test("takvim durumu tur başına tek okuma: bağlam notu ve araç sunulması aynı sözü paylaşır; nedeni onay ve modele gider", async () => {
+test("hesap listesi tur başına tek okuma: bağlam ve araç sunulması aynı sözü paylaşır; nedeni (hangi hesap) onay ve modele gider", async () => {
   let reads = 0;
-  const toolkit = createCalendarToolkit({
+  const accounts = createGoogleAccounts({
     isEnabled: () => true,
-    readStatus: async () => {
+    listAccounts: async () => {
       reads += 1;
-      return { status: "needs_reauth" };
+      return [accountA({ status: "needs_reauth" })];
     },
   });
+  const toolkit = createCalendarToolkit({ accounts });
   const turn = createTurnState();
   const context = { db: {}, userId: USER, now: NOW, timeZone: "Europe/Istanbul", origin: "chat", turn };
 
-  const [noteStatus, tools] = await Promise.all([toolkit.availability(context), toAnthropicTools(context, createToolRegistry(toolkit.tools))]);
-  assert.equal(noteStatus, "needs_reauth");
+  const [snapshot, tools] = await Promise.all([accounts.snapshot(context), toAnthropicTools(context, createToolRegistry(toolkit.tools))]);
+  assert.equal(snapshot.status, "ready");
   assert.deepEqual(tools, []);
-  assert.equal(reads, 1, "bağlantı durumu turda bir kez okunur");
+  assert.equal(reads, 1, "hesap listesi turda bir kez okunur");
   assert.deepEqual(await toolkit.tools[0].unavailableError(context), {
     code: "calendar_reauth",
-    message: "Google Takvim bağlantısının Ayarlar › AI › Bağlantılar'dan yenilenmesi gerekiyor.",
+    message: "Google Takvim bağlantısının (ali@example.com) Ayarlar › AI › Bağlantılar'dan yenilenmesi gerekiyor.",
   });
   assert.equal(reads, 1);
 
-  // Durum okunamadıysa "unreadable": araç yok, neden "şu an ulaşılamıyor".
+  // Liste okunamadıysa "unreadable": araç yok, neden "şu an ulaşılamıyor".
   const broken = createCalendarToolkit({
-    isEnabled: () => true,
-    readStatus: async () => {
-      throw new Error("down");
-    },
+    accounts: createGoogleAccounts({
+      isEnabled: () => true,
+      listAccounts: async () => {
+        throw new Error("down");
+      },
+    }),
   });
   const brokenCtx = { ...context, turn: createTurnState() };
-  assert.equal(await broken.availability(brokenCtx), "unreadable");
   assert.equal((await broken.tools[4].unavailableError(brokenCtx)).code, "calendar_unavailable");
-  // Özellik kapalıysa özel neden yok (genel "kullanılamıyor").
-  const off = createCalendarToolkit({ isEnabled: () => false });
+  // Hesap yoksa "bağlı değil"; özellik kapalıysa özel neden yok (genel "kullanılamıyor").
+  const empty = createCalendarToolkit({ accounts: createGoogleAccounts({ isEnabled: () => true, listAccounts: async () => [] }) });
+  assert.equal((await empty.tools[0].unavailableError({ ...context, turn: createTurnState() })).code, "calendar_not_connected");
+  const off = createCalendarToolkit({ accounts: createGoogleAccounts({ isEnabled: () => false }) });
   assert.equal(await off.tools[0].unavailableError({ ...context, turn: createTurnState() }), null);
 });
 
@@ -438,6 +513,7 @@ test("kimlik tur başına bir kez ve oturum sahibinin kimliğiyle kurulur", asyn
   await w.run("calendar_find_free_time", { from: "2026-11-14", duration_minutes: 30 });
   assert.equal(w.auth.state.created, 1);
   assert.deepEqual(w.auth.state.userIds, [USER]);
+  assert.deepEqual(w.auth.state.accountIds, [ACCOUNT_A], "kimlik hesap kimliğiyle kurulur");
 
   await w.run("calendar_list_calendars", {}, w.chatCtx());
   assert.equal(w.auth.state.created, 2);
@@ -642,7 +718,7 @@ test("calendar_create_event: onay kartı (1 saat varsayımı), onayda clientEven
   assert.equal(outcome.action.domain, "calendar");
   assert.deepEqual(outcome.action.lines, [
     "14 Kasım Cumartesi 15:00-16:00",
-    "Takvim: Ana takvim",
+    "Takvim: Ana takvim · ali@example.com",
     "Konum: Kadıköy",
     "Not: Sigorta kartını götür.",
   ]);
@@ -653,6 +729,7 @@ test("calendar_create_event: onay kartı (1 saat varsayımı), onayda clientEven
   const row = w.store.rows.get(id);
   assert.equal(row.preview.undoable, true);
   assert.deepEqual(row.args, {
+    accountId: ACCOUNT_A,
     calendarId: PRIMARY,
     location: "Kadıköy",
     notes: "Sigorta kartını götür.",
@@ -732,7 +809,7 @@ test("calendar_create_event: tekrarlı ve tüm gün kart metinleri; tekrarlı ol
   assert.deepEqual(recurring.action.lines, [
     "14 Kasım Cumartesi 08:00-09:00",
     "Tekrar: Her hafta Salı ve Cumartesi, toplam 10 kez",
-    "Takvim: İş",
+    "Takvim: İş · ali@example.com",
   ]);
   assert.deepEqual(recurring.action.warnings, ["Tekrarlı etkinlik buradan geri alınamaz; gerekirse Google Takvim'den silinebilir."]);
   assert.equal(w.store.rows.get(recurring.action.id).preview.undoable, false);
@@ -748,7 +825,7 @@ test("calendar_create_event: tekrarlı ve tüm gün kart metinleri; tekrarlı ol
   assert.equal(undo.error.code, "not_undoable");
 
   const allDay = await w.run("calendar_create_event", { title: "Yılbaşı tatili", date: "2026-12-30", all_day: true, end_date: "2027-01-02" });
-  assert.deepEqual(allDay.action.lines, ["30 Aralık Çarşamba - 2 Ocak 2027 Cumartesi, tüm gün", "Takvim: Ana takvim"]);
+  assert.deepEqual(allDay.action.lines, ["30 Aralık Çarşamba - 2 Ocak 2027 Cumartesi, tüm gün", "Takvim: Ana takvim · ali@example.com"]);
   assert.deepEqual(allDay.action.warnings, []);
 
   const monthly = await w.run("calendar_create_event", {
@@ -773,7 +850,7 @@ test("calendar_update_event: önce → sonra, katılımcı uyarısı, yalnız bu
   const reply = body(outcome);
   assert.equal(reply.status, "awaiting_user_approval");
   assert.equal(reply.action, "Takvim etkinliğini değiştir", "kart başlığı takvim metni taşımaz");
-  assert.deepEqual(outcome.action.lines, ["Etkinlik: Haftalık toplantı"]);
+  assert.deepEqual(outcome.action.lines, ["Etkinlik: Haftalık toplantı", "Takvim: Ana takvim · ali@example.com"]);
   assert.deepEqual(outcome.action.diff, [
     { label: "Zaman", before: "14 Kasım Cumartesi 15:00-16:00", after: "14 Kasım Cumartesi 16:00-17:00" },
     { label: "Konum", before: null, after: "Toplantı odası 2" },
@@ -942,7 +1019,11 @@ test("calendar_delete_event: kart uyarıları (katılımcı, yalnız bu tekrar, 
   const reply = body(outcome);
   assert.equal(reply.status, "awaiting_user_approval");
   assert.equal(reply.action, "Takvim etkinliğini sil");
-  assert.deepEqual(outcome.action.lines, ["Etkinlik: Haftalık toplantı", "14 Kasım Cumartesi 15:00-16:00"]);
+  assert.deepEqual(outcome.action.lines, [
+    "Etkinlik: Haftalık toplantı",
+    "Takvim: Ana takvim · ali@example.com",
+    "14 Kasım Cumartesi 15:00-16:00",
+  ]);
   assert.deepEqual(outcome.action.warnings, [
     "3 katılımcının takviminden de silinir; kimseye e-posta gitmez (Google Takvim kullanmayanlar bunu görmeyebilir).",
     "Yalnız bu tekrar silinir; serinin diğer tekrarları kalır.",
@@ -950,6 +1031,7 @@ test("calendar_delete_event: kart uyarıları (katılımcı, yalnız bu tekrar, 
   ]);
   assert.equal(w.store.rows.get(outcome.action.id).preview.undoable, false);
   assert.deepEqual(w.store.rows.get(outcome.action.id).args, {
+    accountId: ACCOUNT_A,
     calendarId: PRIMARY,
     etag,
     eventId: SERIES_INSTANCE.id,
@@ -1029,6 +1111,312 @@ test("tanımlar: yedi araç, kayıt kuralları geçer, hiçbirinde strict yok; h
   assert.equal(typeof byName.calendar_create_event.undo, "function");
   assert.equal(typeof byName.calendar_update_event.undo, "function");
   assert.match(byName.calendar_update_event.description, /append_notes/);
+});
+
+// =====================================================================================================================
+// Çok hesap (iki Google hesabı; paylaşılan takvim ikisinde de görünür)
+// =====================================================================================================================
+
+const SHARED = "ortak@group.calendar.google.com";
+
+function multiWorld({ accounts = [accountA(), accountB()], aEvents = {}, bEvents = {}, sharedAccessA = "reader", sharedAccessB = "writer", reauth = [] } = {}) {
+  const googleA = createFakeGoogle({
+    calendars: [
+      { id: PRIMARY, summary: PRIMARY, primary: true, accessRole: "owner", selected: true },
+      { id: SHARED, summary: "Aile", accessRole: sharedAccessA, selected: true },
+    ],
+    events: aEvents,
+  });
+  const googleB = createFakeGoogle({
+    calendars: [
+      { id: B_EMAIL, summary: B_EMAIL, primary: true, accessRole: "owner", selected: true },
+      { id: SHARED, summary: "Aile", accessRole: sharedAccessB, selected: true },
+    ],
+    events: bEvents,
+  });
+  const w = setup({ accounts, googles: { [ACCOUNT_A]: googleA, [ACCOUNT_B]: googleB }, reauth });
+  return { ...w, googleA, googleB };
+}
+
+const DINNER = rawEvent("aile1", { summary: "Aile yemeği", start: at("2026-11-14", "19:00"), end: at("2026-11-14", "21:00") });
+const INVITE_A = rawEvent("davet1", {
+  summary: "Proje daveti",
+  attendees: [{ email: PRIMARY, self: true, organizer: true, responseStatus: "accepted" }, { email: B_EMAIL }],
+});
+const INVITE_B = rawEvent("davet1", {
+  summary: "Proje daveti",
+  organizer: { email: PRIMARY },
+  attendees: [{ email: B_EMAIL, self: true, responseStatus: "accepted" }, { email: PRIMARY, organizer: true }],
+});
+
+test("çok hesap: calendar_list_calendars hesap takma adlarıyla; paylaşılan takvim her hesapta ayrı takma ad; a1 hep varsayılan", async () => {
+  const w = multiWorld();
+  const outcome = await w.run("calendar_list_calendars", {});
+  const data = readData(outcome);
+  assert.deepEqual(data.calendars, [
+    { id: "c1", name: "Ana takvim", primary: true, writable: true, account: "a1" },
+    { id: "c2", name: "Aile", primary: false, writable: false, account: "a1" },
+    { id: "c3", name: "Ana takvim", primary: true, writable: true, account: "a2" },
+    { id: "c4", name: "Aile", primary: false, writable: true, account: "a2" },
+  ]);
+  // Hesap e-postaları bizim verimizdir (karar 3); hesap ve takvim kimliği modele gitmez.
+  assert.deepEqual(data.accounts, [
+    { id: "a1", email: PRIMARY, default: true, tasks: false },
+    { id: "a2", email: B_EMAIL, tasks: false },
+  ]);
+  for (const needle of [ACCOUNT_A, ACCOUNT_B, "ortak@", "sub-"]) assert.ok(!outcome.toolResult.content.includes(needle), needle);
+
+  const onlyB = readData(await w.run("calendar_list_calendars", { account: "a2" }));
+  assert.deepEqual(onlyB.calendars.map((calendar) => calendar.id), ["c3", "c4"]);
+  const unknown = body(await w.run("calendar_list_calendars", { account: "a9" }));
+  assert.equal(unknown.error, "unknown_ref");
+
+  // Varsayılan hesap en eski olmasa da a1 odur ve listede önce gelir.
+  const swapped = multiWorld({ accounts: [accountA({ isDefault: false }), accountB({ isDefault: true })] });
+  const swappedData = readData(await swapped.run("calendar_list_calendars", {}));
+  assert.deepEqual(swappedData.accounts.map((item) => [item.id, item.email, item.default ?? false]), [
+    ["a1", B_EMAIL, true],
+    ["a2", PRIMARY, false],
+  ]);
+  assert.equal(swappedData.calendars[0].account, "a1");
+});
+
+test("çok hesap: calendar_list_events bütün hesaplardan; aynı etkinlik bir kez (düzenleyebilen kopya); değiştirme doğru hesaba gider", async () => {
+  const w = multiWorld({
+    aEvents: {
+      [PRIMARY]: [INVITE_A, rawEvent("dis1", { summary: "Diş", start: at("2026-11-14", "09:00"), end: at("2026-11-14", "10:00") })],
+      [SHARED]: [DINNER],
+    },
+    bEvents: {
+      [B_EMAIL]: [INVITE_B, rawEvent("sprint1", { summary: "Sprint", start: at("2026-11-14", "11:00"), end: at("2026-11-14", "12:00") })],
+      [SHARED]: [DINNER],
+    },
+  });
+  const data = readData(await w.run("calendar_list_events", { from: "2026-11-14" }));
+  assert.deepEqual(
+    data.events.map((event) => [event.title, event.start, event.account, event.canEdit]),
+    [
+      ["Diş", "2026-11-14 09:00", "a1", true],
+      ["Sprint", "2026-11-14 11:00", "a2", true],
+      // Davet iki hesapta: düzenleyici olan a1'in kopyası kalır.
+      ["Proje daveti", "2026-11-14 15:00", "a1", true],
+      // Paylaşılan takvim: a1'de yalnız okuma, a2'de yazma → a2'nin kopyası.
+      ["Aile yemeği", "2026-11-14 19:00", "a2", true],
+    ],
+  );
+  assert.equal(data.totalFound, 4);
+  assert.equal(w.googleA.eventLists().length, 2);
+  assert.equal(w.googleB.eventLists().length, 2);
+
+  // Yalnız bir hesap.
+  const onlyA = readData(await w.run("calendar_list_events", { from: "2026-11-14", account: "a1" }));
+  assert.deepEqual(onlyA.events.map((event) => event.title), ["Diş", "Proje daveti", "Aile yemeği"]);
+
+  // a2'nin kopyasını değiştirmek: kartta takvim adı + a2'nin e-postası; yazma yalnız a2'ye, davetsiz.
+  const dinner = data.events.find((event) => event.title === "Aile yemeği").id;
+  const outcome = await w.run("calendar_update_event", { event: dinner, start_time: "20:00" });
+  assert.deepEqual(outcome.action.lines, ["Etkinlik: Aile yemeği", `Takvim: Aile · ${B_EMAIL}`]);
+  assert.equal(w.store.rows.get(outcome.action.id).args.accountId, ACCOUNT_B);
+  const approved = await w.approve(outcome.action.id);
+  assert.equal(approved.ok, true, JSON.stringify(approved.error));
+  assert.equal(w.googleA.writes().length, 0);
+  const [patch] = w.googleB.writes();
+  assert.equal(patch.method, "PATCH");
+  assert.equal(patch.segments[1], SHARED);
+  assert.equal(patch.query.sendUpdates, "none");
+});
+
+test("çok hesap: paylaşılan takvimin iki takma adı çakışmaz; takvim seçimi yalnız o hesaba gider", async () => {
+  const w = multiWorld({ aEvents: { [SHARED]: [DINNER] }, bEvents: { [SHARED]: [DINNER] } });
+  const aliases = readData(await w.run("calendar_list_calendars", {})).calendars;
+  const sharedB = aliases.find((calendar) => calendar.account === "a2" && calendar.name === "Aile").id;
+  const sharedA = aliases.find((calendar) => calendar.account === "a1" && calendar.name === "Aile").id;
+  assert.notEqual(sharedA, sharedB);
+
+  const data = readData(await w.run("calendar_list_events", { from: "2026-11-14", calendars: [sharedB] }));
+  assert.deepEqual(data.events.map((event) => [event.title, event.account]), [["Aile yemeği", "a2"]]);
+  assert.equal(w.googleA.eventLists().length, 0, "a1'e gidilmez");
+  assert.deepEqual(w.googleB.eventLists().map((call) => call.segments[1]), [SHARED]);
+
+  const mismatch = body(await w.run("calendar_list_events", { from: "2026-11-14", calendars: [sharedA], account: "a2" }));
+  assert.equal(mismatch.error, "invalid_input");
+});
+
+test("çok hesap: yazma hedefi varsayılan hesabın ana takvimi; account ya da calendar başka hesabı seçer; kartta hep e-posta", async () => {
+  const w = multiWorld();
+  const calendars = readData(await w.run("calendar_list_calendars", {})).calendars;
+  const sharedA = calendars.find((calendar) => calendar.account === "a1" && calendar.name === "Aile").id;
+  const sharedB = calendars.find((calendar) => calendar.account === "a2" && calendar.name === "Aile").id;
+
+  const plain = await w.run("calendar_create_event", { title: "Kahve", date: "2026-11-14", start_time: "10:00" });
+  assert.deepEqual(plain.action.lines, ["14 Kasım Cumartesi 10:00-11:00", `Takvim: Ana takvim · ${PRIMARY}`]);
+  assert.equal(w.store.rows.get(plain.action.id).args.accountId, ACCOUNT_A);
+
+  const other = await w.run("calendar_create_event", { title: "Spor", date: "2026-11-14", start_time: "08:00", account: "a2" });
+  assert.deepEqual(other.action.lines, ["14 Kasım Cumartesi 08:00-09:00", `Takvim: Ana takvim · ${B_EMAIL}`]);
+  assert.deepEqual(
+    [w.store.rows.get(other.action.id).args.accountId, w.store.rows.get(other.action.id).args.calendarId],
+    [ACCOUNT_B, B_EMAIL],
+  );
+
+  const shared = await w.run("calendar_create_event", { title: "Piknik", date: "2026-11-15", all_day: true, calendar: sharedB });
+  assert.deepEqual(shared.action.lines, ["15 Kasım Pazar, tüm gün", `Takvim: Aile · ${B_EMAIL}`]);
+
+  const mismatch = body(await w.run("calendar_create_event", { title: "x", date: "2026-11-15", all_day: true, calendar: sharedA, account: "a2" }));
+  assert.equal(mismatch.error, "invalid_input");
+  const readOnly = body(await w.run("calendar_create_event", { title: "x", date: "2026-11-15", all_day: true, calendar: sharedA }));
+  assert.equal(readOnly.error, "calendar_read_only");
+  assert.equal(w.googleA.writes().length + w.googleB.writes().length, 0, "onaydan önce yazma yok");
+
+  for (const outcome of [plain, other, shared]) {
+    const approved = await w.approve(outcome.action.id);
+    assert.equal(approved.ok, true, JSON.stringify(approved.error));
+  }
+  assert.deepEqual(w.googleA.writes().map((call) => [call.method, call.segments[1], call.query.sendUpdates]), [["POST", PRIMARY, "none"]]);
+  assert.deepEqual(w.googleB.writes().map((call) => [call.method, call.segments[1], call.query.sendUpdates]), [
+    ["POST", B_EMAIL, "none"],
+    ["POST", SHARED, "none"],
+  ]);
+  for (const call of [...w.googleA.writes(), ...w.googleB.writes()]) assert.equal(call.body.attendees, undefined);
+});
+
+test("eski (hesapsız) bekleyen kart ve geri alma yükü reddedilmez: onay anındaki varsayılan hesaba düşer; geri alma çözülen hesabı saklar", async () => {
+  // Paylaşılan takvim iki hesapta da yazılabilir: eski kartın takvimi onay anındaki varsayılan hesapta da vardır.
+  const w = multiWorld({ sharedAccessA: "writer" });
+  const calendars = readData(await w.run("calendar_list_calendars", {})).calendars;
+  const sharedA = calendars.find((calendar) => calendar.account === "a1" && calendar.name === "Aile").id;
+  const pending = await w.run("calendar_create_event", { title: "Kahve", date: "2026-11-14", start_time: "10:00", calendar: sharedA });
+  const id = pending.action.id;
+  // Önceki sürümün kartı: args'ta accountId yok. Bu arada kullanıcı varsayılan hesabı a2'ye çevirdi.
+  delete w.store.rows.get(id).args.accountId;
+  w.statusReads.accounts = [accountA({ isDefault: false }), accountB({ isDefault: true })];
+
+  const approved = await w.approve(id);
+  assert.equal(approved.ok, true, JSON.stringify(approved.error));
+  assert.equal(w.googleA.writes().length, 0);
+  assert.deepEqual(w.googleB.writes().map((call) => [call.method, call.segments[1]]), [["POST", SHARED]]);
+  // Geri alma yükü çözülen hesabı açıkça taşır: varsayılan yeniden değişse de aynı hesaptan silinir.
+  assert.equal(w.store.rows.get(id).undo.accountId, ACCOUNT_B);
+  w.statusReads.accounts = [accountA(), accountB()];
+  const undone = await w.undo(id);
+  assert.equal(undone.ok, true, JSON.stringify(undone.error));
+  assert.deepEqual(w.googleB.writes().at(-1).method, "DELETE");
+  assert.equal(w.googleA.writes().length, 0);
+
+  // Önceki sürümün geri alma yükü (accountId yok) → şu anki varsayılan hesap.
+  const again = await w.run("calendar_create_event", { title: "Çay", date: "2026-11-14", start_time: "16:00" }, w.chatCtx());
+  assert.equal((await w.approve(again.action.id)).ok, true);
+  delete w.store.rows.get(again.action.id).undo.accountId;
+  const legacyUndo = await w.undo(again.action.id);
+  assert.equal(legacyUndo.ok, true, JSON.stringify(legacyUndo.error));
+  assert.deepEqual(w.googleA.writes().map((call) => call.method), ["POST", "DELETE"]);
+});
+
+test("önceki sürümün iki öğeli etkinlik hedefi (saklanan sonuçtan) varsayılan hesaba çözülür", async () => {
+  const w = setup({ events: { [PRIMARY]: [MEETING] } });
+  const legacy = aliasFor(w.ctx.turn.refs, "calendar_event", JSON.stringify([PRIMARY, MEETING.id]));
+  const { event } = readData(await w.run("calendar_get_event", { event: legacy }));
+  assert.equal(event.title, "Proje toplantısı");
+  assert.match(event.id, /^e\d+$/);
+  assert.deepEqual(w.auth.state.accountIds, [ACCOUNT_A]);
+});
+
+test("onaydan önce eylemin hesabı kaldırıldıysa anlaşılır hata; başka hesaba yazılmaz", async () => {
+  const w = multiWorld();
+  const pending = await w.run("calendar_create_event", { title: "Toplantı", date: "2026-11-14", start_time: "10:00", account: "a2" });
+  w.statusReads.accounts = [accountA()];
+  const approved = await w.approve(pending.action.id);
+  assert.equal(approved.ok, false);
+  assert.equal(approved.error.code, "google_account_not_found");
+  assert.match(approved.error.message, /artık bağlı değil/);
+  assert.equal(approved.action.status, "failed");
+  assert.equal(w.googleA.writes().length + w.googleB.writes().length, 0);
+});
+
+test("bir hesap yenilenmeli iken diğeri çalışır: okuma kısmi sonuç verir, o hesaba turda yeniden gidilmez, yazması nedeniyle reddedilir", async () => {
+  const w = multiWorld({ reauth: [ACCOUNT_B], aEvents: { [PRIMARY]: [MEETING] } });
+  const data = readData(await w.run("calendar_list_events", { from: "2026-11-14" }));
+  assert.deepEqual(data.events.map((event) => [event.title, event.account]), [["Proje toplantısı", "a1"]]);
+  assert.deepEqual(data.failedAccounts, [{ account: "a2", reason: "calendar_reauth" }]);
+  assert.equal(w.auth.state.tokenCallsBy[ACCOUNT_B], 1);
+
+  const free = body(await w.run("calendar_find_free_time", { from: "2026-11-14", duration_minutes: 30 }));
+  assert.equal(free.status, "ok");
+  assert.equal(free.result.complete, false);
+  assert.match(free.result.warnings[0], /1 Google hesabı okunamadı/);
+  const write = body(await w.run("calendar_create_event", { title: "x", date: "2026-11-14", all_day: true, account: "a2" }));
+  assert.equal(write.error, "calendar_reauth");
+  assert.match(write.message, /veli@is\.example\.com/);
+  assert.equal(w.auth.state.tokenCallsBy[ACCOUNT_B], 1, "turun kalanında a2 için Google'a gidilmez");
+  assert.equal(w.googleB.calls.length, 0);
+
+  // Listede yenilenmeli görünen hesap: araçlar sunulur, o hesap atlanır ve modele söylenir.
+  const listed = multiWorld({ accounts: [accountA(), accountB({ status: "needs_reauth" })] });
+  assert.equal((await toAnthropicTools(listed.ctx, listed.registry)).length, 7);
+  const calendars = readData(await listed.run("calendar_list_calendars", {}));
+  assert.deepEqual(calendars.calendars.map((calendar) => calendar.account), ["a1", "a1"]);
+  assert.deepEqual(calendars.failedAccounts, [{ account: "a2", reason: "needs_reauth" }]);
+  assert.deepEqual(calendars.accounts[1], { id: "a2", email: B_EMAIL, needsReauth: true, tasks: false });
+  assert.equal(listed.googleB.calls.length, 0);
+});
+
+test("kart beklerken eylemin hesabı yenilenmeli olursa (diğer hesap çalışırken) kart ve geri al bekler; yenilenince o hesapta uygulanır", async () => {
+  const w = multiWorld();
+  const pending = await w.run("calendar_create_event", { title: "Kahve", date: "2026-11-14", start_time: "10:00", account: "a2" });
+  const id = pending.action.id;
+
+  w.statusReads.accounts = [accountA(), accountB({ status: "needs_reauth" })];
+  const blocked = await w.approve(id);
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.error.code, "calendar_reauth");
+  assert.match(blocked.error.message, /veli@is\.example\.com/);
+  assert.equal(blocked.action.status, "pending");
+  assert.equal(w.store.rows.get(id).status, "pending", "kart tüketilmez");
+
+  w.statusReads.accounts = [accountA(), accountB()];
+  const approved = await w.approve(id);
+  assert.equal(approved.ok, true, JSON.stringify(approved.error));
+  assert.equal(w.googleB.writes().length, 1);
+
+  w.statusReads.accounts = [accountA(), accountB({ status: "needs_reauth" })];
+  const undoBlocked = await w.undo(id);
+  assert.equal(undoBlocked.ok, false);
+  assert.equal(undoBlocked.error.code, "calendar_reauth");
+  assert.equal(w.store.rows.get(id).status, "applied", "geri al satırı sahiplenilmez");
+
+  w.statusReads.accounts = [accountA(), accountB()];
+  const undone = await w.undo(id);
+  assert.equal(undone.ok, true, JSON.stringify(undone.error));
+  assert.equal(w.googleB.writes().at(-1).method, "DELETE");
+  assert.equal(w.googleA.writes().length, 0);
+});
+
+test("çok hesap: boş zaman hesapların boşluklarının kesişimi; aynı etkinlik iki hesapta sonucu bozmaz", async () => {
+  const busy = (id, start, end) => rawEvent(id, { start: at("2026-11-14", start), end: at("2026-11-14", end) });
+  const w = multiWorld({
+    aEvents: { [PRIMARY]: [busy("a-mesgul", "10:00", "11:00")], [SHARED]: [busy("ortak1", "10:30", "11:00")] },
+    bEvents: { [B_EMAIL]: [busy("b-mesgul", "12:00", "13:00")], [SHARED]: [busy("ortak1", "10:30", "11:00")] },
+  });
+  const input = { from: "2026-11-14", duration_minutes: 60, day_start: "09:00", day_end: "14:00" };
+  const both = body(await w.run("calendar_find_free_time", input));
+  assert.equal(both.trust, undefined, "harici zarf yok");
+  assert.deepEqual(both.result.slots, [
+    { date: "2026-11-14", weekday: "Cumartesi", start: "09:00", end: "10:00", minutes: 60 },
+    { date: "2026-11-14", weekday: "Cumartesi", start: "11:00", end: "12:00", minutes: 60 },
+    { date: "2026-11-14", weekday: "Cumartesi", start: "13:00", end: "14:00", minutes: 60 },
+  ]);
+  assert.equal(both.result.complete, true);
+  assert.equal(w.ctx.turn.tainted, false);
+
+  const onlyA = body(await w.run("calendar_find_free_time", { ...input, account: "a1" }));
+  assert.deepEqual(onlyA.result.slots.map((slot) => [slot.start, slot.end]), [["09:00", "10:00"], ["11:00", "14:00"]]);
+
+  // Bir hesabın listesi 10 aralık tavanında kesilirse kesişim onun son aralığına kadar kırpılır ve "daha fazla" denir.
+  const long = multiWorld();
+  const many = body(await long.run("calendar_find_free_time", { from: "2026-11-12", to: "2026-11-24", duration_minutes: 60 }));
+  assert.equal(many.result.slots.length, 10);
+  assert.equal(many.result.moreSlots, true);
+  assert.equal(many.result.slots.at(-1).date, "2026-11-21");
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

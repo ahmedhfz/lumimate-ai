@@ -1,6 +1,6 @@
 # Environment Status
 
-Son güncelleme: 2026-11-13
+Son güncelleme: 2026-11-23
 
 Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerleri hiçbir zaman yazılmaz.
 
@@ -163,7 +163,9 @@ Web araması (bekleyen, hosted'a UYGULANMADI):
 
 Hatırlatma paketi (bekleyen, hosted'a UYGULANMADI; dal `feat/hatirlatma-paketi`): `20261117100000_add_reminder_package` (`notification_preferences`'a yeni tercih sütunları, `tasks`/`task_recurrences.reminder_lead_minutes`, kuyruk türleri, `push_enqueue_due` ve `claim_deliveries` yeniden tanımı, `get/save_notification_settings`, `get_task_reminder_settings`, `set_task_reminder_lead`, `set_recurrence_reminder_lead`). Yeni env, cron işi ya da Vault sırrı yok (aynı dakikalık tick). Geriye uyumlu: yeni türler varsayılan kapalı, eski tercih RPC'leri aynen kalır, kuyruktaki eski görev satırları doğrulanmaya devam eder, saatinde bildiriminin anahtarı değişmedi. Web deploy'undan ÖNCE uygulanır; migration'sız yeni web'de Ayarlar > Bildirimler "yüklenemedi" der ve görev formunda Bildirim bölümü görünmez. pgTAP (`supabase/tests/reminder_package.test.sql`) yerelde koşulmadı (Docker kullanılmadı); migration'ın kendisi ve mevcut `push_notifications` testi yerel izole yığında uygulanıp koşuldu.
 
-Google Takvim etkinlikleri Plan ve Bugün'de (`GOOGLE_CALENDAR_INTEGRATION.md` > Plan ve Bugün'de etkinlikler): `20261117110000_add_google_calendar_display_calendars` hosted'a henüz uygulanmadı (2026-11-17; `feat/takvim-etkinlikleri` dalı). Bağlantı satırına kolon, tetikleyici ve iki RPC ekler; mevcut RPC'leri değiştirmez. Yeni env, Vault sırrı ya da cron yok. Web deploy'undan ÖNCE uygulanır: migration'sız yayında etkinlik route'u ve Ayarlar'daki takvim seçimi 500 döner, Plan ve Bugün etkinliksiz (bugünkü gibi) çalışır, asistan etkilenmez.
+Google Takvim etkinlikleri Plan ve Bugün'de (`GOOGLE_CALENDAR_INTEGRATION.md` > Plan ve Bugün'de etkinlikler): `20261117110000_add_google_calendar_display_calendars` hosted'a henüz uygulanmadı (2026-11-17; `feat/takvim-etkinlikleri` dalı; kod sonra #91 ile `main`'e girdi, sonraki hosted durumu bu belgede doğrulanmadı: `supabase migration list` ile bakılır). Bağlantı satırına kolon, tetikleyici ve iki RPC ekler; mevcut RPC'leri değiştirmez. Yeni env, Vault sırrı ya da cron yok. Web deploy'undan ÖNCE uygulanır: migration'sız yayında etkinlik route'u ve Ayarlar'daki takvim seçimi 500 döner, Plan ve Bugün etkinliksiz (bugünkü gibi) çalışır, asistan etkilenmez.
+
+Birden çok Google hesabı ve Google Görevler (`GOOGLE_CALENDAR_INTEGRATION.md` > Kurulum): `20261123100000_google_calendar_multi_account` hosted'a UYGULANMADI (2026-11-23; dal `feat/coklu-google-hesap`; pgTAP CI'da koşar, yerelde yalnız taklit pgTAP ile koşuldu). Aynı bağlantı tablosunu hesap başına satıra evrimleştirir (birincil anahtar `id`, en çok 3 hesap, toplam 10 takvim), hesap kimlikli yeni RPC'ler ekler, eski parametresiz RPC'leri varsayılan hesaba bakacak biçimde yeniden tanımlar ve hesap değişiminde seçimi sıfırlayan tetikleyiciyi kaldırır. `20261117110000`'ın kolonunu kullanır; ondan sonra uygulanır. Web deploy'undan ÖNCE uygulanır: migration'sız yeni web'de Ayarlar'daki Google Takvim bölümü "yüklenemedi" der, bağlanma başlatılamaz, Plan ve Bugün etkinliksiz çalışır, asistana takvim ve Google Görevler aracı sunulmaz. Migration uygulanıp eski web çalışırken eski RPC'ler varsayılan hesapla eski davranışı sürdürür. Yeni env, Vault sırrı ya da cron yok. Ayrıca kullanıcı adımı bekliyor: GCP `lumimate-takvim` projesinde Google Tasks API "Enable" ve OAuth onay ekranı Data Access'e `https://www.googleapis.com/auth/tasks` kapsamı (aşağıdaki GCP maddesi).
 
 Takvim adresi (görevlerin iCalendar beslemesi, `CALENDAR_FEED.md`): `20261116120000_add_calendar_feeds` hosted'a henüz uygulanmadı (2026-11-16; yalnız yerel izole Supabase'de `db reset`, `db lint` ve pgTAP ile denendi). Yeni env yok. Merge'den önce uygulanır; migration'sız yayında Ayarlar'daki "Takvim adresi" satırı "durumu okunamadı" der ve adres oluşturulamaz, başka bir akış etkilenmez.
 
@@ -198,7 +200,7 @@ Repo env dosyasında tutulmayan ama public beta için kontrol edilmesi gerekenle
 - Google OAuth Client ID/Secret (giriş).
 - Production Site URL.
 - Auth redirect URLs.
-- Google Takvim için ayrı GCP projesi, onay ekranı ("In production") ve "Web application" OAuth client'ı (2026-11-12: proje `lumimate-takvim` açıldı; onay ekranının Branding'i (ana sayfa, `https://app.lumimateai.com/gizlilik` gizlilik adresi, yetkili alan adı `lumimateai.com`) ve yayına alınması bekliyor; `GOOGLE_CALENDAR_INTEGRATION.md` > Kurulum). Girişin Google OAuth ayarlarından bağımsızdır.
+- Google Takvim için ayrı GCP projesi, onay ekranı ("In production") ve "Web application" OAuth client'ı (2026-11-12: proje `lumimate-takvim` açıldı; onay ekranının Branding'i (ana sayfa, `https://app.lumimateai.com/gizlilik` gizlilik adresi, yetkili alan adı `lumimateai.com`) ve yayına alınması bekliyor; `GOOGLE_CALENDAR_INTEGRATION.md` > Kurulum; o belgeye göre 2026-11-13 itibarıyla Branding dolu ve yayın durumu "In production"). 2026-11-23: Google Görevler için "Google Tasks API" açılmalı ve Data Access'e `https://www.googleapis.com/auth/tasks` eklenmeli (bekliyor; deploy'dan önce). Girişin Google OAuth ayarlarından bağımsızdır.
 
 Leaked password protection notu:
 

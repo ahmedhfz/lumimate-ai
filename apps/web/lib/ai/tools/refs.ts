@@ -1,4 +1,5 @@
-// Tur içi takma kimlikler: model kayıtlara gerçek UUID yerine kısa adlarla (`t1`, `m2`, `w1`, takvim için `e1`) başvurur.
+// Tur içi takma kimlikler: model kayıtlara gerçek UUID yerine kısa adlarla (`t1`, `m2`, `w1`, takvim için `e1`, Google
+// hesabı için `a1`, Google görev listesi/görevi için `l1`/`g1`) başvurur.
 //
 // - Gerçek kimlik modele hiç verilmez; yalnız sunucuda (TurnState.refs) ve saklanan `args` içinde kalır.
 // - Okuma aracı listelediği her kayıt için `aliasFor(ctx.turn.refs, "task", row.id)` çağırır ve sonuçta bunu gösterir.
@@ -20,6 +21,9 @@ export const REF_PREFIXES = {
   food: "f",
   calendar_event: "e",
   calendar: "c",
+  google_account: "a",
+  google_task_list: "l",
+  google_task: "g",
 } as const;
 
 export type RefKind = keyof typeof REF_PREFIXES;
@@ -32,6 +36,9 @@ const KIND_LABELS: Record<RefKind, string> = {
   food: "kayıtlı öğün",
   calendar_event: "takvim etkinliği",
   calendar: "takvim",
+  google_account: "Google hesabı",
+  google_task_list: "Google görev listesi",
+  google_task: "Google görevi",
 };
 
 /** Hata mesajları için türün Türkçe adı ("görev"). */

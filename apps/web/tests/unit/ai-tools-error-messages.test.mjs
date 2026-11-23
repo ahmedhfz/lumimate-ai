@@ -12,7 +12,16 @@ registerRouteHooks();
 const { actionErrorMessage, hasActionErrorMessage } = await import("../../lib/ai/tools/action-view.ts");
 const { TOOL_ERROR } = await import("../../lib/ai/tools/constants.ts");
 
-const SOURCES = ["task-tools.ts", "nutrition-tools.ts", "calendar.ts", "weather.ts", "refs.ts", "validate.ts"];
+const SOURCES = [
+  "task-tools.ts",
+  "nutrition-tools.ts",
+  "calendar.ts",
+  "google-accounts.ts",
+  "google-tasks.ts",
+  "weather.ts",
+  "refs.ts",
+  "validate.ts",
+];
 const CODE = "([a-z][a-z0-9_]*)";
 const PATTERNS = [
   new RegExp(`\\bfail\\(\\s*"${CODE}"`, "g"),
@@ -56,6 +65,9 @@ test("araç dosyalarının ürettiği her hata kodunun kartta metni var", () => 
     "calendar_forbidden",
     "calendar_conflict",
     "calendar_read_only",
+    "google_account_not_found",
+    "google_tasks_no_permission",
+    "google_tasks_unavailable",
     "stale_record",
     "date_out_of_range",
     "meal_estimate_refused",

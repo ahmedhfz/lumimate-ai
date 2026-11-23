@@ -31,7 +31,12 @@ import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
 import { useToggleTaskWithToast, useUndoDeleteWithToast } from "@/components/dashboard/today/today-hooks";
 import { ErrorNotice, SegmentedControl, useRetry } from "@/components/ui/glass";
-import { calendarNameOf, type DayEvent, type DisplayEvent } from "@/lib/features/calendar/calendar-events-model";
+import {
+  accountEmailOf,
+  calendarNameOf,
+  type DayEvent,
+  type DisplayEvent,
+} from "@/lib/features/calendar/calendar-events-model";
 import { useCalendarEvents } from "@/lib/features/calendar/use-calendar-events";
 import { getTaskListRange } from "@/lib/features/date/range";
 import { selectTaskById, sortTasksByTime } from "@/lib/features/tasks/selectors";
@@ -89,6 +94,8 @@ export default function PlanPage() {
   // Google Takvim etkinlikleri aynı aralık için (salt okunur, görevlerden bağımsız yüklenir; sayılara girmez).
   const calendar = useCalendarEvents(range);
   const [openEvent, setOpenEvent] = useState<DisplayEvent | null>(null);
+  // Yenilenmesi gereken hesaplar ajandanın altındaki notta adıyla söylenir; diğer hesapların etkinlikleri görünür.
+  const reauthEmails = useMemo(() => calendar.reauthAccounts.map((account) => account.email), [calendar.reauthAccounts]);
 
   const tasksByDate = useMemo(() => {
     const map = new Map<string, AppTask[]>();
@@ -337,7 +344,11 @@ export default function PlanPage() {
             tasks={selectedDay.tasks}
             events={calendar.byDate.get(selectedDate)}
             calendars={calendar.calendars}
-            calendarNotice={calendar.connection === "needs_reauth" ? <CalendarReauthNote /> : null}
+            calendarNotice={
+              calendar.reauthAccounts.length > 0 || calendar.connection === "needs_reauth" ? (
+                <CalendarReauthNote emails={reauthEmails} />
+              ) : null
+            }
             unavailable={loadFailed}
             onOpenTask={(task) => setDetailTaskId(task.id)}
             onToggleTask={(task) => void toggleWithToast(task)}
@@ -375,7 +386,9 @@ export default function PlanPage() {
       />
       <CalendarEventSheet
         event={openEvent}
-        calendarName={openEvent ? calendarNameOf(calendar.calendars, openEvent.calendarId) : null}
+        calendarName={openEvent ? calendarNameOf(calendar.calendars, openEvent) : null}
+        accountEmail={openEvent ? accountEmailOf(calendar.calendars, calendar.accounts, openEvent) : null}
+        multipleAccounts={calendar.multipleAccounts}
         onClose={() => setOpenEvent(null)}
         returnFocusFallbackRef={agendaRef}
       />
