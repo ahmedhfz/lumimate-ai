@@ -40,7 +40,7 @@ const ROUTES = {
   "api/ai/memory/versions": { GET: READ, POST: ORIGIN },
   "api/ai/usage": { GET: READ },
   "api/ai/weekly-review": { POST: ORIGIN },
-  "api/integrations/google-calendar": { GET: READ, DELETE: ORIGIN },
+  "api/integrations/google-calendar": { GET: READ, PATCH: ORIGIN, DELETE: ORIGIN },
   "api/integrations/google-calendar/callback": {
     GET: exempt(
       "Google'dan dönen üst düzey GET gezinmesi (Origin uygulamanın değildir). Tek kullanımlık şifreli durum çerezi " +

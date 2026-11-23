@@ -461,6 +461,10 @@ test("asistan ve Google Takvim: API istekleri ve OAuth dönüşü worker'dan ge�
   assert.equal(kind("/api/ai/actions/00000000-0000-4000-8000-000000000001", { method: "POST", mode: "cors" }), "pass");
   assert.equal(kind("/api/integrations/google-calendar", { mode: "cors" }), "pass");
   assert.equal(kind("/api/integrations/google-calendar", { method: "DELETE", mode: "cors" }), "pass");
+  // Çok hesap: hesap kimlikli kaldırma ve varsayılan hesabı değiştirme.
+  const accountQuery = "?accountId=00000000-0000-4000-8000-000000000001";
+  assert.equal(kind(`/api/integrations/google-calendar${accountQuery}`, { method: "DELETE", mode: "cors" }), "pass");
+  assert.equal(kind("/api/integrations/google-calendar", { method: "PATCH", mode: "cors" }), "pass");
   assert.equal(kind("/api/integrations/google-calendar/connect", { method: "POST", mode: "cors" }), "pass");
   // Google'dan dönüş üst düzey GET gezinmesidir: /api altında olduğu için kabuk ya da sayfa sayılmaz.
   const callback = "/api/integrations/google-calendar/callback?code=c&state=s";

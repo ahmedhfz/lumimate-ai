@@ -16,12 +16,19 @@ export const GOOGLE_REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke";
 export const GOOGLE_CALENDAR_EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events";
 export const GOOGLE_CALENDAR_CALENDARLIST_READONLY_SCOPE = "https://www.googleapis.com/auth/calendar.calendarlist.readonly";
 
+/**
+ * Google Tasks (asistanın görev araçları). İSTEĞE BAĞLI: ayrıntılı izinlerde kullanıcı vermezse bağlantı yine kurulur,
+ * yalnız o hesapta görev araçları kapalıdır (`capabilities.tasks === false`); "Yeniden bağla" ile eklenebilir.
+ */
+export const GOOGLE_TASKS_SCOPE = "https://www.googleapis.com/auth/tasks";
+
 /** İstenen kapsamlar, sırasıyla. `openid email` kimlik (sub) ve gösterim e-postası içindir. */
 export const GOOGLE_CALENDAR_REQUESTED_SCOPES = [
   "openid",
   "email",
   GOOGLE_CALENDAR_EVENTS_SCOPE,
   GOOGLE_CALENDAR_CALENDARLIST_READONLY_SCOPE,
+  GOOGLE_TASKS_SCOPE,
 ] as const;
 
 /** Ayrıntılı izinlerde (granular consent) kullanıcı bunlardan birini vermezse bağlantı kurulmaz. */
@@ -29,6 +36,15 @@ export const GOOGLE_CALENDAR_REQUIRED_SCOPES = [
   GOOGLE_CALENDAR_EVENTS_SCOPE,
   GOOGLE_CALENDAR_CALENDARLIST_READONLY_SCOPE,
 ] as const;
+
+/** Kullanıcı başına en çok bağlı Google hesabı (veritabanı da uygular: `save_google_calendar_account` → 54000). */
+export const GOOGLE_CALENDAR_MAX_ACCOUNTS = 3;
+
+/**
+ * Plan/Bugün'de gösterilecek takvimlerin BÜTÜN hesaplardaki toplamı (veritabanı da uygular:
+ * `set_google_calendar_account_display_calendars` → 54000). Seçimi null olan hesap (birincil takvim) 1 sayılır.
+ */
+export const GOOGLE_CALENDAR_MAX_DISPLAY_CALENDARS_TOTAL = 10;
 
 /**
  * PKCE (S256). Google'ın web sunucusu rehberi `code_challenge`'ı web client'lar için ayrıca belgelemiyor; OpenID
@@ -173,12 +189,28 @@ export function isGoogleCalendarEnabled(env: EnvSource = process.env): boolean {
   return getGoogleCalendarConfig(env) !== null;
 }
 
-/** Ayarlar ekranındaki dönüş adresi; `calendar` sonucu arayüzün göstereceği durumdur. */
-export type GoogleCalendarConnectResult = "connected" | "denied" | "scope_missing" | "account_mismatch" | "error";
+/**
+ * Ayarlar ekranındaki dönüş adresi; `calendar` sonucu arayüzün göstereceği durumdur.
+ * - connected: hesap eklendi ya da yeniden bağlandı (`account` = hesap kimliği).
+ * - limit_reached: yeni bir Google hesabı seçildi ama sınır (3) dolu; yeni izin Google'da iptal edildi, kayıt yok.
+ * - denied / scope_missing / account_mismatch / error: docs/GOOGLE_CALENDAR_INTEGRATION.md > Hata durumları.
+ */
+export type GoogleCalendarConnectResult =
+  | "connected"
+  | "limit_reached"
+  | "denied"
+  | "scope_missing"
+  | "account_mismatch"
+  | "error";
 
-export function buildSettingsReturnUrl(appOrigin: string, result: GoogleCalendarConnectResult): string {
+export function buildSettingsReturnUrl(
+  appOrigin: string,
+  result: GoogleCalendarConnectResult,
+  accountId?: string | null,
+): string {
   const url = new URL(GOOGLE_CALENDAR_RETURN_PATH, appOrigin);
   url.searchParams.set("tab", GOOGLE_CALENDAR_RETURN_TAB);
   url.searchParams.set("calendar", result);
+  if (result === "connected" && accountId) url.searchParams.set("account", accountId);
   return url.toString();
 }

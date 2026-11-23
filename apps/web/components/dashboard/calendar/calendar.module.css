@@ -207,7 +207,8 @@
   pointer-events: none;
 }
 
-/* Sakin bilgi satırı (bağlantı yenilenmeli): ikon + tek cümle + Ayarlar bağlantısı. */
+/* Sakin bilgi satırı (bağlantı yenilenmeli): ikon + tek cümle + Ayarlar bağlantısı. Cümle hesabın e-postasını taşır:
+   uzun e-posta dar ekranda (360-393 px) taşmasın diye her yerden bölünebilir. */
 .note {
   display: flex;
   align-items: flex-start;
@@ -217,6 +218,11 @@
   line-height: 18px;
   font-weight: 500;
   color: var(--ink2);
+}
+
+.noteText {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .noteLink {
@@ -268,6 +274,16 @@
   line-height: 20px;
   font-weight: 500;
   color: var(--ink);
+}
+
+/* Takvim adının altında hesabın e-postası (yalnız birden çok Google hesabı bağlıyken): ikincil mürekkep, satırın
+   yardımcı metni boyunda. Uzun e-posta dar sütunda her yerden bölünür (.factValue). */
+.factSub {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink2);
 }
 
 .sheetCaption {

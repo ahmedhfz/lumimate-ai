@@ -224,8 +224,10 @@ export type ActionBrand = "google-calendar" | "whatsapp";
  * Eylem dış bir hizmete gidiyorsa onun logosu: Google Takvim eylemleri ve WhatsApp taslağı. Uygulama içi eylemlerde
  * (görev, beslenme) null. Logo durumu söylemez; durum soldaki dairededir.
  */
-export function actionBrand(view: Pick<ActionView, "domain" | "clientLink">): ActionBrand | null {
+export function actionBrand(view: Pick<ActionView, "domain" | "clientLink"> & { tool?: string }): ActionBrand | null {
   if (view.clientLink?.kind === "whatsapp") return "whatsapp";
+  // Google Görevler araçları takvimin alanını paylaşır ama Google Takvim'i anmaz: logo yalnız o hizmeti anan yerde.
+  if (view.tool?.startsWith("google_tasks_")) return null;
   if (view.domain === "calendar") return "google-calendar";
   return null;
 }

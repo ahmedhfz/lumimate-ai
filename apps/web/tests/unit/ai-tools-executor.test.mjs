@@ -1029,6 +1029,66 @@ test("kullanılamayan araç: neden modele gider; onay kartı sahiplenilmez ve be
   assert.equal(body(generic).error, "tool_unavailable");
 });
 
+test("eylemin hedefi kullanılamıyor (targetUnavailableError): araç sunulurken de kart ve geri al sahiplenilmez; saklanan değer araca verilir; fırlatırsa normal yol", async () => {
+  const state = { blocked: false, throws: false, seen: [], executed: 0, undone: 0 };
+  const targeted = {
+    ...customWrite("account_write", {}),
+    domain: "calendar",
+    effect: "external",
+    risk: "approval",
+    inputSchema: emptyInput.schema,
+    validate: (raw) => emptyInput.parse(raw),
+    parseArgs: (stored) => okResult(stored),
+    prepare: async () => okResult({ args: { accountId: "hesap-1" }, preview: { title: "Hesaba yaz", lines: [], warnings: [], undoable: true } }),
+    targetUnavailableError: (stored) => {
+      state.seen.push(stored);
+      if (state.throws) throw new Error("boom");
+      return state.blocked ? { code: "calendar_reauth", message: "  Bu hesabı Ayarlar'dan yenile.  " } : null;
+    },
+    execute: async () => {
+      state.executed += 1;
+      return okResult({ modelResult: { ok: true }, undo: { accountId: "hesap-1", step: "undo" } });
+    },
+    undo: async () => {
+      state.undone += 1;
+      return okResult(null);
+    },
+  };
+  const env = customSetup([targeted]);
+  const pending = await env.run("account_write", {});
+  assert.equal(pending.action.status, "pending");
+
+  state.blocked = true;
+  const blocked = await approveAction(pending.action.id, env.actionCtx(at(1)), env.options);
+  assert.equal(blocked.ok, false);
+  assert.deepEqual(blocked.error, { code: "calendar_reauth", message: "Bu hesabı Ayarlar'dan yenile." });
+  assert.equal(blocked.action.status, "pending");
+  assert.equal(env.rpcCalls("ai_claim_tool_call").length, 0);
+  assert.deepEqual(state.seen.at(-1), { accountId: "hesap-1" }, "onayda saklanan args verilir");
+
+  // Araç fırlatırsa engel yok sayılır (eylem normal yolundan yürür).
+  state.blocked = false;
+  state.throws = true;
+  const approved = await approveAction(pending.action.id, env.actionCtx(at(2)), env.options);
+  assert.equal(approved.ok, true, JSON.stringify(approved.error));
+  assert.equal(state.executed, 1);
+  assert.ok(logs.some((line) => line.includes("account_write.target_unavailable_threw")));
+
+  state.throws = false;
+  state.blocked = true;
+  const undoBlocked = await undoAction(pending.action.id, env.actionCtx(at(3)), env.options);
+  assert.equal(undoBlocked.ok, false);
+  assert.equal(undoBlocked.error.code, "calendar_reauth");
+  assert.equal(env.rows.get(pending.action.id).status, "applied");
+  assert.deepEqual(state.seen.at(-1), { accountId: "hesap-1", step: "undo" }, "geri alda saklanan geri alma yükü verilir");
+  assert.equal(state.undone, 0);
+
+  state.blocked = false;
+  const undone = await undoAction(pending.action.id, env.actionCtx(at(4)), env.options);
+  assert.equal(undone.ok, true, JSON.stringify(undone.error));
+  assert.equal(state.undone, 1);
+});
+
 test("takılı geri alma: 5 dk'dan uzun 'undoing' undo_failed + interrupted görünür, 'Geri al' sunulmaz, yeniden denenmez", async () => {
   const env = setup();
   const applied = await env.run("add_task", { title: "Takılı" });

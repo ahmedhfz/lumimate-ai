@@ -165,32 +165,141 @@ export function fakeProfileRow() {
   return { display_name: LONG_NAME, avatar_url: null, total_xp: 1240, current_rank_id: null };
 }
 
-export function fakeCalendarConnection(status: "active" | "needs_reauth") {
-  return status === "active"
-    ? { enabled: true, status: "active", email: "cok.uzun.bir.google.hesabi.adresi.ornegi@gmail.com", lastError: null }
-    : { enabled: true, status: "needs_reauth", email: null, lastError: "invalid_grant" };
+// --- Google hesapları (çok hesap; GET /api/integrations/google-calendar ve POST .../calendars) -----------------------
+// Senaryolar:
+// - "none": özellik açık, hiç hesap yok ("Bağla" baş satırı).
+// - "active": tek etkin hesap (uzun e-posta), Google Görevler izni yok (taşınan bağlantıların gerçek durumu).
+// - "needs_reauth": tek hesap, yeniden bağlanmalı.
+// - "two": varsayılan hesap (uzun e-posta, Görevler izni var) + ikinci etkin hesap (Görevler izni yok).
+// - "three": sınır dolu: varsayılan, Görevler izinsiz ikinci hesap, yeniden bağlanmalı üçüncü hesap ("Hesap ekle" yerine
+//   not). Takvim panelinde toplam seçim 10 (dolu: seçilmemiş kutular soluk).
+// - "partial" (yalnız takvim paneli; hesaplar "three" ile aynı): ikinci hesabın takvim listesi okunamadı.
+
+export type CalendarScenario = "none" | "active" | "needs_reauth" | "two" | "three" | "partial";
+
+const ACCOUNT_IDS = [
+  "6f1c2a3b-4d5e-4f60-8a71-0b1c2d3e4f50",
+  "7a2b3c4d-5e6f-4071-8b82-1c2d3e4f5061",
+  "8b3c4d5e-6f70-4182-9c93-2d3e4f506172",
+];
+const LONG_GOOGLE_EMAIL = "cok.uzun.bir.google.hesabi.adresi.ornegi@gmail.com";
+const SECOND_EMAIL = "is.hesabi@ornek-sirket.com.tr";
+const THIRD_EMAIL = "eski.hesap@gmail.com";
+
+type FakeAccount = {
+  id: string;
+  email: string;
+  status: "active" | "needs_reauth";
+  lastError: string | null;
+  isDefault: boolean;
+  connectedAt: string;
+  capabilities: { calendar: boolean; tasks: boolean };
+  calendarIds: string[] | null;
+};
+
+function fakeAccount(index: number, overrides: Partial<FakeAccount>): FakeAccount {
+  return {
+    id: ACCOUNT_IDS[index],
+    email: [LONG_GOOGLE_EMAIL, SECOND_EMAIL, THIRD_EMAIL][index],
+    status: "active",
+    lastError: null,
+    isDefault: index === 0,
+    connectedAt: `2026-11-${String(10 + index).padStart(2, "0")}T09:00:00.000Z`,
+    capabilities: { calendar: true, tasks: false },
+    calendarIds: null,
+    ...overrides,
+  };
 }
 
-export function fakeCalendarList() {
-  const names: [string, boolean, boolean][] = [
-    ["cok.uzun.bir.google.hesabi.adresi.ornegi@gmail.com", true, true],
-    ["İş", false, true],
-    ["Türkiye'deki Tatiller", false, true],
-    ["Doğum günleri", false, false],
-    ["Spor salonu antrenman programı ve beslenme takibi (paylaşılan)", false, true],
-    ["Ailecek ortak takvim — okul, veli toplantıları ve servis saatleri", false, false],
-    ["Kişisel", false, false],
-    ["Yan proje: LumiMate sürüm planı ve yayın takvimi", false, false],
-    ["Fatura ödemeleri", false, false],
-    ["Haftalık", false, false],
-    ["Abonelikler ve yenileme tarihleri (otomatik eklenen)", false, false],
-    ["Okuma listesi", false, false],
-  ];
+function fakeAccounts(scenario: CalendarScenario): FakeAccount[] {
+  switch (scenario) {
+    case "none":
+      return [];
+    case "active":
+      return [fakeAccount(0, { calendarIds: ["cal-0", "cal-1", "cal-2", "cal-4"] })];
+    case "needs_reauth":
+      return [fakeAccount(0, { status: "needs_reauth", lastError: "invalid_grant" })];
+    case "two":
+      return [
+        fakeAccount(0, { capabilities: { calendar: true, tasks: true }, calendarIds: ["a-0", "a-1", "a-2", "a-4"] }),
+        fakeAccount(1, { calendarIds: ["b-0", "b-2"] }),
+      ];
+    default:
+      return [
+        fakeAccount(0, { capabilities: { calendar: true, tasks: true }, calendarIds: ["a-0", "a-1", "a-2", "a-4", "a-6", "a-7"] }),
+        fakeAccount(1, { calendarIds: ["b-0", "b-2"] }),
+        fakeAccount(2, { status: "needs_reauth", lastError: "scope_missing", calendarIds: ["c-0", "c-1"] }),
+      ];
+  }
+}
+
+export function fakeCalendarConnection(scenario: CalendarScenario) {
+  const accounts = fakeAccounts(scenario);
+  const defaultAccount = accounts.find((account) => account.isDefault) ?? null;
   return {
     enabled: true,
-    status: "active",
-    calendars: names.map(([name, primary, shown], index) => ({ id: `cal-${index}`, name, primary, shown })),
-    selection: ["cal-0", "cal-1", "cal-2", "cal-4"],
+    accounts,
+    maxAccounts: 3,
+    maxDisplayCalendars: 10,
+    status: defaultAccount?.status ?? "not_connected",
+    email: defaultAccount?.email ?? null,
+    lastError: defaultAccount?.lastError ?? null,
+  };
+}
+
+const FIRST_ACCOUNT_CALENDARS: [string, boolean][] = [
+  [LONG_GOOGLE_EMAIL, true],
+  ["İş", false],
+  ["Türkiye'deki Tatiller", false],
+  ["Doğum günleri", false],
+  ["Spor salonu antrenman programı ve beslenme takibi (paylaşılan)", false],
+  ["Ailecek ortak takvim — okul, veli toplantıları ve servis saatleri", false],
+  ["Kişisel", false],
+  ["Yan proje: LumiMate sürüm planı ve yayın takvimi", false],
+  ["Fatura ödemeleri", false],
+  ["Haftalık", false],
+  ["Abonelikler ve yenileme tarihleri (otomatik eklenen)", false],
+  ["Okuma listesi", false],
+];
+
+const SECOND_ACCOUNT_CALENDARS: [string, boolean][] = [
+  [SECOND_EMAIL, true],
+  ["Ekip toplantıları", false],
+  ["Proje teslim tarihleri ve müşteri sunumları (paylaşılan)", false],
+  ["İzinler", false],
+];
+
+/** Takvim seçimi paneli (POST .../calendars): hesap başına takvim listesi ve kayıtlı seçim. */
+export function fakeCalendarList(scenario: CalendarScenario = "active") {
+  const accounts = fakeAccounts(scenario === "partial" ? "three" : scenario);
+  const lists: Record<string, { prefix: string; names: [string, boolean][] }> = {
+    [ACCOUNT_IDS[0]]: { prefix: scenario === "active" ? "cal" : "a", names: FIRST_ACCOUNT_CALENDARS },
+    [ACCOUNT_IDS[1]]: { prefix: "b", names: SECOND_ACCOUNT_CALENDARS },
+  };
+  return {
+    enabled: true,
+    maxDisplayCalendars: 10,
+    accounts: accounts.map((account, index) => {
+      const unavailable = scenario === "partial" && index === 1;
+      const list = lists[account.id];
+      const calendars =
+        account.status !== "active" || unavailable || !list
+          ? []
+          : list.names.map(([name, primary], calendarIndex) => {
+              const id = `${list.prefix}-${calendarIndex}`;
+              const shown = account.calendarIds === null ? primary : account.calendarIds.includes(id);
+              return { id, name, primary, shown };
+            });
+      return {
+        id: account.id,
+        email: account.email,
+        status: account.status,
+        isDefault: account.isDefault,
+        calendars,
+        selection: account.calendarIds,
+        error: unavailable ? "unavailable" : null,
+      };
+    }),
   };
 }
 

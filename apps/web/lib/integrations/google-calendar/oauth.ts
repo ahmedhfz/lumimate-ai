@@ -124,15 +124,28 @@ export type AuthorizationRequest = {
   cookieOptions: OAuthStateCookieOptions;
 };
 
+export type AuthorizationRequestOptions = {
+  /**
+   * Belirli bir hesabı yeniden bağlarken o hesabın e-postası: Google `login_hint` (hesap seçicide o hesap gelir ya da
+   * giriş ekranında e-posta dolu gelir). Verilince `prompt=consent` (hesap seçici zorlanmaz); kullanıcı yine başka hesap
+   * seçebilir, dönüş `sub`'a göre işlenir.
+   */
+  loginHint?: string | null;
+};
+
+const LOGIN_HINT_PATTERN = /^[^\s\u0000-\u001F\u007F]{1,320}$/;
+
 /**
  * Yetki URL'sini ve şifreli durum çerezini üretir. Parametreler: response_type=code, access_type=offline (refresh
- * token), prompt="consent select_account" (her bağlanışta refresh token gelsin ve hesap seçilebilsin),
- * include_granted_scopes=false (yalnız istenen kapsamlar), state, PKCE S256.
+ * token), prompt="consent select_account" (her bağlanışta refresh token gelsin ve hesap seçilebilsin; `loginHint` ile
+ * yalnız "consent"), include_granted_scopes=false (yalnız istenen kapsamlar), state, PKCE S256. Kapsamlar: takvim ikilisi
+ * zorunlu, Google Tasks isteğe bağlı (`GOOGLE_CALENDAR_REQUESTED_SCOPES`).
  */
 export function createAuthorizationRequest(
   config: GoogleCalendarConfig,
   userId: string,
   nowMs = Date.now(),
+  options: AuthorizationRequestOptions = {},
 ): AuthorizationRequest {
   const payload: OAuthStatePayload = {
     state: randomToken(32),
@@ -147,7 +160,13 @@ export function createAuthorizationRequest(
   url.searchParams.set("response_type", "code");
   url.searchParams.set("scope", GOOGLE_CALENDAR_REQUESTED_SCOPES.join(" "));
   url.searchParams.set("access_type", "offline");
-  url.searchParams.set("prompt", "consent select_account");
+  const loginHint = options.loginHint?.trim();
+  if (loginHint && LOGIN_HINT_PATTERN.test(loginHint)) {
+    url.searchParams.set("prompt", "consent");
+    url.searchParams.set("login_hint", loginHint);
+  } else {
+    url.searchParams.set("prompt", "consent select_account");
+  }
   url.searchParams.set("include_granted_scopes", "false");
   url.searchParams.set("state", payload.state);
   if (GOOGLE_CALENDAR_USE_PKCE) {

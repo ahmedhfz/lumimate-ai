@@ -31,6 +31,8 @@
 //     "Yapacak bir şey yok" (`prepare` → `noop`) hata değildir: kayıt/kart yok, model `no_change` alır.
 //   - Onay ve geri al, araç şu an kullanılamıyorsa (ör. takvim bağlantısı yenilenmeli) satırı sahiplenmeden aracın
 //     verdiği nedeni (`unavailableError`) döner: kart yerinde kalır, kullanıcı nedeni giderip süre içinde yeniden dener.
+//     Araç kullanılabilir ama bu eylemin hedefi değilse (çok hesapta eylemin Google hesabı yenilenmeli:
+//     `targetUnavailableError`) aynı kural geçerlidir.
 //   - Aynı kullanıcı mesajı altında aynı parmak izi (`sha256(araç + kanonik args)`) uygulanmış/beklemedeyse yeniden
 //     çalıştırılmaz; kayıtlı sonuç döner ("Tekrar dene" / "Yeniden yanıtla" çift yazma yapmaz). Kullanıcının geri aldığı
 //     eylem de aynı mesaj için yeniden yapılmaz.
@@ -234,6 +236,27 @@ async function unavailableFor(tool: AnyToolDefinition, ctx: ToolContext, fallbac
     logToolProblem(tool.name, "unavailable_error_threw", error);
   }
   return fallback;
+}
+
+/**
+ * Araç kullanılabilirken BU eylemin hedefi (ör. eylemin Google hesabı) şu an kullanılamıyorsa nedeni; yoksa null.
+ * Aracın `targetUnavailableError`'ı fırlatırsa ya da bozuk değer dönerse null (eylem normal yolundan yürür ve hatayı
+ * gerekiyorsa `execute`/`undo` verir).
+ */
+async function targetUnavailableFor(tool: WriteToolDefinition, stored: unknown, ctx: ToolContext): Promise<ToolError | null> {
+  if (typeof tool.targetUnavailableError !== "function") return null;
+  try {
+    const reason = (await tool.targetUnavailableError(stored, ctx)) as unknown;
+    if (reason && typeof reason === "object") {
+      const { code, message } = reason as Record<string, unknown>;
+      if (typeof code === "string" && ERROR_CODE_PATTERN.test(code) && typeof message === "string" && message.trim()) {
+        return { code, message: message.trim().slice(0, MAX_ERROR_MESSAGE_LENGTH) };
+      }
+    }
+  } catch (error) {
+    logToolProblem(tool.name, "target_unavailable_threw", error);
+  }
+  return null;
 }
 
 const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
@@ -921,13 +944,14 @@ export async function approveAction(id: string, actionCtx: ActionContext, option
   // kalır, neden karta yazılır, kullanıcı nedeni giderip süre içinde yeniden onaylayabilir. Kalıcı sorunlar (araç
   // kalktı, sürüm değişti) aşağıda, sahiplenmeden sonra satırı `failed` yapar.
   const pendingTool = registry.get(current.value.tool_name);
-  if (
-    pendingTool?.kind === "write" &&
-    pendingTool.version === current.value.tool_version &&
-    !(await isToolAvailable(pendingTool, ctx))
-  ) {
-    const error = await unavailableFor(pendingTool, ctx, "Bu işlem şu an kullanılamıyor.");
-    return { ok: false, error, action: toActionView(current.value, ctx.now) };
+  if (pendingTool?.kind === "write" && pendingTool.version === current.value.tool_version) {
+    if (!(await isToolAvailable(pendingTool, ctx))) {
+      const error = await unavailableFor(pendingTool, ctx, "Bu işlem şu an kullanılamıyor.");
+      return { ok: false, error, action: toActionView(current.value, ctx.now) };
+    }
+    // Araç kullanılabilir ama bu eylemin hedefi (ör. eylemin Google hesabı yenilenmeli) değil: aynı kural.
+    const blocked = await targetUnavailableFor(pendingTool, current.value.args, ctx);
+    if (blocked) return { ok: false, error: blocked, action: toActionView(current.value, ctx.now) };
   }
 
   // DB, süresi geçmiş kartı sahiplendirmez (expires_at > now()); sunucu saatleri arasındaki kayma afterLostClaim'de.
@@ -1011,6 +1035,8 @@ export async function undoAction(id: string, actionCtx: ActionContext, options: 
   if (!(await isToolAvailable(tool, ctx))) {
     return { ok: false, error: await unavailableFor(tool, ctx, "Bu işlem şu an kullanılamıyor."), action: view };
   }
+  const blocked = await targetUnavailableFor(tool, row.undo, ctx);
+  if (blocked) return { ok: false, error: blocked, action: view };
 
   const claimed = await claimToolCall(ctx.db, id, status, "undoing");
   if (!claimed.ok) return { ok: false, error: claimed.error, action: view };

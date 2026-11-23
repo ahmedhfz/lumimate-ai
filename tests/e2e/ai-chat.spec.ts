@@ -114,7 +114,7 @@ test.describe("authenticated AI chat QA", () => {
       expect(latestLog).toBeTruthy();
       expect(latestLog?.success).toBeTruthy();
       expect(latestLog?.route).toBe("/api/ai/chat");
-      expect(latestLog?.prompt_version).toBe("today-assistant-v5");
+      expect(latestLog?.prompt_version).toBe("today-assistant-v6");
       expect(latestLog?.latency_ms ?? 0).toBeGreaterThanOrEqual(0);
       expect(latestLog?.memory_count ?? 0).toBeGreaterThanOrEqual(0);
       expect(latestLog?.context_unavailable_count ?? 0).toBeGreaterThanOrEqual(0);
@@ -292,7 +292,7 @@ test.describe("authenticated AI chat QA", () => {
       if (aiLogsTableReady) {
         const logs = await listRecentAIChatLogs("memory_remember", logSearchStart);
         expect(logs[0]?.success).toBeTruthy();
-        expect(logs[0]?.prompt_version).toBe("today-assistant-v5");
+        expect(logs[0]?.prompt_version).toBe("today-assistant-v6");
         expectNoRawAILogLeak(logs[0]);
         const revisions = await listRecentAIChatLogs("memory_revision", logSearchStart);
         expect(revisions[0]).toBeTruthy();

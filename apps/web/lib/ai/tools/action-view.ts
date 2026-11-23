@@ -259,6 +259,12 @@ const ERROR_MESSAGES: Record<string, string> = {
   calendar_conflict: "Etkinlik Google Takvim'deki bir kayıtla çakıştı; Google Takvim'den kontrol et.",
   calendar_rate_limited: "Google Takvim şu an yoğun; biraz sonra yeniden dene.",
   calendar_unavailable: "Google Takvim'e şu an ulaşılamıyor; biraz sonra yeniden dene.",
+  google_account_not_found: "Bu işlemin Google hesabı artık bağlı değil; isteği yeniden yaz.",
+  // Google Görevler
+  google_tasks_no_permission: "Bu hesapta Görevler izni yok; Ayarlar › AI › Bağlantılar'da \"Yeniden bağla\" ile verebilirsin.",
+  google_tasks_forbidden: "Bu görev listesinde yetkin yok; Google Görevler'den düzenle.",
+  google_tasks_rate_limited: "Google Görevler şu an yoğun; biraz sonra yeniden dene.",
+  google_tasks_unavailable: "Google Görevler'e şu an ulaşılamıyor; biraz sonra yeniden dene.",
   // Hava durumu (yalnız okuma: kartta görünmez, model ve telemetri kodu görür; liste bütünlüğü için burada)
   weather_location_missing: "Hava durumu için şehir seçilmemiş; Ayarlar › AI › Bağlantılar'dan seçebilirsin.",
   weather_location_unavailable: "Kayıtlı şehir okunamadı; biraz sonra yeniden dene.",

@@ -7,6 +7,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { test } from "../../fixtures.ts";
 import {
+  type CalendarScenario,
   fakeCalendarConnection,
   fakeCalendarFeed,
   fakeCalendarList,
@@ -132,9 +133,9 @@ async function sourceHitAreas(page: Page, scope: string) {
   }, scope);
 }
 
-async function installFilledFakes(context: BrowserContext, calendar: "active" | "needs_reauth", usageRemaining: number) {
+async function installFilledFakes(context: BrowserContext, calendar: CalendarScenario, usageRemaining: number) {
   await fakeRead(context, "**/api/integrations/google-calendar", fakeCalendarConnection(calendar));
-  await fakeRead(context, "**/api/integrations/google-calendar/calendars", fakeCalendarList(), { methods: ["POST"] });
+  await fakeRead(context, "**/api/integrations/google-calendar/calendars", fakeCalendarList(calendar), { methods: ["POST"] });
   await fakeReadRpc(context, "get_calendar_feed", fakeCalendarFeed());
   await fakeReadRpc(context, "list_personal_api_keys", fakePersonalApiKeys());
   await fakeRead(context, "**/api/weather/location", fakeWeatherLocation());
@@ -439,7 +440,8 @@ for (const vpId of ["360", "393"]) {
     await scrollToSection(page, "settings-ai-connections", 90);
     await sonraShot(page, `S4-yeniden-baglan-yakin__${vpId}__acik`, { locator: page.locator('section[aria-labelledby="settings-ai-connections"]') });
     const gap = await page.evaluate(() => {
-      const second = Array.from(document.querySelectorAll<HTMLElement>("main button")).find((el) => el.innerText.trim() === "Bağlantıyı kaldır");
+      // Hesap satırının ikincil "Kaldır"ı (hava durumunun "Kaldır"ı ile karışmasın diye erişilebilir adla).
+      const second = document.querySelector<HTMLElement>('main button[aria-label^="Kaldır: "]');
       const first = second?.previousElementSibling as HTMLElement | null;
       if (!second || !first) return null;
       const a = first.getBoundingClientRect();

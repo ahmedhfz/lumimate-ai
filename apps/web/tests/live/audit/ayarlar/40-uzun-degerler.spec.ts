@@ -8,6 +8,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { test } from "../../fixtures.ts";
 import {
   LONG_EMAIL,
+  type CalendarScenario,
   fakeCalendarConnection,
   fakeCalendarFeed,
   fakeCalendarList,
@@ -48,7 +49,7 @@ const COMBOS: [string, Theme][] = [
   ["393", "koyu"],
 ];
 
-async function installFakes(context: BrowserContext, calendar: "active" | "needs_reauth", usageRemaining: number) {
+async function installFakes(context: BrowserContext, calendar: CalendarScenario, usageRemaining: number) {
   // profiles: PostgREST GET; maybeSingle/single Accept başlığına göre nesne ya da dizi döner.
   await context.route("**/rest/v1/profiles*", async (route) => {
     const request = route.request();
@@ -63,7 +64,7 @@ async function installFakes(context: BrowserContext, calendar: "active" | "needs
     });
   });
   await fakeRead(context, "**/api/integrations/google-calendar", fakeCalendarConnection(calendar));
-  await fakeRead(context, "**/api/integrations/google-calendar/calendars", fakeCalendarList(), { methods: ["POST"] });
+  await fakeRead(context, "**/api/integrations/google-calendar/calendars", fakeCalendarList(calendar), { methods: ["POST"] });
   await fakeReadRpc(context, "get_calendar_feed", fakeCalendarFeed());
   await fakeReadRpc(context, "list_personal_api_keys", fakePersonalApiKeys());
   await fakeRead(context, "**/api/weather/location", fakeWeatherLocation());
@@ -125,8 +126,8 @@ for (const [vpId, theme] of COMBOS) {
     await sheetShots(page, "gtakvim-takvimler", vp, theme, store);
     await closeSheet(page);
 
-    // Bağlantıyı kes onayı (yalnız açılır; onaylanmaz)
-    await page.getByRole("button", { name: "Bağlantıyı kes: Google Takvim" }).click();
+    // Hesabı kaldırma onayı (yalnız açılır; onaylanmaz). Tek hesapta "Kaldır" satırın birincil düğmesidir.
+    await page.getByRole("button", { name: /^Kaldır: / }).first().click();
     await sheetShots(page, "gtakvim-kes", vp, theme, store);
     await closeSheet(page);
 

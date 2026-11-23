@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 };
 
 const CONTACT_EMAIL = "ahmedhfz.dev@gmail.com";
-const LAST_UPDATED = "17 Kasım 2026";
+const LAST_UPDATED = "23 Kasım 2026";
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -86,8 +86,9 @@ export default function PrivacyPage() {
                 sağlayıcısı Anthropic&apos;e (Claude) gönderilir.
               </li>
               <li>
-                Google Takvim&apos;i bağlarsan, Lumi&apos;den bir şey istediğinde ve Plan ya da Bugün ekranını
-                açtığında okunur; takvimdeki her değişiklik önce senin onayını ister.
+                Google Takvim&apos;i bağlarsan (birden çok Google hesabı bağlayabilirsin), Lumi&apos;den bir şey
+                istediğinde ve Plan ya da Bugün ekranını açtığında okunur. İzin verirsen Lumi Google Görevler&apos;ini de
+                görebilir. Takvimdeki ve Google Görevler&apos;deki her değişiklik önce senin onayını ister.
               </li>
               <li>
                 Hesabını ve bütün verilerini sildirmek için <MailLink /> adresine yazman yeterli.
@@ -125,9 +126,9 @@ export default function PrivacyPage() {
                 tarayıcının bildirim aboneliği.
               </li>
               <li>
-                <strong>Google Takvim</strong> (bağlarsan): Google hesap kimliğin, e-posta adresin, verdiğin izinler,
-                şifrelenmiş erişim anahtarı ve Plan ile Bugün&apos;de hangi takvimlerinin gösterileceği. Ayrıntılar
-                aşağıda.
+                <strong>Google Takvim ve Google Görevler</strong> (bağlarsan): bağladığın her Google hesabı için hesap
+                kimliği, e-posta adresi, verdiğin izinler, şifrelenmiş erişim anahtarı, varsayılan hesap olup olmadığı ve
+                Plan ile Bugün&apos;de hangi takvimlerinin gösterileceği. Ayrıntılar aşağıda.
               </li>
               <li>
                 <strong>Hava durumu şehri</strong> (seçersen): şehrin adı, ili, ülkesi ve yaklaşık 1 km&apos;ye yuvarlanmış
@@ -186,8 +187,9 @@ export default function PrivacyPage() {
               <li>
                 <strong>Anthropic (ABD):</strong> Lumi&apos;nin cevapları ve öğün analizi. Lumi&apos;ye yazdığında
                 mesajın, son 10 mesajlık sohbet geçmişi, bugünkü görevlerin, haftalık özetin ve ilerlemen (seri, XP),
-                tercihlerin, bellek notların ve Lumi&apos;nin o soru için baktığı görev, beslenme, takvim ya da hava
-                durumu bilgileri (hava için şehrin adı) gönderilir. Öğün analizinde yazdığın metin ya da fotoğraf, o günün öğünleri, kendi yemek listen ve
+                tercihlerin, bellek notların, Google Takvim bağlıysa bağlı Google hesaplarının e-posta adresleri ve
+                Lumi&apos;nin o soru için baktığı görev, beslenme, takvim, Google Görevler ya da hava durumu bilgileri
+                (hava için şehrin adı) gönderilir. Öğün analizinde yazdığın metin ya da fotoğraf, o günün öğünleri, kendi yemek listen ve
                 geçmiş porsiyonların gönderilir. Anthropic&apos;in ticari koşullarına göre API üzerinden gönderilen
                 veriler varsayılan olarak model eğitiminde kullanılmaz.
               </li>
@@ -196,7 +198,7 @@ export default function PrivacyPage() {
                 çerezler çıkarılır; sohbet ve öğün metinleri rapora eklenmez.
               </li>
               <li>
-                <strong>Google:</strong> Google ile giriş ve bağlarsan Google Takvim.
+                <strong>Google:</strong> Google ile giriş; bağlarsan Google Takvim ve izin verirsen Google Görevler.
               </li>
               <li>
                 <strong>Open Food Facts:</strong> barkod okuttuğunda ürün bilgisi bu açık veritabanından, yalnız barkod
@@ -213,11 +215,16 @@ export default function PrivacyPage() {
             </ul>
           </Section>
 
-          <Section id="google-takvim" title="Google Takvim">
+          <Section id="google-takvim" title="Google Takvim ve Google Görevler">
             <p>
               Google Takvim bağlantısı isteğe bağlıdır; Ayarlar › AI › Bağlantılar&apos;dan kurulur. Amacı,
               etkinliklerini Plan ve Bugün ekranlarında görevlerinin yanında göstermek ve Lumi&apos;nin takviminle
-              ilgili sana yardım edebilmesidir.
+              (izin verirsen Google Görevler&apos;inle de) ilgili sana yardım edebilmesidir.
+            </p>
+            <p>
+              En çok üç Google hesabı bağlayabilirsin; her hesap ayrı bir izindir. Biri varsayılan hesaptır:
+              Lumi&apos;ye hesap söylemezsen ekleme varsayılan hesapta yapılır. Varsayılan hesabı Ayarlar&apos;dan
+              değiştirebilirsin.
             </p>
 
             <h3 className={styles.sub}>İstenen izinler</h3>
@@ -225,17 +232,23 @@ export default function PrivacyPage() {
               <li>Takvim listeni görme.</li>
               <li>Takvimlerindeki etkinlikleri görme, ekleme, değiştirme ve silme.</li>
               <li>
-                Google hesabının e-posta adresi ve kimliği: bağlantıyı doğru hesaba bağlamak ve Ayarlar&apos;da hangi
-                hesabın bağlı olduğunu göstermek için.
+                Google Görevler&apos;deki görevlerini görme, ekleme, değiştirme ve silme (isteğe bağlı). İzin ekranında
+                bu izni vermezsen takvim yine çalışır, yalnız Lumi Google görevlerine erişemez; izni sonradan
+                Ayarlar&apos;dan ekleyebilirsin. Lumi bu izinle yalnız görevleri listeler, görev ekler, görevi tamamlandı
+                ya da yeniden açık işaretler ve geri aldığın eklemeyi siler.
+              </li>
+              <li>
+                Google hesabının e-posta adresi ve kimliği: bağlantıyı doğru hesaba bağlamak, Ayarlar&apos;da hangi
+                hesapların bağlı olduğunu göstermek ve Lumi&apos;nin hesaplarını birbirinden ayırt edebilmesi için.
               </li>
             </ul>
 
             <h3 className={styles.sub}>Ne zaman ve ne okunur</h3>
             <p>
-              Takvimin iki durumda okunur: sen Lumi&apos;ye bir şey yazdığında ve Lumi cevap için takvime bakması
-              gerektiğinde; ve Plan ya da Bugün ekranı açıkken, Ayarlar&apos;da seçtiğin takvimlerin (varsayılan ana
-              takvimin) etkinliklerini göstermek için (açık ekranda en sık birkaç dakikada bir). Arka planda eşitleme
-              ya da sürekli izleme yoktur.
+              Bağlı hesaplarının takvimleri iki durumda okunur: sen Lumi&apos;ye bir şey yazdığında ve Lumi cevap için
+              takvime bakması gerektiğinde; ve Plan ya da Bugün ekranı açıkken, Ayarlar&apos;da seçtiğin takvimlerin
+              (her hesapta varsayılan olarak ana takvimin) etkinliklerini göstermek için (açık ekranda en sık birkaç
+              dakikada bir). Arka planda eşitleme ya da sürekli izleme yoktur.
             </p>
             <p>
               Plan ve Bugün için yalnız etkinliğin başlığı, zamanı, konumu, tekrarlayıp tekrarlamadığı, davete
@@ -249,34 +262,52 @@ export default function PrivacyPage() {
               gönderilir. Göndermeden önce bağlantılar ve e-posta adresleri gizlenir; katılımcıların e-postaları
               gönderilmez, yalnız sayıları gider.
             </p>
+            <p>
+              Google Takvim bağlıyken Lumi&apos;ye her yazdığında, hesaplarını ayırt edebilmesi için bağlı Google
+              hesaplarının e-posta adresleri, hangisinin varsayılan olduğu, hangisinin yeniden bağlanması gerektiği ve
+              hangisinde Google Görevler izni olduğu da Anthropic&apos;e gönderilir. Bununla takvim ya da görev içeriği
+              gitmez; içerik yalnız Lumi o soru için takvime ya da görevlerine baktığında gider.
+            </p>
+
+            <h3 className={styles.sub}>Google Görevler</h3>
+            <p>
+              Google Görevler izni verdiysen Lumi, sen Google görevlerinle ilgili bir şey istediğinde görev listelerini
+              ve bir listedeki görevleri okur: liste adı, görevin başlığı, notu (kısaltılmış), bitiş tarihi ve tamamlanıp
+              tamamlanmadığı. Bu bilgiler cevabı üretebilmesi için Anthropic&apos;e gönderilir; göndermeden önce
+              bağlantılar ve e-posta adresleri gizlenir. Google görevlerin Plan ve Bugün&apos;de gösterilmez ve LumiMate
+              veritabanına kopyalanmaz.
+            </p>
 
             <h3 className={styles.sub}>Değişiklikler her seferinde onayınla</h3>
             <p>
-              Lumi takvimine etkinlik eklemeden, değiştirmeden ya da silmeden önce her seferinde ne yapacağını gösteren
+              Lumi takvimine etkinlik eklemeden, değiştirmeden ya da silmeden, Google Görevler&apos;e görev eklemeden
+              ya da bir görevi tamamlandı işaretlemeden önce her seferinde ne yapacağını ve hangi hesaba yazacağını gösteren
               bir onay kartı açar; sen onaylamadan hiçbir değişiklik yapılmaz. Kimseye davet ya da e-posta gönderilmez.
               Lumi&apos;nin eklediği etkinliklere, LumiMate&apos;ten geldiklerini gösteren görünmez bir işaret konur.
             </p>
 
             <h3 className={styles.sub}>Ne saklanır</h3>
             <p>
-              Takvimin LumiMate veritabanına kopyalanmaz; veritabanında yalnız hangi takvimlerinin Plan ve Bugün&apos;de
-              gösterileceği tutulur. Plan ve Bugün&apos;de gösterilen etkinlikler internetsiz de görünebilsin diye
-              yalnız bu cihazda saklanır; bağlantıyı kestiğinde ya da çıkış yaptığında silinir. Lumi&apos;nin takvim
-              hakkındaki cevapları ve onay
-              kartları (kartta gördüğün etkinlik başlığı, zamanı, konumu ve notu gibi) sohbet geçmişinin parçası olarak
-              saklanır; sohbeti sildiğinde bunlar da silinir. İşlemi yapmak ve geri alabilmek için gereken ham bilgiler,
-              işlem kapandıktan sonraki ilk temizlikte silinir.
+              Takvimin ve Google görevlerin LumiMate veritabanına kopyalanmaz; veritabanında yalnız bağlı hesapların,
+              hangisinin varsayılan olduğu ve hangi takvimlerinin Plan ve Bugün&apos;de gösterileceği tutulur. Plan ve
+              Bugün&apos;de gösterilen etkinlikler internetsiz de görünebilsin diye yalnız bu cihazda saklanır; hesabı
+              kaldırdığında ya da çıkış yaptığında silinir. Lumi&apos;nin takvim ve Google görevleri hakkındaki
+              cevapları ve onay kartları (kartta gördüğün etkinlik ya da görev bilgileri ve hangi hesaba yazıldığı
+              gibi) sohbet geçmişinin parçası olarak saklanır; sohbeti sildiğinde bunlar da silinir. İşlemi yapmak ve
+              geri alabilmek için gereken ham bilgiler, işlem kapandıktan sonraki ilk temizlikte silinir.
             </p>
             <p>
-              Google&apos;ın verdiği yenileme anahtarı (refresh token) sunucuda AES-256-GCM ile şifrelenerek saklanır;
-              çözmek için gereken anahtar yalnız uygulama sunucusundadır. Kısa ömürlü erişim anahtarı hiç saklanmaz.
+              Google&apos;ın her hesap için verdiği yenileme anahtarı (refresh token) sunucuda AES-256-GCM ile
+              şifrelenerek saklanır; çözmek için gereken anahtar yalnız uygulama sunucusundadır. Kısa ömürlü erişim anahtarı hiç saklanmaz.
             </p>
 
             <h3 className={styles.sub}>Bağlantıyı kaldırmak</h3>
             <p>
-              Ayarlar › AI › Bağlantılar › “Bağlantıyı kes” izni Google&apos;da iptal eder, anahtarı ve takvim seçimini
-              veritabanından, gösterilen etkinlikleri bu cihazdan siler. Google&apos;daki iptal başarısız olursa anahtar yine silinir ve uygulama seni Google hesap izinleri
-              sayfasına yönlendirir. İzni istediğin zaman{" "}
+              Bağlantı hesap başına kaldırılır: Ayarlar › AI › Bağlantılar&apos;da bir hesabın “Kaldır” düğmesi o hesabın
+              iznini Google&apos;da iptal eder, anahtarını ve takvim seçimini veritabanından siler; o hesabın etkinlikleri
+              Plan ve Bugün&apos;den ve bu cihazdan kalkar. Diğer hesapların bağlantısı sürer. Google&apos;daki iptal
+              başarısız olursa anahtar yine silinir ve uygulama seni o hesabın Google izinleri sayfasına yönlendirir.
+              İzni istediğin zaman{" "}
               <ExternalLink href="https://myaccount.google.com/permissions">
                 Google hesap izinleri sayfasından
               </ExternalLink>{" "}
@@ -291,7 +322,7 @@ export default function PrivacyPage() {
                 Google API Services User Data Policy
               </ExternalLink>
               &apos;ye uygundur. Google&apos;dan gelen veriler yalnız takvimini Plan ve Bugün&apos;de sana göstermek ve
-              Lumi&apos;nin takviminle ilgili sana yardım etmesi için kullanılır: satılmaz, reklam için kullanılmaz, yapay zekâ modeli oluşturmak, eğitmek ya da
+              Lumi&apos;nin takviminle ve Google görevlerinle ilgili sana yardım etmesi için kullanılır: satılmaz, reklam için kullanılmaz, yapay zekâ modeli oluşturmak, eğitmek ya da
               geliştirmek için kullanılmaz ve bu amaçlarla kimseye aktarılmaz. Bu verileri, senin açık iznin, güvenlik ya
               da yasal zorunluluk dışında kimse okumaz.
             </p>
@@ -309,8 +340,8 @@ export default function PrivacyPage() {
               <li>
                 Uygulamada henüz hesap silme düğmesi yok. Hesabını ve bütün verilerini sildirmek için kayıtlı e-posta
                 adresinden <MailLink /> adresine yaz. Hesabın silindiğinde veritabanındaki bütün kayıtların silinir.
-                Google Takvim bağlıysa önce Ayarlar&apos;dan bağlantıyı kesmeni öneririz; kesmezsen izni Google hesap
-                izinleri sayfasından kaldırabilirsin.
+                Google Takvim bağlıysa önce Ayarlar&apos;dan bağlı Google hesaplarını kaldırmanı öneririz; kaldırmazsan
+                izni her hesabın Google hesap izinleri sayfasından kaldırabilirsin.
               </li>
               <li>
                 Hata kayıtları Sentry&apos;de, sunucu kayıtları Vercel&apos;de bu hizmetlerin kendi saklama süreleri

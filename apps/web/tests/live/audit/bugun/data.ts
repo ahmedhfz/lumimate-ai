@@ -91,8 +91,25 @@ export const ALL_MISSED: Row[] = [
   row(TODAY, "Annemi ara", "12:30", "12:45", "todo", "Kişisel", "pink"),
 ];
 
+// Google Takvim etkinlik cevabı çok hesaplı biçimdedir: hesap başına durum `accounts`, etkinlik ve takvim `accountId`,
+// takvim `accountEmail`. Hesap kimlikleri ve e-postalar sentetiktir.
+export const CALENDAR_ACCOUNT_PERSONAL = { id: "acc00000-0000-4000-8000-00000000000a", email: "denetim.kisisel@example.com" };
+// Uzun e-posta: dar ekranda ayrıntı panelindeki e-posta satırı taşmasın.
+export const CALENDAR_ACCOUNT_WORK = { id: "acc00000-0000-4000-8000-00000000000b", email: "denetim.uzun.is.hesabi.takvimi@sirket-ornegi.example.com" };
+
+const accountState = (account: { id: string; email: string }, extra: Row = {}) => ({
+  id: account.id,
+  email: account.email,
+  status: "active",
+  hidden: false,
+  partial: false,
+  error: null,
+  ...extra,
+});
+
 const ev = (id: string, title: string, start: string | null, end: string | null, extra: Row = {}) => ({
   id,
+  accountId: CALENDAR_ACCOUNT_PERSONAL.id,
   calendarId: "primary",
   title,
   allDay: start === null,
@@ -107,6 +124,7 @@ const ev = (id: string, title: string, start: string | null, end: string | null,
 export const CALENDAR_ACTIVE = {
   enabled: true,
   status: "active",
+  accounts: [accountState(CALENDAR_ACCOUNT_PERSONAL)],
   events: [
     ev("ev-1", "Kasım bütçe kapanışı", null, null),
     ev("ev-2", "Kod incelemesi", "14:00", "15:00"),
@@ -118,10 +136,47 @@ export const CALENDAR_ACTIVE = {
     ev("ev-5", "Akşam yemeği", "20:00", "21:30", { tentative: true }),
   ],
   calendars: [
-    { id: "primary", name: "Kişisel", primary: true },
-    { id: "work@group.calendar.google.com", name: "İş takvimi", primary: false },
+    { id: "primary", name: "Kişisel", primary: true, accountId: CALENDAR_ACCOUNT_PERSONAL.id, accountEmail: CALENDAR_ACCOUNT_PERSONAL.email },
+    {
+      id: "work@group.calendar.google.com",
+      name: "İş takvimi",
+      primary: false,
+      accountId: CALENDAR_ACCOUNT_PERSONAL.id,
+      accountEmail: CALENDAR_ACCOUNT_PERSONAL.email,
+    },
   ],
   partial: false,
   truncated: false,
   hidden: false,
+};
+
+/**
+ * İki hesap: kişisel hesabın etkinliklerine ek olarak iş hesabının birincil takviminden iki etkinlik (biri 14:30'da
+ * sürüyor). "Takvimde" bölümü iki hesabın etkinliklerini birlikte sıralar; ayrıntı panelinde takvim adının altında
+ * hesabın e-postası görünür (birincil takvimin adı e-posta olduğu için tekrar edilmez), "Google Takvim'de aç"
+ * authuser=<e-posta> taşır. Paylaşılan takvim ("work@group…") iki hesapta da aynı kimlikle durur.
+ */
+export const CALENDAR_TWO_ACCOUNTS = {
+  ...CALENDAR_ACTIVE,
+  accounts: [accountState(CALENDAR_ACCOUNT_PERSONAL), accountState(CALENDAR_ACCOUNT_WORK)],
+  events: [
+    ...CALENDAR_ACTIVE.events,
+    ev("w-1", "Müşteri görüşmesi (iş hesabı)", "14:30", "15:15", { accountId: CALENDAR_ACCOUNT_WORK.id, calendarId: "primary" }),
+    ev("w-2", "Haftalık rapor", "16:00", "16:30", {
+      accountId: CALENDAR_ACCOUNT_WORK.id,
+      calendarId: "work@group.calendar.google.com",
+      recurring: true,
+    }),
+  ],
+  calendars: [
+    ...CALENDAR_ACTIVE.calendars,
+    { id: "primary", name: CALENDAR_ACCOUNT_WORK.email, primary: true, accountId: CALENDAR_ACCOUNT_WORK.id, accountEmail: CALENDAR_ACCOUNT_WORK.email },
+    {
+      id: "work@group.calendar.google.com",
+      name: "Ekip takvimi (iş hesabı)",
+      primary: false,
+      accountId: CALENDAR_ACCOUNT_WORK.id,
+      accountEmail: CALENDAR_ACCOUNT_WORK.email,
+    },
+  ],
 };

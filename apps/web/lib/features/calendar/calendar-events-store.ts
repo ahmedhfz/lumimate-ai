@@ -4,8 +4,11 @@ import {
   CALENDAR_INACTIVE_RECHECK_MS,
   CALENDAR_RETRY_MS,
   calendarEventsCacheKey,
+  carryOverFailedAccounts,
+  hasFailedAccounts,
   parseCachedPayload,
   parseCalendarEventsResponse,
+  type CalendarAccountState,
   type CalendarConnectionState,
   type CalendarEventsPayload,
   type CalendarRange,
@@ -19,8 +22,12 @@ import {
 // (`refreshStale`) yalnız eskimiş aralıkları okur; başarısız okuma `CALENDAR_RETRY_MS` dolmadan tekrarlanmaz.
 // `invalidate` (asistan takvime yazdı, Ayarlar'da seçim değişti, bağlantı kesildi) bekleyen her şeyi eskimiş sayar,
 // cihazdaki önbelleği siler ve açık aralıkları hemen okur.
-// Bağlantı yoksa ya da yenilenmesi gerekiyorsa bellekteki ve cihazdaki etkinlikler silinir (kullanıcı izni geri almış
-// olabilir); ekranlar etkinliksiz, bugünkü gibi çalışır.
+//
+// Birden çok Google hesabı: genel durum (`connection`) en az bir hesap etkinken "active"tir; hesap başına durum
+// (`accounts`) ayrıca tutulur. Bir hesap yenilenmeliyken diğerlerinin etkinlikleri görünmeye devam eder (sunucu o hesabı
+// okumaz); bir hesabın geçici okuma hatasında o hesabın son bilinen etkinlikleri yerinde kalır ve aralık eskimiş sayılır
+// (bir dakika sonra yeniden denenir). Hiçbir hesap etkin değilse (bağlı değil ya da hepsi yenilenmeli) bellekteki ve
+// cihazdaki etkinlikler silinir (kullanıcı izni geri almış olabilir); ekranlar etkinliksiz, bugünkü gibi çalışır.
 
 export type CalendarEventsFetchResult =
   | { ok: true; body: unknown }
@@ -37,11 +44,16 @@ export type CalendarEventsStoreDeps = {
 
 export type CalendarRangeSnapshot = {
   connection: CalendarConnectionState;
+  /**
+   * Bağlı hesaplar ve bu okumadaki durumları: sunucunun son cevabından; sunucuya henüz sorulmadıysa (çevrimdışı açılış)
+   * önbellekteki yükten. Bilinmiyorsa boş.
+   */
+  accounts: readonly CalendarAccountState[];
   /** null: aralık için henüz veri yok (yükleniyor ya da hiç okunamadı). */
   payload: CalendarEventsPayload | null;
   /** Verinin sunucudan alındığı an (önbellekten geliyorsa önbelleğe yazıldığı an). */
   fetchedAt: number | null;
-  /** Son okuma başarısızdı ya da veri önbellekten ve eski: arayüz yine gösterir. */
+  /** Son okuma başarısızdı, bir hesap okunamadı ya da veri önbellekten ve eski: arayüz yine gösterir. */
   stale: boolean;
 };
 
@@ -68,22 +80,16 @@ export type CalendarEventsStore = {
   getConnection(): CalendarConnectionState;
 };
 
-const EMPTY_SNAPSHOT_BY_CONNECTION = new Map<CalendarConnectionState, CalendarRangeSnapshot>();
-
-function emptySnapshot(connection: CalendarConnectionState): CalendarRangeSnapshot {
-  let snapshot = EMPTY_SNAPSHOT_BY_CONNECTION.get(connection);
-  if (!snapshot) {
-    snapshot = { connection, payload: null, fetchedAt: null, stale: false };
-    EMPTY_SNAPSHOT_BY_CONNECTION.set(connection, snapshot);
-  }
-  return snapshot;
-}
+const noAccounts: readonly CalendarAccountState[] = [];
 
 export function createCalendarEventsStore(deps: CalendarEventsStoreDeps): CalendarEventsStore {
   const entries = new Map<string, Entry>();
+  // Aralık anahtarı → anlık görüntü (useSyncExternalStore için iki emit arasında aynı nesne; aralık yoksa da).
   const snapshots = new Map<string, CalendarRangeSnapshot>();
   const listeners = new Set<() => void>();
   let connection: CalendarConnectionState = "unknown";
+  // Sunucunun son cevabındaki hesaplar; bu oturumda henüz cevap yoksa null (önbellekteki yük kullanılır).
+  let serverAccounts: readonly CalendarAccountState[] | null = null;
   let generation = 0;
   let inactiveUntil: number | null = null;
 
@@ -113,7 +119,7 @@ export function createCalendarEventsStore(deps: CalendarEventsStoreDeps): Calend
   }
 
   /**
-   * Bağlantı etkin değil: etkinlikler her yerden silinir. Durum `CALENDAR_INACTIVE_RECHECK_MS` boyunca yeniden
+   * Hiçbir hesap etkin değil: etkinlikler her yerden silinir. Durum `CALENDAR_INACTIVE_RECHECK_MS` boyunca yeniden
    * sorulmaz (bağlı olmayan kullanıcıda her dakika istek atılmaz); bağlanma OAuth dönüşünde sayfa yeniden yüklendiği,
    * Ayarlar'daki değişiklikler de `invalidate` çağırdığı için bu bekleme kullanıcının kendi işlemini geciktirmez.
    */
@@ -152,6 +158,7 @@ export function createCalendarEventsStore(deps: CalendarEventsStoreDeps): Calend
       emit();
       return;
     }
+    serverAccounts = parsed.accounts;
     if (parsed.connection !== "active") {
       dropAll(parsed.connection);
       emit();
@@ -159,10 +166,12 @@ export function createCalendarEventsStore(deps: CalendarEventsStoreDeps): Calend
     }
     connection = "active";
     const fetchedAt = deps.now();
-    entry.payload = parsed.payload;
+    const payload = carryOverFailedAccounts(parsed.payload, entry.payload);
+    entry.payload = payload;
     entry.fetchedAt = fetchedAt;
-    entry.stale = false;
-    void deps.writeCache(calendarEventsCacheKey(entry.range), parsed.payload, fetchedAt);
+    // Bir hesap geçici hatayla okunamadı: aralık eskimiş sayılır, yeniden deneme beklemesinden sonra tekrar okunur.
+    entry.stale = hasFailedAccounts(parsed.payload);
+    void deps.writeCache(calendarEventsCacheKey(entry.range), payload, fetchedAt);
     emit();
   }
 
@@ -195,7 +204,7 @@ export function createCalendarEventsStore(deps: CalendarEventsStoreDeps): Calend
       if (payload && cached && entry.payload === null && startedGeneration === generation && connection !== "not_connected" && connection !== "needs_reauth" && connection !== "disabled") {
         entry.payload = payload;
         entry.fetchedAt = cached.savedAt;
-        entry.stale = false;
+        entry.stale = hasFailedAccounts(payload);
         emit();
       }
     }
@@ -214,11 +223,17 @@ export function createCalendarEventsStore(deps: CalendarEventsStoreDeps): Calend
 
     getSnapshot(range) {
       const key = calendarEventsCacheKey(range);
-      const entry = entries.get(key);
-      if (!entry) return emptySnapshot(connection);
       let snapshot = snapshots.get(key);
       if (!snapshot) {
-        snapshot = { connection, payload: entry.payload, fetchedAt: entry.fetchedAt, stale: entry.stale };
+        const entry = entries.get(key);
+        const payload = entry?.payload ?? null;
+        snapshot = {
+          connection,
+          accounts: serverAccounts ?? payload?.accounts ?? noAccounts,
+          payload,
+          fetchedAt: entry?.fetchedAt ?? null,
+          stale: entry?.stale ?? false,
+        };
         snapshots.set(key, snapshot);
       }
       return snapshot;
@@ -246,7 +261,8 @@ export function createCalendarEventsStore(deps: CalendarEventsStoreDeps): Calend
         entry.lastAttemptAt = null;
         entry.inflight = null;
       }
-      // Bağlantı durumu da yeniden sorulur (ör. Ayarlar'da bağlandı ya da kesildi).
+      // Bağlantı durumu da yeniden sorulur (ör. Ayarlar'da bağlandı ya da kesildi). Hesap listesi cevap gelene dek kalır
+      // (not ve e-postalar titremesin).
       if (connection !== "disabled") connection = "unknown";
       inactiveUntil = null;
       void deps.invalidateCache(CALENDAR_EVENTS_CACHE_PREFIX);

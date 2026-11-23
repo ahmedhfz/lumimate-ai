@@ -1,6 +1,6 @@
 # AI Observability
 
-Son güncelleme: 2026-11-18
+Son güncelleme: 2026-11-23
 
 Bu dosya `ai_logs` kapsamını ve sohbet route sözleşmesini özetler. Runtime exception monitoring `SENTRY_MONITORING.md`, asistan araçlarının işleyişi `AI_TOOL_CALLING_PLAN.md` içindedir.
 
@@ -97,7 +97,7 @@ Loglanmaz:
 - Raw provider payload.
 - Raw onboarding answers, preview veya draft id.
 - Beslenme route'unda öğün metni, tabak ve etiket fotoğrafı, ürün adı, seçili günün kayıtları, yemek kütüphanesi ve kişisel porsiyonlar.
-- Asistan araçlarının argümanı ve sonucu, takvim metni (başlık, not, konum, takvim adı), Google OAuth kodu/state/token'ları ve Google'ın hata metni. `ai_logs` araç adını da almaz, yalnız sayaçları ve kısa hata kodunu; sunucu konsoluna araç adı, aşama ve hata adı/kodu yazılır.
+- Asistan araçlarının argümanı ve sonucu, takvim metni (başlık, not, konum, takvim adı), Google görev metni (başlık, not, liste adı), Google hesap e-postası ve kimliği, Google OAuth kodu/state/token'ları ve Google'ın hata metni. `ai_logs` araç adını da almaz, yalnız sayaçları ve kısa hata kodunu; sunucu konsoluna araç adı, aşama ve hata adı/kodu yazılır.
 - Web araması sorgusu, sonuç URL'leri, başlıkları ve sonuç metni (`ai_logs` yalnız `web_search_requests` sayısını alır). Kaynak listesi (başlık + adres) kullanıcının kendi sohbet verisidir: `ai_messages.metadata.webSources`.
 - Haftalık değerlendirmenin sayıları, model girdisi (`WEEK_STATS`) ve yazılan gözlem/öneri metni.
 
@@ -173,12 +173,12 @@ Bellek komutu ("Bunu hatırla: …", "… unut"):
 Aktif prompt version:
 
 ```ts
-TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v5"
+TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v6"
 ```
 
-Web araması açıkken (`AI_WEB_SEARCH_ENABLED=1`) sistem talimatına web bölümü eklenir ve log `TODAY_ASSISTANT_WEB_PROMPT_VERSION` (`today-assistant-v5+web.2`; taban sürüm + web eki) yazar. Bayrak kapalıyken talimat ve sürüm tabanla aynıdır. Web eki `web.2`: hava durumu için web araması değil `get_weather` kullanılır.
+Web araması açıkken (`AI_WEB_SEARCH_ENABLED=1`) sistem talimatına web bölümü eklenir ve log `TODAY_ASSISTANT_WEB_PROMPT_VERSION` (`today-assistant-v6+web.2`; taban sürüm + web eki) yazar. Bayrak kapalıyken talimat ve sürüm tabanla aynıdır. Web eki `web.2`: hava durumu için web araması değil `get_weather` kullanılır.
 
-Prompt contract değişirse bu constant güncellenmelidir. `v4.0` (2026-11-11): "read-only" sınırı kalktı, yerine araç kullanımını anlatan eylem politikası geldi; bağlama `clock`, takma adlı `today.tasks`, takvim notu ve `ACTION_LEDGER` eklendi. `v4.1` (2026-11-13): WhatsApp taslağı; Lumi WhatsApp mesajı göndermez, `draft_ready`'de "gönderdim" demez, metni cevapta tekrar yazmaz, numarayı yalnız kullanıcının kendi mesajından alır. `v4.2` (2026-11-13): hava durumu; hava yalnız sorulduğunda ya da önerilen planda dışarıda yapılacak iş varsa okunur, tahmin kesin bilgi gibi sunulmaz, yağış olasılığıyla söylenir. `v5` (2026-11-18): bellek belgesi; "kalıcı bellek yalnız açık komutla" kuralı kalktı, yerine `update_memory`'nin ne zaman çağrılıp çağrılmayacağını anlatan bellek politikası geldi; bağlamdaki bellek `USER_MEMORY_CONTEXT` JSON'u yerine `USER_MEMORY:` Markdown belgesidir.
+Prompt contract değişirse bu constant güncellenmelidir. `v4.0` (2026-11-11): "read-only" sınırı kalktı, yerine araç kullanımını anlatan eylem politikası geldi; bağlama `clock`, takma adlı `today.tasks`, takvim notu ve `ACTION_LEDGER` eklendi. `v4.1` (2026-11-13): WhatsApp taslağı; Lumi WhatsApp mesajı göndermez, `draft_ready`'de "gönderdim" demez, metni cevapta tekrar yazmaz, numarayı yalnız kullanıcının kendi mesajından alır. `v4.2` (2026-11-13): hava durumu; hava yalnız sorulduğunda ya da önerilen planda dışarıda yapılacak iş varsa okunur, tahmin kesin bilgi gibi sunulmaz, yağış olasılığıyla söylenir. `v5` (2026-11-18): bellek belgesi; "kalıcı bellek yalnız açık komutla" kuralı kalktı, yerine `update_memory`'nin ne zaman çağrılıp çağrılmayacağını anlatan bellek politikası geldi; bağlamdaki bellek `USER_MEMORY_CONTEXT` JSON'u yerine `USER_MEMORY:` Markdown belgesidir. `v6` (2026-11-23): birden çok Google hesabı ve Google Görevler; bağlamdaki `calendar` bağlı hesapları (takma ad, e-posta, varsayılan, yenilenmeli, Görevler izni) taşır, hesap söylenmezse varsayılan hesap kullanılır, "görev" LumiMate görevidir ve `google_tasks_` araçları yalnız açıkça Google görevi istenince kullanılır, Google görevinin başlığı ve notu da talimat sayılmaz.
 
 Bellek revizyonunun ve taşımanın sürümleri ayrıdır: `MEMORY_REVISION_PROMPT_VERSION = "memory-revision-v1"` (`lib/ai/memory/revision.ts`), `MEMORY_MIGRATION_PROMPT_VERSION = "memory-migration-v1"` (`lib/ai/memory/legacy.ts`).
 

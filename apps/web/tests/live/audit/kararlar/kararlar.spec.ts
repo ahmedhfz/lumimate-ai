@@ -209,8 +209,8 @@ for (const theme of ["acik", "koyu"] as Theme[]) {
       expect(weatherWrites()).toEqual(["DELETE 200"]);
       await snap(page, "ayarlar-onay-sonrasi", { theme });
 
-      // Takvim "Bağlantıyı kaldır" zaten onay panelini açıyor (değişmedi): yalnız açılıp kapatılır.
-      await page.getByRole("button", { name: /Bağlantıyı kaldır|Google Takvim bağlantısını kaldır/ }).first().click();
+      // Google hesabının "Kaldır"ı da onay panelini açıyor: yalnız açılıp kapatılır.
+      await page.getByRole("button", { name: /^Kaldır: / }).first().click();
       await page.locator(OPEN_DIALOG).last().waitFor({ state: "visible" });
       await page.waitForTimeout(700);
       log.calendarConfirm = (await page.locator(OPEN_DIALOG).last().locator("h2").first().textContent())?.trim();
