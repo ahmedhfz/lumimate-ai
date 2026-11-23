@@ -13,6 +13,7 @@ import {
   weightDiffTone,
   type WeightTrend,
 } from "@/lib/features/nutrition/view-model";
+import { cn } from "@/lib/utils";
 import { WEIGHT_TONE_CLASS } from "./meal-visuals";
 import styles from "./nutrition.module.css";
 import { useAfterFirstFrame } from "./use-first-frame";
@@ -42,52 +43,56 @@ export function WaterGlassCard({ waterMl, targetMl, canUndo, pendingMl = 0, onAd
   return (
     <section
       aria-labelledby="nutrition-water-title"
-      className="glass-card lm-rise flex flex-col gap-d-12 rounded-[20px] p-d-16 md:p-d-18"
+      className={cn("glass-card lm-rise flex flex-col gap-d-12 rounded-[20px] p-d-16 md:p-d-18", styles.waterCard)}
       style={{ animationDelay: "240ms" }}
     >
       <h2 id="nutrition-water-title" className="lm-h2">
         Su
       </h2>
-      <div className="flex flex-1 items-center gap-d-14">
-        <span aria-hidden="true" className={styles.glass}>
-          <span className={styles.glassFill} style={{ height: `${ready ? percent : 0}%` }}>
-            <svg className={styles.glassWave} viewBox="0 0 128 12" width="128" height="12">
-              <path d="M0 6 Q 16 0 32 6 T 64 6 T 96 6 T 128 6 V 12 H 0 Z" />
-            </svg>
-            <span className={styles.glassBody} />
+      {/* Dar kartta bardak üstte, düğmeler altta; geniş kartta düğmeler sağda (nutrition.module.css .waterBody). */}
+      <div className={styles.waterBody}>
+        {/* 360–389 px'te kart ~160 px: bardakla litre arası daralır, "1,75 L" bölünmez. */}
+        <div className="flex flex-1 items-center gap-d-14 max-[389px]:gap-[10px]">
+          <span aria-hidden="true" className={styles.glass}>
+            <span className={styles.glassFill} style={{ height: `${ready ? percent : 0}%` }}>
+              <svg className={styles.glassWave} viewBox="0 0 128 12" width="128" height="12">
+                <path d="M0 6 Q 16 0 32 6 T 64 6 T 96 6 T 128 6 V 12 H 0 Z" />
+              </svg>
+              <span className={styles.glassBody} />
+            </span>
+            <span className={styles.glassShine} />
           </span>
-          <span className={styles.glassShine} />
-        </span>
-        <p aria-live="polite" aria-atomic="true" className="flex min-w-0 flex-col">
-          <span className="sr-only">İçilen su: </span>
-          <span className="text-lm-headline font-semibold">{formatLitres(waterMl)}</span>
-          <span className="lm-mut text-lm-footnote font-medium">/ {formatLitres(targetMl)}</span>
-          {/* Ekran okuyucu: "İçilen su: 1,5 L / 2,5 L, hedefin yüzde 60". */}
-          <span className="sr-only">{`, hedefin yüzde ${percent}`}</span>
-          {pendingMl > 0 ? <PendingNote>{`${pendingMl} ml bekliyor`}</PendingNote> : null}
-        </p>
-      </div>
-      <div className="flex gap-[6px] md:gap-2">
-        <IconButton
-          variant="tint"
-          label="Son eklenen suyu geri al"
-          onClick={() => {
-            if (canUndo) onUndo();
-          }}
-          aria-disabled={!canUndo || undefined}
-          className="aria-disabled:cursor-default aria-disabled:opacity-50"
-        >
-          <SolarIcon name="minus" size={20} />
-        </IconButton>
-        {/* Su eylemi su renginde (yumuşak mavi zemin): kartın tek asıl düğmesi, mor birincil eylemle yarışmaz. */}
-        <button
-          type="button"
-          onClick={onAdd}
-          aria-label={`+ ${WATER_STEP_ML} ml su ekle`}
-          className="lm-btn2 lm-hv min-w-0 flex-1 border-0 bg-lm-help-soft px-2 text-lm-help-text"
-        >
-          + {WATER_STEP_ML} ml
-        </button>
+          <p aria-live="polite" aria-atomic="true" className="flex min-w-0 flex-col">
+            <span className="sr-only">İçilen su: </span>
+            <span className="whitespace-nowrap text-lm-headline font-semibold">{formatLitres(waterMl)}</span>
+            <span className="lm-mut whitespace-nowrap text-lm-footnote font-medium">/ {formatLitres(targetMl)}</span>
+            {/* Ekran okuyucu: "İçilen su: 1,5 L / 2,5 L, hedefin yüzde 60". */}
+            <span className="sr-only">{`, hedefin yüzde ${percent}`}</span>
+            {pendingMl > 0 ? <PendingNote>{`${pendingMl} ml bekliyor`}</PendingNote> : null}
+          </p>
+        </div>
+        <div className={cn("flex gap-[6px] md:gap-2", styles.waterActions)}>
+          <IconButton
+            variant="tint"
+            label="Son eklenen suyu geri al"
+            onClick={() => {
+              if (canUndo) onUndo();
+            }}
+            aria-disabled={!canUndo || undefined}
+            className="aria-disabled:cursor-default aria-disabled:opacity-50"
+          >
+            <SolarIcon name="minus" size={20} />
+          </IconButton>
+          {/* Su eylemi su renginde (yumuşak mavi zemin): kartın tek asıl düğmesi, mor birincil eylemle yarışmaz. */}
+          <button
+            type="button"
+            onClick={onAdd}
+            aria-label={`+ ${WATER_STEP_ML} ml su ekle`}
+            className={cn("lm-btn2 lm-hv min-w-0 flex-1 border-0 bg-lm-help-soft px-2 text-lm-help-text", styles.waterAdd)}
+          >
+            + {WATER_STEP_ML} ml
+          </button>
+        </div>
       </div>
     </section>
   );

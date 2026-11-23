@@ -154,8 +154,9 @@ export function FocusCard({
       {loading ? (
         <FocusSkeleton />
       ) : error ? (
-        // Yeniden deneme sayfanın üstündeki uyarıda; burada yalnız durum.
-        <h2 className={cn(titleClass, "relative")}>Görevlerin yüklenemedi</h2>
+        // Hata ve "Tekrar dene" sayfanın üstündeki uyarıda (aynı cümle iki kez yazılmaz); kart yerini durağan, soluk
+        // bir taslakla korur. Ekran okuyucu kartta da durumu duyar.
+        <FocusSkeleton still label="Görevler yüklenemedi" />
       ) : task ? (
         <FocusTask
           task={task}
@@ -212,25 +213,30 @@ export function FocusCard({
   );
 }
 
-function FocusSkeleton() {
+/** Yükleniyor (nabız atar) ya da `still`: veri yok, kart yerini durağan ve daha soluk taslakla korur (hata durumu). */
+function FocusSkeleton({ still = false, label = "Görevler yükleniyor…" }: { still?: boolean; label?: string }) {
+  const bar = cn("bg-lm-track", still ? "opacity-60" : "motion-safe:animate-pulse");
   return (
-    <div role="status" className="relative">
-      <span className="sr-only">Görevler yükleniyor…</span>
+    <div role={still ? undefined : "status"} className="relative">
+      <span className="sr-only">{label}</span>
       <div aria-hidden="true" className="flex flex-col gap-[12px]">
-        <span className="h-[24px] w-[72%] rounded-full bg-lm-track motion-safe:animate-pulse" />
-        <span className="h-[14px] w-[46%] rounded-full bg-lm-track motion-safe:animate-pulse" />
-        <span className="mt-[4px] h-[54px] w-full rounded-[16px] bg-lm-track motion-safe:animate-pulse" />
+        <span className={cn("h-[24px] w-[72%] rounded-full", bar)} />
+        <span className={cn("h-[14px] w-[46%] rounded-full", bar)} />
+        <span className={cn("mt-[4px] h-[54px] w-full rounded-[16px]", bar)} />
       </div>
     </div>
   );
 }
 
-/** "Kaçırılanlar · N": süresi geçmiş açık görevler; dokununca liste (tek tek açma ya da toplu "Yarına taşı"). */
+/**
+ * "Kaçırılanlar · N": süresi geçmiş açık görevler; dokununca liste (tek tek açma ya da toplu "Yarına taşı"). Yanındaki
+ * ikincil düğmeyle ("Yarına ertele", "Görev ekle") aynı yükseklikte (44 px).
+ */
 function MissedPill({ count, onOpen }: { count: number; onOpen: () => void }) {
   return (
     <button
       type="button"
-      className="lm-chip lm-hv gap-[6px] border-0 bg-lm-warn-soft pl-[12px] pr-[10px] text-[var(--warn-text)]"
+      className={cn("lm-chip lm-hv h-[44px] gap-[6px] border-0 bg-lm-warn-soft pl-[14px] pr-[12px]", styles.warnInk)}
       aria-haspopup="dialog"
       aria-label={`Kaçırılanlar: ${count} görev. Listeyi aç`}
       onClick={onOpen}
@@ -362,10 +368,11 @@ function FocusTask({
           ) : null}
         </div>
         <h2 className={cn(titleClass, "break-words")}>
-          {/* Başlık görev detayını açar (listelerdeki satır gibi). */}
+          {/* Başlık görev detayını açar (listelerdeki satır gibi). Dikey dolgu ve eşit eksi pay: görünüm aynı kalır,
+              tek satırlık kısa başlıkta da dokunma alanı 44 px olur. */}
           <button
             type="button"
-            className="lm-hv -mx-[4px] rounded-[10px] px-[4px] text-left [font:inherit] [overflow-wrap:anywhere]"
+            className="lm-hv -mx-[4px] -my-[7px] rounded-[10px] px-[4px] py-[7px] text-left [font:inherit] [overflow-wrap:anywhere]"
             aria-haspopup="dialog"
             aria-label={`${task.title}${recurrenceA11yLabel(task)}${pendingA11yLabel(pending)}. Ayrıntıları aç`}
             disabled={busy}

@@ -45,6 +45,7 @@ import { HIT_44, SearchResults } from "./FoodSearchResults";
 import { MacroSplitTube } from "./MacroSplitTube";
 import { LumiNote, StepError } from "./MealAddSteps";
 import { MealComposeList } from "./MealComposeList";
+import { scrollWithinSheet } from "./sheet-scroll";
 
 type RecipeSheetProps = {
   open: boolean;
@@ -230,10 +231,13 @@ export function RecipeSheet({ open, recipe, dayKey, onClose, onSaved, onDeleted 
   const chooseAlternative = (key: string, option: ReferenceOption) =>
     setItems((current) => current.map((item) => (item.key === key ? withAlternative(item, option) : item)));
 
+  // Yalnız panelin kayan gövdesi kayar (scrollIntoView sabit başlıklı paneli de kaydırıp başlığı itebiliyordu).
   const focusInput = () =>
     window.requestAnimationFrame(() => {
-      inputRef.current?.focus();
-      inputRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      const area = inputRef.current;
+      if (!area) return;
+      area.focus({ preventScroll: true });
+      scrollWithinSheet(area, "center");
     });
 
   // Lumi ile ayrıştırma (günlük AI hakkından düşer): yalnız kullanıcı isteyince. Kalemler malzeme olur; yağ sorusu ve
@@ -617,7 +621,7 @@ export function RecipeSheet({ open, recipe, dayKey, onClose, onSaved, onDeleted 
           {recipe ? "Değişiklikleri kaydet" : "Tarifi kaydet"}
         </Button>
         {recipe ? (
-          <Button variant="ghost" fullWidth className="mt-2 text-lm-rose-text" onClick={() => void remove()} loading={deleting} disabled={!canWrite || saving}>
+          <Button variant="ghost" fullWidth className="mt-2 gap-[6px] text-lm-rose-text" onClick={() => void remove()} loading={deleting} disabled={!canWrite || saving}>
             <SolarIcon name="trash-bin-minimalistic" size={18} />
             Tarifi sil
           </Button>

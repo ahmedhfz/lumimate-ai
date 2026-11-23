@@ -15,7 +15,10 @@ import styles from "./calendar.module.css";
 type CalendarEventRowProps = {
   item: DayEvent;
   calendarName: string | null;
-  /** "agenda": Plan ajandası (saat sütunlu, görev satırlarıyla hizalı); "list": Bugün (saat ikinci satırda). */
+  /**
+   * "agenda": Plan ajandası (geniş kartta saat sütunlu, dar kartta saat yalnız alt satırda; iki düzende de başlık görev
+   * satırlarıyla hizalı); "list": Bugün (saat ikinci satırda).
+   */
   variant?: "agenda" | "list";
   /** Etkinlik şu an sürüyor (Bugün). */
   now?: boolean;

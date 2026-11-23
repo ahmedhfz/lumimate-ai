@@ -49,7 +49,7 @@ function InlineError({ message, retrying, onRetry }: { message: string; retrying
       title={message}
       onRetry={onRetry}
       retrying={retrying}
-      className={cn(styles.item, "py-[10px]")}
+      className={cn(styles.item, styles.inlineError, "py-[12px]")}
     />
   );
 }

@@ -6,7 +6,7 @@ import { TaskCheckButton } from "@/components/dashboard/day-flow/TaskCheckButton
 import { SolarIcon } from "@/components/icons/solar";
 import { PendingMark, pendingA11yLabel } from "@/components/offline/PendingMark";
 import { RecurrenceMark } from "@/components/tasks/RecurrenceMark";
-import { longDateLabel, relativeDayLabel, shortDateLabel, taskHex } from "@/components/tasks/task-visuals";
+import { longDateLabel, relativeDayLabel, shortDateLabel, taskHex, timeRangeLabel } from "@/components/tasks/task-visuals";
 import {
   calendarNameOf,
   mergeAgenda,
@@ -138,6 +138,11 @@ export function PlanAgenda({
             }
             const task = entry.task;
             const done = task.status === "done";
+            const pending = pendingIds.has(task.id);
+            const dot = <span aria-hidden="true" className={styles.rowDot} style={{ background: taskHex(task) }} />;
+            // İki düzen aynı DOM'da, ajanda kartının genişliğine göre (plan.module.css, kapsayıcı sorgusu): dar kartta ad
+            // satırın tam genişliğinde, altında "● 09:00 – 10:00 · İş" (takvim etkinliği satırıyla aynı kalıp); geniş
+            // kartta solda saat sütunu ve renk noktası, ad yanında. İşaretler dekoratif (aria-hidden), anlamları aria-label'da.
             return (
               <li key={task.id}>
                 <div className={styles.rowLine}>
@@ -147,13 +152,25 @@ export function PlanAgenda({
                     className={styles.row}
                     onClick={() => onOpenTask(task)}
                     aria-haspopup="dialog"
-                    aria-label={`${task.startTime}, ${task.title}${recurrenceA11yLabel(task)}${done ? ", tamamlandı" : ""}${pendingA11yLabel(pendingIds.has(task.id))}. Ayrıntıları aç`}
+                    aria-label={`${task.startTime}, ${task.title}${recurrenceA11yLabel(task)}${done ? ", tamamlandı" : ""}${pendingA11yLabel(pending)}. Ayrıntıları aç`}
                   >
                     <span className={styles.rowTime}>{task.startTime}</span>
-                    <span aria-hidden="true" className={styles.rowDot} style={{ background: taskHex(task) }} />
-                    <span className={cn(styles.rowTitle, done && styles.isDone)}>{task.title}</span>
-                    <RecurrenceMark task={task} />
-                    <PendingMark pending={pendingIds.has(task.id)} />
+                    <span className={styles.rowLead}>{dot}</span>
+                    <span className={styles.rowBody}>
+                      <span className={cn(styles.rowTitle, done && styles.isDone)}>{task.title}</span>
+                      <span className={styles.rowMeta}>
+                        {dot}
+                        <RecurrenceMark task={task} size={13} />
+                        <span className={styles.rowMetaText}>
+                          {timeRangeLabel(task)} · {task.category}
+                        </span>
+                        <PendingMark pending={pending} />
+                      </span>
+                    </span>
+                    <span className={styles.rowMarks}>
+                      <RecurrenceMark task={task} />
+                      <PendingMark pending={pending} />
+                    </span>
                     <SolarIcon name="alt-arrow-right" size={16} className={styles.rowChevron} />
                   </button>
                 </div>

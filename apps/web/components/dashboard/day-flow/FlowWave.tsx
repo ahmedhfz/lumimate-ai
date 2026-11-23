@@ -14,7 +14,7 @@ import {
 } from "@/components/dashboard/today/today-model";
 import styles from "@/components/dashboard/today/today.module.css";
 import { cn } from "@/lib/utils";
-import { FlowNodeButton, FlowTube, flowCardLabel, flowLabelClass, flowLabelColor } from "./flow-visuals";
+import { FlowNodeButton, FlowTube, flowCardLabel, flowLabelClass, flowLabelTone } from "./flow-visuals";
 
 // Masaüstü yatay dalga (prototip geometrisi, 1036×560): 5 düğüm yuvası, etiketler sırayla üstte ve altta. Yol, içinden
 // sıvı akan cam bir tüptür (FlowTube); düğümler cam küreler. Etiketler kart değil: zeminde ortalı yazı, düğüme ince bir
@@ -170,7 +170,7 @@ export function FlowWave({ wave, focusId, ready, nowMinutes, onOpenTask, onToggl
                   <RecurrenceMark task={task} size={13} className="ml-[4px] inline-block align-[-2px]" />
                 </span>
                 <span className="mt-[4px] flex min-w-0 flex-col text-lm-caption">
-                  <span className="truncate font-medium" style={{ color: flowLabelColor[state] }}>
+                  <span className={cn("truncate font-medium", flowLabelTone[state])}>
                     {flowCardLabel(task, state, isGoal, live)}
                   </span>
                   <span

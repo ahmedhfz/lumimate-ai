@@ -29,17 +29,21 @@ function SourceLink({ href, children }: { href: string; children: string }) {
 
 /** Veri kaynakları satırı (panelde ve Bağlantılar satırında aynı kural: bağlantılar, lisans). */
 export function WeatherSources({ geocoding = false }: { geocoding?: boolean }) {
-  return (
+  const forecasts = (
     <p className={styles.sources}>
-      {geocoding ? (
-        <>
-          Yer adları <SourceLink href={GEONAMES_URL}>GeoNames</SourceLink>, tahminler{" "}
-        </>
-      ) : (
-        "Tahminler "
-      )}
-      <SourceLink href={OPEN_METEO_URL}>Open-Meteo.com</SourceLink> · <SourceLink href={CC_BY_4_URL}>CC BY 4.0</SourceLink>
+      Tahminler <SourceLink href={OPEN_METEO_URL}>Open-Meteo.com</SourceLink> · <SourceLink href={CC_BY_4_URL}>CC BY 4.0</SourceLink>
     </p>
+  );
+  if (!geocoding) return forecasts;
+  // Panelde iki ayrı satır: tek cümle telefonda kendiliğinden kırılınca alt alta gelen bağlantıların büyütülmüş vuruş
+  // alanları üst üste biniyordu; ayrı satırlarda alanlar satır arasının ortasında bölünür.
+  return (
+    <div className={styles.sourcesStack}>
+      <p className={styles.sources}>
+        Yer adları <SourceLink href={GEONAMES_URL}>GeoNames</SourceLink>
+      </p>
+      {forecasts}
+    </div>
   );
 }
 

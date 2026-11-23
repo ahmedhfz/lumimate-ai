@@ -33,14 +33,18 @@
   min-width: 0;
 }
 
+/* Satır içi akış (flex değil): metin anonim flex öğesi olunca dar ekranda tüm genişliği alıyor, hap satırın sağına
+   itiliyordu. Son kelime + hap bölünmez; sığmazsa ikisi birlikte alt satıra iner. */
 .entryTitle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: block;
   margin: 0;
   font-size: 15px;
   line-height: 21px;
   font-weight: 600;
+}
+
+.entryTitleTail {
+  white-space: nowrap;
 }
 
 .entryMeta {
@@ -53,7 +57,9 @@
 
 /* "Yeni": bu cihazda henüz açılmamış en yeni hafta. Küçük lila hap (durum, eylem değil). */
 .entryNew {
-  flex: none;
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: 1px;
   padding: 1px 8px;
   border-radius: 999px;
   background: var(--pri-soft);
@@ -66,6 +72,19 @@
 .entryChevron {
   flex: none;
   color: var(--ink2);
+}
+
+/* Dar telefon (<390, ör. 360): başlık + "Yeni" hapı tek satıra sığsın diye aralık ve ikon dairesi biraz küçülür (Dengeli
+   yoğunlukta 360'ta 2 px eksik kalıyordu; Rahat'ta sığmazsa hap son kelimeyle birlikte alt satıra iner). */
+@media (max-width: 389px) {
+  .entry {
+    gap: 10px;
+  }
+
+  .entryIcon {
+    width: 36px;
+    height: 36px;
+  }
 }
 
 /* ---------- Panel ---------- */
@@ -166,25 +185,39 @@
   margin-top: 8px;
 }
 
+/* Parçalar " · " ile ayrılır. Ayraç her parçanın başındadır (ilki dahil) ve satır başına düşen ayraç kırpılır: iç kap
+   ayraç genişliği kadar sola taşar, dış kap taşanı gizler. Böylece dar ekranda kırılan satır "·" ile başlamaz. */
 .rowDetail {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 5px;
   margin: 6px 0 0;
+  overflow: hidden;
   font-size: 13px;
   line-height: 18px;
   font-weight: 400;
   color: var(--ink2);
 }
 
-/* Parça bölünmez; dar ekranda bütün olarak alt satıra iner. */
-.rowPart {
-  white-space: nowrap;
+.rowParts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -14px;
 }
 
-/* Ayraç her zaman nötr; parçanın tonu yalnız kendi metnine. */
+/* Parça sığmazsa bütün olarak alt satıra iner (flex satırı parçayı tam genişliğiyle yerleştirir); yalnız tek başına bir
+   satırdan uzunsa kendi içinde sarar. Ayraç parçanın sol dolgusunda durur: sarılan iç satırlar kırpma alanına düşmez. */
+.rowPart {
+  position: relative;
+  min-width: 0;
+  padding-left: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* Ayraç her zaman nötr; parçanın tonu yalnız kendi metnine. Genişlik kırpma payı (.rowParts) ile aynı. */
 .rowSep {
-  margin-right: 5px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 14px;
+  text-align: center;
   color: var(--ink2);
 }
 

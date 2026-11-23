@@ -76,7 +76,7 @@ export function WeatherLocationRow({ weather }: { weather: WeatherLocationApi })
           title="Hava durumu şehri yüklenemedi."
           onRetry={retry}
           retrying={retrying}
-          className={cn(styles.item, styles.connectionError)}
+          className={cn(styles.item, styles.connectionError, styles.inlineError)}
         />
       ) : view ? (
         <div className={cn(styles.item, styles.connection)}>

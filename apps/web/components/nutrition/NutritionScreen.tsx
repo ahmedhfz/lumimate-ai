@@ -84,13 +84,26 @@ function Header({
   nav,
   gesture,
   onEditGoals,
+  placeholder = false,
 }: {
   subtitle?: string;
   segment: ReactNode;
   nav: ReactNode;
   gesture?: HTMLAttributes<HTMLDivElement>;
   onEditGoals?: () => void;
+  /** İlk okuma sürerken (profil bilinmiyor): Gün | Hafta, hedef satırı ve gezinmenin yeri iskeletle tutulur. */
+  placeholder?: boolean;
 }) {
+  if (placeholder && !subtitle && !segment && !nav) {
+    return (
+      <div className={cn(styles.header, "lm-rise")}>
+        <h1 id={titleId} className={cn("lm-h1", styles.headerTitle)}>
+          Beslenme
+        </h1>
+        <HeaderSkeleton />
+      </div>
+    );
+  }
   return (
     <div {...gesture} className={cn(styles.header, "lm-rise", gesture && "touch-pan-y touch-pinch-zoom")}>
       <h1 id={titleId} className={cn("lm-h1", styles.headerTitle)}>
@@ -126,6 +139,25 @@ const viewOptions = [
   { value: "week", label: "Hafta" },
 ] as const satisfies readonly { value: NutritionView; label: string }[];
 
+// Başlığın iskeleti: Gün | Hafta (44 px), hedef satırı (düğme satırı 28 px) ve gün gezinmesi (gün adı + iki ok, 44 px).
+// Hedefler kurulmuş hesapta veri gelince başlık uzamaz, halka ve kartlar aşağı itilmez (eskiden ~90 px kayıyordu).
+function HeaderSkeleton() {
+  return (
+    <>
+      <span aria-hidden="true" className={cn(styles.viewSegment, "block h-11 animate-pulse rounded-[14px] bg-lm-track")} />
+      <span aria-hidden="true" className={cn(styles.headerSub, "flex h-[28px] items-center")}>
+        <span className="block h-[12px] w-[150px] animate-pulse rounded-full bg-lm-track" />
+      </span>
+      <span aria-hidden="true" className={cn(styles.headerNav, "flex h-11 items-center gap-3 md:w-[164px]")}>
+        <span className="block h-[14px] w-[56px] flex-none animate-pulse rounded-full bg-lm-track" />
+        <span className="flex-1" />
+        <span className="block h-11 w-11 flex-none animate-pulse rounded-full bg-lm-track" />
+        <span className="block h-11 w-11 flex-none animate-pulse rounded-full bg-lm-track" />
+      </span>
+    </>
+  );
+}
+
 function LoadingState() {
   return (
     <div role="status" aria-label="Beslenme verileri yükleniyor" className={styles.grid}>
@@ -142,9 +174,25 @@ function LoadingState() {
           ))}
         </span>
       </span>
+      {/* "Öğün ekle" başlığı ve dört yöntem küresi, altında dört öğün satırlı kart (MealAddMethods + MealRows). */}
       <span aria-hidden="true" className={cn(styles.col, "flex flex-col gap-d-14")}>
-        <span className="block h-[112px]" />
-        <span className="glass-card block h-[236px] animate-pulse rounded-[20px]" />
+        <span className="block animate-pulse">
+          {/* Satır kutuları gerçek yazı satırlarının yüksekliğinde (başlık 22 px, küre etiketi 18 px). */}
+          <span className="mb-d-10 flex h-[22px] items-center px-[4px]">
+            <span className="block h-[14px] w-[84px] rounded-full bg-lm-track" />
+          </span>
+          <span className={styles.methods}>
+            {[0, 1, 2, 3].map((index) => (
+              <span key={index} className={styles.method}>
+                <span className="block h-[58px] w-[58px] rounded-full bg-lm-track md:h-[62px] md:w-[62px]" />
+                <span className="flex h-[18px] items-center">
+                  <span className="block h-[10px] w-[44px] rounded-full bg-lm-track" />
+                </span>
+              </span>
+            ))}
+          </span>
+        </span>
+        <span className="glass-card block h-[226px] animate-pulse rounded-[20px]" />
       </span>
     </div>
   );
@@ -557,7 +605,14 @@ export function NutritionScreen() {
   );
   // Hedef satırındaki düzenle kalemi yalnız hedefler paneli bağlıyken (gün görünümü, profil okunmuş) verilir.
   const renderHeader = (onEditGoals?: () => void) => (
-    <Header subtitle={subtitle} segment={segment} nav={nav} gesture={knownProfile ? swipe : undefined} onEditGoals={onEditGoals} />
+    <Header
+      subtitle={subtitle}
+      segment={segment}
+      nav={nav}
+      gesture={knownProfile ? swipe : undefined}
+      onEditGoals={onEditGoals}
+      placeholder={loading && !knownProfile}
+    />
   );
   const header = renderHeader();
 

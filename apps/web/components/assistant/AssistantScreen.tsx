@@ -273,14 +273,31 @@ export function AssistantScreen() {
     if (window.matchMedia(desktopQuery).matches) focusComposer();
   }, [focusComposer, startNewChat]);
 
+  // Arama başlarken listenin o anki yüksekliği en az yükseklik olur: eşleşme azalınca ya da hiç kalmayınca panel tam
+  // boydan küçük bir panele zıplamaz. Arama temizlenince serbest kalır.
+  const historyListRef = useRef<HTMLDivElement>(null);
+  const [historyListMinHeight, setHistoryListMinHeight] = useState<number | null>(null);
+  const changeHistoryQuery = useCallback(
+    (value: string) => {
+      if (!value) setHistoryListMinHeight(null);
+      else if (!historyQuery && historyListRef.current) {
+        setHistoryListMinHeight(Math.round(historyListRef.current.getBoundingClientRect().height));
+      }
+      setHistoryQuery(value);
+    },
+    [historyQuery],
+  );
+
   const openHistory = useCallback(() => {
     setHistoryQuery("");
+    setHistoryListMinHeight(null);
     setHistoryOpen(true);
   }, []);
 
   const closeHistory = useCallback(() => {
     setHistoryOpen(false);
     setHistoryQuery("");
+    setHistoryListMinHeight(null);
   }, []);
 
   const handleNewChatFromSheet = useCallback(() => {
@@ -414,7 +431,8 @@ export function AssistantScreen() {
       aria-label="Asistan"
       data-mood="assistant"
       className="lm-ambient flex flex-col lg:h-[max(560px,calc(100dvh_-_var(--lm-page-chrome-y)))] lg:gap-d-20 lg:!pb-0"
-      style={{ paddingBottom: 44 + composerExtra }}
+      // Alt pay: kabuk payının (yuva üstü) üstüne yazma alanının nav'dan fazladan 4 px'i ve 44 px; çok satırda büyür.
+      style={{ paddingBottom: 48 + composerExtra }}
     >
       <p className="sr-only" role="status">
         {announcement}
@@ -424,7 +442,8 @@ export function AssistantScreen() {
           mesajları kabuğun avatarının altında örter. */}
       <div className={styles.stickyHeader}>
         <span aria-hidden="true" className={styles.stickyBand} />
-        <header className="lm-rise relative flex min-h-[44px] items-center gap-d-14">
+        {/* Tablette (640-1023) başlık, sohbet sütunu ve yazma alanı alt nav'ın ekseninde en çok 600 px: 720 px'e gerilmez. */}
+        <header className="lm-rise relative mx-auto flex min-h-[44px] w-full max-w-[600px] items-center gap-d-14">
           {/* Küre başlıkta yalnız konuşma varken durur: boş sohbette hemen altındaki büyük cam küre zaten Lumi'dir (iki
               küre üst üste durmaz), mesajlar gelince küre başlığa "taşınır". <360 px'te gizlenir: sohbet adına yer kalır
               (320'de 114 → 172 px). */}
@@ -544,7 +563,10 @@ export function AssistantScreen() {
         </aside>
 
         {/* Sohbet: webde cam kart (zemin katmanı yalnız ≥1024), mobilde sayfa akışı. */}
-        <section aria-label="Sohbet" className="relative mt-[12px] flex min-w-0 flex-col lg:mt-0 lg:min-h-0 lg:overflow-hidden lg:rounded-[30px]">
+        <section
+          aria-label="Sohbet"
+          className="relative mx-auto mt-[12px] flex w-full min-w-0 max-w-[600px] flex-col lg:mx-0 lg:mt-0 lg:min-h-0 lg:max-w-none lg:overflow-hidden lg:rounded-[30px]"
+        >
           <div aria-hidden="true" className="glass-card pointer-events-none absolute inset-0 hidden rounded-[30px] lg:block" />
           {/* Sohbetin günü kenar listesinde (etkin satırın tarih grubu) görünür; başlıkta tekrar edilmez. */}
           <div className="relative hidden min-h-[58px] items-center border-b border-[var(--track)] px-[20px] py-[10px] lg:flex">
@@ -606,10 +628,16 @@ export function AssistantScreen() {
         </section>
       </div>
 
-      {/* Mobil yazma alanı: alt nav'ın üstünde sabit (onboarding katmanı açıkken kabuk nav'ı gizler; alan da gizlenir). */}
+      {/* Mobil yazma alanı: alt nav'ın üstünde sabit (onboarding katmanı açıkken kabuk nav'ı gizler; alan da gizlenir).
+          Arkasındaki bant yazma alanı + nav bölgesini tek, opak bir alt bölge yapar: mesajlar yazma alanının üstünde
+          solarak biter; yarı saydam yazma alanının, yazma alanı ile nav arasındaki yarığın ve nav'ın arkasından yazı
+          geçmez. */}
       {!isDesktop && !onboardingActive ? (
         <MobileComposerDock>
-          <div ref={measureComposer}>{composer}</div>
+          <span aria-hidden="true" className={styles.dockBand} />
+          <div ref={measureComposer} className={styles.dockComposer}>
+            {composer}
+          </div>
         </MobileComposerDock>
       ) : null}
 
@@ -617,6 +645,7 @@ export function AssistantScreen() {
         open={historyOpen}
         onClose={closeHistory}
         title="Sohbet geçmişi"
+        className={styles.historySheet}
         headerExtra={
           <button
             type="button"
@@ -637,6 +666,8 @@ export function AssistantScreen() {
           </button>
         }
       >
+        {/* Arama alanı panelin üstünde sabit kalır, yalnız liste kayar (assistant.module.css .historySheet). Tarayıcının
+            mavi "×"i gizli; temizleme uygulamanın düğmesi. */}
         {chat.threads.length > 0 ? (
           <TextField
             ref={historySearchRef}
@@ -645,21 +676,42 @@ export function AssistantScreen() {
             icon="magnifier"
             placeholder="Sohbetlerde ara"
             value={historyQuery}
-            onChange={(event) => setHistoryQuery(event.target.value)}
+            onChange={(event) => changeHistoryQuery(event.target.value)}
             autoComplete="off"
             enterKeyHint="search"
-            className="mb-[8px]"
+            className={cn(styles.historySearch, "mb-[8px] flex-none")}
+            trailing={
+              historyQuery ? (
+                <IconButton
+                  label="Aramayı temizle"
+                  variant="plain"
+                  className="lm-hv text-[var(--ink2)]"
+                  onClick={() => {
+                    changeHistoryQuery("");
+                    historySearchRef.current?.focus();
+                  }}
+                >
+                  <SolarIcon name="close" size={16} />
+                </IconButton>
+              ) : null
+            }
           />
         ) : null}
-        <ThreadList
-          variant="sheet"
-          groups={historyQuery ? searchedGroups : groups}
-          onSelect={handlePickFromSheet}
-          {...threadListProps}
-          // Arama sürerken bütün eşleşmeler görünür (kapalı tarih grupları açılır).
-          expanded={historyQuery ? {} : expandedDates}
-          emptyText={historyQuery ? "Eşleşen sohbet yok." : undefined}
-        />
+        <div
+          ref={historyListRef}
+          className={styles.historyList}
+          style={historyListMinHeight ? { minHeight: historyListMinHeight } : undefined}
+        >
+          <ThreadList
+            variant="sheet"
+            groups={historyQuery ? searchedGroups : groups}
+            onSelect={handlePickFromSheet}
+            {...threadListProps}
+            // Arama sürerken bütün eşleşmeler görünür (kapalı tarih grupları açılır).
+            expanded={historyQuery ? {} : expandedDates}
+            emptyText={historyQuery ? "Eşleşen sohbet yok." : undefined}
+          />
+        </div>
       </Sheet>
     </main>
   );

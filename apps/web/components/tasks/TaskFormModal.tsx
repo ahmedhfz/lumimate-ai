@@ -53,7 +53,7 @@ type FormSnapshot = { editing: AppTask | null; defaultDate?: string; initialTitl
 
 function TaskFormModalPanel({ open, mode, task, defaultDate, initialTitle, onClose, onSubmit }: TaskFormModalProps) {
   const { showToast } = useToast();
-  const focusRef = useRef<HTMLInputElement | null>(null);
+  const focusRef = useRef<HTMLElement | null>(null);
   const session = useOpenSession(open);
   const todayKey = getTodayDateKey();
   const live: FormSnapshot = { editing: mode === "edit" && task ? task : null, defaultDate, initialTitle };

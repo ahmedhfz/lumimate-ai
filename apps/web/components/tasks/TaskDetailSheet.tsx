@@ -14,7 +14,7 @@ import { useCanWriteOnline, usePendingTaskIds } from "@/lib/offline/use-offline"
 import { getTodayDateKey } from "@/lib/task-data";
 import { useOptionalDashboardTasks, type SaveTaskOptions } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
-import { TaskFormBody } from "./TaskForm";
+import { TaskFormBody, type TitleFieldElement } from "./TaskForm";
 import { prefersFieldAutofocus, useOpenSession } from "./task-hooks";
 import { TaskToastScope } from "./task-toast";
 import {
@@ -137,7 +137,7 @@ function TaskDetailPanel({
   const [ruleTemplate, setRuleTemplate] = useState<{ key: string; template: TaskRecurrenceTemplate } | null>(null);
   const template = ruleTemplate?.key === viewKey ? ruleTemplate.template : null;
   const contentRef = useRef<HTMLDivElement>(null);
-  const titleInputRef = useRef<HTMLInputElement>(null);
+  const titleInputRef = useRef<TitleFieldElement>(null);
   const focusAfterSwap = useRef(false);
   const swapTimers = useRef<number[]>([]);
   const todayKey = getTodayDateKey();
@@ -374,7 +374,7 @@ function TaskDetailPanel({
             {/* Tarih tek biçimde: Bugün / Yarın / Dün ya da uzun tarih (ikisi birlikte değil). */}
             <p className="lm-sub -mt-[10px] pl-6 lg:hidden">{relative ?? dateLabel}</p>
             <p className="lm-cap -mt-[8px] hidden lg:block">
-              {relative ?? dateLabel} · {timeRangeLabel(shown, "–")}
+              {relative ?? dateLabel} · {timeRangeLabel(shown)}
             </p>
 
             {/* Mobil (P2): satırlı bilgi kartı */}
@@ -562,11 +562,12 @@ function InfoRow({
   bordered?: boolean;
   children: ReactNode;
 }) {
+  // Dikey dolgu: tek satırda yükseklik aynı (46 px), değer iki satıra inince satır büyür ve metin çizgilere değmez.
   return (
-    <div className={cn("flex min-h-[46px] items-center gap-[10px]", bordered && "border-t border-lm-track")}>
-      <SolarIcon name={icon} size={18} className="text-lm-pri-text" />
+    <div className={cn("flex min-h-[46px] items-center gap-[10px] py-[10px]", bordered && "border-t border-lm-track")}>
+      <SolarIcon name={icon} size={18} className="flex-none text-lm-pri-text" />
       <span className="flex-1 text-lm-body font-medium text-lm-ink2">{label}</span>
-      <span className="text-right text-lm-body font-semibold">{children}</span>
+      <span className="min-w-0 text-right text-lm-body font-semibold [overflow-wrap:anywhere] [text-wrap:balance]">{children}</span>
     </div>
   );
 }

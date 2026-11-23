@@ -155,11 +155,18 @@ export function WeekCard({
               <div className={styles.daySummaryBody}>
                 <p className={styles.daySummaryTitle}>{summary.title}</p>
                 <p className={styles.daySummaryText}>
-                  {summary.detail.map((part, index) => (
-                    <span key={part} className={styles.daySummaryPart}>
-                      {index > 0 ? `· ${part}` : part}
-                    </span>
-                  ))}
+                  {/* Her parçanın başında ayraç; satır başındaki kırpılır (alt satıra inen parça "·" ile başlamaz). İlk
+                      parçanınki hiç görünmez, ekran okuyucudan da gizli. */}
+                  <span className={styles.daySummaryParts}>
+                    {summary.detail.map((part, index) => (
+                      <span key={part} className={styles.daySummaryPart}>
+                        <span aria-hidden={index === 0 || undefined} className={styles.daySummarySep}>
+                          ·
+                        </span>
+                        {part}
+                      </span>
+                    ))}
+                  </span>
                 </p>
               </div>
               <Link href={summary.planHref} className={styles.daySummaryLink}>

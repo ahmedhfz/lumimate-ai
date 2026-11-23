@@ -449,6 +449,7 @@ export function NotificationSettings({ delay = 0 }: { delay?: number }) {
                 surface="none"
                 title="Bildirim ayarları yüklenemedi."
                 onRetry={() => void loadPreferences()}
+                className={styles.inlineError}
               />
             </div>
           ) : (

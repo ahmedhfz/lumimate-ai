@@ -143,19 +143,22 @@ export default function DayFlowPage() {
           <h1 id={titleId} className="lm-h1 flex min-h-[44px] items-center pr-[156px] max-[359px]:pr-[52px] md:block md:min-h-0 md:pr-0">
             Gün Akışı
           </h1>
-          {/* Bugün'deki tarih hapıyla aynı biçim ("Cuma, 30 Ekim"); yanında gün gezinmesi. */}
-          <div className="mt-[6px] flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[8px] md:justify-start">
+          {/* Bugün'deki tarih hapıyla aynı biçim ("Cuma, 30 Ekim"); yanında gün gezinmesi. Telefonda üstteki "Planı
+              düzenle"den 10 px aşağıda (dokunma alanları ayrışsın); dar ekranda alt satıra inerse de sağda kalır. */}
+          <div className="mt-[10px] flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[8px] md:mt-[6px] md:justify-start">
             <p className="lm-sub m-0" aria-live="polite">
               {relative && relative !== "Bugün" ? `${relative} · ` : ""}
               {datePillLabel(selectedDate)}
             </p>
-            <PlanPeriodNav
-              mode="day"
-              surface="glass"
-              onPrev={() => shiftDay(-1)}
-              onNext={() => shiftDay(1)}
-              onToday={isToday ? undefined : () => setSelectedDate(todayKey)}
-            />
+            <div className="ml-auto md:ml-0">
+              <PlanPeriodNav
+                mode="day"
+                surface="glass"
+                onPrev={() => shiftDay(-1)}
+                onNext={() => shiftDay(1)}
+                onToday={isToday ? undefined : () => setSelectedDate(todayKey)}
+              />
+            </div>
           </div>
         </div>
         <div className="absolute right-0 top-0 flex gap-[10px] md:static">
@@ -232,7 +235,11 @@ export default function DayFlowPage() {
                 onOpenTask={openTask}
                 onToggleTask={toggle}
               />
-              <FlowLegend className="mt-d-20 gap-x-[14px] gap-y-[6px] px-[2px]" currentLive={currentLive} />
+              {/* 360 px'te dört öğe ("Sıradaki" ile en uzun hâli) tek satıra sığsın diye aralık daralır. */}
+              <FlowLegend
+                className="mt-d-20 gap-x-[14px] gap-y-[6px] px-[2px] max-[389px]:gap-x-[10px]"
+                currentLive={currentLive}
+              />
             </section>
 
             {/* ≥768: yatay dalga zeminde; altında lejant ve ilerleme tek satırda. */}

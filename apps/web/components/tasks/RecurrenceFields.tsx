@@ -76,7 +76,7 @@ export function RecurrenceFields({
         role="group"
         aria-labelledby={ids.kind}
         aria-describedby={error || hint ? ids.message : undefined}
-        className="mt-2 grid grid-cols-6 gap-2 lg:gap-[6px]"
+        className="mt-2 grid grid-cols-6 gap-2"
       >
         {options.map((option, index) => (
           <Chip
@@ -99,8 +99,9 @@ export function RecurrenceFields({
           id={ids.days}
           role="group"
           aria-label="Tekrar günleri"
-          // 390 px ve üstünde yedi gün tek satırda (her çip ≥44 px); daha dar ekranda 4 + 3 satır.
-          className="mt-2 grid animate-lm-fade grid-cols-4 gap-[6px] min-[390px]:grid-cols-7 min-[390px]:gap-1"
+          // 390 px ve üstünde yedi gün tek satırda; daha dar ekranda 4 + 3 satır. Komşu güne yanlış dokunma payı:
+          // 390–429'da 6 px (çip ~43–47 px genişlik), 430 ve üstünde 8 px.
+          className="mt-2 grid animate-lm-fade grid-cols-4 gap-[6px] min-[390px]:grid-cols-7 min-[430px]:gap-2"
         >
           {ISO_WEEKDAYS.map((day) => (
             <Chip
@@ -128,7 +129,7 @@ export function RecurrenceFields({
           <p id={ids.end} className="lm-cap mt-[14px] lg:mt-4">
             Bitiş
           </p>
-          <div role="group" aria-labelledby={ids.end} className="mt-2 grid grid-cols-2 gap-2 lg:gap-[6px]">
+          <div role="group" aria-labelledby={ids.end} className="mt-2 grid grid-cols-2 gap-2">
             <Chip selected={!endsOn} className="h-11" onClick={() => onChange({ ...rule, endsOn: null })}>
               Bitmez
             </Chip>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SolarIcon, type SolarIconName } from "@/components/icons/solar";
 import { relativeDayLabel, shortDateLabel } from "@/components/tasks/task-visuals";
 import { Button, Sheet } from "@/components/ui/glass";
@@ -13,8 +13,8 @@ import { useOptionalDashboardTasks } from "@/lib/use-dashboard-data";
 import { cn } from "@/lib/utils";
 import styles from "./offline.module.css";
 
-// Kabuğun çevrimdışı şeridi: içeriğin üstünde, üst barın hemen altında yapışkan, sakin bir hap. Yalnız söylenecek bir
-// şey varken görünür:
+// Kabuğun çevrimdışı şeridi: telefonda üst barın hemen altında sabit, webde içeriğin başında yapışkan sakin bir hap
+// (bkz. OfflineStrip placement). Yalnız söylenecek bir şey varken görünür:
 // - oturum yenilenmeli (kuyruk donuk; kayıtlar cihazda) → "Giriş yap",
 // - çevrimdışı ("Çevrimdışı · değişiklikler kaydedilecek" ya da "· 3 değişiklik bekliyor") ve son güncelleme saati,
 // - gönderilemeyen değişiklikler → "Göster" (Tekrar dene / Vazgeç listesi),
@@ -44,7 +44,19 @@ function changes(count: number) {
   return `${count} değişiklik`;
 }
 
-export function OfflineStrip() {
+/** Şeridin telefondaki yüksekliği (+ bar ile arasındaki 8 px): kabuğun üst payına eklenir (shell.module.css). */
+const CHROME_HEIGHT_VAR = "--lm-offline-h";
+const CHROME_GAP = 8;
+
+/**
+ * placement="chrome": <1024 kabuğun üst bar katmanında, barın hemen altında sabit (ShellLayout'un mobil kabuğu). Görünürken
+ * kendi yüksekliğini html'e `--lm-offline-h` olarak yazar; kabuk üst payını (`--lm-top-chrome`), solma bandını ve
+ * scroll-padding'i buna göre uzatır. Böylece şerit ile bar arasında içerik bandı kalmaz ve sayfaların kendi yapışık
+ * başlıkları (Asistan) şeridin altında durur.
+ * placement="page": ≥1024 içeriğin başında, kaydırınca 16 px'te yapışkan hap; <1024'te gizli.
+ * İki yer aynı durumu gösterir, her genişlikte yalnız biri görünür.
+ */
+export function OfflineStrip({ placement }: { placement: "chrome" | "page" }) {
   const runtime = useOfflineRuntime();
   const online = useOnline();
   const snapshot = useOutboxSnapshot();
@@ -94,10 +106,33 @@ export function OfflineStrip() {
     state = { icon: "history", tone: "neutral", title: lastUpdated, detail: null, action: null };
   }
 
+  // Telefon: şeridin yüksekliği kabuğun üst payına girer (boyama öncesi; içerik şeridin altından başlar).
+  const slotRef = useRef<HTMLDivElement>(null);
+  const shown = state !== null;
+  useLayoutEffect(() => {
+    if (placement !== "chrome" || !shown) return;
+    const slot = slotRef.current;
+    if (!slot) return;
+    const root = document.documentElement;
+    const update = () => {
+      // ≥1024'te mobil kabuk display:none: yükseklik 0, pay eklenmez.
+      const height = slot.offsetHeight;
+      if (height > 0) root.style.setProperty(CHROME_HEIGHT_VAR, `${height + CHROME_GAP}px`);
+      else root.style.removeProperty(CHROME_HEIGHT_VAR);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(slot);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty(CHROME_HEIGHT_VAR);
+    };
+  }, [placement, shown]);
+
   return (
     <>
       {state ? (
-        <div className={styles.slot}>
+        <div ref={slotRef} className={placement === "chrome" ? styles.chromeSlot : styles.pageSlot}>
           <div role="status" data-offline-strip="" className={cn("glass-control lm-glass-chrome", styles.strip)}>
             <span aria-hidden="true" className={cn(styles.icon, state.tone === "warn" && styles.iconWarn)}>
               <SolarIcon name={state.icon} size={16} />

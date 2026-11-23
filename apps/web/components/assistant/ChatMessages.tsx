@@ -7,7 +7,7 @@ import { ErrorNotice, useLmReducedMotion } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import { ActionCards } from "./ActionCard";
 import styles from "./assistant.module.css";
-import { canRegenerateReply } from "./chat-format";
+import { canRegenerateReply, parseInline, parseMessageBlocks } from "./chat-format";
 import type { ChatMemoryAction, ChatMessage, ChatPending, ChatPendingPhase } from "./types";
 import type { AssistantActionsState } from "./use-assistant-actions";
 import { WebSourceList } from "./WebSourceList";
@@ -36,43 +36,85 @@ function LumiSurface() {
   );
 }
 
+/** Satır içi biçim (chat-format parseInline): **kalın** ve `kod`; geri kalan metin olduğu gibi. */
 function renderInline(text: string) {
-  // Yalnız **kalın** biçimi desteklenir; geri kalan metin olduğu gibi yazılır.
-  const parts: ReactNode[] = [];
-  let cursor = 0;
-  let index = 0;
-
-  while (cursor < text.length) {
-    const start = text.indexOf("**", cursor);
-    if (start === -1) {
-      parts.push(text.slice(cursor));
-      break;
-    }
-    if (start > cursor) parts.push(text.slice(cursor, start));
-    const end = text.indexOf("**", start + 2);
-    const bold = end === -1 ? text.slice(start + 2) : text.slice(start + 2, end);
-    if (bold) {
-      parts.push(
-        <strong key={`b-${index}`} className="font-semibold">
-          {bold}
-        </strong>,
-      );
-      index += 1;
-    }
-    cursor = end === -1 ? text.length : end + 2;
-  }
-
-  return parts;
+  return parseInline(text).map((segment, index) =>
+    segment.kind === "bold" ? (
+      <strong key={index} className="font-semibold">
+        {segment.text}
+      </strong>
+    ) : segment.kind === "code" ? (
+      <code
+        key={index}
+        className="rounded-[6px] bg-[var(--track)] px-[5px] py-px font-mono text-[0.88em] [-webkit-box-decoration-break:clone] [box-decoration-break:clone]"
+      >
+        {segment.text}
+      </code>
+    ) : (
+      segment.text
+    ),
+  );
 }
 
+/**
+ * Cevap metni (chat-format parseMessageBlocks): madde ve numaralı satırlar asılı girintiyle (devam satırı işaretin
+ * altından değil metnin hizasından başlar), başlık kalın, tablo satırları "·" ile, kod çiti işaretsiz soluk blok.
+ */
 function MessageText({ content }: { content: string }) {
+  const blocks = parseMessageBlocks(content);
   return (
     <>
-      {content.split("\n").map((line, index) => (
-        <span key={index} className={cn("block", index > 0 && "mt-[6px]")}>
-          {renderInline(line)}
-        </span>
-      ))}
+      {blocks.map((block, index) => {
+        const spacing = index > 0 && "mt-[6px]";
+        switch (block.kind) {
+          case "gap":
+            return <span key={index} aria-hidden="true" className={cn("block", spacing)} />;
+          case "heading":
+            return (
+              <span key={index} className={cn("block font-semibold", spacing)}>
+                {renderInline(block.text)}
+              </span>
+            );
+          case "item":
+            return (
+              <span key={index} className={cn("flex gap-[6px]", spacing)}>
+                <span
+                  aria-hidden={block.ordered ? undefined : "true"}
+                  className={cn("flex-none tabular-nums", block.ordered ? "min-w-[1.2em]" : "w-[0.8em] text-center")}
+                >
+                  {block.marker}
+                </span>
+                <span className="min-w-0 flex-1">{renderInline(block.text)}</span>
+              </span>
+            );
+          case "row":
+            return (
+              <span key={index} className={cn("block", block.header && "font-semibold", spacing)}>
+                {block.cells.map((cell, cellIndex) => (
+                  <span key={cellIndex}>
+                    {cellIndex > 0 ? <span aria-hidden="true" className="text-[var(--ink2)]"> · </span> : null}
+                    {renderInline(cell)}
+                  </span>
+                ))}
+              </span>
+            );
+          case "code":
+            return (
+              <code
+                key={index}
+                className={cn("block rounded-[12px] bg-[var(--track)] px-[10px] py-[8px] font-mono text-[13px] leading-[19px]", spacing)}
+              >
+                {block.lines.join("\n")}
+              </code>
+            );
+          default:
+            return (
+              <span key={index} className={cn("block", spacing)}>
+                {renderInline(block.text)}
+              </span>
+            );
+        }
+      })}
     </>
   );
 }
@@ -266,9 +308,12 @@ function FailureNote({
 function ReplyActions({
   message,
   regenerate,
+  compact = false,
 }: {
   message: ChatMessage;
   regenerate?: { onConfirm: () => void; disabled: boolean; remaining: number | null };
+  /** Eski cevabın üzerine gelince beliren eylemi: yalnız ikon (balonun yanında; yer kaplamaz). */
+  compact?: boolean;
 }) {
   const [copyState, setCopyState] = useState<"idle" | "done" | "failed">("idle");
   const [confirming, setConfirming] = useState(false);
@@ -319,6 +364,28 @@ function ReplyActions({
     );
   }
 
+  const copyStatus = copyState === "done" ? "Cevap kopyalandı" : copyState === "failed" ? "Cevap kopyalanamadı" : "";
+
+  if (compact) {
+    const copyLabel = copyState === "done" ? "Kopyalandı" : copyState === "failed" ? "Kopyalanamadı" : "Kopyala";
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => void copy()}
+          aria-label={copyLabel}
+          title={copyLabel}
+          className="lm-ib lm-hv border-0 bg-transparent text-[var(--ink2)]"
+        >
+          <SolarIcon name={copyState === "done" ? "check" : "document-text"} size={17} />
+        </button>
+        <span className="sr-only" role="status">
+          {copyStatus}
+        </span>
+      </>
+    );
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-x-[2px] text-lm-footnote font-medium">
       <button type="button" onClick={() => void copy()} className="lm-link min-h-[44px] gap-[6px] px-[6px] text-lm-footnote text-[var(--ink2)]">
@@ -337,7 +404,7 @@ function ReplyActions({
         </button>
       ) : null}
       <span className="sr-only" role="status">
-        {copyState === "done" ? "Cevap kopyalandı" : copyState === "failed" ? "Cevap kopyalanamadı" : ""}
+        {copyStatus}
       </span>
     </div>
   );
@@ -446,14 +513,14 @@ export const ChatMessageList = memo(function ChatMessageList({
             key={message.id}
             className={cn(
               styles.reply,
-              "lm-rise flex flex-col items-start gap-d-8 self-start lg:max-w-[78%] lg:gap-[8px]",
-              // Kartlı cevapta sütun genişler: kartlar telefonda tam genişlik, balon yine %88. Kaynaklı cevapta sütun
-              // %88'e kadar tam genişliktir (uzun başlık kesilir, sütunu taşırmaz).
-              cards ? "w-full" : sources ? "w-full max-w-[88%]" : "max-w-[88%]",
+              "lm-rise relative flex flex-col items-start gap-d-8 self-start lg:max-w-[78%] lg:gap-[8px]",
+              // Kartlı ya da kaynaklı cevapta sütun genişler: kartlar ve kaynak kartı telefonda tam genişlik (kaynak
+              // başlıkları erken kesilmesin), balon yine %88.
+              cards || sources ? "w-full" : "max-w-[88%]",
             )}
           >
             {hasText ? (
-              <LumiBubble className={cards ? "max-w-[88%] lg:max-w-none" : undefined}>
+              <LumiBubble className={cards || sources ? "max-w-[88%] lg:max-w-none" : undefined}>
                 {message.streaming ? <StreamingText content={message.content} onTick={onTick} /> : <MessageText content={message.content} />}
               </LumiBubble>
             ) : null}
@@ -463,7 +530,7 @@ export const ChatMessageList = memo(function ChatMessageList({
                 Durduruldu
               </span>
             ) : null}
-            {sources ? <WebSourceList sources={sources} className={cards ? "max-w-[88%] lg:max-w-none" : undefined} /> : null}
+            {sources ? <WebSourceList sources={sources} /> : null}
             {message.memoryAction ? (
               <MemoryNote
                 action={message.memoryAction}
@@ -474,10 +541,18 @@ export const ChatMessageList = memo(function ChatMessageList({
               <ActionCards actions={cards} state={actionState} animateInitial={Boolean(message.streaming) && hasText} />
             ) : null}
             {showActions ? (
-              // Eski cevaplarda eylemler fareli cihazda üzerine gelince/odakta görünür; son cevapta hep görünür.
-              <div className={cn("-ml-[6px] -mt-[6px]", !isLast && styles.hoverActions)}>
-                <ReplyActions message={message} regenerate={regenerate} />
-              </div>
+              isLast ? (
+                // Son cevabın eylemleri hep görünür, balonun altında.
+                <div className="-ml-[6px] -mt-[6px]">
+                  <ReplyActions message={message} regenerate={regenerate} />
+                </div>
+              ) : (
+                // Eski cevapta yalnız Kopyala: fareli cihazda üzerine gelince/odakta, ≥1024'te sütunun yanında belirir
+                // (yer kaplamaz; mesaj aralıkları eşit kalır). Dokunmatikte yok (metin uzun basarak seçilir).
+                <div className={styles.hoverActions}>
+                  <ReplyActions message={message} compact />
+                </div>
+              )
             ) : null}
           </div>
         );

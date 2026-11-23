@@ -471,12 +471,13 @@ export function LumiIsland({
           </span>
         ) : null}
       </button>
-      {/* Gövde hep açık genişlikte dizilir: yükseklik ölçümü genişlik geçişinden etkilenmez. */}
+      {/* Gövde hep açık genişlikte dizilir: yükseklik ölçümü genişlik geçişinden etkilenmez. Kökün kenarlığı iç gölgedir
+          (shell.module.css), iç kutu açık genişliğin tamamıdır. */}
       <div
         ref={bodyRef}
         id={bodyId}
         className={styles.islandBody}
-        style={{ width: geo ? geo.openW - 2 : undefined }}
+        style={{ width: geo ? geo.openW : undefined }}
         inert={!open}
       >
         <SuggestionList

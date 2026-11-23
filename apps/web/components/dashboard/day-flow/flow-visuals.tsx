@@ -101,12 +101,15 @@ export function flowCardLabel(task: AppTask, state: FlowState, isGoal: boolean, 
   return task.category;
 }
 
-/** Etiket rengi: yalnız vurgulu (Şu an / Sıradaki) ve Hedef renkli; tamamlanan ve sonraki görevler sakin. */
-export const flowLabelColor: Record<FlowState, string> = {
-  done: "var(--ink2)",
-  current: "var(--help-text)",
-  upcoming: "var(--ink2)",
-  target: "var(--warn-text)",
+/**
+ * Etiket rengi (sınıf): yalnız vurgulu (Şu an / Sıradaki) ve Hedef renkli; tamamlanan ve sonraki görevler sakin.
+ * Etiketler sayfa zemininde (aurora) durduğu için renkli olanlar bir adım koyu mürekkep alır (today.module.css).
+ */
+export const flowLabelTone: Record<FlowState, string> = {
+  done: "text-lm-ink2",
+  current: styles.helpInk,
+  upcoming: "text-lm-ink2",
+  target: styles.warnInk,
 };
 
 /**

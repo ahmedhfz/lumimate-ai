@@ -36,9 +36,13 @@ export function WeeklyReviewEntry({
         <SolarIcon name="calendar" variant="duotone" size={22} />
       </span>
       <span className={styles.entryText}>
+        {/* Satır içi akış: "Yeni" hapı son kelimeye bağlı (birlikte kırılır), dar ekranda satırın sağına itilmez. */}
         <span className={styles.entryTitle}>
-          Haftalık değerlendirme
-          {isNew ? <span className={styles.entryNew}>Yeni</span> : null}
+          Haftalık{" "}
+          <span className={styles.entryTitleTail}>
+            değerlendirme
+            {isNew ? <span className={styles.entryNew}>Yeni</span> : null}
+          </span>
         </span>
         <span className={cn("block", styles.entryMeta)}>
           {label.relative} · {label.range}
@@ -233,12 +237,15 @@ function StatRows({ rows }: { rows: StatRow[] }) {
             ) : null}
             {row.detail.length > 0 ? (
               <p className={styles.rowDetail}>
-                {row.detail.map((part, partIndex) => (
-                  <span key={part.text} className={styles.rowPart} data-tone={part.tone}>
-                    {partIndex > 0 ? <span className={styles.rowSep}>·</span> : null}
-                    {part.text}
-                  </span>
-                ))}
+                {/* Her parçanın başında ayraç; satır başındaki (ilk parça ya da alt satıra inen parça) kırpılır. */}
+                <span className={styles.rowParts}>
+                  {row.detail.map((part) => (
+                    <span key={part.text} className={styles.rowPart} data-tone={part.tone}>
+                      <span className={styles.rowSep}>·</span>
+                      {part.text}
+                    </span>
+                  ))}
+                </span>
               </p>
             ) : null}
           </div>

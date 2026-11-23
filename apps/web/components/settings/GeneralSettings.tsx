@@ -94,9 +94,17 @@ function ProfileCard({ onOpen, cardRef }: { onOpen: () => void; cardRef: RefObje
             ) : null}
           </>
         ) : (
+          // İskelet yüklenmiş satırla aynı boyda (ad 22, meta 2+21, rank tüpü 8+16 px): veri gelince altı kaymaz.
           <>
-            <span className="block h-[14px] w-[60%] rounded-full bg-[var(--track)]" />
-            <span className="mt-[10px] block h-[10px] w-[40%] rounded-full bg-[var(--track)]" />
+            <span className="flex h-[22px] items-center">
+              <span className="block h-[14px] w-[60%] rounded-full bg-[var(--track)]" />
+            </span>
+            <span className="mt-[2px] flex h-[21px] items-center">
+              <span className="block h-[10px] w-[40%] rounded-full bg-[var(--track)]" />
+            </span>
+            <span className="mt-[8px] flex h-[16px] items-center">
+              <span className="block h-[8px] w-full max-w-[220px] rounded-full bg-[var(--track)]" />
+            </span>
           </>
         )}
       </span>

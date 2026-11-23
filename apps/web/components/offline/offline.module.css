@@ -1,25 +1,45 @@
-/* Çevrimdışı şeridi (OfflineStrip): içeriğin başında, kaydırınca üst barın hemen altında yapışkan kalan sakin hap.
-   Sayfa içeriğiyle aynı katmandadır (kabuğun .content izolasyonu): bar, nav ve paneller üstte kalır. Dokunmatikte
-   kalıcı katman kuralı gereği lm-glass-chrome alır (bulanıklık yerine opak dolgu). */
+/* Çevrimdışı şeridi (OfflineStrip): sakin cam hap. Dokunmatikte kalıcı katman kuralı gereği lm-glass-chrome alır
+   (bulanıklık yerine opak dolgu).
+   - Telefon (<1024, chromeSlot): kabuğun üst bar katmanında, barın 8 px altında sabit (bar 16 + 44 = 60, şerit 68'de).
+     Sayfa içeriğinin izole katmanının dışındadır: solma bandının üstünde, sayfaların yapışık başlıklarıyla yarışmaz.
+     Yüksekliği kabuğun üst payına eklenir (OfflineStrip → --lm-offline-h → --lm-top-chrome).
+   - Web (≥1024, pageSlot): içeriğin başında, kaydırınca 16 px'te yapışkan; içerik kadar hap. */
 
-.slot {
-  position: sticky;
-  top: calc(var(--lm-top-chrome, 0px) + 2px);
-  z-index: 20;
+.chromeSlot {
+  position: fixed;
+  top: calc(68px + env(safe-area-inset-top, 0px));
+  left: var(--lm-gutter, 16px);
+  right: var(--lm-gutter, 16px);
+  z-index: 35;
   display: flex;
   justify-content: center;
-  margin: 0 0 12px;
   pointer-events: none;
 }
 
-@media (min-width: 1024px) {
-  .slot {
-    top: 16px;
-    justify-content: flex-start;
+/* Kısa pencere (yatay telefon): bar 8 px'te (8 + 44 = 52), şerit 60'ta. */
+@media (max-width: 1023px) and (max-height: 500px) {
+  .chromeSlot {
+    top: calc(60px + env(safe-area-inset-top, 0px));
   }
 }
 
-/* Telefonda tam genişlik (kaydırırken içeriğin üstünde düzgün bir şerit); ≥1024'te içerik kadar hap. */
+.pageSlot {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .pageSlot {
+    position: sticky;
+    top: 16px;
+    z-index: 20;
+    display: flex;
+    justify-content: flex-start;
+    margin: 0 0 12px;
+    pointer-events: none;
+  }
+}
+
+/* Telefonda tam genişlik (barın altında düzgün bir şerit); ≥1024'te içerik kadar hap. */
 .strip {
   pointer-events: auto;
   display: flex;

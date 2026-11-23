@@ -77,11 +77,12 @@ export function CarryoverSheet({
               >
                 <span aria-hidden="true" className="h-[8px] w-[8px] flex-none rounded-full" style={{ background: taskHex(task) }} />
                 <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                  <span className="truncate text-lm-body font-semibold">{task.title}</span>
+                  <span className="line-clamp-2 break-words text-lm-body font-semibold">{task.title}</span>
                   <span className="lm-mut truncate text-lm-footnote font-medium">{meta}</span>
                 </span>
               </button>
-              <div className="mt-[8px] flex gap-[6px] pl-[20px]">
+              {/* Eylemler arası 8 px: komşu düğmeye yanlış dokunma payı. */}
+              <div className="mt-[8px] flex gap-[8px] pl-[20px]">
                 <button
                   type="button"
                   className={rowAction}
