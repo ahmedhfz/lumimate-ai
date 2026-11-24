@@ -5,6 +5,7 @@ import type { DailyTaskStat, StreakAnalytics } from "@/lib/features/analytics/ty
 import type { DashboardProfile } from "@/lib/features/profile/types";
 import type { Suggestion } from "@/lib/dashboard-data";
 // Göreli yol ve .ts uzantısı: birim testi bu dosyayı Node ile doğrudan çalıştırır ("@/" çözülmez).
+import { withRelativeDay } from "../../lib/features/date/relative-day.ts";
 import { rankDative } from "../../lib/features/profile/rank-label.ts";
 
 export { nextRankLabel, numberDativeSuffix, rankDative } from "../../lib/features/profile/rank-label.ts";
@@ -222,8 +223,9 @@ export function summarizeLastSevenDays(stats: DailyTaskStat[], todayKey: string)
 }
 
 /**
- * Çubuğa dokununca açılan gün özeti: başlık "Bugün, 21 Ekim Salı", ayrıntı ["3 / 5 görev tamamlandı", "40 XP"] (arayüz
- * " · " ile birleştirir; dar ekranda parçalar bölünmeden alt satıra iner), Plan'da o gün.
+ * Çubuğa dokununca açılan gün özeti: başlık "Bugün · 21 Ekim Salı" (Plan ve Gün Akışı'yla aynı yazım), ayrıntı
+ * ["3 / 5 görev tamamlandı", "40 XP"] (arayüz " · " ile birleştirir; dar ekranda parçalar bölünmeden alt satıra iner),
+ * Plan'da o gün.
  */
 export type DaySummary = { title: string; detail: string[]; planHref: string };
 
@@ -232,7 +234,7 @@ export function daySummary(day: WeekDay): DaySummary {
   const total = Math.max(day.total, day.completed);
   const tasks = total === 0 ? "Planlanan görev yok" : `${day.completed} / ${total} görev tamamlandı`;
   return {
-    title: day.isToday ? `Bugün, ${day.label}` : day.label,
+    title: day.isToday ? withRelativeDay("Bugün", day.label) : day.label,
     detail: day.xp > 0 ? [tasks, `${formatNumber(day.xp)} XP`] : [tasks],
     planHref: `${PLAN_HREF}?date=${day.date}`,
   };

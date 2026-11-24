@@ -1,4 +1,5 @@
 import { TASK_TIME_ZONE, addDaysToDateKey, isTaskDateKey, parseTaskDateKey, type TaskDateKey } from "@lumimate/shared";
+import { withRelativeDay } from "@/lib/features/date/relative-day";
 import { categoryDefaultColor } from "@/lib/features/tasks/constants";
 import type { AppTask, TaskColor, TaskFormValues, TaskPriority } from "@/lib/features/tasks/types";
 
@@ -166,6 +167,16 @@ export function relativeDayLabel(dateKey: string, todayKey: string): "Bugün" | 
   if (dateKey === addDaysToDateKey(todayKey, 1)) return "Yarın";
   if (dateKey === addDaysToDateKey(todayKey, -1)) return "Dün";
   return null;
+}
+
+/**
+ * Göreli günlü tam tarih: "Yarın · 24 Kasım Salı", "Dün · 22 Kasım Pazar", "Bugün · 23 Kasım Pazartesi"; diğer günler
+ * yalnız tam tarih ("25 Kasım Çarşamba", başka yılda yıl da yazılır). Plan ajanda başlığı ve Gün Akışı (bugün dışında).
+ */
+export function relativeLongDateLabel(dateKey: string, todayKey: string): string {
+  const relative = relativeDayLabel(dateKey, todayKey);
+  const date = longDateLabel(dateKey, todayKey);
+  return relative ? withRelativeDay(relative, date) : date;
 }
 
 // Ay adlarının yönelme eki (Ekim’e, Kasım’a ...).

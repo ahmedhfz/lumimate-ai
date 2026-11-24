@@ -9,6 +9,7 @@ registerRouteHooks();
 const {
   breakSlot,
   dayNowMinutes,
+  etaLabel,
   flowProgressIndexes,
   flowStates,
   isTaskInProgress,
@@ -236,10 +237,20 @@ test("G kısayolları Türkçe harfleri eşler (İ ve ı İlerleme'ye gider)", (
   assert.equal(goShortcutHint("/dashboard/settings"), null);
 });
 
+test("etaLabel tek başına duran etiket olarak büyük harfle başlar ('Şimdi', takvim hapıyla aynı)", () => {
+  const laundry = task("18:00", "18:30");
+  assert.equal(etaLabel(laundry, 17 * 60 + 12), "48 dk sonra");
+  assert.equal(etaLabel(laundry, 14 * 60 + 42), "3 sa 18 dk sonra");
+  assert.equal(etaLabel(laundry, 18 * 60 + 10), "Şimdi");
+  assert.equal(etaLabel(laundry, 18 * 60 + 45), "Süresi geçti");
+});
+
 // --- Tarih biçimi (Bugün, Gün Akışı, Plan) ----------------------------------------------
 
-const { longDateLabel } = await import("../../components/tasks/task-visuals.ts");
+const { longDateLabel, relativeLongDateLabel } = await import("../../components/tasks/task-visuals.ts");
 const { agendaTitleLabel, dayAriaLabel } = await import("../../components/dashboard/plan/plan-dates.ts");
+const { withRelativeDay } = await import("../../lib/features/date/relative-day.ts");
+const NBSP = " ";
 
 test("tam tarih her ekranda tek biçimde: gün ay haftanın günü (başka yılda yıl da)", () => {
   // Bugün üst satırı ve Gün Akışı bu biçimi kullanır; Plan, görev ve etkinlik panelleriyle aynı.
@@ -249,13 +260,23 @@ test("tam tarih her ekranda tek biçimde: gün ay haftanın günü (başka yıld
   assert.equal(longDateLabel("geçersiz", "2026-11-23"), "geçersiz");
 });
 
-test("Plan ajanda başlığı göreli günde kısa, diğer günlerde Bugün ile aynı tam tarih", () => {
+test("göreli gün tarihle ' · ' ayracıyla yazılır; ayraçtan önce satır kırılmaz", () => {
+  assert.equal(withRelativeDay("Yarın", "24 Kasım Salı"), `Yarın${NBSP}· 24 Kasım Salı`);
+  // Dar ekranda satır yalnız ayraçtan sonra kırılabilir: alt satır "·" ile başlamaz.
+  assert.doesNotMatch(withRelativeDay("Bugün", "23 Kasım Pazartesi"), / ·/);
+});
+
+test("Plan ajanda başlığı ve Gün Akışı göreli günde aynı yazım: göreli gün · tam tarih", () => {
   const today = "2026-11-23";
-  assert.equal(agendaTitleLabel(today, today), "Bugün, 23 Kasım");
-  assert.equal(agendaTitleLabel("2026-11-24", today), "Yarın, 24 Kasım");
-  assert.equal(agendaTitleLabel("2026-11-22", today), "Dün, 22 Kasım");
+  assert.equal(agendaTitleLabel(today, today), `Bugün${NBSP}· 23 Kasım Pazartesi`);
+  assert.equal(agendaTitleLabel("2026-11-24", today), `Yarın${NBSP}· 24 Kasım Salı`);
+  assert.equal(agendaTitleLabel("2026-11-22", today), `Dün${NBSP}· 22 Kasım Pazar`);
+  // Gün Akışı (bugün dışında) aynı yardımcıyı kullanır.
+  assert.equal(relativeLongDateLabel("2026-11-24", today), agendaTitleLabel("2026-11-24", today));
+  // Göreli olmayan gün yalnız tam tarih (Bugün üst satırıyla aynı); yıl dönümünde yarın yılıyla yazılır.
   assert.equal(agendaTitleLabel("2026-11-25", today), longDateLabel("2026-11-25", today));
   assert.equal(agendaTitleLabel("2026-11-25", today), "25 Kasım Çarşamba");
+  assert.equal(agendaTitleLabel("2027-01-01", "2026-12-31"), `Yarın${NBSP}· 1 Ocak 2027 Cuma`);
 });
 
 test("Plan gün düğmesinin adı aynı tam tarihle başlar", () => {

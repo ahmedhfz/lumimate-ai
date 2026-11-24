@@ -19,6 +19,7 @@ import {
   sameMacroTargets,
   stepGoalValue,
   weightChartPoints,
+  weightDayLine,
   weightDiffTone,
 } from "../../lib/features/nutrition/view-model.ts";
 
@@ -105,6 +106,14 @@ test("mealEntriesInOrder aynı öğünün kalemlerini kayıt saatine göre dizer
   assert.deepEqual(mealEntriesInOrder(entries, "snack"), []);
   // Girdi dizisi değişmez.
   assert.deepEqual(entries.map((entry) => entry.id), ["c", "x", "n", "a", "g", "b"]);
+});
+
+test("weightDayLine kilo panelinin gün satırını Plan ve Gün Akışı'yla aynı yazar", () => {
+  const NBSP = " ";
+  assert.equal(weightDayLine("Bugün", "2026-10-30"), `Bugün${NBSP}· 30${NBSP}Ekim Cuma`);
+  assert.equal(weightDayLine("Dün", "2026-10-29"), `Dün${NBSP}· 29${NBSP}Ekim Perşembe`);
+  // Başka gün: başlığın kendisi (zaten tam tarih).
+  assert.equal(weightDayLine(`28${NBSP}Ekim Salı`, "2026-10-28"), `28${NBSP}Ekim Salı`);
 });
 
 test("buildWeightTrend penceredeki ilk ve son kayıttan fark çıkarır, boş günleri atlar", () => {

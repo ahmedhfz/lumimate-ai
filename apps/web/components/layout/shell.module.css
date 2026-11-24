@@ -43,7 +43,8 @@
   .root {
     --lm-top-chrome: 0px;
     --lm-bottom-chrome: 0px;
-    /* Pencereye sığan sayfalar (Asistan) için: .page dolgusu (üst 28 + alt 28). Bu değer değişirse burası da değişir. */
+    /* Pencereye sığan sayfalar (Asistan, `data-fit-window`) için: .page dolgusu (üst 28 + alt 28). Bu değer değişirse
+       burası da değişir. */
     --lm-page-chrome-y: calc(28px + 28px);
   }
 }
@@ -94,7 +95,8 @@
    kapladığı yükseklik (--lm-toast-reserve) + 12 px boşluk ile alt pay arasındaki fark kadar pay eklenir; sayfa sondaysa
    Toast.tsx o kadar kaydırır. Pay anında gelir, toast kapanınca geçişle çekilir (sondaki sayfa zıplamadan yerine iner).
    Alt katman yuvası doluyken (Asistan yazma alanı) uygulanmaz: toast orada yazma alanının üstündedir ve sohbet kendi
-   kaydırmasını yönetir. ≥1024'te toast sağ altta küçük bir karttır; sayfa itilmez. */
+   kaydırmasını yönetir. ≥1024'te toast sağ altta küçük bir karttır; sayfa itilmez, son satırı sayfanın sabit alt
+   dolgusu korur (.page). */
 @media (max-width: 1023px) {
   .content::after {
     content: "";
@@ -130,10 +132,18 @@
     padding: 0;
   }
 
+  /* Alt dolgu masaüstü toast'ının payıdır: toast sağ altta durur (alttan 24 px, en az 58 px yüksek; globals.css
+     .lm-toast-wrap) ve 28 px'lik eski dolguda sayfa sonundaki son satırın sağ ucunu örtüyordu. Dolgu toast + 12 px
+     boşluktur. Sabittir: telefondaki gibi toast açılınca eklenmez, sayfa kaydırılmaz ve kaydırma çubuğu belirip
+     kaybolmaz. Pencereye sığan sayfa (Asistan, `data-fit-window`) 28 px'te kalır (--lm-page-chrome-y). */
   .page {
     max-width: 1120px;
     margin: 0 auto;
-    padding: 28px 0;
+    padding: 28px 0 calc(24px + 58px + 12px);
+  }
+
+  .page:has([data-fit-window]) {
+    padding-bottom: 28px;
   }
 }
 

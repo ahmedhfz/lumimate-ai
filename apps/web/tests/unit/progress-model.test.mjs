@@ -271,7 +271,7 @@ test("daySummary çubuk özetini gerçek sayılardan kurar", () => {
   });
   // Bugün: başlıkta belirtilir; XP yoksa yazılmaz.
   assert.deepEqual(daySummary(today), {
-    title: "Bugün, 21 Ekim Çarşamba",
+    title: "Bugün · 21 Ekim Çarşamba",
     detail: ["0 / 2 görev tamamlandı"],
     planHref: "/dashboard/plan?date=2026-10-21",
   });

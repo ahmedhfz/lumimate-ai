@@ -1,5 +1,5 @@
 import { addDaysToDateKey, isTaskDateKey, parseTaskDateKey, type TaskDateKey } from "@lumimate/shared";
-import { longDateLabel, relativeDayLabel, shortDateLabel } from "@/components/tasks/task-visuals";
+import { longDateLabel, relativeLongDateLabel } from "@/components/tasks/task-visuals";
 import { getWeekStartDateKey } from "@/lib/features/date/range";
 import type { AppTask } from "@/lib/features/tasks/types";
 
@@ -97,12 +97,12 @@ export function weekdayLong(dateKey: string): string {
 }
 
 /**
- * Seçili günün ajanda başlığı: "Bugün, 30 Ekim" / "Yarın, 31 Ekim" / "Dün, 29 Ekim" ya da tam tarih "2 Kasım Pazartesi"
- * (başka yılda "4 Ocak 2027 Pazartesi"). Göreli gün başlığın içindedir, üstte ayrı etiket yok.
+ * Seçili günün ajanda başlığı: "Bugün · 30 Ekim Cuma" / "Yarın · 31 Ekim Cumartesi" / "Dün · 29 Ekim Perşembe" ya da tam
+ * tarih "2 Kasım Pazartesi" (başka yılda "4 Ocak 2027 Pazartesi"). Göreli gün başlığın içindedir, üstte ayrı etiket yok;
+ * yazım Gün Akışı'yla aynıdır (`relativeLongDateLabel`).
  */
 export function agendaTitleLabel(dateKey: string, todayKey: string): string {
-  const relative = relativeDayLabel(dateKey, todayKey);
-  return relative ? `${relative}, ${shortDateLabel(dateKey, todayKey)}` : longDateLabel(dateKey, todayKey);
+  return relativeLongDateLabel(dateKey, todayKey);
 }
 
 /**
