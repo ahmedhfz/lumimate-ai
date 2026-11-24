@@ -430,6 +430,8 @@ export function AssistantScreen() {
     <main
       aria-label="Asistan"
       data-mood="assistant"
+      // ≥1024 pencereye sığar: kabuk sayfa sonuna toast payı eklemez (shell.module.css .page).
+      data-fit-window=""
       className="lm-ambient flex flex-col lg:h-[max(560px,calc(100dvh_-_var(--lm-page-chrome-y)))] lg:gap-d-20 lg:!pb-0"
       // Alt pay: kabuk payının (yuva üstü) üstüne yazma alanının nav'dan fazladan 4 px'i ve 44 px; çok satırda büyür.
       style={{ paddingBottom: 48 + composerExtra }}

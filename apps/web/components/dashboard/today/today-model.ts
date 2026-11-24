@@ -66,7 +66,7 @@ function taskEndMinutes(task: AppTask): number {
 
 /**
  * Görev şu an sürüyor mu: başlangıç ≤ şimdi < bitiş (Europe/Istanbul dakikası). Bitiş saati yoksa ya da başlangıçtan
- * sonra değilse yalnız başlangıç dakikası. Bugün'deki "şimdi" ve Gün Akışı'ndaki "Şu an" aynı kurala bağlıdır.
+ * sonra değilse yalnız başlangıç dakikası. Bugün'deki "Şimdi" ve Gün Akışı'ndaki "Şu an" aynı kurala bağlıdır.
  */
 export function isTaskInProgress(task: AppTask, nowMinutes: number): boolean {
   const start = toMinutes(task.startTime);
@@ -151,7 +151,8 @@ export function breakSlot(nowMinutes: number | null, minutes = 10): { startTime:
 /**
  * Göreve kalan süre (P2 eta): "48 dk sonra", "3 sa 18 dk sonra"; sürüyorsa "Şimdi" (takvim satırındaki "Şimdi" hapıyla
  * aynı yazım); bitiş saati geçtiyse "Süresi geçti" (prototipte saat sabit olduğu için bu durum yoktu). Tek başına
- * hap/etiket olarak durduğu için cümle başı büyük harfle.
+ * hap/etiket olarak durduğu için cümle başı büyük harfle; cümle içinde "şimdi" (DESIGN_SYSTEM.md > Token'lar,
+ * Tipografi ve İkonlar).
  */
 export function etaLabel(task: AppTask, nowMinutes: number): string {
   const start = toMinutes(task.startTime);

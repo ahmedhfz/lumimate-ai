@@ -7,6 +7,7 @@ import type {
   NutritionWeekDay,
   TaskDateKey,
 } from "@lumimate/shared";
+import { withRelativeDay } from "../date/relative-day.ts";
 import { roundTo } from "./calculations.ts";
 import { formatDateKey, formatNumber } from "./labels.ts";
 
@@ -136,6 +137,14 @@ export function nutritionDayLabel(dateKey: string, todayKey: string) {
   if (back === 0) return { title: "Bugün", detail: longDayLabel(dateKey) };
   if (back === 1) return { title: "Dün", detail: longDayLabel(dateKey) };
   return { title: longDayLabel(dateKey), detail: back > 1 ? `${back} gün önce` : "" };
+}
+
+/**
+ * Kilo panelinin gün satırı (`dayTitle` nutritionDayLabel başlığı, `dateKey` ölçümün günü): "Bugün · 30 Ekim Cuma",
+ * "Dün · 29 Ekim Perşembe"; başka gün başlığın kendisi ("28 Ekim Salı"). Plan ve Gün Akışı'yla aynı yazım.
+ */
+export function weightDayLine(dayTitle: string, dateKey: string) {
+  return dayTitle === "Bugün" || dayTitle === "Dün" ? withRelativeDay(dayTitle, longDayLabel(dateKey)) : dayTitle;
 }
 
 /** Başarı metnindeki gün: bugün null, dün "dün", daha eski "28 Ekim'de". */
