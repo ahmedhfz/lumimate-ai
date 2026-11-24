@@ -108,6 +108,17 @@ test("mealEntriesInOrder aynı öğünün kalemlerini kayıt saatine göre dizer
   assert.deepEqual(entries.map((entry) => entry.id), ["c", "x", "n", "a", "g", "b"]);
 });
 
+test("mealEntriesInOrder aynı milisaniyedeki kalemlerde sunucunun ekleme sırasını korur (mikrosaniye farkı)", () => {
+  // add_meal_entries tek çağrıdaki kalemlere mikrosaniye arayla artan created_at yazar; JS Date milisaniyeye yuvarlar.
+  // get_nutrition_day zaten ekleme sırasıyla döndüğü için eşit saatte geliş sırası korunmalı.
+  const entries = [
+    { id: "pilav", meal: "lunch", created_at: "2026-11-24T09:30:00.123401+00:00" },
+    { id: "cacik", meal: "lunch", created_at: "2026-11-24T09:30:00.123452+00:00" },
+    { id: "ayran", meal: "lunch", created_at: "2026-11-24T09:30:00.123498+00:00" },
+  ];
+  assert.deepEqual(mealEntriesInOrder(entries, "lunch").map((entry) => entry.id), ["pilav", "cacik", "ayran"]);
+});
+
 test("weightDayLine kilo panelinin gün satırını Plan ve Gün Akışı'yla aynı yazar", () => {
   const NBSP = " ";
   assert.equal(weightDayLine("Bugün", "2026-10-30"), `Bugün${NBSP}· 30${NBSP}Ekim Cuma`);

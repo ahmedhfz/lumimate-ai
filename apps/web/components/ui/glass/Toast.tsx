@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -86,6 +87,13 @@ type ToastProviderProps = {
 /** Görünen toast'ın alttan kapladığı yükseklik (alttan uzaklık + toast); kabuk sayfa sonuna pay ekler (shell.module.css). */
 const RESERVE_VAR = "--lm-toast-reserve";
 
+/** ≥1024: toast'ın alttan uzaklığı (globals.css `.lm-toast-wrap`, varsayılan 24 px); örtülmeyecek alan varsa yazılır. */
+const LIFT_VAR = "--lm-toast-lift";
+const DESKTOP_QUERY = "(min-width: 1024px)";
+/** ≥1024 toast'ın pencere kenarlarına uzaklığı (sağ ve alt) ve kaçındığı alanla arasındaki boşluk. */
+const DESKTOP_EDGE = 24;
+const AVOID_GAP = 8;
+
 // Genel toast (tek bileşen): mobilde alt nav'ın üstünde ortalı (panel açıkken ekranın tepesinde),
 // ≥1024 sağ altta; 5 sn (düğmeli 10 sn, kısa onay 3 sn); isteğe bağlı "Geri al" ya da "Tekrar dene".
 // Üzerine gelince/odaklanınca süre durur.
@@ -96,6 +104,7 @@ export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProvid
   const [portalReady, setPortalReady] = useState(false);
   const [paused, setPaused] = useState(false);
   const toastRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const sequenceRef = useRef(0);
   const onCloseRef = useRef<(() => void) | null>(null);
   // Klavyeyle toast'a gelinen öğe: "Geri al"/kapat sonrası odak kapanan toast'ta kalmaz, oraya döner.
@@ -162,6 +171,46 @@ export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProvid
     };
   }, [visible, mobileBottomOffset]);
 
+  // ≥1024 toast sağ alttadır. Sayfa örtülmemesi gereken bir alanı `data-toast-avoid` ile işaretleyebilir (Asistan'ın
+  // yazma alanı: gönder düğmesi sağ altta, toast'ın yerinde). Toast varsayılan yerinde o alana binecekse alanın 8 px
+  // üstüne çıkar (`--lm-toast-lift`); altında yer varsa yerinde kalır. Pencere yüksekliğinden, yoğunluktan ve yazma
+  // alanının satır sayısından bağımsızdır: ölçülür. Yer çizimden önce hesaplanır (açılırken zıplamaz); toast görünürken
+  // pencere, toast ya da alan boyu değişirse yeniden hesaplanır. Kapanırken son yer korunur: çıkış animasyonu yerinde
+  // biter, sonraki toast yeniden hesaplar. <1024'te kullanılmaz (Asistan'da toast CSS ile yazma alanının üstündedir).
+  useLayoutEffect(() => {
+    if (!visible) return;
+    const node = toastRef.current;
+    const wrap = wrapRef.current;
+    if (!node || !wrap) return;
+    const avoid = document.querySelector<HTMLElement>("[data-toast-avoid]");
+    const place = () => {
+      const zone = avoid?.isConnected && window.matchMedia(DESKTOP_QUERY).matches ? avoid.getBoundingClientRect() : null;
+      // Toast'ın varsayılan yeri (sağ alt) ile alan, aradaki boşluk dahil kesişiyor mu.
+      const bottom = window.innerHeight - DESKTOP_EDGE;
+      const right = window.innerWidth - DESKTOP_EDGE;
+      const top = bottom - node.offsetHeight;
+      const left = right - node.offsetWidth;
+      const covers =
+        zone !== null &&
+        zone.height > 0 &&
+        zone.left < right &&
+        zone.right > left &&
+        zone.top - AVOID_GAP < bottom &&
+        zone.bottom + AVOID_GAP > top;
+      if (zone && covers) wrap.style.setProperty(LIFT_VAR, `${Math.round(window.innerHeight - zone.top + AVOID_GAP)}px`);
+      else wrap.style.removeProperty(LIFT_VAR);
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(node);
+    if (avoid) observer.observe(avoid);
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [visible, toast]);
+
   // Toast'ın düğmesiyle çıkılırken odak gelinen öğeye döner (hâlâ sayfadaysa); kapanan toast'ta ya da body'de kalmaz.
   const leaveToast = () => {
     const target = returnFocusRef.current;
@@ -178,6 +227,7 @@ export function ToastProvider({ children, mobileBottomOffset = 98 }: ToastProvid
       {portalReady
         ? createPortal(
             <div
+              ref={wrapRef}
               className="lm-root lm-toast-wrap"
               style={{ ["--lm-toast-bottom" as string]: `${mobileBottomOffset}px` }}
             >

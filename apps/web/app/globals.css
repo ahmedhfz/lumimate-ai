@@ -1316,12 +1316,14 @@ main[tabindex="-1"]:focus {
       margin: 0;
     }
 
+    /* Alttan 24 px; sayfanın örtülmeyecek alanı (`data-toast-avoid`, Asistan'ın yazma alanı) varsayılan yere denk
+       gelirse Toast.tsx alanın üstüne kaldırır (--lm-toast-lift). */
     .lm-toast-wrap,
     html[data-sheet-open] .lm-toast-wrap {
       left: auto;
       right: 24px;
       top: auto;
-      bottom: 24px;
+      bottom: var(--lm-toast-lift, 24px);
       max-width: calc(100% - 48px);
       margin: 0;
       justify-content: flex-end;

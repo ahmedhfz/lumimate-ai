@@ -621,11 +621,13 @@ export function AssistantScreen() {
             ) : null}
           </div>
 
-          {/* Web: günlük hak ve yazma alanı kartın alt şeridinde (P3). */}
+          {/* Web: günlük hak ve yazma alanı kartın alt şeridinde (P3). Yazma alanı toast'ın kaçındığı alandır: sağ alttaki
+              toast gönder düğmesine denk gelirse alanın üstüne kalkar (Toast.tsx `data-toast-avoid`). Onboarding katmanı
+              açıkken alan örtülüdür; toast katmanın düzenindeki yerinde (alttan 24 px) kalır. */}
           <div className="relative hidden flex-none flex-col gap-[12px] border-t border-[var(--track)] px-[18px] pb-[18px] pt-[14px] lg:flex">
             {isDesktop ? <UsageNote usage={chat.usage} id={usageId} className="self-end" /> : null}
             {isDesktop && !canWrite ? <OnlineRequiredNote id={offlineNoteId} className="self-end" /> : null}
-            {isDesktop ? composer : null}
+            {isDesktop ? <div data-toast-avoid={onboardingActive ? undefined : ""}>{composer}</div> : null}
           </div>
         </section>
       </div>

@@ -254,14 +254,8 @@
   }
 }
 
-/* ≥1024 toast sağ alttadır (24 px). Kısa pencerede (≲837 px) sohbet kartı pencerenin dibine uzanır ve toast yazma
-   alanının gönder düğmesini örterdi: toast yazma alanının üstüne çıkar (yazma alanı üstü = pencere − 104 px). Daha
-   uzun pencerede kart 700 px'te durur ve toast varsayılan yerinde yazma alanının altında kalır. */
-@media (min-width: 1024px) and (max-height: 837px) {
-  :global(html:not([data-sheet-open])):has(form.composer) :global(.lm-toast-wrap) {
-    bottom: 112px;
-  }
-}
+/* ≥1024 toast sağ alttadır (24 px); yazma alanına (gönder düğmesi sağ altta) denk gelirse alanın üstüne kalkar. Alan
+   ölçülür (AssistantScreen `data-toast-avoid`, Toast.tsx): pencere yüksekliğinden ve alanın satır sayısından bağımsız. */
 
 /* ---------- Karşılama (boş sohbet): cam kürenin içinde Lumi ---------- */
 /* Mobilde sayfa akışında, başlığın altında; ≥1024'te sohbet kartının ortasında (kalan alanı doldurur). */

@@ -85,14 +85,17 @@ export function FlowNodeButton({
 export const flowLabelClass =
   "lm-press absolute box-border rounded-[12px] text-lm-ink transition-colors duration-200 hover:bg-[var(--tint)]";
 
-/** Vurgulu (mavi) görevin adı: görev sürüyorsa "Şu an", henüz başlamadıysa "Sıradaki" (Bugün ile aynı; pickFocusTask). */
+/**
+ * Vurgulu (mavi) görevin adı: görev sürüyorsa "Şimdi", henüz başlamadıysa "Sıradaki" (Bugün ile aynı görev:
+ * pickFocusTask). "Şimdi" Bugün'deki kalan süre etiketi ve takvim hapıyla aynı kelimedir; lejantta "Sonra" ile çifttir.
+ */
 export function flowCurrentWord(live: boolean): string {
-  return live ? "Şu an" : "Sıradaki";
+  return live ? "Şimdi" : "Sıradaki";
 }
 
 /**
- * Etiket: "Hedef · Sosyal", "Şu an · İş" / "Sıradaki · İş" ya da kategori. live: görev şu an sürüyor
- * (isTaskInProgress). compact (dar alan): "Hedef" / "Şu an" / "Sıradaki" yalnız, kategori düşer ki etiket kırpılmasın
+ * Etiket: "Hedef · Sosyal", "Şimdi · İş" / "Sıradaki · İş" ya da kategori. live: görev şu an sürüyor
+ * (isTaskInProgress). compact (dar alan): "Hedef" / "Şimdi" / "Sıradaki" yalnız, kategori düşer ki etiket kırpılmasın
  * (tam etiket düğmenin aria-label'ında).
  */
 export function flowCardLabel(task: AppTask, state: FlowState, isGoal: boolean, live: boolean, compact = false): string {
@@ -102,7 +105,7 @@ export function flowCardLabel(task: AppTask, state: FlowState, isGoal: boolean, 
 }
 
 /**
- * Etiket rengi (sınıf): yalnız vurgulu (Şu an / Sıradaki) ve Hedef renkli; tamamlanan ve sonraki görevler sakin.
+ * Etiket rengi (sınıf): yalnız vurgulu (Şimdi / Sıradaki) ve Hedef renkli; tamamlanan ve sonraki görevler sakin.
  * Etiketler sayfa zemininde (aurora) durduğu için renkli olanlar bir adım koyu mürekkep alır (today.module.css).
  */
 export const flowLabelTone: Record<FlowState, string> = {
@@ -114,7 +117,7 @@ export const flowLabelTone: Record<FlowState, string> = {
 
 /**
  * Lejant (haritanın altında, zeminde): düğümlerin küçük karşılıkları. Mavi, haritadaki vurgulu görevin etiketiyle aynı
- * adı alır ("Şu an" ya da "Sıradaki"); diğer açık görevler Bugün'deki gibi "Sonra".
+ * adı alır ("Şimdi" ya da "Sıradaki"); diğer açık görevler Bugün'deki gibi "Sonra".
  */
 export function FlowLegend({ className, currentLive }: { className?: string; currentLive: boolean }) {
   const items: { label: string; state: FlowState }[] = [

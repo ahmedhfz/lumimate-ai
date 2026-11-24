@@ -38,7 +38,7 @@ import { useDashboardTaskRange, useDashboardTasks } from "@/lib/use-dashboard-da
 // içinden sıvı akan cam bir tüp (tamamlanan kısım dolu, kalanı boş cam), düğümler cam küreler; zeminde serbest durur
 // (kart yok, etiketler düz yazı). Kart yalnız görev listesi içindir. Düğüm tamamlar/geri alır, etiket görev detayını
 // açar. Mavi vurgu Bugün'deki "Sıradaki" ile aynı görevdir (pickFocusTask: şu an süren, yoksa en yakın gelecek görev);
-// yalnız sürerken "Şu an" diye etiketlenir. Tarihin yanındaki ‹ › ve dokunmatikte yatay kaydırma günü değiştirir; ay
+// yalnız sürerken "Şimdi" diye etiketlenir. Tarihin yanındaki ‹ › ve dokunmatikte yatay kaydırma günü değiştirir; ay
 // ızgarası yüklüdür, dışına çıkınca veri katmanı yeni ayı yükler (Plan ile aynı yol).
 // "‹ Bugün" geri kontrolü 1024 altında kabuğun üst barında, üstünde sayfa başlığında.
 
@@ -92,7 +92,7 @@ export default function DayFlowPage() {
   const focus = useMemo(() => pickFocusTask(dayTasks, dayNow), [dayTasks, dayNow]);
   const focusId = focus?.id ?? null;
   const wave = useMemo(() => waveWindow(dayTasks, focusId), [dayTasks, focusId]);
-  // Lejantta mavinin adı: vurgulu görev şu an sürüyorsa "Şu an", değilse "Sıradaki".
+  // Lejantta mavinin adı: vurgulu görev şu an sürüyorsa "Şimdi", değilse "Sıradaki".
   const currentLive = Boolean(focus && liveNow !== null && isTaskInProgress(focus, liveNow));
 
   const shiftDay = useCallback((direction: 1 | -1) => {

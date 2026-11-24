@@ -66,7 +66,7 @@ function taskEndMinutes(task: AppTask): number {
 
 /**
  * Görev şu an sürüyor mu: başlangıç ≤ şimdi < bitiş (Europe/Istanbul dakikası). Bitiş saati yoksa ya da başlangıçtan
- * sonra değilse yalnız başlangıç dakikası. Bugün'deki "Şimdi" ve Gün Akışı'ndaki "Şu an" aynı kurala bağlıdır.
+ * sonra değilse yalnız başlangıç dakikası. Bugün'deki ve Gün Akışı'ndaki "Şimdi" bu kurala bağlıdır.
  */
 export function isTaskInProgress(task: AppTask, nowMinutes: number): boolean {
   const start = toMinutes(task.startTime);
@@ -184,7 +184,7 @@ export type FlowState = "done" | "current" | "upcoming" | "target";
 /**
  * P2/P3 stateOf: tamamlanan → done; son görev (en az 2 görev varken) → target (Hedef);
  * odak görevi (pickFocusTask; Bugün'deki "Sıradaki" kartıyla aynı görev) → current (mavi vurgu); diğerleri → upcoming.
- * Kartın etiketi "Şu an" yalnız görev sürerken (isTaskInProgress), değilse "Sıradaki".
+ * Kartın etiketi "Şimdi" yalnız görev sürerken (isTaskInProgress), değilse "Sıradaki".
  */
 export function flowStates(tasks: AppTask[], focusId: string | null): FlowState[] {
   const count = tasks.length;
