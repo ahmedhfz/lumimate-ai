@@ -108,7 +108,7 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
   - Gün gezinmesi (`NutritionDayNav`, `use-nutrition-day.ts`): komşu günler önceden okunur (önceki gün; ileri tarih değilse sonraki gün), seçilince hemen gelir. Okunmamış gün yüklenirken önceki günün kartları soluk ve etkisiz kalır. Dokunmatikte başlıkta yatay kaydırma günü değiştirir.
   - `KcalSummaryCard`: kalan kalori halkası (dokununca hedefler paneli) ve üç makro. Açılışta 0'dan dolar; sonraki değişikliklerde (kalem düzenleme, gün değişimi) kısa bir geçişle güncellenir, sayılar sıçramaz.
   - `MealList`: dört öğün satırı. Boş satırdaki "+" o öğüne ekleme panelini açar. Satırdaki öğün saati o gün girilen ilk kaydın saatidir; geçmiş güne sonradan girilen kayıtta saat gösterilmez.
-    - Sıra sabittir: kahvaltı, öğle, akşam, ara öğün (`MEAL_DISPLAY_ORDER`); saat sırayı değiştirmez. Bir öğünün kalemleri kayıt saatine göre dizilir (`mealEntriesInOrder`). Öğün detayı ve öğün seçimleri aynı sırayı kullanır.
+    - Sıra sabittir: kahvaltı, öğle, akşam, ara öğün (`MEAL_DISPLAY_ORDER`); saat sırayı değiştirmez. Bir öğünün kalemleri kayıt saatine göre dizilir (`mealEntriesInOrder`); aynı anda eklenen kalemler girildiği sırada kalır (`add_meal_entries` artan zaman yazar, aynı milisaniyede sunucunun sırası korunur). Öğün detayı ve öğün seçimleri aynı sırayı kullanır.
   - Öğün detayı (`MealDetailSheet`, dolu satırdan): kalemler, kalem düzenle, sil + geri al, "Bu öğüne ekle".
     - Kalem düzenleme sade açılır: gram, canlı makrolar ve öğün. Satırdaki miktar, kalori ve öğün toplamı kaydedilecek değeri gösterir.
     - "Tüm alanlar" ad, miktar, birim, kalori ve makroları açar; gramı olmayan kalemde açık başlar.
@@ -186,7 +186,7 @@ Amaç: Türk ev yemeğini kolay ve daha doğru kaydetmek. Fotoğraf ve yazı tah
 
 ## Veri modeli
 
-Kaynak: `supabase/migrations/20261020120000_add_nutrition.sql` ve `20261116110000_add_home_recipes_and_saved_meals.sql`, testler: `supabase/tests/nutrition.test.sql` ve `home_recipes.test.sql`, tipler ve hedef hesabı: `packages/shared/src/nutrition.ts`.
+Kaynak: `supabase/migrations/20261020120000_add_nutrition.sql`, `20261116110000_add_home_recipes_and_saved_meals.sql` ve `20261124100000_meal_entries_insert_order.sql` (ekleme sırası), testler: `supabase/tests/nutrition.test.sql`, `home_recipes.test.sql` ve `meal_entry_order.test.sql`, tipler ve hedef hesabı: `packages/shared/src/nutrition.ts`.
 
 Bütün tablolar `profiles` üzerinden kullanıcı silinince cascade ile silinir. RLS açıktır; authenticated yalnız kendi satırlarını select eder, insert/update/delete yetkisi yoktur, anon'a hiçbir şey açık değildir. Yazmalar `app_private` security definer RPC'leri ve aynı adlı public security invoker wrapper'larıyla yapılır. Tarihler İstanbul yerel günüdür; yazmalarda gelecek tarih en fazla yarın olabilir.
 
@@ -205,7 +205,7 @@ RPC'ler (imzalar ve dönüş tipleri `packages/shared/src/database.types.ts` iç
 | RPC | Not |
 | --- | --- |
 | `upsert_nutrition_profile` | RPC hesaplama yapmaz, gelen değerleri yazar. Hedefleri client `calculateNutritionTargets` ile hesaplar (kilo: `latest_weight`); `targets_overridden` true ise client profil değişince hedefleri yeniden hesaplamaz. İlk kurulumda kilo `upsert_weight_log` ile ayrı çağrıda yazılır |
-| `add_meal_entries(p_eaten_on, p_items, p_raw_input)` | Onay kartı: 1–30 kalemlik jsonb dizisi tek transaction'da yazılır, bir kalem geçersizse hiçbiri yazılmaz; yazılan satırları döner ("Geri al" bunları siler). Kalemde isteğe bağlı `fat_level` (2026-11-16) |
+| `add_meal_entries(p_eaten_on, p_items, p_raw_input)` | Onay kartı: 1–30 kalemlik jsonb dizisi tek transaction'da yazılır, bir kalem geçersizse hiçbiri yazılmaz; yazılan satırları döner ("Geri al" bunları siler). Kalemde isteğe bağlı `fat_level` (2026-11-16). Kalemler dizideki sırayla yazılır ve her biri açıkça artan bir zaman alır (2026-11-24, `20261124100000`): `created_at = updated_at = greatest(clock_timestamp(), önceki kalem + 1 µs)`; `get_nutrition_day` bir öğünün kalemlerini böylece girildiği sırayla döner. Eskiden hepsi işlemin `now()`'ını alıyor, eşit zamanda rastgele id sırasına düşüyordu; o eski kayıtların sırası düzeltilmez. `updated_at` yeni kalemde `created_at`'e eşit kalır (asistanın öğün "Geri al"ı buna bakar) |
 | `update_meal_entry`, `delete_meal_entry` | Yalnız sahibinin kalemi |
 | `upsert_food`, `delete_food` | id yoksa aynı barkodlu, barkod da yoksa aynı adlı kalem güncellenir; kütüphanede kopya oluşmaz. Güncelleme tam değiştirmedir: null gönderilen barkod/porsiyon/alias temizlenir. 2026-11-16'dan beri `upsert_food` tarif yazmaz (`source = 'recipe'` reddedilir, id ile tarif hedeflenemez) ve ad eşleşmesinde tarifleri atlar; `delete_food` tarifi de siler (malzemeleri cascade) |
 | `save_recipe(p_recipe_id, p_name, p_servings, p_unit, p_total_grams, p_ingredients)` | Tarifi yazar (id null ise yeni, değilse oturum sahibinin tarifi; kimlik aynı kalır, malzemeler bütünüyle değişir). Porsiyon değerini malzemelerin toplamından hesaplar (istemcinin toplamı kullanılmaz). Birim yalnız porsiyonla gelir; porsiyon yoksa ağırlık zorunludur. Kütüphanede olmayan malzeme bağı sessizce düşer. Aynı adlı başka tarif `23505` |

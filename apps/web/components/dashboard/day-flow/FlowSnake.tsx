@@ -32,7 +32,7 @@ type FlowSnakeProps = {
   /** Odak görevi (pickFocusTask); mavi vurgu. */
   focusId: string | null;
   ready: boolean;
-  /** Europe/Istanbul dakikası (useIstanbulNowMinutes); vurgulu görevin "Şu an" / "Sıradaki" etiketi buna göre. */
+  /** Europe/Istanbul dakikası (useIstanbulNowMinutes); vurgulu görevin "Şimdi" / "Sıradaki" etiketi buna göre. */
   nowMinutes: number | null;
   onOpenTask: (task: AppTask) => void;
   onToggleTask: (task: AppTask) => void;
@@ -71,7 +71,7 @@ export function FlowSnake({ tasks, focusId, ready, nowMinutes, onOpenTask, onTog
   const W = width ?? 0;
   const labelW = Math.max(0, W - NODE_SLOT);
   // Etiketin yazı alanı (düğmenin yatay iç boşluğu 2 × 8 px). Dar alanda (320 px ekran) önce bitiş saati, sonra Hedef /
-  // Şu an etiketinden kategori düşer ki alt satır kırpılmasın. Tam aralık ve etiket aria-label'da, ayrıntılar görev
+  // Şimdi / Sıradaki etiketinden kategori düşer ki alt satır kırpılmasın. Tam aralık ve etiket aria-label'da, ayrıntılar görev
   // detayında kalır.
   const textW = labelW - 16;
   const compactLabel = textW < 190;

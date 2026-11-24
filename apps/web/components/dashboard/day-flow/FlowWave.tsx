@@ -77,7 +77,7 @@ type FlowWaveProps = {
   /** Odak görevi (pickFocusTask); mavi vurgu. */
   focusId: string | null;
   ready: boolean;
-  /** Europe/Istanbul dakikası (useIstanbulNowMinutes); vurgulu görevin "Şu an" / "Sıradaki" etiketi buna göre. */
+  /** Europe/Istanbul dakikası (useIstanbulNowMinutes); vurgulu görevin "Şimdi" / "Sıradaki" etiketi buna göre. */
   nowMinutes: number | null;
   onOpenTask: (task: AppTask) => void;
   onToggleTask: (task: AppTask) => void;

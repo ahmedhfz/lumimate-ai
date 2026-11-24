@@ -267,7 +267,7 @@ for (const { width, theme } of CELLS) {
           rows.filter((row) => row.contrast < 4.5).map((row) => `${row.contrast} | ${row.fontSize}px | ${row.color} on ${row.bg} | ${row.text}`);
         log.kontrastUst = fmt(top);
         log.kontrastSon = fmt(bottom);
-        log.kontrastHedef = [...top, ...bottom].filter((row) => /Hedef|Şu an/.test(row.text)).map((row) => `${row.contrast} | ${row.color} | ${row.text}`);
+        log.kontrastHedef = [...top, ...bottom].filter((row) => /Hedef|Şimdi/.test(row.text)).map((row) => `${row.contrast} | ${row.color} | ${row.text}`);
       });
     }
     await step("dun", async () => {
