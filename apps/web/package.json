@@ -16,7 +16,15 @@
     "test:live": "playwright test --config tests/live/playwright.config.ts",
     "session:login": "node tests/live/login.ts",
     "session:refresh": "node tests/live/refresh.ts",
-    "session:smoke": "playwright test --config tests/live/playwright.config.ts smoke.spec.ts"
+    "session:smoke": "playwright test --config tests/live/playwright.config.ts smoke.spec.ts",
+    "session:login:test": "node tests/live/login.ts --account test",
+    "session:refresh:test": "node tests/live/refresh.ts --account test",
+    "session:smoke:test": "playwright test --config tests/live/playwright.test-account.config.ts smoke-write.spec.ts",
+    "test:live:test-account": "playwright test --config tests/live/playwright.test-account.config.ts",
+    "test-account:seed": "node tests/live/test-account/seed.ts",
+    "test-account:reset": "node tests/live/test-account/reset.ts",
+    "device:smoke": "node tests/device/smoke.ts",
+    "device:pwa": "node tests/device/pwa.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",

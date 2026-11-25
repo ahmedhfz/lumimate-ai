@@ -2517,6 +2517,7 @@ export type Database = {
         }[]
       }
       get_weekly_review: { Args: { p_week_start: string }; Returns: Json }
+      is_agent_test_account: { Args: never; Returns: boolean }
       list_google_calendar_accounts: {
         Args: never
         Returns: {

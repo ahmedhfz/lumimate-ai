@@ -238,6 +238,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - Web TypeScript `strict: true` çalışır; root ve TypeScript workspace'leri açık `typecheck` script'i sunar.
 - PR CI production credential gerektirmez ve gerçek LLM/hosted data write çalıştırmaz. Authenticated/LLM smoke ayrı manual/scheduled release workflow'unda çalışır; credential eksikliği skip değil açık failure'dır.
 - E2E Turbo cache kapalıdır; release kanıtı cache replay'e dayanmaz.
+- 2026-11-25: Ajanların canlıda gerçek yazmalı denemesi yalnız ayrı bir ajan test hesabıyla yapılır (mevcut E2E hesabı değil; kullanıcı atılabilir bir Gmail ile bir kez kendisi giriş yapar, ajan şifre kullanmaz). Gerçek kullanıcının oturumuyla canlı denetim yazmasız kalır (yazma kalkanı). Test modu yalnız ayrı Playwright yapılandırmasıyla ve dört katmanlı kimlik kapısından (test klasörü, ilk girişte sabitlenen hesap, gerçek hesap olmaması, sunucuda admin SQL ile eklenen `app_private.agent_test_accounts` işareti) geçince açılır; her yazmada istek kimliği ayrıca denetlenir. Model uçları test modunda varsayılan kapalıdır (para harcar). Ayrıntı: `AI_QA_PLAYWRIGHT.md` > Ajan Test Hesabı.
 - CSP preview ve development deploylarında report-only doğrulanır. Production deployunda enforce edilir; Supabase, Sentry ve gerekli asset origin'leri explicit allowlist'tedir.
 - Mevcut web app `apps/web` altında kalır.
 - Mobile app Expo React Native olarak `apps/mobile` altında bootstrap edilir.

@@ -10,6 +10,10 @@
 // Oturum, günlük kullandığın tarayıcıdan kopyalanmaz: bu giriş ayrı bir oturum ailesi açar, telefondaki/tarayıcıdaki
 // oturumlarla token paylaşmaz. Profilde kalan uygulama çerezleri hem başta hem sonda silinir (eski token yeniden
 // kullanılıp aileyi iptal ettirmesin).
+//
+// Test hesabı: `npm run session:login:test` (`--account test`; `LIVE_ACCOUNT=test` de olur). Ayrı klasör ve ayrı Chrome
+// profili (`~/.lumimate-oturum-test/`). İlk girişte hesap sabitlenir (`test-account.json`); sonraki girişlerde sabitle
+// uyuşmayan hesap kaydedilmez. Gerçek hesabın kayıtlı oturumuyla aynı hesap hiçbir zaman sabitlenmez/kaydedilmez.
 
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
@@ -18,8 +22,11 @@ import { parseArgs } from "node:util";
 import { chromium, type BrowserContext } from "@playwright/test";
 import {
   describeRecord,
+  EXIT_CODES,
   LIVE_APP_ORIGIN,
+  liveAccount,
   LiveSessionError,
+  pinTestAccountForLogin,
   recordFromCookies,
   saveSessionRecord,
   sessionPaths,
@@ -33,12 +40,22 @@ const { values } = parseArgs({
     origin: { type: "string", default: LIVE_APP_ORIGIN },
     /** Tarayıcı penceresi açmadan başlatılabilirliği sınar (headless, about:blank). */
     check: { type: "boolean", default: false },
+    /** "real" (varsayılan, `LIVE_ACCOUNT`) ya da "test" (ajan test hesabı). */
+    account: { type: "string" },
   },
 });
 
 const origin = new URL(values.origin).origin;
 const timeoutMs = Math.max(1, Number(values["timeout-minutes"]) || 15) * 60_000;
-const paths = sessionPaths();
+let account: ReturnType<typeof liveAccount> = "real";
+let paths: ReturnType<typeof sessionPaths>;
+try {
+  account = liveAccount(values.account ?? process.env.LIVE_ACCOUNT);
+  paths = sessionPaths(account);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(4);
+}
 const appHost = new URL(origin).hostname;
 const appCookieDomain = new RegExp(`(^|\\.)${appHost.replace(/\./g, "\\.")}$`);
 
@@ -66,9 +83,12 @@ async function readRecord(context: BrowserContext) {
 }
 
 async function save(record: SessionRecord) {
-  await saveSessionRecord(record);
-  console.log(`Giriş kaydedildi. ${describeRecord(record, false)}`);
-  console.log("Sonraki adım: npm run session:smoke");
+  // Test hesabı: kimlik kapısı kayıttan ÖNCE (gerçek hesap değil; sabitle aynı ya da ilk girişte sabitlenir).
+  const pinned = account === "test" ? pinTestAccountForLogin(record) : false;
+  await saveSessionRecord(record, account);
+  if (pinned) console.log(`Test hesabı sabitlendi (${paths.pin}); bundan sonra yalnız bu hesapla giriş kaydedilir.`);
+  console.log(`Giriş kaydedildi. ${describeRecord(record, false, account)}`);
+  console.log(`Sonraki adım: ${account === "test" ? "npm run session:smoke:test" : "npm run session:smoke"}`);
 }
 
 /** Varsayılan yol: Playwright'ın sürdüğü gerçek Chrome; giriş çerezle algılanır, pencere kendiliğinden kapanır. */
@@ -188,7 +208,7 @@ try {
 } catch (error) {
   if (error instanceof LiveSessionError) {
     console.error(error.message);
-    process.exitCode = error.kind === "config" ? 4 : 2;
+    process.exitCode = error.kind === "config" || error.kind === "identity" ? EXIT_CODES[error.kind] : 2;
   } else if (error instanceof Error && /distribution 'chrome' is not found|Executable doesn't exist/i.test(error.message)) {
     console.error("Playwright sistemde Google Chrome bulamadı. Chrome'u kur ya da `npx playwright install chrome` çalıştır.");
     process.exitCode = 4;

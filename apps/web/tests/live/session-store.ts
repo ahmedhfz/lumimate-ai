@@ -7,8 +7,15 @@
 // alındıktan sonra dosya yeniden okunur ve dönen yeni token'lar hemen dosyaya geri yazılır.
 //
 // İçerik (token, çerez) hiçbir zaman loglanmaz; hata ve durum mesajları yalnız süre ve dosya yolu taşır.
+//
+// İki hesap vardır (`LiveAccount`): "real" gerçek kullanıcının oturumu (yazma kalkanıyla, yazmasız denetim) ve "test"
+// yalnız ajanlara ait test hesabı (`~/.lumimate-oturum-test/`, `LIVE_TEST_SESSION_DIR` ile değişir). Seçim fonksiyon
+// parametresiyle ya da `LIVE_ACCOUNT=real|test` ile yapılır; verilmezse "real" (eski davranışın aynısı). Test
+// klasöründe ayrıca `test-account.json` (ilk girişte sabitlenen hesap: `{userId,email,pinnedAt}`) durur; test
+// oturumu yalnız bu sabitle eşleşiyor ve gerçek hesabın oturumu değilse kullanılır (`assertLocalTestIdentity`).
+// Test modunda yazmaya izin veren tam doğrulama (sunucudaki işaret dahil) `test-account/identity.ts`'tedir.
 
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { BrowserContextOptions } from "@playwright/test";
@@ -21,6 +28,21 @@ export type StateCookie = StorageStateObject["cookies"][number];
 export const LIVE_APP_ORIGIN = "https://app.lumimateai.com";
 export const LOGIN_COMMAND = "npm run session:login";
 export const REFRESH_COMMAND = "npm run session:refresh";
+
+export type LiveAccount = "real" | "test";
+
+const ACCOUNT_COMMANDS: Record<LiveAccount, { login: string; refresh: string }> = {
+  real: { login: LOGIN_COMMAND, refresh: REFRESH_COMMAND },
+  test: { login: "npm run session:login:test", refresh: "npm run session:refresh:test" },
+};
+
+export function loginCommand(account: LiveAccount) {
+  return ACCOUNT_COMMANDS[account].login;
+}
+
+export function refreshCommand(account: LiveAccount) {
+  return ACCOUNT_COMMANDS[account].refresh;
+}
 
 /** Context çerezlerindeki refresh token. Supabase'de böyle bir token yoktur: yenileme denemesi zararsızca reddedilir. */
 export const DISABLED_REFRESH_TOKEN = "lumimate-live-audit-refresh-disabled";
@@ -63,7 +85,11 @@ export type SessionRecord = {
   refreshedAt: string | null;
 };
 
-export type LiveSessionErrorKind = "missing" | "dead" | "transient" | "config";
+/**
+ * "identity": test hesabı kimlik denetimi geçmedi (sabit yok/uyuşmuyor, gerçek hesabın oturumu, sunucu işareti yok).
+ * Yeniden denemek düzeltmez; kimlik bilgisi hiçbir zaman mesaja yazılmaz.
+ */
+export type LiveSessionErrorKind = "missing" | "dead" | "transient" | "config" | "identity";
 
 export class LiveSessionError extends Error {
   kind: LiveSessionErrorKind;
@@ -75,10 +101,47 @@ export class LiveSessionError extends Error {
   }
 }
 
-export function sessionPaths() {
-  const dir = process.env.LIVE_SESSION_DIR ? resolve(process.env.LIVE_SESSION_DIR) : join(homedir(), ".lumimate-oturum");
+/** CLI çıkış kodları (refresh/login/seed/reset aynı tabloyu kullanır). */
+export const EXIT_CODES: Record<LiveSessionErrorKind, number> = { missing: 2, dead: 2, transient: 3, config: 4, identity: 5 };
+
+/** `LIVE_ACCOUNT` (boş: "real"). Tanınmayan değer ayar hatasıdır; sessizce gerçek hesaba düşülmez. */
+export function liveAccount(value = process.env.LIVE_ACCOUNT): LiveAccount {
+  if (!value) return "real";
+  if (value === "real" || value === "test") return value;
+  throw new LiveSessionError('LIVE_ACCOUNT "real" ya da "test" olmalı.', "config");
+}
+
+function realSessionDir() {
+  return process.env.LIVE_SESSION_DIR ? resolve(process.env.LIVE_SESSION_DIR) : join(homedir(), ".lumimate-oturum");
+}
+
+function testSessionDir() {
+  return process.env.LIVE_TEST_SESSION_DIR ? resolve(process.env.LIVE_TEST_SESSION_DIR) : join(homedir(), ".lumimate-oturum-test");
+}
+
+/** Karşılaştırma için kanonik yol: varsa gerçek yol (sembolik bağlar çözülür), Windows'ta büyük-küçük harf yok sayılır. */
+export function canonicalPath(path: string) {
+  let full = resolve(path);
+  try {
+    full = realpathSync.native(full);
+  } catch {
+    // Henüz yok: çözülmüş yol yeterli.
+  }
+  return process.platform === "win32" ? full.toLowerCase() : full;
+}
+
+export function sessionPaths(account: LiveAccount = liveAccount()) {
+  const dir = account === "test" ? testSessionDir() : realSessionDir();
+
+  if (account === "test" && canonicalPath(dir) === canonicalPath(realSessionDir())) {
+    throw new LiveSessionError(
+      "Test hesabının klasörü gerçek hesabın klasörüyle aynı olamaz (LIVE_TEST_SESSION_DIR / LIVE_SESSION_DIR).",
+      "config",
+    );
+  }
 
   return {
+    account,
     dir,
     /** Yalnız giriş komutunun kullandığı Chrome profili (Google hesabı burada hatırlanır). */
     profile: join(dir, "chrome-profile"),
@@ -87,6 +150,8 @@ export function sessionPaths() {
     /** Türetilmiş Playwright storageState dosyaları (refresh token'sız); `RESPONSIVE_AUTH_STATE` gibi yerlere verilir. */
     liveState: join(dir, "storage-state.live.json"),
     localState: join(dir, "storage-state.local.json"),
+    /** Yalnız test hesabı: ilk girişte sabitlenen hesap. */
+    pin: join(dir, "test-account.json"),
   };
 }
 
@@ -104,9 +169,10 @@ export function remainingMs(record: SessionRecord, now = Date.now()) {
 }
 
 /** Durum satırı: süre ve dosya; token, e-posta ya da kullanıcı kimliği içermez. */
-export function describeRecord(record: SessionRecord, refreshed: boolean) {
+export function describeRecord(record: SessionRecord, refreshed: boolean, account: LiveAccount = liveAccount()) {
   const minutes = Math.floor(remainingMs(record) / 60_000);
-  return `${refreshed ? "Oturum yenilendi" : "Oturum geçerli"}: access token ${minutes} dk daha geçerli (${sessionPaths().session}).`;
+  const subject = account === "test" ? "Test hesabı oturumu" : "Oturum";
+  return `${subject} ${refreshed ? "yenilendi" : "geçerli"}: access token ${minutes} dk daha geçerli (${sessionPaths(account).session}).`;
 }
 
 // --- Çerez <-> oturum ---------------------------------------------------------------------------------------------
@@ -170,7 +236,8 @@ export function sessionCookies(
   return createChunks(storageKey, encoded).map(({ name, value }) => ({ ...attributes, name, value, expires }));
 }
 
-function decodeJwtPayload(token: string): Record<string, unknown> {
+/** JWT'nin gövdesi (imza doğrulanmaz; yalnız `sub`/`iss` karşılaştırması için). Okunamazsa boş nesne. */
+export function decodeJwtPayload(token: string): Record<string, unknown> {
   try {
     const payload = token.split(".")[1] ?? "";
     return JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<string, unknown>;
@@ -302,18 +369,34 @@ function isRecord(value: unknown): value is SessionRecord {
   );
 }
 
-export function readSessionRecord(): SessionRecord {
-  const { session: file } = sessionPaths();
+/**
+ * Kaydın kaynağı: hangi hesabın hangi dosyasından okundu (ya da yenilemeyle üretildi). Diskte tutulmaz; yalnız bu
+ * süreçte, bu modülün ürettiği nesneler için bilinir. Test modu yalnız test klasöründen gelen kayıtla açılır.
+ */
+const recordSources = new WeakMap<SessionRecord, { account: LiveAccount; file: string }>();
+
+export function recordSource(record: SessionRecord) {
+  return recordSources.get(record);
+}
+
+function remember(record: SessionRecord, account: LiveAccount) {
+  recordSources.set(record, { account, file: sessionPaths(account).session });
+  return record;
+}
+
+export function readSessionRecord(account: LiveAccount = liveAccount()): SessionRecord {
+  const { session: file } = sessionPaths(account);
+  const login = loginCommand(account);
 
   for (let attempt = 0; ; attempt += 1) {
     if (!existsSync(file)) {
-      throw new LiveSessionError(`Kayıtlı oturum yok (${file}). Yeniden giriş gerekli: ${LOGIN_COMMAND}`, "missing");
+      throw new LiveSessionError(`Kayıtlı oturum yok (${file}). Yeniden giriş gerekli: ${login}`, "missing");
     }
 
     try {
       const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-      if (isRecord(parsed)) return parsed;
-      throw new LiveSessionError(`Oturum dosyası tanınmadı (${file}). Yeniden giriş gerekli: ${LOGIN_COMMAND}`, "missing");
+      if (isRecord(parsed)) return remember(parsed, account);
+      throw new LiveSessionError(`Oturum dosyası tanınmadı (${file}). Yeniden giriş gerekli: ${login}`, "missing");
     } catch (error) {
       if (error instanceof LiveSessionError) throw error;
       // Başka süreç tam o an yerine taşıyor olabilir: kısa bekleyip bir kez daha dene.
@@ -321,13 +404,13 @@ export function readSessionRecord(): SessionRecord {
         sleepSync(100);
         continue;
       }
-      throw new LiveSessionError(`Oturum dosyası okunamadı (${file}). Yeniden giriş gerekli: ${LOGIN_COMMAND}`, "missing");
+      throw new LiveSessionError(`Oturum dosyası okunamadı (${file}). Yeniden giriş gerekli: ${login}`, "missing");
     }
   }
 }
 
-async function withSessionLock<T>(run: () => Promise<T>): Promise<T> {
-  const { lock } = sessionPaths();
+async function withSessionLock<T>(account: LiveAccount, run: () => Promise<T>): Promise<T> {
+  const { lock } = sessionPaths(account);
   const deadline = Date.now() + LOCK_WAIT_MS;
   mkdirSync(dirname(lock), { recursive: true });
 
@@ -369,17 +452,17 @@ async function withSessionLock<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-function writeDerivedStates(record: SessionRecord) {
-  const paths = sessionPaths();
+function writeDerivedStates(record: SessionRecord, account: LiveAccount) {
+  const paths = sessionPaths(account);
   writeJsonAtomic(paths.liveState, buildStorageState(record, new URL(record.appOrigin)));
   writeJsonAtomic(paths.localState, buildStorageState(record, new URL("http://localhost")));
 }
 
 /** Giriş komutunun kaydı: ana dosya + türetilmiş storageState dosyaları (kilit altında). */
-export async function saveSessionRecord(record: SessionRecord) {
-  await withSessionLock(async () => {
-    writeJsonAtomic(sessionPaths().session, record);
-    writeDerivedStates(record);
+export async function saveSessionRecord(record: SessionRecord, account: LiveAccount = liveAccount()) {
+  await withSessionLock(account, async () => {
+    writeJsonAtomic(sessionPaths(account).session, record);
+    writeDerivedStates(record, account);
   });
 }
 
@@ -404,7 +487,7 @@ export function readEnvValue(name: string, files = [join(repoRoot(), ".env.local
   return undefined;
 }
 
-function assertEnvMatchesSession(record: SessionRecord, files?: string[]) {
+export function assertEnvMatchesSession(record: SessionRecord, files?: string[]) {
   const envUrl = readEnvValue("NEXT_PUBLIC_SUPABASE_URL", files);
   if (envUrl && new URL(envUrl).host !== new URL(record.supabaseUrl).host) {
     throw new LiveSessionError(
@@ -414,7 +497,7 @@ function assertEnvMatchesSession(record: SessionRecord, files?: string[]) {
   }
 }
 
-async function requestRefresh(record: SessionRecord): Promise<SupabaseSession> {
+async function requestRefresh(record: SessionRecord, account: LiveAccount): Promise<SupabaseSession> {
   const apiKey = readEnvValue("NEXT_PUBLIC_SUPABASE_ANON_KEY");
   if (!apiKey) {
     throw new LiveSessionError("NEXT_PUBLIC_SUPABASE_ANON_KEY bulunamadı (kök ya da apps/web .env.local).", "config");
@@ -431,7 +514,7 @@ async function requestRefresh(record: SessionRecord): Promise<SupabaseSession> {
     });
   } catch {
     // İstek sunucuya ulaşmadıysa token kullanılmamıştır; kayıt geçerli kalır.
-    throw new LiveSessionError(`Supabase Auth'a ulaşılamadı (ağ/zaman aşımı). Biraz sonra tekrar dene: ${REFRESH_COMMAND}`, "transient");
+    throw new LiveSessionError(`Supabase Auth'a ulaşılamadı (ağ/zaman aşımı). Biraz sonra tekrar dene: ${refreshCommand(account)}`, "transient");
   }
 
   const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
@@ -450,13 +533,13 @@ async function requestRefresh(record: SessionRecord): Promise<SupabaseSession> {
   const code = [body?.error_code, body?.code, body?.error].find((value) => typeof value === "string") ?? `HTTP ${response.status}`;
 
   if (response.status === 429 || response.status >= 500) {
-    throw new LiveSessionError(`Supabase Auth geçici hata verdi (${code}). Biraz sonra tekrar dene: ${REFRESH_COMMAND}`, "transient");
+    throw new LiveSessionError(`Supabase Auth geçici hata verdi (${code}). Biraz sonra tekrar dene: ${refreshCommand(account)}`, "transient");
   }
   if (response.status === 401 && /api key/i.test(String(body?.message ?? body?.msg ?? ""))) {
     throw new LiveSessionError("Supabase API anahtarı reddedildi (NEXT_PUBLIC_SUPABASE_ANON_KEY).", "config");
   }
 
-  throw new LiveSessionError(`Oturum artık geçerli değil (${code}). Yeniden giriş gerekli: ${LOGIN_COMMAND}`, "dead");
+  throw new LiveSessionError(`Oturum artık geçerli değil (${code}). Yeniden giriş gerekli: ${loginCommand(account)}`, "dead");
 }
 
 export type EnsureFreshOptions = {
@@ -466,37 +549,48 @@ export type EnsureFreshOptions = {
   force?: boolean;
   /** Türetilmiş storageState dosyalarını da yaz (CLI ve global setup). */
   writeDerived?: boolean;
+  /** Hangi hesabın oturumu; verilmezse `LIVE_ACCOUNT` (boşsa "real"). */
+  account?: LiveAccount;
 };
 
 /**
  * Kayıtlı oturumu geçerli kılar. Gerekirse kilit altında TEK yenileme yapar ve dönen token'ları hemen geri yazar.
  * Kilidi bekleyen süreçler kilidi alınca dosyayı yeniden okur; başkası yenilediyse kendileri yenilemez.
+ *
+ * Test hesabında yenilemeden ÖNCE yerel kimlik denetimi yapılır (`assertLocalTestIdentity`): test klasörüne yanlışlıkla
+ * gerçek hesabın oturumu konmuşsa onun refresh token'ı burada hiç kullanılmaz (aksi halde gerçek oturum ailesi
+ * döndürülür ve gerçek oturum ölürdü).
  */
 export async function ensureFreshSession(options: EnsureFreshOptions = {}) {
+  const account = options.account ?? liveAccount();
   const minRemaining = options.minRemainingMs ?? RUN_MIN_REMAINING_MS;
   const fresh = (record: SessionRecord) => !options.force && remainingMs(record) >= minRemaining;
-  const current = readSessionRecord();
+  const guard = (record: SessionRecord) => {
+    if (account === "test") assertLocalTestIdentity(record);
+    return record;
+  };
+  const current = guard(readSessionRecord(account));
 
   if (fresh(current) && !options.writeDerived) return { record: current, refreshed: false };
 
-  return withSessionLock(async () => {
-    const latest = readSessionRecord();
+  return withSessionLock(account, async () => {
+    const latest = guard(readSessionRecord(account));
 
     if (fresh(latest)) {
-      if (options.writeDerived) writeDerivedStates(latest);
+      if (options.writeDerived) writeDerivedStates(latest, account);
       return { record: latest, refreshed: false };
     }
 
-    const session = await requestRefresh(latest);
-    const next: SessionRecord = { ...latest, session, refreshedAt: new Date().toISOString() };
+    const session = await requestRefresh(latest, account);
+    const next: SessionRecord = remember({ ...latest, session, refreshedAt: new Date().toISOString() }, account);
     // Yeni refresh token önce kalıcı olur; eskisi artık kullanılmaz.
-    writeJsonAtomic(sessionPaths().session, next);
-    writeDerivedStates(next);
+    writeJsonAtomic(sessionPaths(account).session, next);
+    writeDerivedStates(next, account);
     return { record: next, refreshed: true };
   });
 }
 
-function contextMinRemainingMs() {
+export function contextMinRemainingMs() {
   const minutes = Number(process.env.LIVE_SESSION_MIN_MINUTES);
   return Number.isFinite(minutes) && minutes > 0 ? minutes * 60_000 : CONTEXT_MIN_REMAINING_MS;
 }
@@ -505,13 +599,164 @@ function contextMinRemainingMs() {
  * Bir test context'i için taze storageState (hedef: `baseURL`, yoksa `LIVE_BASE_URL`/canlı). Yerel hedefte uygulamanın
  * aynı Supabase projesine bağlı olduğu `apps/web/.env.local`'den doğrulanır (farklıysa çerez adı tutmaz).
  */
-export async function contextStorageState(baseURL?: string): Promise<StorageStateObject> {
+export async function contextStorageState(baseURL?: string, account: LiveAccount = liveAccount()): Promise<StorageStateObject> {
   const target = new URL(baseURL || liveBaseURL());
-  const { record } = await ensureFreshSession({ minRemainingMs: contextMinRemainingMs() });
+  const { record } = await ensureFreshSession({ minRemainingMs: contextMinRemainingMs(), account });
 
   if (isLocalOrigin(target)) {
     assertEnvMatchesSession(record, [join(repoRoot(), "apps/web/.env.local"), join(repoRoot(), ".env.local")]);
   }
 
   return buildStorageState(record, target);
+}
+
+// --- Test hesabı: sabit ve yerel kimlik denetimi -----------------------------------------------------------------
+//
+// Kimlikler yalnız karşılaştırılır; hiçbir mesaja, loga ya da çıktıya yazılmaz.
+
+export type TestAccountPin = { userId: string; email: string | null; pinnedAt: string };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isPin(value: unknown): value is TestAccountPin {
+  if (!value || typeof value !== "object") return false;
+  const pin = value as Partial<TestAccountPin>;
+  return (
+    typeof pin.userId === "string" &&
+    UUID_RE.test(pin.userId) &&
+    (pin.email === null || typeof pin.email === "string") &&
+    typeof pin.pinnedAt === "string"
+  );
+}
+
+/** Sabitlenmiş test hesabı. Yoksa ya da bozuksa hata (kapalı başarısızlık). */
+export function readTestAccountPin(): TestAccountPin {
+  const { pin: file } = sessionPaths("test");
+
+  if (!existsSync(file)) {
+    throw new LiveSessionError(
+      `Test hesabı sabitlenmemiş (${file} yok). Önce test hesabıyla giriş yap: ${loginCommand("test")}`,
+      "identity",
+    );
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (isPin(parsed)) return parsed;
+  } catch {
+    // Aşağıdaki hata.
+  }
+
+  throw new LiveSessionError(`Test hesabı sabit dosyası tanınmadı (${file}); dosyayı elle düzeltme, kullanıcıya sor.`, "identity");
+}
+
+/** Yalnız ilk girişte (sabit yokken) yazılır; var olan sabit hiçbir komutla değiştirilmez. */
+export function writeTestAccountPin(pin: TestAccountPin) {
+  const { pin: file } = sessionPaths("test");
+  if (existsSync(file)) throw new LiveSessionError(`Test hesabı zaten sabitlenmiş (${file}).`, "identity");
+  writeJsonAtomic(file, pin);
+}
+
+/**
+ * Oturumun kimliği: `user.id` ile access token'ın `sub`'ı aynı olmalı (biri değiştirilmiş kayıt kullanılmaz).
+ * Okunamazsa `null`.
+ */
+export function sessionUserId(record: Pick<SessionRecord, "session">): string | null {
+  const userId = record.session.user?.id;
+  const sub = decodeJwtPayload(record.session.access_token).sub;
+  if (typeof userId !== "string" || !UUID_RE.test(userId) || sub !== userId) return null;
+  return userId;
+}
+
+/**
+ * Gerçek hesabın kayıtlı oturumundaki kimlik (`~/.lumimate-oturum/session.json`, `LIVE_SESSION_DIR`). Dosya yoksa
+ * `null` (karşılaştırılacak bir şey yok). Dosya var ama okunamıyorsa hata: emin olunamayan durumda devam edilmez.
+ * Gerçek dosyaya yalnız okunarak bakılır; yenilenmez, yazılmaz, kaynağı işaretlenmez.
+ */
+export function realAccountIdentities(): Set<string> | null {
+  const { session: file } = sessionPaths("real");
+  if (!existsSync(file)) return null;
+
+  // Gerçek hesabın yenilemesi dosyayı tam o an yerine taşıyor olabilir: kısa aralıkla birkaç deneme.
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      const parsed = JSON.parse(readFileSync(file, "utf8")) as Partial<SessionRecord> | null;
+      const session = parsed?.session as Partial<SupabaseSession> | undefined;
+      const ids = new Set<string>();
+      if (typeof session?.user?.id === "string") ids.add(session.user.id);
+      if (typeof session?.access_token === "string") {
+        const sub = decodeJwtPayload(session.access_token).sub;
+        if (typeof sub === "string") ids.add(sub);
+      }
+      if (ids.size > 0) return ids;
+    } catch {
+      // Yeniden dene; sonunda aşağıdaki hata.
+    }
+    if (attempt < 3) sleepSync(100);
+  }
+
+  throw new LiveSessionError(
+    `Gerçek hesabın oturum dosyası okunamadı (${file}); test hesabının gerçek hesap olmadığı doğrulanamıyor.`,
+    "identity",
+  );
+}
+
+/**
+ * Yerel kimlik denetimi (ağ yok): (b) oturumun kimliği sabitle aynı, (c) sabit gerçek hesabın kimliği değil.
+ * Geçmezse `identity` hatası; mesaj kimlik içermez.
+ */
+export function assertLocalTestIdentity(record: Pick<SessionRecord, "session">): TestAccountPin {
+  const pin = readTestAccountPin();
+  const userId = sessionUserId(record);
+
+  if (!userId) {
+    throw new LiveSessionError("Test oturumunun kimliği okunamadı (user.id ile token sub'ı tutmuyor).", "identity");
+  }
+  if (userId !== pin.userId) {
+    throw new LiveSessionError(
+      `Test oturumu sabitlenen test hesabına ait değil. Doğru hesapla yeniden giriş: ${loginCommand("test")}`,
+      "identity",
+    );
+  }
+
+  const real = realAccountIdentities();
+  if (real?.has(pin.userId)) {
+    throw new LiveSessionError(
+      "Sabitlenen test hesabı gerçek hesabın kendisi. Test modu açılmaz; test klasörünü kullanıcıya sormadan değiştirme.",
+      "identity",
+    );
+  }
+
+  return pin;
+}
+
+/**
+ * Test hesabı girişinin kimlik kapısı (oturum kaydından ÖNCE çağrılır): giriş gerçek hesabın oturumu değil; sabit
+ * varsa onunla aynı hesap, yoksa bu hesap sabitlenir (dönüş `true`). Kimlik ve e-posta yalnız repo dışındaki sabit
+ * dosyasına yazılır, ekrana basılmaz.
+ */
+export function pinTestAccountForLogin(record: Pick<SessionRecord, "session">): boolean {
+  const userId = sessionUserId(record);
+  if (!userId) throw new LiveSessionError("Girişin kimliği okunamadı; kaydedilmedi.", "identity");
+
+  if (realAccountIdentities()?.has(userId)) {
+    throw new LiveSessionError(
+      "Bu giriş gerçek hesabın kendisi; test hesabı olarak kaydedilmedi. Açılan pencerede ajan test hesabıyla (atılabilir Gmail) giriş yap.",
+      "identity",
+    );
+  }
+
+  if (existsSync(sessionPaths("test").pin)) {
+    if (readTestAccountPin().userId !== userId) {
+      throw new LiveSessionError(
+        `Bu hesap sabitlenen test hesabı değil; kaydedilmedi. Sabitlenen test hesabıyla yeniden giriş yap: ${loginCommand("test")}`,
+        "identity",
+      );
+    }
+    return false;
+  }
+
+  const email = record.session.user.email;
+  writeTestAccountPin({ userId, email: typeof email === "string" ? email : null, pinnedAt: new Date().toISOString() });
+  return true;
 }
