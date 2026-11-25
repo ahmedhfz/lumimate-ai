@@ -1,6 +1,7 @@
 // Canlı oturumla UI denetimi: `npm run test:live` (hepsi) ya da `npm run session:smoke`.
 // Hedef `LIVE_BASE_URL` (varsayılan https://app.lumimateai.com; yerel için http://localhost:3001, dev sunucusu
 // gerekirse başlatılır). Global setup oturumu tek süreçte yeniler; spec'ler `./fixtures.ts`'ten `test` alır.
+// Ajan test hesabıyla gerçek yazmalı testler bu yapılandırmayla koşmaz: playwright.test-account.config.ts.
 //
 // Ortam değişkenleri:
 // - LIVE_ACTION_TIMEOUT_MS (15 sn) / LIVE_NAVIGATION_TIMEOUT_MS (30 sn): bulunamayan seçici ya da asılan gezinme testi
@@ -49,6 +50,8 @@ function traceMode(): TraceMode {
 export default defineConfig({
   testDir: ".",
   testMatch: "**/*.spec.ts",
+  // Ajan test hesabının (gerçek yazma) spec'leri yalnız kendi yapılandırmasıyla koşar: playwright.test-account.config.ts.
+  testIgnore: "test-account/**",
   globalSetup: "./global-setup.ts",
   outputDir: join(root, "test-results", "live", "artifacts"),
   timeout: 120_000,

@@ -172,13 +172,101 @@ npm.cmd run test:live                 # apps/web/tests/live/**/*.spec.ts (global
   aynı Supabase projesine bağlı olmalı). Responsive matris: `RESPONSIVE_E2E=1 RESPONSIVE_LIVE_SESSION=1` (hedef
   `E2E_BASE_URL`). Başka araçlar için refresh token'sız storageState: `~/.lumimate-oturum/storage-state.live.json`
   ve `storage-state.local.json` (yenileme adımı günceller).
+- `LIVE_ACCOUNT=test` (varsayılan `real`) aynı yazmasız denetimi ajan test hesabının oturumuyla koşar (aşağıda).
+  Gerçek yazma için ayrı yapılandırma gerekir; bu değişken onu açmaz.
+
+## Ajan Test Hesabı (canlıda gerçek yazma)
+
+Kod: `apps/web/tests/live/test-account/`, yapılandırma `apps/web/tests/live/playwright.test-account.config.ts`.
+Öğün ekleme, geri alma, Google Takvim/Görevler gibi akışların canlıda GERÇEKTEN denenmesi için yalnız ajanlara ait
+bir test hesabı. Gerçek kullanıcıların verisine yazma olmaması işin ölçütüdür; her katman şüphede kapalı başarısız
+olur. Gerçek hesabın akışı (yukarıdaki bölüm) değişmedi.
+
+Kullanıcının bir kez yapacağı adımlar (ajan şifre kullanmaz, hesap açmaz):
+
+1. Atılabilir bir Gmail hesabı aç (gerçek kişisel hesap DEĞİL).
+2. `npm.cmd run session:login:test`: açılan Chrome penceresinde (kendi profili `~/.lumimate-oturum-test/chrome-profile`)
+   bu Gmail'le giriş yap. İlk giriş hesabı sabitler (`~/.lumimate-oturum-test/test-account.json`); sonraki girişlerde
+   başka hesap kaydedilmez, gerçek hesabın kayıtlı oturumuyla aynı hesap hiç sabitlenmez. Google reddederse
+   `npm.cmd run session:login:test -- --plain`.
+3. Hosted SQL (Supabase SQL Editor, yalnız admin): migration `20261125100000_add_agent_test_accounts` uygulandıktan
+   sonra test hesabını işaretle. Kimlik ya da e-posta repoya yazılmaz; yer tutucuyu SQL Editor'da doldur:
+   `insert into app_private.agent_test_accounts (user_id, note) select id, 'ajan test hesabı' from auth.users where email = '<TEST_GMAIL>';`
+   Kontrol: `select count(*) from app_private.agent_test_accounts;` tam 1 olmalı. Gerçek kullanıcıların e-postası buraya
+   asla yazılmaz.
+4. `npm.cmd run test-account:seed` ve `npm.cmd run session:smoke:test`.
+
+```powershell
+npm.cmd run session:login:test          # test hesabıyla giriş (ilk girişte sabitler)
+npm.cmd run session:refresh:test        # test oturumunu yeniler (önce yerel kimlik denetimi)
+npm.cmd run test-account:seed           # örnek veri (tekrar koşmak çoğaltmaz)
+npm.cmd run test-account:reset          # yalnız örnek veriyi kaldırır; önce bakmak için: -- --dry-run
+npm.cmd run session:smoke:test          # duman: Bugün'de görev ekle → gör → sil (gerçek yazma)
+npm.cmd run test:live:test-account      # tests/live/test-account/**/*.spec.ts
+```
+
+Güvenlik katmanları (hepsi geçmeden yazma yok):
+
+- Ayrı oturum: `~/.lumimate-oturum-test/` (`LIVE_TEST_SESSION_DIR`), ayrı Chrome profili, `session.json`, kilit ve
+  storageState dosyaları. Klasör gerçek hesabınkiyle aynıysa ayar hatası.
+- Kimlik kapısı (`test-account/identity.ts` > `assertTestAccount`): (a) kayıt test klasöründen okundu, (b) oturumun
+  `user.id`'si ve token `sub`'ı sabitlenen hesap, (c) sabit gerçek hesabın kayıtlı oturumundaki kimlik değil (gerçek
+  oturum dosyası okunamıyorsa da durur), (d) test oturumunun token'ıyla `public.is_agent_test_account()` tam `true`
+  (fonksiyon yoksa, `false`, ağ hatası: durur). (b) ve (c) her yenilemeden ÖNCE de çalışır: test klasörüne yanlışlıkla
+  gerçek hesabın oturumu konursa onun refresh token'ı kullanılmaz. Global setup ve her worker kapıdan geçer; geçemeyen
+  koşu hiç başlamaz.
+- Test modu yalnız bu yapılandırmayla açılır: spec'ler `testAccountTest`'i `../fixtures.ts`'ten alır; fixture başka
+  yapılandırmayla hata verir, yazma kalkanının `test-writes` modu `assertTestAccount`'un o süreçte ürettiği kanıt
+  olmadan kurulmaz. Ortam değişkeni tek başına açamaz. Gerçek hesabın `test:live` yapılandırması `test-account/**`'ı
+  koşmaz.
+- İstek başına kimlik denetimi: geçen her yazmada Supabase isteklerinin `Authorization: Bearer` JWT `sub`'ı, uygulama
+  isteklerinin `sb-*-auth-token` çerezindeki `user.id` ve token `sub`'ı sabitle karşılaştırılır. Uyuşmazsa ya da
+  okunamazsa istek kesilir (abort), loglanır ve test düşer. Yalnız test oturumunun Supabase projesine yazma geçer.
+- Örnek veri araçları (`seed`, `reset`, duman testinin temizliği) anon anahtar + test oturumunun token'ıyla yalnız
+  mevcut RPC'leri çağırır (RLS/RPC sahiplik sınırları aynen, service-role yok); istemcinin her isteği hedef köken,
+  auth ucu ve Bearer `sub` için ayrıca denetlenir.
+
+Test modunda da ASLA geçmeyenler (sahte cevapla yutulur): token yenileme/parola ile giriş (`/auth/v1/token`), çıkış,
+gövdesinde `email`/`password`/`phone` olan `PUT /auth/v1/user` ve diğer auth yazmaları, edge function'lar, Sentry,
+Vercel analitiği, `/api/product-events` ve `track_product_event`, sayfa POST'ları, test oturumunun Supabase projesi
+dışındaki her köken; spec açıkça `test.use({ testAccountOptions: { allowAi: true } })` demedikçe model uçları
+(`/api/ai/**`, `/api/nutrition/**`; para harcar) ve `allowCalendarDisconnect: true` demedikçe Google Takvim bağlantısını
+koparan `DELETE /api/integrations/google-calendar` (403 döner). Bu modda `allowRpcs`/`allowAppPaths` yok sayılır.
+Ajanlar ayrıca: test klasörünü, sabit dosyasını ya da `LIVE_TEST_SESSION_DIR`'i elle değiştirmez; gerçek hesabın
+oturumunu test klasörüne kopyalamaz; admin SQL'i kendisi çalıştırmaz.
+
+- Log: `test-results/live/test-writes-<koşu>.jsonl` (`TEST_WRITES_LOG` ile değişir): geçen, yutulan ve kesilen
+  yazmalar; gövde ve sorgu dizgisi yazılmaz. Teste `test-writes.json` eki olarak da düşer.
+- Varsayılan tek worker (aynı hesapta paralel yazma yok); `LIVE_WORKERS` ile değişir. Hedef, zaman aşımları ve trace
+  ayarları gerçek hesabın yapılandırmasından gelir (`LIVE_BASE_URL` dahil).
+- Örnek veri (bugüne göre): −6…+7 günde saatli, tamamlanmış, gecikmiş görevler (farklı kategori/öncelik), günlük ve
+  haftalık tekrarlayan görev, beslenme profili (yoksa), son 3 günün öğünleri ve suyu, 3 kilo kaydı, bir tarif
+  ("Örnek mercimek çorbası"), bir kayıtlı öğün ("Örnek kahvaltı tabağı"), İstanbul hava konumu (yoksa), kısa bellek
+  belgesi (boşsa) ve tamamlanmış onboarding. Tekrar koşmak çoğaltmaz; görevlerin tarihleri bugüne göre yeniden ayarlanır.
+  Ajanın değiştirdiği kayıtların (profil, başka konum, dolu bellek, o günün başka kilosu) üstüne yazılmaz.
+- `reset` yalnız seed kayıtlarını kaldırır (deterministik kimlik, sabit ad/işaret ya da tarihe bağlı değerle tanınır):
+  görevler arşivlenir (uygulamadaki "Sil"), tekrar kuralları durdurulup örnekleri arşivlenir, beslenme kayıtları silinir,
+  seed bellek metni boşaltılır. Geri alınmayanlar: beslenme profili, onboarding (ve onun yazdığı ürün olayı), görev
+  etiketleri.
 
 ## Garanti Etmez
 
 - AI cevabını deterministik yapmaz.
 - Tüm UI responsive kaliteyi doğrulamaz.
 - Görev eklemesi, geri alma ve silme kartı dışındaki task mutation'larını, beslenme araçlarını ve habit/goal'ü test etmez.
-- Google Takvim akışını test etmez (gerçek Google hesabı gerekir; elle doğrulanır).
+- Google Takvim akışını test etmez (gerçek Google hesabı gerekir; elle doğrulanır). Ajan test hesabıyla denenebilir ama
+  hazır spec'i yok.
 - Sentry event gönderimini doğrulamaz.
 - Future RAG/vector davranışını doğrulamaz.
 - Test kullanıcısının tüm verisini temizlemez.
+
+## Android Emülatöründe PWA (ajanlar için)
+
+Bu makinede yalnız LumiMate'e ait `lumimate-pwa` AVD'si vardır: Android 15 google_apis, Chrome 124, 393 CSS px genişlik, yazılım klavyesi açık. Başka bir AVD'ye (ör. `solar8-api35`) dokunulmaz; hiçbir şey indirilmez.
+
+- İlk kurulum: `npm run avd -- create`, `npm run avd -- start`, `npm run avd -- prep-chrome`.
+- Sonraki her sefer: `npm run avd -- start`, ardından `npm run device:smoke` ya da `npm run device:pwa`, en sonda `npm run avd -- stop`. Her açılış soğuk boot'tur (yaklaşık 1–2 dk).
+- Yardımcılar `apps/web/tests/device/android.ts` içindedir. Chrome'a CDP ile bağlanılır. Klavyeyi açmak için `tapOnDevice` gerekir (CDP dokunuşu klavyeyi açmaz). Klavye açıkken gerçek görünüm için cihaz görüntüsü ya da `visualViewportScreenshot` kullanılır.
+- Giriş gereken ekranlar için `addSessionCookies` yalnız ajan test hesabının çerezleriyle kullanılır; gerçek hesabın oturumu emülatöre taşınmaz.
+- Telefondan bilinen farklar: Play Store olmadığı için PWA, WebAPK yerine Chrome rozetli kısayol olarak kurulur (standalone açılır, ama simge ve açılış ekranı telefondakinden farklı olabilir). Chrome 124 edge-to-edge değildir; safe-area alt boşlukları için emülatör sonucu telefonu kanıtlamaz.
+- Görüntüler `.claude/arastirma/emulator/` altına yazılır (repoya girmez).

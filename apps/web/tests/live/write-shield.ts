@@ -12,12 +12,26 @@
 // `get_`/`list_` RPC'leri gövdesinde yazma içermiyor; önek dışındaki tek okuma RPC'si
 // `calendar_feed_events` (yalnız sunucu, /api/v1/calendar). Yazma RPC'leri: add_*, create_*, delete_*, save_*, set_*,
 // upsert_*, ensure_recurring_tasks (Plan/Bugün açılışında tekrar eden görev örneklerini üretir), track_product_event vb.
+//
+// İki mod (`ShieldRules.mode`):
+// - "shield" (varsayılan): yukarıdaki davranış; bütün yazmalar sahte cevapla yutulur. Gerçek hesabın modu budur ve
+//   değişmedi.
+// - "test-writes": YALNIZ ajan test hesabı için (`test-account/identity.ts` > `assertTestAccount`'tan geçmiş kanıt
+//   olmadan kurulamaz). Test hesabının Supabase RPC/tablo/storage yazmaları ve uygulamanın `/api/**` yazmaları gerçekten
+//   geçer; her geçen yazmada istek kimliği sabitlenen test hesabıyla karşılaştırılır (Supabase: `Authorization: Bearer`
+//   JWT `sub`; uygulama: `sb-*-auth-token` çerezindeki `user.id` ve access token `sub`'ı). Kimlik uyuşmazsa ya da
+//   okunamazsa istek KESİLİR (abort), loglanır ve test düşer. Test modunda da kapalı kalanlar: token yenileme/giriş,
+//   çıkış, e-posta/parola/telefon değişikliği ve diğer auth yazmaları, edge function'lar, Sentry/Vercel/ürün analitiği
+//   (`/api/product-events`, `track_product_event`), sayfa POST'ları, Supabase projesi dışındaki kökenler, spec
+//   `allowAi: true` demedikçe model uçları (`/api/ai/**`, `/api/nutrition/**`) ve `allowCalendarDisconnect: true`
+//   demedikçe Google Takvim bağlantısını koparan DELETE. Bu modda `allowRpcs`/`allowAppPaths` yok sayılır.
 
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { BrowserContext, Request, Route } from "@playwright/test";
 import { repoRoot } from "./paths.ts";
+import { isVerifiedTestAccount, type VerifiedTestAccount } from "./test-account/identity.ts";
 
 export const KNOWN_READ_RPCS: ReadonlySet<string> = new Set([
   "calendar_feed_events",
@@ -196,6 +210,16 @@ export function writeShieldLogPath() {
   return join(repoRoot(), "test-results", "live", runId ? `write-shield-${runId}.jsonl` : "write-shield.jsonl");
 }
 
+/**
+ * Test modu logu (geçen, yutulan ve kesilen yazmalar; gövdesiz, sorgu dizgisiz). `TEST_WRITES_LOG` açık yol; yoksa
+ * test-results/live/test-writes-<koşu>.jsonl.
+ */
+export function testWritesLogPath() {
+  if (process.env.TEST_WRITES_LOG) return process.env.TEST_WRITES_LOG;
+  const runId = process.env.LIVE_RUN_ID?.replace(/[^\w.-]/g, "");
+  return join(repoRoot(), "test-results", "live", runId ? `test-writes-${runId}.jsonl` : "test-writes.jsonl");
+}
+
 /** Koşu kimliği: sıralanabilir zaman + süreç + kısa rastgele ek (ör. 20261122-101530-4242-a1b2). */
 export function newLiveRunId(now = new Date()) {
   const stamp = now.toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
@@ -281,37 +305,62 @@ export type ShieldCategory =
   | "app-ai"
   | "app-api"
   | "app-other"
+  /** Test modunda bile kapalı uygulama yazması (ör. Google Takvim bağlantısını koparmak). */
+  | "app-guarded"
   | "telemetry"
-  | "external";
+  | "external"
+  /** Test modu: isteğin kimliği sabitlenen test hesabı değil ya da okunamadı; istek kesilir. */
+  | "identity";
 
 export type ShieldRequest = {
   method: string;
   url: string;
   headers: Record<string, string>;
   postData?: string | null;
+  /**
+   * Test modu, uygulama kökeni: istekte `cookie` başlığı yoksa context'in bu URL için gönderdiği çerezler
+   * (kalkan doldurur). Başlık varsa o esastır.
+   */
+  cookies?: ReadonlyArray<{ name: string; value: string }>;
 };
+
+export type ShieldMode = "shield" | "test-writes";
 
 export type ShieldRules = {
   /** Denetlenen uygulamanın kökeni (canlı ya da http://localhost:3001). */
   appOrigin: string;
-  /** Bilerek geçirilecek yazma RPC'leri (ör. ["ensure_recurring_tasks"]). */
+  /** Bilerek geçirilecek yazma RPC'leri (ör. ["ensure_recurring_tasks"]). Yalnız "shield" modunda. */
   allowRpcs?: readonly string[];
-  /** Uygulamada bilerek geçirilecek yol önekleri (ör. ["/api/product-events"]). */
+  /** Uygulamada bilerek geçirilecek yol önekleri (ör. ["/api/product-events"]). Yalnız "shield" modunda. */
   allowAppPaths?: readonly string[];
   /**
    * Engellenen RPC'lerin sahte sonuçları (varsayılanların üstüne): düz değer ya da `(args) => sonuç`
    * (`RpcResultFactory`; args isteğin JSON gövdesidir).
    */
   rpcResults?: Readonly<Record<string, unknown>>;
+  /** Varsayılan "shield" (bugünkü davranış). "test-writes" yalnız doğrulanmış test hesabıyla kurulur. */
+  mode?: ShieldMode;
+  /** test-writes: geçen her yazmanın taşıması gereken kimlik. Yoksa hiçbir yazma geçmez. */
+  expectedUserId?: string;
+  /** test-writes: Supabase projesinin kökeni. Yalnız bu kökene yazma geçer; yoksa hiçbiri geçmez. */
+  supabaseOrigin?: string;
+  /** test-writes: model uçları (para harcar). Varsayılan kapalı. */
+  allowAi?: boolean;
+  /** test-writes: Google Takvim bağlantısını koparan DELETE. Varsayılan kapalı. */
+  allowCalendarDisconnect?: boolean;
 };
 
+/** test-writes modunda gerçekten geçen yazma. */
+export type PassedWrite = { category: ShieldCategory; rpc?: string; table?: string };
+
 export type ShieldDecision =
-  | { action: "allow"; unknownReadRpc?: string }
-  | { action: "block"; category: ShieldCategory; reason: string; rpc?: string; table?: string };
+  | { action: "allow"; unknownReadRpc?: string; write?: PassedWrite }
+  | { action: "block"; category: ShieldCategory; reason: string; rpc?: string; table?: string }
+  | { action: "abort"; category: "identity"; reason: string; rpc?: string; table?: string };
 
 export type FakeResponse = { status: number; headers: Record<string, string>; body: string };
 
-function rpcIsRead(name: string, rules: ShieldRules) {
+function rpcIsRead(name: string, rules: Pick<ShieldRules, "allowRpcs">) {
   if (rules.allowRpcs?.includes(name)) return { allowed: true, unknown: false };
   if (KNOWN_READ_RPCS.has(name)) return { allowed: true, unknown: false };
   if (/^(get|list)_/.test(name) && !WRITE_NAME_PART.test(name.replace(/^(get|list)_/, ""))) {
@@ -322,6 +371,14 @@ function rpcIsRead(name: string, rules: ShieldRules) {
 
 /** Saf karar: isteğin geçip geçmeyeceği ve neden (birim testi bunu sınar). */
 export function classifyRequest(request: ShieldRequest, rules: ShieldRules): ShieldDecision {
+  const mode = rules.mode ?? "shield";
+  if (mode === "shield") return classifyShield(request, rules);
+  if (mode === "test-writes") return classifyTestWrites(request, rules);
+  throw new Error("Bilinmeyen kalkan modu.");
+}
+
+/** "shield" modu (varsayılan): bütün yazmalar yutulur. */
+function classifyShield(request: ShieldRequest, rules: ShieldRules): ShieldDecision {
   const method = request.method.toUpperCase();
   const url = new URL(request.url);
   const path = url.pathname;
@@ -382,6 +439,186 @@ export function classifyRequest(request: ShieldRequest, rules: ShieldRules): Shi
   }
 
   return { action: "block", category: "external", reason: "başka kökene yazma isteği" };
+}
+
+// --- test-writes modu -------------------------------------------------------------------------------------------
+
+const AUTH_COOKIE_NAME = /^(sb-.+-auth-token)(?:\.(\d+))?$/;
+const CALENDAR_CONNECTION_PATH = "/api/integrations/google-calendar";
+/** PUT /auth/v1/user gövdesinde bu alanlardan biri varsa hesap kimlik bilgisi değişir: test modunda da kapalı. */
+const CREDENTIAL_FIELDS = ["email", "password", "phone"];
+
+function jwtSubject(token: string): string | null {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as Record<string, unknown>;
+    return typeof payload.sub === "string" && payload.sub ? payload.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Supabase isteği: `Authorization: Bearer <JWT>` ve `sub` = beklenen kimlik. Sorun yoksa `null`, varsa neden. */
+function bearerMismatch(request: ShieldRequest, expected: string | undefined): string | null {
+  if (!expected) return "beklenen test hesabı kimliği yok";
+  const match = header(request, "authorization").match(/^Bearer\s+(\S+)$/i);
+  if (!match) return "Authorization başlığı yok ya da Bearer değil";
+  const sub = jwtSubject(match[1]);
+  if (!sub) return "Bearer token JWT değil ya da sub yok (anon anahtar olabilir)";
+  if (sub !== expected) return "Bearer token sabitlenen test hesabına ait değil";
+  return null;
+}
+
+function parseCookieHeader(value: string) {
+  return value
+    .split(/;\s*/)
+    .map((pair) => {
+      const separator = pair.indexOf("=");
+      return separator > 0 ? { name: pair.slice(0, separator).trim(), value: pair.slice(separator + 1).trim() } : null;
+    })
+    .filter((cookie): cookie is { name: string; value: string } => cookie !== null);
+}
+
+/** @supabase/ssr oturum çerezinin (parçalı olabilir, `base64-` önekli) kullanıcı kimliği ve access token `sub`'ı. */
+function cookieSession(raw: string): { userId: unknown; sub: string | null } | null {
+  try {
+    const json = raw.startsWith("base64-") ? Buffer.from(raw.slice("base64-".length), "base64url").toString("utf8") : decodeURIComponent(raw);
+    const session = JSON.parse(json) as { user?: { id?: unknown }; access_token?: unknown } | null;
+    if (!session || typeof session !== "object") return null;
+    return { userId: session.user?.id, sub: typeof session.access_token === "string" ? jwtSubject(session.access_token) : null };
+  } catch {
+    return null;
+  }
+}
+
+/** Uygulama isteği: `sb-*-auth-token` çerezindeki oturum beklenen kimliğe ait olmalı (bütün oturum çerezleri). */
+function cookieMismatch(request: ShieldRequest, expected: string | undefined): string | null {
+  if (!expected) return "beklenen test hesabı kimliği yok";
+  const cookieHeader = header(request, "cookie");
+  const cookies = cookieHeader ? parseCookieHeader(cookieHeader) : (request.cookies ?? []);
+  const values = new Map(cookies.map((cookie) => [cookie.name, cookie.value]));
+  const keys = new Set<string>();
+
+  for (const name of values.keys()) {
+    const match = name.match(AUTH_COOKIE_NAME);
+    if (match) keys.add(match[1]);
+  }
+  if (keys.size === 0) return "oturum çerezi (sb-*-auth-token) yok";
+
+  for (const key of keys) {
+    let raw = values.get(key);
+    if (raw === undefined) {
+      const parts: string[] = [];
+      for (let index = 0; values.has(`${key}.${index}`); index += 1) parts.push(values.get(`${key}.${index}`) ?? "");
+      raw = parts.join("");
+    }
+    const session = raw ? cookieSession(raw) : null;
+    if (!session) return "oturum çerezi okunamadı";
+    if (session.userId !== expected || session.sub !== expected) return "oturum çerezi sabitlenen test hesabına ait değil";
+  }
+
+  return null;
+}
+
+/** Kimlik denetiminden geçen yazma geçer; geçmeyen kesilir. */
+function checked(mismatch: string | null, write: PassedWrite): ShieldDecision {
+  if (mismatch === null) return { action: "allow", write };
+  return {
+    action: "abort",
+    category: "identity",
+    reason: mismatch,
+    ...(write.rpc ? { rpc: write.rpc } : {}),
+    ...(write.table ? { table: write.table } : {}),
+  };
+}
+
+/** "test-writes" modu: test hesabının yazmaları geçer (kimlik denetimiyle), "asla" listesi yine yutulur. */
+function classifyTestWrites(request: ShieldRequest, rules: ShieldRules): ShieldDecision {
+  const method = request.method.toUpperCase();
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const isApp = url.origin === new URL(rules.appOrigin).origin;
+  const supabaseOrigin = rules.supabaseOrigin ? new URL(rules.supabaseOrigin).origin : null;
+  const isSupabase = supabaseOrigin !== null && url.origin === supabaseOrigin;
+  const expected = rules.expectedUserId;
+
+  if (READ_METHODS.has(method)) {
+    if (isApp && WRITING_APP_GETS.has(path)) return checked(cookieMismatch(request, expected), { category: "app-api" });
+    return { action: "allow" };
+  }
+
+  if (isApp) {
+    if (path.startsWith("/_vercel/") || path.startsWith("/monitoring")) {
+      return { action: "block", category: "telemetry", reason: "analitik/izleme gönderimi" };
+    }
+    if (path === "/api/product-events" || path.startsWith("/api/product-events/")) {
+      return { action: "block", category: "telemetry", reason: "ürün analitiği (test modunda da kapalı)" };
+    }
+    if (method === "POST" && READ_ONLY_APP_POSTS.has(path)) return { action: "allow" };
+    const isAi = path.startsWith("/api/ai/") || path.startsWith("/api/nutrition/");
+    if (isAi && !rules.allowAi) {
+      return { action: "block", category: "app-ai", reason: "model çağrısı (para harcar); spec allowAi: true demedikçe kapalı" };
+    }
+    if (
+      method === "DELETE" &&
+      (path === CALENDAR_CONNECTION_PATH || path.startsWith(`${CALENDAR_CONNECTION_PATH}/`)) &&
+      !rules.allowCalendarDisconnect
+    ) {
+      return {
+        action: "block",
+        category: "app-guarded",
+        reason: "Google Takvim bağlantısını koparır; spec allowCalendarDisconnect: true demedikçe kapalı",
+      };
+    }
+    if (path.startsWith("/api/")) return checked(cookieMismatch(request, expected), { category: isAi ? "app-ai" : "app-api" });
+    return { action: "block", category: "app-other", reason: "sayfaya yazma isteği (test modunda yalnız /api/** geçer)" };
+  }
+
+  // Supabase projesi dışındaki kökenler: kalkanın kararı aynen (izin listeleri olmadan); hiçbir yazma geçmez.
+  if (!isSupabase) return classifyShield(request, { appOrigin: rules.appOrigin });
+
+  if (path.includes("/rest/v1/")) {
+    const rpc = path.match(/\/rest\/v1\/rpc\/([^/?]+)/)?.[1];
+
+    if (rpc) {
+      if (rpc === "track_product_event") {
+        return { action: "block", category: "telemetry", reason: "ürün analitiği RPC'si (test modunda da kapalı)", rpc };
+      }
+      const verdict = rpcIsRead(rpc, {});
+      if (verdict.allowed) return verdict.unknown ? { action: "allow", unknownReadRpc: rpc } : { action: "allow" };
+      return checked(bearerMismatch(request, expected), { category: "supabase-rpc", rpc });
+    }
+
+    const table = path.split("/rest/v1/")[1]?.split("/")[0];
+    return checked(bearerMismatch(request, expected), { category: "supabase-table", ...(table ? { table } : {}) });
+  }
+
+  if (path.includes("/auth/v1/")) {
+    if (path.endsWith("/auth/v1/token")) {
+      return { action: "block", category: "supabase-auth-refresh", reason: "token yenileme/giriş context'te yapılmaz" };
+    }
+    if (method === "PUT" && path.endsWith("/auth/v1/user")) {
+      const body = parseJson(request.postData);
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return { action: "block", category: "supabase-auth", reason: "kullanıcı güncelleme gövdesi okunamadı" };
+      }
+      if (CREDENTIAL_FIELDS.some((field) => field in body)) {
+        return { action: "block", category: "supabase-auth", reason: "e-posta/parola/telefon değişikliği (test modunda da kapalı)" };
+      }
+      return checked(bearerMismatch(request, expected), { category: "supabase-auth" });
+    }
+    return { action: "block", category: "supabase-auth", reason: "auth değişikliği (çıkış, giriş, doğrulama vb.)" };
+  }
+
+  if (path.includes("/storage/v1/")) {
+    if (method === "POST" && /\/storage\/v1\/object\/(sign|list)\//.test(path)) return { action: "allow" };
+    return checked(bearerMismatch(request, expected), { category: "supabase-storage" });
+  }
+
+  if (path.includes("/functions/v1/")) {
+    return { action: "block", category: "supabase-functions", reason: "edge function çağrısı" };
+  }
+
+  return { action: "block", category: "external", reason: "Supabase projesinde tanınmayan yazma ucu" };
 }
 
 function parseJson(value: string | null | undefined): unknown {
@@ -473,6 +710,10 @@ export function buildFakeResponse(request: ShieldRequest, decision: Extract<Shie
     case "app-api":
       fake = json(200, { ok: true, liveAuditBlocked: true });
       break;
+    case "app-guarded":
+      // Test modu: sahte başarı ajanı yanıltır (bağlantı koptu sanır); açık hata.
+      fake = json(403, { error: "Test modu: bu işlem varsayılan olarak kapalı.", code: "live_test_blocked" });
+      break;
     case "telemetry":
       fake = json(200, {});
       break;
@@ -511,19 +752,43 @@ export type BlockedWrite = {
   body?: string;
 };
 
-export type WriteShieldOptions = Omit<ShieldRules, "appOrigin"> & {
+/** test-writes modunda geçen ya da kimlik denetiminde kesilen yazma (gövdesiz; adres sorgu dizgisiz). */
+export type ShieldEvent = {
+  at: string;
+  label?: string;
+  decision: "passed" | "aborted";
+  category: ShieldCategory;
+  reason?: string;
+  method: string;
+  /** Köken + yol; sorgu dizgisi (ör. `id=eq.<uuid>`) yazılmaz. */
+  path: string;
+  rpc?: string;
+  table?: string;
+};
+
+export type WriteShieldOptions = Omit<ShieldRules, "appOrigin" | "expectedUserId" | "supabaseOrigin"> & {
   appOrigin: string;
   /** JSONL log dosyası; `false` kapatır. Varsayılan `WRITE_SHIELD_LOG` ya da test-results/live/write-shield.jsonl. */
   logFile?: string | false;
   /** Log satırlarına eklenecek etiket (ör. test başlığı). */
   label?: string;
+  /**
+   * Yalnız "test-writes": `assertTestAccount`'un döndürdüğü kanıt. Beklenen kimlik ve Supabase kökeni buradan alınır;
+   * elle verilemez. Kanıtsız test-writes kurulmaz.
+   */
+  testAccount?: VerifiedTestAccount;
 };
 
 export type WriteShield = {
+  readonly mode: ShieldMode;
   /** Bu context'te yutulan yazmalar. */
   readonly blocked: BlockedWrite[];
   /** Listede olmayan ama `get_`/`list_` önekiyle geçirilen RPC'ler (gözden geçirilmeli). */
   readonly unknownReadRpcs: string[];
+  /** test-writes: gerçekten geçen yazmalar. */
+  readonly passed: ShieldEvent[];
+  /** test-writes: kimlik denetiminde kesilen yazmalar. Boş değilse fixture testi düşürür. */
+  readonly violations: ShieldEvent[];
   dispose(): Promise<void>;
 };
 
@@ -534,17 +799,61 @@ function bodyForLog(request: Request, category: ShieldCategory) {
   return body.length > BODY_LOG_LIMIT ? `${body.slice(0, BODY_LOG_LIMIT)}… (${body.length} karakter)` : body;
 }
 
+function pathOnly(rawUrl: string) {
+  try {
+    const url = new URL(rawUrl);
+    return `${url.origin}${url.pathname}`;
+  } catch {
+    return "[adres okunamadı]";
+  }
+}
+
+/** Kalkanın kuralları: "shield" seçeneklerden aynen; "test-writes" yalnız doğrulanmış test hesabı kanıtıyla. */
+function shieldRules(options: WriteShieldOptions): ShieldRules {
+  const mode = options.mode ?? "shield";
+
+  if (mode === "shield") return { ...options, mode: "shield" };
+
+  if (mode !== "test-writes") throw new Error("Bilinmeyen kalkan modu.");
+  if (!isVerifiedTestAccount(options.testAccount)) {
+    throw new Error("test-writes modu yalnız assertTestAccount'tan geçmiş test hesabıyla kurulur (test-account/identity.ts).");
+  }
+
+  return {
+    appOrigin: options.appOrigin,
+    rpcResults: options.rpcResults,
+    mode: "test-writes",
+    expectedUserId: options.testAccount.userId,
+    supabaseOrigin: new URL(options.testAccount.supabaseUrl).origin,
+    allowAi: options.allowAi === true,
+    allowCalendarDisconnect: options.allowCalendarDisconnect === true,
+  };
+}
+
 /**
  * Context'e kalkanı kurar. Kendi `route`'larını ekleyen spec'ler `route.fallback()` kullanmalı: sonra eklenen handler
  * önce çalışır ve `route.continue()` kalkanı atlar.
  */
 export async function installWriteShield(context: BrowserContext, options: WriteShieldOptions): Promise<WriteShield> {
-  const rules: ShieldRules = options;
+  const rules = shieldRules(options);
+  const testWrites = rules.mode === "test-writes";
+  const appOrigin = new URL(rules.appOrigin).origin;
   const blocked: BlockedWrite[] = [];
   const unknownReadRpcs: string[] = [];
-  const logFile = options.logFile === false ? null : options.logFile || writeShieldLogPath();
+  const passed: ShieldEvent[] = [];
+  const violations: ShieldEvent[] = [];
+  const logFile = options.logFile === false ? null : options.logFile || (testWrites ? testWritesLogPath() : writeShieldLogPath());
 
   if (logFile) mkdirSync(dirname(logFile), { recursive: true });
+
+  const appendLog = (entry: unknown) => {
+    if (!logFile) return;
+    try {
+      appendFileSync(logFile, `${JSON.stringify(entry)}\n`);
+    } catch {
+      // Log yazılamaması isteği geçirmez; kayıt bellekte kalır.
+    }
+  };
 
   const handler = async (route: Route, request: Request) => {
     guardRouteFetchErrors(route);
@@ -557,16 +866,64 @@ export async function installWriteShield(context: BrowserContext, options: Write
     };
 
     try {
+      if (testWrites && !("cookie" in shieldRequest.headers) && new URL(shieldRequest.url).origin === appOrigin) {
+        // Çerez başlığı görünmüyorsa context'in bu adres için göndereceği çerezlerle denetlenir.
+        shieldRequest.cookies = await context.cookies(shieldRequest.url);
+      }
       decision = classifyRequest(shieldRequest, rules);
     } catch {
       // Karar verilemeyen yazma geçmez (kapalı başarısızlık).
       if (READ_METHODS.has(shieldRequest.method.toUpperCase())) return route.fallback();
+      if (testWrites) {
+        const entry: ShieldEvent = {
+          at: new Date().toISOString(),
+          ...(options.label ? { label: options.label } : {}),
+          decision: "aborted",
+          category: "identity",
+          reason: "karar verilemedi",
+          method: shieldRequest.method,
+          path: pathOnly(shieldRequest.url),
+        };
+        violations.push(entry);
+        appendLog(entry);
+      }
+      return route.abort("blockedbyclient");
+    }
+
+    if (decision.action === "abort") {
+      const entry: ShieldEvent = {
+        at: new Date().toISOString(),
+        ...(options.label ? { label: options.label } : {}),
+        decision: "aborted",
+        category: decision.category,
+        reason: decision.reason,
+        method: shieldRequest.method,
+        path: pathOnly(shieldRequest.url),
+        ...(decision.rpc ? { rpc: decision.rpc } : {}),
+        ...(decision.table ? { table: decision.table } : {}),
+      };
+      violations.push(entry);
+      appendLog(entry);
       return route.abort("blockedbyclient");
     }
 
     if (decision.action === "allow") {
       if (decision.unknownReadRpc && !unknownReadRpcs.includes(decision.unknownReadRpc)) {
         unknownReadRpcs.push(decision.unknownReadRpc);
+      }
+      if (decision.write) {
+        const entry: ShieldEvent = {
+          at: new Date().toISOString(),
+          ...(options.label ? { label: options.label } : {}),
+          decision: "passed",
+          category: decision.write.category,
+          method: shieldRequest.method,
+          path: pathOnly(shieldRequest.url),
+          ...(decision.write.rpc ? { rpc: decision.write.rpc } : {}),
+          ...(decision.write.table ? { table: decision.write.table } : {}),
+        };
+        passed.push(entry);
+        appendLog(entry);
       }
       return route.fallback();
     }
@@ -578,21 +935,16 @@ export async function installWriteShield(context: BrowserContext, options: Write
       category: decision.category,
       reason: decision.reason,
       method: shieldRequest.method,
-      url: shieldRequest.url,
+      // Test modunda adres sorgu dizgisiz (kimlik içerebilir); kalkan modunda eskisi gibi tam adres.
+      url: testWrites ? pathOnly(shieldRequest.url) : shieldRequest.url,
       ...(decision.rpc ? { rpc: decision.rpc } : {}),
       ...(decision.table ? { table: decision.table } : {}),
       fakeStatus: fake.status,
-      body: bodyForLog(request, decision.category),
+      body: testWrites ? undefined : bodyForLog(request, decision.category),
     };
 
     blocked.push(entry);
-    if (logFile) {
-      try {
-        appendFileSync(logFile, `${JSON.stringify(entry)}\n`);
-      } catch {
-        // Log yazılamaması isteği geçirmez; kayıt bellekte (`blocked`) kalır.
-      }
-    }
+    appendLog(entry);
 
     return route.fulfill({ status: fake.status, headers: fake.headers, body: fake.body });
   };
@@ -600,8 +952,11 @@ export async function installWriteShield(context: BrowserContext, options: Write
   await context.route("**/*", handler);
 
   return {
+    mode: rules.mode ?? "shield",
     blocked,
     unknownReadRpcs,
+    passed,
+    violations,
     dispose: () => context.unroute("**/*", handler),
   };
 }
