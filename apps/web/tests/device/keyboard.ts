@@ -6,14 +6,16 @@
 //   npm run avd -- start
 //   adb -s emulator-5584 reverse tcp:3017 tcp:3017      (yerel dev sunucusu için; köken http://localhost:3017)
 //   npm run device:keyboard -- --base http://localhost:3017 [--prefix sonra] [--only asistan,ogun,gorev,duzenle,ayarlar,giris]
-//                              [--open-runs 3] [--experiment resizes-content|overlays-content]
+//                              [--open-runs 3] [--experiment resizes-content|overlays-content|aurora-yok]
 //   npm run avd -- stop
 //
 // Ölçülen: klavye açıkken görünür alan (visual viewport), sayfanın kaydırılması, `html[data-keyboard-open]`, izlenen
 // öğelerin (başlık düğmeleri, yazma alanı, alt menü, panelin X'i, öğün seçici) görünür alanda olup olmadığı. Öğün
 // panelinin açılışında her karede panelin yeri, görünür alan ve klavye durumu kaydedilir (sıçrama = panelin ekranda
-// 40 px'ten fazla geri inmesi). `--experiment` mevcut koda çalışırken viewport meta'sına `interactive-widget` ekler ya
-// da `navigator.virtualKeyboard.overlaysContent` açar (karşılaştırma için; kalıcı değildir).
+// görünen kısımda 40 px'ten fazla geri inmesi). Klavye açıkken X'le kapanış videoya alınır; örneklerde ana iş
+// parçacığının animasyon saati de tutulur (saat durunca konum ölçümü eskir). `--experiment` mevcut koda çalışırken
+// viewport meta'sına `interactive-widget` ekler, `navigator.virtualKeyboard.overlaysContent` açar ya da arka plan
+// lekelerini gizler (`aurora-yok`, tanı; karşılaştırma için, kalıcı değildir).
 //
 // Çıktılar: .claude/arastirma/klavye-duzeltme/<prefix>-*.png|mp4 ve <prefix>-olcumler.json (repoya girmez). Ekranda
 // e-posta gibi görünen metin görüntüden önce bulanıklaştırılır. Token, çerez, kimlik ve e-posta yazılmaz.
@@ -62,8 +64,8 @@ const { values } = parseArgs({
 const { base, serial, prefix } = values;
 const only = new Set(values.only.split(",").map((item) => item.trim()));
 const openRuns = Math.max(1, Number(values["open-runs"]) || 1);
-const experiment = values.experiment as "" | "resizes-content" | "overlays-content";
-if (experiment && experiment !== "resizes-content" && experiment !== "overlays-content") {
+const experiment = values.experiment as "" | "resizes-content" | "overlays-content" | "aurora-yok";
+if (experiment && !["resizes-content", "overlays-content", "aurora-yok"].includes(experiment)) {
   throw new Error(`Bilinmeyen --experiment: ${experiment}`);
 }
 process.env.LUMIMATE_DEVICE_ARTIFACT_DIR ??= join(repoRoot(), ".claude", "arastirma", "klavye-duzeltme");
@@ -225,6 +227,13 @@ let pushed: PushedTestSession | null = null;
 async function applyExperiment(page: Page) {
   if (!experiment) return;
   const applied = await page.evaluate((mode) => {
+    if (mode === "aurora-yok") {
+      // Tanı: arka plan lekeleri (bulanık, sabit katman) olmadan klavye kapanırken kare üretiminin durduğu süre.
+      const style = document.createElement("style");
+      style.textContent = ".lm-aurora{display:none!important}";
+      document.head.appendChild(style);
+      return "aurora gizli";
+    }
     if (mode === "overlays-content") {
       const keyboard = (navigator as Navigator & { virtualKeyboard?: { overlaysContent: boolean } }).virtualKeyboard;
       if (!keyboard) return "VirtualKeyboard API yok";
@@ -360,7 +369,7 @@ async function startOpenTrace(page: Page, label: string) {
     let nextId = 0;
     let lastT = -1;
     const r = (value: number) => Math.round(value * 10) / 10;
-    const sample = () => {
+    const sample = (src: "raf" | "int") => {
       const t = Math.round(performance.now() - t0);
       if (t === lastT) return;
       lastT = t;
@@ -371,8 +380,16 @@ async function startOpenTrace(page: Page, label: string) {
       const close = panel?.querySelector<HTMLElement>(".lm-sheet-close")?.getBoundingClientRect();
       const body = panel?.querySelector<HTMLElement>(".lm-sheet-body");
       const vvTop = vv?.offsetTop ?? 0;
+      // Panelin kendi transform geçişi: oynuyor mu, ana iş parçacığındaki zamanı (ms). Ana iş parçacığının animasyon
+      // saati (document.timeline) kare üretilmeyince durur; o zaman getBoundingClientRect eski konumu verir.
+      const transition = panel
+        ?.getAnimations()
+        .find((animation) => (animation as CSSTransition).transitionProperty === "transform") as CSSTransition | undefined;
       frames.push({
         t,
+        src,
+        tl: Math.round(Number(document.timeline.currentTime ?? -1)),
+        anim: transition ? `${transition.playState}:${Math.round(Number(transition.currentTime ?? -1))}` : null,
         panelId: panel ? ids.get(panel) : null,
         top: rect ? r(rect.top) : null,
         h: rect ? r(rect.height) : null,
@@ -387,13 +404,21 @@ async function startOpenTrace(page: Page, label: string) {
         focus: document.activeElement?.tagName ?? null,
       });
     };
+    // Örnekleme hatası döngüyü durdurmasın: hata kaydedilir, örnekleme sürer.
+    const safeSample = (src: "raf" | "int") => {
+      try {
+        sample(src);
+      } catch (error) {
+        frames.push({ t: Math.round(performance.now() - t0), src, error: String(error).slice(0, 200) });
+      }
+    };
     const tick = () => {
-      sample();
+      safeSample("raf");
       if (!w.__lmTraceStop && performance.now() - t0 < 7000) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
     const timer = window.setInterval(() => {
-      sample();
+      safeSample("int");
       if (w.__lmTraceStop || performance.now() - t0 >= 7000) window.clearInterval(timer);
     }, 16);
   }, label);
@@ -401,6 +426,12 @@ async function startOpenTrace(page: Page, label: string) {
 
 type Frame = {
   t: number;
+  /** Örneği alan döngü: rAF (kare üretiliyor) ya da 16 ms'lik zamanlayıcı. */
+  src: "raf" | "int";
+  /** document.timeline.currentTime (ms): ana iş parçacığının animasyon saati. */
+  tl: number;
+  /** Panelin transform geçişi "playState:currentTime" (yoksa null). */
+  anim: string | null;
   panelId: number | null;
   top: number | null;
   h: number | null;
@@ -413,6 +444,8 @@ type Frame = {
   kb: boolean;
   state: string | null;
   focus: string | null;
+  /** Örnekleme hatası (yalnız hata örneklerinde; diğer alanlar yok). */
+  error?: string;
 };
 
 async function stopOpenTrace(page: Page) {
@@ -423,14 +456,18 @@ async function stopOpenTrace(page: Page) {
   }) as Promise<Frame[]>;
 }
 
-/** Açılış özeti: panelin ekrandaki üst kenarı zamanla; geri inişler (sıçrama), son konum, X görünür mü. */
+/**
+ * Açılış özeti: panelin ekrandaki üst kenarı zamanla; geri inişler (sıçrama), son konum, X görünür mü. Geri iniş yalnız
+ * görünen kısımda sayılır: üst kenar görünür alanın altına kırpılır (panel tamamen ekran dışındayken ya da ekran dışına
+ * doğru olan hareket kullanıcıya görünmez; ör. kapalı konumda 798 → 852 px, pencere 750).
+ */
 function summarizeOpen(frames: Frame[]) {
-  const withPanel = frames.filter((frame) => frame.screenTop !== null);
+  const withPanel = frames.filter((frame) => typeof frame.screenTop === "number");
   let minSoFar = Infinity;
   let worstReversal = 0;
   let reversalAt: number | null = null;
   for (const frame of withPanel) {
-    const top = frame.screenTop as number;
+    const top = Math.min(frame.screenTop as number, frame.vvH);
     if (top - minSoFar > worstReversal) {
       worstReversal = top - minSoFar;
       reversalAt = frame.t;
@@ -458,8 +495,11 @@ function summarizeOpen(frames: Frame[]) {
     }
   }
   const end = withPanel.at(-1) ?? null;
+  const errors = frames.filter((frame) => frame.error);
   return {
     frames: frames.length,
+    sampleErrors: errors.length,
+    firstSampleError: errors[0]?.error ?? null,
     /** Aynı açılışta bağlanan panel öğesi sayısı (1'den fazlası: panel yeniden bağlandı). */
     panelMounts: new Set(withPanel.map((frame) => frame.panelId)).size,
     worstReversal: round(worstReversal),
@@ -482,11 +522,13 @@ async function mealScenario(page: Page) {
   const dialog = page.getByRole("dialog", { name: "Öğün ekle" });
   // Her koşu sayfanın taze yüklenmesinden sonraki İLK açılıştır (panelin listeleri henüz okunmamış): kullanıcının
   // Beslenme'yi açıp hemen "Yaz"a dokunduğu durum. Sayfa önce yerleşsin diye açılıştan önce kısa beklenir.
-  for (let run = 1; run <= openRuns; run += 1) {
+  for (let run = 1, retried = false; run <= openRuns; run += 1) {
     await hideKeyboard(serial);
     await openScreen(page, "/dashboard/nutrition");
     await opener.waitFor({ state: "visible", timeout: 60_000 });
     await sleep(2500);
+    // Yavaş emülatörde "Chrome yanıt vermiyor" diyaloğu dokunuşu yutuyor: önce kapatılır ("Bekle").
+    await dismissAnrDialog(serial);
     const calibration = await calibrateTouch(page, serial);
     await startOpenTrace(page, "Öğün ekle");
     const open = async () => {
@@ -495,6 +537,13 @@ async function mealScenario(page: Page) {
     };
     const clip = run === 1 ? await recordClip("ogun-acilis", 9, open) : (await open(), null);
     const frames = await stopOpenTrace(page);
+    // Dokunuş paneli açmadıysa (sayfa yerleşirken kaçan dokunuş) koşu bir kez yeniden yapılır; ölçüme sayılmaz.
+    if (!frames.some((frame) => typeof frame.panelId === "number") && !retried) {
+      retried = true;
+      log(`öğün açılış ${run}: dokunuş paneli açmadı, yeniden deneniyor`, {});
+      run -= 1;
+      continue;
+    }
     const summary = summarizeOpen(frames);
     const keyboard = await isKeyboardShown(serial);
     log(`öğün açılış ${run}`, { keyboard, ...summary, video: clip?.video ?? null });
@@ -526,19 +575,38 @@ async function mealScenario(page: Page) {
   const vp = await viewportOf(page);
   if (close && visibility(close, vp) === "görünür" && (await isKeyboardShown(serial))) {
     await startOpenTrace(page, "Öğün ekle");
-    await tapPoint(serial, {
-      x: result.calibration.offsetX + (close.left + close.width / 2) * result.calibration.dpr,
-      y: result.calibration.offsetY + (close.top + close.height / 2 - vp.vvTop) * result.calibration.dpr,
+    const clip = await recordClip("ogun-kapanis", 7, async () => {
+      await tapPoint(serial, {
+        x: result.calibration.offsetX + (close.left + close.width / 2) * result.calibration.dpr,
+        y: result.calibration.offsetY + (close.top + close.height / 2 - vp.vvTop) * result.calibration.dpr,
+      });
+      await sleep(4500);
     });
-    await sleep(2500);
     const frames = await stopOpenTrace(page);
-    const last = frames.filter((frame) => frame.top !== null).at(-1) ?? null;
-    const gone = frames.at(-1)?.top === null;
-    log("öğün kapanış (klavye açıkken X)", { frames: frames.length, unmounted: gone, last, keyboard: await isKeyboardShown(serial) });
+    const withPanel = frames.filter((frame) => typeof frame.top === "number");
+    const last = withPanel.at(-1) ?? null;
+    const gone = frames.filter((frame) => !frame.error).at(-1)?.top === null;
+    // Son konum yalnız ana iş parçacığının animasyon saati ilerliyorken güvenilirdir: saat duruyorsa (kare üretilmiyor)
+    // getBoundingClientRect geçişin eski bir anını verir; gerçek görüntü videodan okunur.
+    const lastTicking = [...withPanel].reverse().find((frame, index, list) => index + 1 < list.length && frame.tl !== list[index + 1].tl) ?? null;
+    const frozenMs = last && lastTicking ? last.t - lastTicking.t : null;
+    log("öğün kapanış (klavye açıkken X)", {
+      frames: frames.length,
+      unmounted: gone,
+      last,
+      /** Son örnekten önce animasyon saatinin ilerlemediği süre (ms). */
+      clockFrozenMs: frozenMs,
+      keyboard: await isKeyboardShown(serial),
+      video: clip.video,
+    });
     writeFileSync(join(artifactDir(), `${prefix}-ogun-kapanis-kareler.json`), JSON.stringify(frames));
-    if (!gone) finding("öğün kapanış: panel X'ten 2,5 sn sonra hâlâ bağlı.");
+    if (!gone) finding("öğün kapanış: panel X'ten 4,5 sn sonra hâlâ bağlı.");
     if (last && last.top !== null && last.top < last.ih - 2) {
-      finding(`öğün kapanış: panel kaldırılmadan önce ekranın içindeydi (üst ${last.top} px, pencere ${last.ih} px).`);
+      finding(
+        frozenMs !== null && frozenMs > 100
+          ? `öğün kapanış: son örnekte panel ekranın içinde (üst ${last.top} px) ama animasyon saati ${frozenMs} ms durmuştu; videoya bakın.`
+          : `öğün kapanış: panel kaldırılmadan önce ekranın içindeydi (üst ${last.top} px, pencere ${last.ih} px).`,
+      );
     }
     await hideKeyboard(serial);
   } else {

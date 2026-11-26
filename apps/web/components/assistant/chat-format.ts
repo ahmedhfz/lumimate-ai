@@ -310,10 +310,17 @@ export function toMemoryAction(memoryAction: MemoryActionResponse | undefined): 
 // ---------------------------------------------------------------------------------------------------------------
 // Karşılama: kaydedilmeyen ilk Lumi mesajı. Tona göre (P2/P3 toneText) ve gerçek bugünkü görevlerle yazılır.
 
+/**
+ * Karşılamanın görev özeti (greeting-tasks.ts `greetingTasksFor`, Bugün ekranıyla aynı tanım). `next` Bugün'deki
+ * "Sıradaki" görevidir (şu an süren ya da saati gelmemiş; `live`: şu an sürüyor); saati geçmiş açık görevler `next`
+ * olmaz, `missed`te sayılır.
+ */
 export type GreetingTasks = {
   total: number;
   done: number;
-  next: { title: string; time: string | null } | null;
+  /** Saati geçmiş açık görev sayısı (Bugün'deki "Kaçırılanlar"). */
+  missed?: number;
+  next: { title: string; time: string | null; live?: boolean } | null;
 };
 
 type GreetingInput = {
@@ -346,36 +353,58 @@ function taskState(tasks: GreetingTasks): TaskState {
   return tasks.done >= tasks.total ? "done" : "open";
 }
 
+/**
+ * Sıradaki görev yokken saati geçmiş görevler (Bugün'deki "Kaçırılanlar"): suçlamayan, sakin bir cümle ve tona göre
+ * küçük bir öneri. Sıradaki görev varken kaçırılanlar anılmaz (Bugün'deki hap onları zaten gösterir).
+ */
+function missedSentence(missed: number, tone: AiTone) {
+  switch (tone) {
+    case "friend":
+      return `Saati geçen ${missed} görev Kaçırılanlar'da; istersen birlikte yeniden planlayalım.`;
+    case "life_coach":
+      return `Saati geçen ${missed} görev Kaçırılanlar'da; hangisini yeniden planlayalım?`;
+    case "direct_assistant":
+      return `Sırada görev yok; Kaçırılanlar: ${missed}.`;
+    case "calm_supporter":
+    default:
+      return `Saati geçen ${missed} görev Kaçırılanlar'da; acele yok, birlikte bakabiliriz.`;
+  }
+}
+
+/** Sıradaki görev cümlesi: saati gelmemişse "Sırada / Sıradaki", şu an sürüyorsa "Şu an / Şimdi". */
+function nextSentence(next: NonNullable<GreetingTasks["next"]>, tone: AiTone) {
+  const title = cleanTitle(next.title);
+  const time = next.time;
+  const at = time ? `, ${time}` : "";
+  switch (tone) {
+    case "friend":
+      return next.live ? `Şu an ${title} zamanı.` : `Sırada ${title} var${time ? `, saat ${time}` : ""}.`;
+    case "life_coach":
+      return `Günün ana hedefi: ${title}${at}.`;
+    case "direct_assistant":
+    case "calm_supporter":
+    default:
+      return next.live ? `Şimdi: ${title}.` : `Sıradaki: ${title}${at}.`;
+  }
+}
+
 /** Açık görevli gün (P2 toneText.greet): sayı ve sıradaki görev tona göre farklı kurulur. */
 function openTaskFacts(tasks: GreetingTasks, tone: AiTone) {
   // Sayıya Türkçe ek üretmemek için "tanesi/tanesini" kalıbı (her sayıda doğru).
   const done = tasks.done > 0 ? tasks.done : null;
-  const title = tasks.next ? cleanTitle(tasks.next.title) : null;
-  const time = tasks.next?.time ?? null;
-  const at = time ? `, ${time}` : "";
+  const missed = tasks.missed ?? 0;
+  const follow = tasks.next ? nextSentence(tasks.next, tone) : missed > 0 ? missedSentence(missed, tone) : null;
 
   switch (tone) {
     case "friend":
-      return joinSentences(
-        `Bugün ${tasks.total} görevin var${done ? `, ${done} tanesini çoktan bitirdin` : ""}.`,
-        title ? `Sırada ${title} var${time ? `, saat ${time}` : ""}.` : null,
-      );
+      return joinSentences(`Bugün ${tasks.total} görevin var${done ? `, ${done} tanesini çoktan bitirdin` : ""}.`, follow);
     case "life_coach":
-      return joinSentences(
-        `Bugün ${tasks.total} görevin var${done ? `, ${done} tanesi tamam` : ""}.`,
-        title ? `Günün ana hedefi: ${title}${at}.` : null,
-      );
+      return joinSentences(`Bugün ${tasks.total} görevin var${done ? `, ${done} tanesi tamam` : ""}.`, follow);
     case "direct_assistant":
-      return joinSentences(
-        `Bugün ${tasks.total} görev var${done ? `, ${done} tanesi bitti` : ""}.`,
-        title ? `Sıradaki: ${title}${at}.` : null,
-      );
+      return joinSentences(`Bugün ${tasks.total} görev var${done ? `, ${done} tanesi bitti` : ""}.`, follow);
     case "calm_supporter":
     default:
-      return joinSentences(
-        `Bugün ${tasks.total} görevin var${done ? `, ${done} tanesini bitirdin` : ""}.`,
-        title ? `Sıradaki: ${title}${at}.` : null,
-      );
+      return joinSentences(`Bugün ${tasks.total} görevin var${done ? `, ${done} tanesini bitirdin` : ""}.`, follow);
   }
 }
 
