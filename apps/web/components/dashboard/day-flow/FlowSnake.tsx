@@ -5,13 +5,14 @@ import { RecurrenceMark } from "@/components/tasks/RecurrenceMark";
 import { recurrenceA11yLabel } from "@/lib/features/tasks/recurrence";
 import type { AppTask } from "@/lib/features/tasks/types";
 import {
-  flowProgressIndexes,
-  flowStates,
+  flowCardLabel,
+  flowLiquidRuns,
   isTaskInProgress,
   timeRangeLabel,
+  type FlowState,
 } from "@/components/dashboard/today/today-model";
 import { cn } from "@/lib/utils";
-import { FlowNodeButton, FlowTube, flowCardLabel, flowLabelClass, flowLabelTone } from "./flow-visuals";
+import { FlowNodeButton, FlowTube, flowLabelClass, flowLabelTone, flowTubeRuns } from "./flow-visuals";
 
 // Satır: düğüm 48 px, satırın ortasında. Etiket düğmesi düğümün hizasında ortalanır ve iki satırlık başlığa yer açar
 // (başlık 2 × 21 + alt satır 16 + 2 = 60 px); en fazla iki satır, tüpün yatay geçişine (düğüm ortasından ~37 px aşağı ve
@@ -29,6 +30,8 @@ const CHAR_PX = 6.8;
 type FlowSnakeProps = {
   /** Günün bütün görevleri, saat sırasıyla. */
   tasks: AppTask[];
+  /** Görevlerin durumları (flowStates; sayfa seçili günün saatiyle hesaplar), görevlerle aynı sırada. */
+  states: FlowState[];
   /** Odak görevi (pickFocusTask); mavi vurgu. */
   focusId: string | null;
   ready: boolean;
@@ -39,13 +42,13 @@ type FlowSnakeProps = {
 };
 
 /**
- * Mobil Gün Akışı: dikey yılan yol, zeminde serbest (kart yok). Yol içinden sıvı akan cam bir tüptür: tamamlanan kısım
- * mor sıvıyla dolu, odak görevine kadar mavi sıvı akar, kalanı boş cam. Düğümler (cam küreler) iki kenar sütununda
- * sırayla durur; her görevin etiketi düğümünün yanında, ona doğru hizalı düz yazıdır (başlık + saat ve durum). Tüp
- * düğümden dikey iner ve yalnız iki etiket arasındaki boşlukta yatay geçer. Genişlik kaba göre ölçülür (320 px ekranda
- * da taşmasın diye).
+ * Mobil Gün Akışı: dikey yılan yol, zeminde serbest (kart yok). Yol içinden sıvı akan cam bir tüptür: art arda
+ * tamamlanan düğümlerin arası mor sıvıyla dolu, odak görevine bir önceki düğümden mavi sıvı girer, kalanı boş cam
+ * (flowLiquidRuns). Düğümler (cam küreler) iki kenar sütununda sırayla durur; her görevin etiketi düğümünün yanında,
+ * ona doğru hizalı düz yazıdır (başlık + saat ve durum). Tüp düğümden dikey iner ve yalnız iki etiket arasındaki
+ * boşlukta yatay geçer. Genişlik kaba göre ölçülür (320 px ekranda da taşmasın diye).
  */
-export function FlowSnake({ tasks, focusId, ready, nowMinutes, onOpenTask, onToggleTask }: FlowSnakeProps) {
+export function FlowSnake({ tasks, states, focusId, ready, nowMinutes, onOpenTask, onToggleTask }: FlowSnakeProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number | null>(null);
   const id = useId().replace(/:/g, "");
@@ -62,17 +65,16 @@ export function FlowSnake({ tasks, focusId, ready, nowMinutes, onOpenTask, onTog
 
   const count = tasks.length;
   const height = count ? (count - 1) * PITCH + LABEL_H : 0;
-  const states = flowStates(tasks, focusId);
-  const { lastDone, focus } = flowProgressIndexes(tasks, focusId);
+  const focus = focusId === null ? -1 : tasks.findIndex((task) => task.id === focusId);
+  // Yol ilk düğümde başlar (giriş yok): sıvı parçaları düğümlerin yol üzerindeki oranına çevrilir.
   const fraction = (index: number) => (index < 0 ? 0 : count > 1 ? index / (count - 1) : 1);
-  const doneFraction = ready ? fraction(lastDone) : 0;
-  const currentFraction = ready ? fraction(Math.max(lastDone, focus)) : 0;
+  const runs = flowTubeRuns(flowLiquidRuns(states, focus), fraction);
 
   const W = width ?? 0;
   const labelW = Math.max(0, W - NODE_SLOT);
   // Etiketin yazı alanı (düğmenin yatay iç boşluğu 2 × 8 px). Dar alanda (320 px ekran) önce bitiş saati, sonra Hedef /
-  // Şimdi / Sıradaki etiketinden kategori düşer ki alt satır kırpılmasın. Tam aralık ve etiket aria-label'da, ayrıntılar görev
-  // detayında kalır.
+  // Kaçırıldı / Şimdi / Sıradaki etiketinden kategori düşer ki alt satır kırpılmasın. Tam aralık ve etiket aria-label'da,
+  // ayrıntılar görev detayında kalır.
   const textW = labelW - 16;
   const compactLabel = textW < 190;
   const xs = (index: number) => (index % 2 === 0 ? NODE_INSET : W - NODE_INSET);
@@ -94,24 +96,16 @@ export function FlowSnake({ tasks, focusId, ready, nowMinutes, onOpenTask, onTog
             fill="none"
             className="absolute left-0 top-0 overflow-visible"
           >
-            <FlowTube
-              d={d}
-              id={id}
-              doneFraction={doneFraction}
-              currentFraction={currentFraction}
-              axis="y"
-              width={W}
-              height={height}
-            />
+            <FlowTube d={d} id={id} runs={runs} ready={ready} axis="y" width={W} height={height} />
           </svg>
 
           {/* Etiket ve düğümü görev sırasıyla: Tab ve ekran okuyucu sırası akışı izler (düğüm z-index ile üstte). */}
           {tasks.map((task, index) => {
             const state = states[index];
-            const isGoal = index === count - 1 && count > 1;
             const current = state === "current";
             const done = state === "done";
-            const goal = isGoal && !done;
+            // Hedef etiketi yalnız hedef durumunda: tamamlanan ya da kaçırılan son görev kendi durumunu yazar.
+            const goal = state === "target";
             const live = current && nowMinutes !== null && isTaskInProgress(task, nowMinutes);
             const label = flowCardLabel(task, state, goal, live, compactLabel);
             const range = timeRangeLabel(task, "–");

@@ -1,10 +1,12 @@
 // İlerleme ekranının saf görünüm modeli: analitik (get_task_dashboard_analytics) ve profilden kartların
-// metnini ve sayılarını türetir. Tip importları ve saf rank-label dışında bağımlılık yok; birim testleri
+// metnini ve sayılarını türetir. Tip importları ve saf yardımcılar (rank-label, göreli gün, en verimli gün) dışında
+// bağımlılık yok; birim testleri
 // (tests/unit/progress-model.test.mjs) dosyayı doğrudan Node ile çalıştırır.
 import type { DailyTaskStat, StreakAnalytics } from "@/lib/features/analytics/types";
 import type { DashboardProfile } from "@/lib/features/profile/types";
 import type { Suggestion } from "@/lib/dashboard-data";
 // Göreli yol ve .ts uzantısı: birim testi bu dosyayı Node ile doğrudan çalıştırır ("@/" çözülmez).
+import { pickBestDay } from "../../lib/features/analytics/best-day.ts";
 import { withRelativeDay } from "../../lib/features/date/relative-day.ts";
 import { rankDative } from "../../lib/features/profile/rank-label.ts";
 
@@ -177,7 +179,11 @@ export type WeekSummary = {
   xp: number;
   /** Planlanan görev yoksa null. */
   completionRate: number | null;
-  /** En çok görev tamamlanan gün (eşitlikte en eskisi); hiç tamamlanan yoksa null. */
+  /**
+   * En verimli gün: en çok görev tamamlanan gün, yalnız açık ara öndeyse (pickBestDay, lib/features/analytics/best-day.ts;
+   * haftalık değerlendirmeyle aynı kural). Eşitlikte, tek aktif günde ya da bir görevlik farkta null: kart ve İçgörüler o
+   * zaman bir gün iddia etmez.
+   */
   best: WeekDay | null;
   /**
    * Çubuk ölçeği: haftanın en yüksek günü, en az 3. En yoğun gün izi doldurur, diğerleri ona göre okunur (sabit 7
@@ -209,15 +215,13 @@ export function summarizeLastSevenDays(stats: DailyTaskStat[], todayKey: string)
   const completed = days.reduce((sum, day) => sum + day.completed, 0);
   const total = days.reduce((sum, day) => sum + day.total, 0);
   const xp = days.reduce((sum, day) => sum + day.xp, 0);
-  const best = days.reduce<WeekDay | null>((winner, day) => (day.completed > (winner?.completed ?? 0) ? day : winner), null);
-
   return {
     days,
     completed,
     total,
     xp,
     completionRate: total > 0 ? Math.round((completed / total) * 100) : null,
-    best,
+    best: pickBestDay(days, (day) => day.completed),
     scaleMax: Math.max(3, ...days.map((day) => day.completed)),
   };
 }
@@ -278,9 +282,8 @@ export function buildInsightRows(
   const rows: InsightRow[] = [];
 
   if (week) {
-    // "En verimli gün" tek bir aktif günle anlamsız; en az iki günde görev tamamlanmış olmalı.
-    const activeDays = week.days.filter((day) => day.completed > 0).length;
-    if (week.best && activeDays >= 2) {
+    // Öneri yalnız açık ara önde bir gün varken (week.best: eşitlikte, tek aktif günde, az farkta null).
+    if (week.best) {
       rows.push({
         key: "best-day",
         parts: [

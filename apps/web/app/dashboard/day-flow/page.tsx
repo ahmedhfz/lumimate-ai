@@ -23,6 +23,7 @@ import {
 } from "@/components/dashboard/today/today-hooks";
 import {
   dayNowMinutes,
+  flowStates,
   isOpenTask,
   isTaskInProgress,
   pickFocusTask,
@@ -38,7 +39,8 @@ import { useDashboardTaskRange, useDashboardTasks } from "@/lib/use-dashboard-da
 // içinden sıvı akan cam bir tüp (tamamlanan kısım dolu, kalanı boş cam), düğümler cam küreler; zeminde serbest durur
 // (kart yok, etiketler düz yazı). Kart yalnız görev listesi içindir. Düğüm tamamlar/geri alır, etiket görev detayını
 // açar. Mavi vurgu Bugün'deki "Sıradaki" ile aynı görevdir (pickFocusTask: şu an süren, yoksa en yakın gelecek görev);
-// yalnız sürerken "Şimdi" diye etiketlenir. Tarihin yanındaki ‹ › ve dokunmatikte yatay kaydırma günü değiştirir; ay
+// yalnız sürerken "Şimdi" diye etiketlenir. Saati geçmiş açık görev Bugün'deki "Kaçırılanlar"la aynı kuralla "Kaçırıldı"
+// diye çizilir (flowStates). Tarihin yanındaki ‹ › ve dokunmatikte yatay kaydırma günü değiştirir; ay
 // ızgarası yüklüdür, dışına çıkınca veri katmanı yeni ayı yükler (Plan ile aynı yol).
 // "‹ Bugün" geri kontrolü 1024 altında kabuğun üst barında, üstünde sayfa başlığında.
 
@@ -86,12 +88,15 @@ export default function DayFlowPage() {
   const doneCount = dayTasks.filter((task) => !isOpenTask(task)).length;
   const percent = dayTasks.length ? Math.round((doneCount / dayTasks.length) * 100) : 0;
   const ready = levelReady && tasksReady;
-  // Geçmiş günde açık görevlerin hepsi kaçırılmış (vurgu yok), gelecek günde ilk açık görev vurgulanır.
+  // Geçmiş günde açık görevlerin hepsi kaçırılmış (vurgu yok), gelecek günde ilk açık görev vurgulanır. Kaçırılan
+  // görevler Bugün'deki "Kaçırılanlar"la aynı kuraldır (isTaskMissed): iki ekran aynı görevleri kaçırılmış sayar.
   const liveNow = isToday ? nowMinutes : null;
   const dayNow = dayNowMinutes(selectedDate, todayKey, nowMinutes);
   const focus = useMemo(() => pickFocusTask(dayTasks, dayNow), [dayTasks, dayNow]);
   const focusId = focus?.id ?? null;
   const wave = useMemo(() => waveWindow(dayTasks, focusId), [dayTasks, focusId]);
+  const states = useMemo(() => flowStates(dayTasks, focusId, dayNow), [dayTasks, focusId, dayNow]);
+  const waveStates = useMemo(() => flowStates(wave.tasks, focusId, dayNow), [wave.tasks, focusId, dayNow]);
   // Lejantta mavinin adı: vurgulu görev şu an sürüyorsa "Şimdi", değilse "Sıradaki".
   const currentLive = Boolean(focus && liveNow !== null && isTaskInProgress(focus, liveNow));
 
@@ -228,16 +233,19 @@ export default function DayFlowPage() {
               <FlowProgress done={doneCount} total={dayTasks.length} percent={percent} ready={ready} className="mb-d-20 px-[2px]" />
               <FlowSnake
                 tasks={dayTasks}
+                states={states}
                 focusId={focusId}
                 ready={ready}
                 nowMinutes={liveNow}
                 onOpenTask={openTask}
                 onToggleTask={toggle}
               />
-              {/* 360 px'te dört öğe ("Sıradaki" ile en uzun hâli) tek satıra sığsın diye aralık daralır. */}
+              {/* 360 px'te dört öğe ("Sıradaki" ile en uzun hâli) tek satıra sığsın diye aralık daralır; haritada
+                  kaçırılan varken beşinci öğe ("Kaçırıldı") alt satıra inebilir. */}
               <FlowLegend
                 className="mt-d-20 gap-x-[14px] gap-y-[6px] px-[2px] max-[389px]:gap-x-[10px]"
                 currentLive={currentLive}
+                hasMissed={states.includes("missed")}
               />
             </section>
 
@@ -245,6 +253,7 @@ export default function DayFlowPage() {
             <section aria-label="Akış haritası" className="lm-rise hidden md:block" style={{ animationDelay: "80ms" }}>
               <FlowWave
                 wave={wave}
+                states={waveStates}
                 focusId={focusId}
                 ready={ready}
                 nowMinutes={liveNow}
@@ -252,7 +261,11 @@ export default function DayFlowPage() {
                 onToggleTask={toggle}
               />
               <div className="flex flex-wrap items-center justify-between gap-x-[20px] gap-y-[12px] px-[4px]">
-                <FlowLegend className="gap-x-[18px] gap-y-[8px]" currentLive={currentLive} />
+                <FlowLegend
+                  className="gap-x-[18px] gap-y-[8px]"
+                  currentLive={currentLive}
+                  hasMissed={waveStates.includes("missed")}
+                />
                 <FlowProgress
                   done={doneCount}
                   total={dayTasks.length}

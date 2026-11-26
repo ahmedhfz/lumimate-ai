@@ -47,6 +47,10 @@ export const viewport: Viewport = {
   // İçerik çentik ve ana ekran çubuğu bölgelerine uzanır; kabuk, auth, onboarding, panel ve toast katmanları
   // üst/alt env(safe-area-inset-*) paylarını kendileri alır (cover olmadan iOS bu değerleri 0 verir).
   viewportFit: "cover",
+  // Yazılım klavyesi düzen viewport'unu küçültür (Android Chrome 108+): sabit katmanlar (paneller, Asistan yazma alanı)
+  // klavyenin üstünde biter, tarayıcı görünür alanı kaydırıp başlıkları ekrandan çıkarmaz. Klavye açıkken kabuk alt
+  // menüyü gizler (use-keyboard-open.ts). iOS Safari bu anahtarı desteklemez; orada davranış değişmez.
+  interactiveWidget: "resizes-content",
 };
 
 // Root layout: tüm sayfaların ortak HTML iskeletini kurar.

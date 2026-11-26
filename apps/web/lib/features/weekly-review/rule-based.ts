@@ -54,7 +54,8 @@ function taskCandidates(stats: WeeklyStats): Candidate[] {
       weight: 55 + Math.min(10, tasks.streakDays),
     });
   }
-  if (tasks.bestDay && tasks.bestDay.completed >= 2) {
+  // bestDay yalnız açık ara önde bir gün varken dolu (stats.ts > pickBestDay); eşitlikte gözlem ve öneri bir gün söylemez.
+  if (tasks.bestDay) {
     out.push({ topic: "tasks", text: `En çok görevi ${tasks.bestDay.name} günü bitirdin: ${tasks.bestDay.completed} görev.`, weight: 50 });
   }
   out.push({ topic: "tasks", text: `${daysOf(7, tasks.activeDays)} görev tamamladın.`, weight: 40 });

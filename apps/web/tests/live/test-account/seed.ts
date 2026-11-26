@@ -2,7 +2,8 @@
 //
 // Yalnız doğrulanmış test hesabıyla (client.ts: yenileme + assertTestAccount + istek bekçisi) ve yalnız uygulamanın
 // mevcut RPC'leriyle yazar (RLS/RPC sahiplik sınırları aynen; service-role yok). Tekrar koşmak çoğaltmaz: her adım önce
-// okur, olanı atlar (ya da görevin tarihini bugüne göre yeniden ayarlar). Kullanıcının/ajanın değiştirdiği kayıtların
+// okur, olanı atlar (seed görevlerinin tarihini bugüne göre ayarlar; adı, notu, önceliği ya da saati değişmiş seed
+// görevini örnekteki hâline döndürür, saatsiz görevi yine saatsiz yapar). Kullanıcının/ajanın değiştirdiği kayıtların
 // (beslenme profili, başka hava konumu, dolu bellek, o günün başka kilosu) üstüne yazılmaz.
 //
 // Çıkış kodu: 0 tamam, 1 bir ya da daha çok adım hata verdi (diğerleri yine koşar), 2/3/4/5 oturum/ağ/ayar/kimlik
@@ -27,6 +28,8 @@ import {
   SEED_WEATHER,
   SEED_WEIGHT_DAY_OFFSETS,
   seedId,
+  seedTaskNeedsUpdate,
+  seedTaskValues,
   seedWaterId,
   seedWeightFor,
   type DateKey,
@@ -67,7 +70,10 @@ async function seedOnboarding(client: TestAccountClient, userId: string) {
 
 async function seedTasks(client: TestAccountClient, userId: string, today: DateKey) {
   const ids = SEED_TASKS.map((task) => seedId(userId, "task", task.key));
-  const rows = rowsOf(await client.from("tasks").select("id,status,due_date,title").in("id", ids), "görev okuma");
+  const rows = rowsOf(
+    await client.from("tasks").select("id,status,due_date,title,start_time,end_time,description,priority").in("id", ids),
+    "görev okuma",
+  );
   const existing = new Map(rows.map((row) => [row.id, row]));
   const counts = { created: 0, restored: 0, moved: 0, completion: 0, kept: 0 };
 
@@ -75,16 +81,8 @@ async function seedTasks(client: TestAccountClient, userId: string, today: DateK
     const id = ids[index];
     const due = addDays(today, task.dayOffset);
     const row = existing.get(id);
-    const values = {
-      p_title: task.title,
-      p_description: task.description,
-      p_category: task.category,
-      p_color: task.color,
-      p_priority: task.priority,
-      p_due_date: due,
-      p_start_time: task.start,
-      p_end_time: task.end,
-    };
+    // Saatsiz görevde start/end null gider (seedTaskValues).
+    const values = seedTaskValues(task, due);
 
     if (!row) {
       must(await client.rpc("create_task_with_id", { p_task_id: id, ...values }), `görev ekleme (${task.key})`);
@@ -96,8 +94,10 @@ async function seedTasks(client: TestAccountClient, userId: string, today: DateK
       must(await client.rpc("restore_task_with_progress", { p_task_id: id }), `görev geri alma (${task.key})`);
       counts.restored += 1;
     }
-    if (row.due_date !== due || row.title !== task.title) {
-      must(await client.rpc("update_task_with_label", { p_task_id: id, ...values }), `görev tarihi (${task.key})`);
+    // Tarih bugüne göre kaydıysa ya da kayıt örnekten ayrıldıysa (ad, not, öncelik, saat; ör. saatsiz görev arayüzde
+    // kaydedilip 09:00 aldıysa) örneğe döner.
+    if (seedTaskNeedsUpdate(row, task, due)) {
+      must(await client.rpc("update_task_with_label", { p_task_id: id, ...values }), `görev düzeltme (${task.key})`);
       counts.moved += 1;
     } else if (row.status !== "archived") {
       counts.kept += 1;
@@ -116,7 +116,7 @@ async function seedTasks(client: TestAccountClient, userId: string, today: DateK
     }
   }
 
-  return `${counts.created} eklendi, ${counts.restored} geri alındı, ${counts.moved} tarihi bugüne göre ayarlandı, ${counts.completion} tamamlanma düzeltildi, ${counts.kept} aynen vardı`;
+  return `${counts.created} eklendi, ${counts.restored} geri alındı, ${counts.moved} bugüne ve örneğe göre düzeltildi (tarih, saat, ad), ${counts.completion} tamamlanma düzeltildi, ${counts.kept} aynen vardı`;
 }
 
 async function seedRecurring(client: TestAccountClient, today: DateKey) {

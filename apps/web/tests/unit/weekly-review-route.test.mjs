@@ -168,7 +168,7 @@ test("generates from aggregates only: claim before the model, save after, log we
   assert.equal(saved.p_week_start, WEEK);
   assert.deepEqual(saved.p_observations, groundedReply.observations);
   assert.equal(saved.p_input_hash, currentHash(payload));
-  assert.equal(saved.p_prompt_version, "weekly-review-v1");
+  assert.equal(saved.p_prompt_version, "weekly-review-v2");
   assert.equal(saved.p_model, "claude-haiku-5-5");
 
   assert.equal(body.review.inputHash, currentHash(payload));

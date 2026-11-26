@@ -10,7 +10,9 @@ const {
   breakSlot,
   dayNowMinutes,
   etaLabel,
-  flowProgressIndexes,
+  flowCardLabel,
+  flowLegendItems,
+  flowLiquidRuns,
   flowStates,
   isTaskInProgress,
   isTaskMissed,
@@ -18,6 +20,7 @@ const {
   pickFocusTask,
   pickPostponeCandidate,
 } = await import("../../components/dashboard/today/today-model.ts");
+const { mapTaskListRows } = await import("../../lib/features/tasks/mappers.ts");
 const { buildSuggestions } = await import("../../lib/dashboard-data.ts");
 const { getTodayDateKey } = await import("../../lib/features/date/today-key.ts");
 const { buildPaletteGroups, matchScore } = await import("../../components/layout/command-palette-model.ts");
@@ -118,16 +121,138 @@ test("dayNowMinutes geçmiş günde her şeyi kaçırılmış, gelecek günde il
   assert.equal(missedTasks([overdue, evening], future).length, 0);
 });
 
-test("flowStates mavi vurguyu odak görevine verir (ilk açık göreve değil)", () => {
+// --- Gün Akışı: durumlar, etiketler ve yoldaki sıvı -------------------------------------------------------------
+
+/** Gün Akışı'nın sayfada yaptığı hesap: seçili günün saat kuralı, odak ve durumlar. */
+function flowOf(list, dateKey, todayKey, nowMinutes) {
+  const dayNow = dayNowMinutes(dateKey, todayKey, nowMinutes);
+  const focus = pickFocusTask(list, dayNow);
+  return { dayNow, focus, states: flowStates(list, focus?.id ?? null, dayNow) };
+}
+
+test("flowStates mavi vurguyu odak görevine verir; süresi geçmiş açık görev 'missed' olur", () => {
   const done = task("08:00", "08:30", { status: "done" });
   const overdue = task("13:00", "13:30");
   const running = task("16:30", "17:45");
   const later = task("18:30", "19:00");
   const goal = task("22:00", null);
   const list = [done, overdue, running, later, goal];
-  assert.deepEqual(flowStates(list, running.id), ["done", "upcoming", "current", "upcoming", "target"]);
-  assert.deepEqual(flowProgressIndexes(list, running.id), { lastDone: 0, focus: 2 });
-  assert.deepEqual(flowProgressIndexes(list, null), { lastDone: 0, focus: -1 });
+  assert.deepEqual(flowStates(list, running.id, at("17:10")), ["done", "missed", "current", "upcoming", "target"]);
+  // Saat bilinmiyorken (hidrasyon karesi) kaçırılan yok: Bugün'deki missedTasks de boş döner.
+  assert.deepEqual(flowStates(list, running.id, null), ["done", "upcoming", "current", "upcoming", "target"]);
+});
+
+test("Gün Akışı ile Bugün aynı gerçeği söyler: 'Kaçırılanlar 4' iken akışta 4 kaçırılan düğüm, odak yok", () => {
+  // Canlıda görülen gün (16:05): yalnız Vitamin tamamlandı, açık görevlerin hepsinin saati geçti; son görev hedefti.
+  const walk = task("07:30", "08:00", { title: "Sabah yürüyüşü" });
+  const vitamin = task("09:00", null, { title: "Vitamin al", status: "done" });
+  const market = task("09:00", null, { title: "Market alışverişi" });
+  const report = task("10:00", "11:00", { title: "Haftalık raporu gönder" });
+  const water = task("11:00", null, { title: "Su iç ve esne" });
+  const list = [walk, vitamin, market, report, water];
+  const now = at("16:05");
+  const { focus, states } = flowOf(list, "2026-11-02", "2026-11-02", now);
+
+  assert.equal(focus, null);
+  assert.deepEqual(states, ["missed", "done", "missed", "missed", "missed"]);
+  assert.equal(states.filter((state) => state === "missed").length, missedTasks(list, now).length);
+  list.forEach((item, index) => assert.equal(states[index] === "missed", isTaskMissed(item, now), item.title));
+  // Hedef de geçtiyse "Hedef" değil "Kaçırıldı" yazar.
+  assert.equal(flowCardLabel(water, states[4], true, false), "Kaçırıldı · İş");
+});
+
+test("flowStates geçmiş günde açık görevlerin hepsini kaçırılmış, gelecek günde hiçbirini sayar", () => {
+  const done = task("08:00", "08:30", { status: "done" });
+  const morning = task("09:00", "10:00");
+  const evening = task("20:00", "21:00");
+  const goal = task("22:00", null);
+  const list = [done, morning, evening, goal];
+
+  const past = flowOf(list, "2026-11-01", "2026-11-02", at("12:00"));
+  assert.equal(past.focus, null);
+  assert.deepEqual(past.states, ["done", "missed", "missed", "missed"]);
+  assert.equal(past.states.filter((state) => state === "missed").length, missedTasks(list, past.dayNow).length);
+
+  const future = flowOf(list, "2026-11-03", "2026-11-02", at("12:00"));
+  assert.equal(future.focus.id, morning.id);
+  assert.deepEqual(future.states, ["done", "current", "upcoming", "target"]);
+  assert.equal(missedTasks(list, future.dayNow).length, 0);
+});
+
+test("saatsiz görev (start_time null) Bugün'deki gibi 09:00'da sayılır: iki ekran aynı durumu verir", () => {
+  // Web arayüzünde saatsiz görev yok: veri katmanı başlangıcı olmayan satırı 09:00'da, bitişsiz gösterir.
+  const [untimed, timed] = mapTaskListRows([
+    { id: "u1", title: "Market alışverişi", description: null, status: "todo", priority: "low", due_date: "2026-11-02", start_time: null, end_time: null, completed_at: null, created_at: "2026-11-01T08:00:00Z", xp_reward: 10, category: "Ev", color: "orange" },
+    { id: "t1", title: "Rapor", description: null, status: "todo", priority: "high", due_date: "2026-11-02", start_time: "2026-11-02T15:00:00Z", end_time: "2026-11-02T16:00:00Z", completed_at: null, created_at: "2026-11-01T08:00:00Z", xp_reward: 20, category: "İş", color: "purple" },
+  ]);
+  assert.equal(untimed.startTime, "09:00");
+  assert.equal(untimed.hasEndTime, false);
+
+  const morning = flowOf([untimed, timed], "2026-11-02", "2026-11-02", at("08:30"));
+  assert.deepEqual(morning.states, ["current", "target"]);
+  // 16:05: saatsiz görev Bugün'de "Kaçırılanlar"da, akışta "missed"; 18:00'deki görev hâlâ günün hedefi.
+  const afternoon = flowOf([untimed, timed], "2026-11-02", "2026-11-02", at("16:05"));
+  assert.deepEqual(afternoon.states, ["missed", "target"]);
+  assert.deepEqual(missedTasks([untimed, timed], at("16:05")).map((item) => item.id), ["u1"]);
+});
+
+test("flowCardLabel kaçırılan görevi 'Kaçırıldı' diye adlandırır; dar alanda kategori düşer", () => {
+  const overdue = task("13:00", "13:30", { category: "Ev" });
+  assert.equal(flowCardLabel(overdue, "missed", false, false), "Kaçırıldı · Ev");
+  assert.equal(flowCardLabel(overdue, "missed", false, false, true), "Kaçırıldı");
+  // Diğer durumlar değişmedi.
+  assert.equal(flowCardLabel(overdue, "current", false, true), "Şimdi · Ev");
+  assert.equal(flowCardLabel(overdue, "current", false, false), "Sıradaki · Ev");
+  assert.equal(flowCardLabel(overdue, "target", true, false), "Hedef · Ev");
+  assert.equal(flowCardLabel(overdue, "upcoming", false, false), "Ev");
+});
+
+test("flowLegendItems 'Kaçırıldı'yı yalnız haritada kaçırılan varken, zaman sırasında gösterir", () => {
+  const labels = (items) => items.map((item) => `${item.label}:${item.state}`);
+  assert.deepEqual(labels(flowLegendItems(false, false)), ["Tamamlandı:done", "Sıradaki:current", "Sonra:upcoming", "Hedef:target"]);
+  assert.deepEqual(labels(flowLegendItems(true, true)), [
+    "Tamamlandı:done",
+    "Kaçırıldı:missed",
+    "Şimdi:current",
+    "Sonra:upcoming",
+    "Hedef:target",
+  ]);
+});
+
+test("flowLiquidRuns: mor sıvı yalnız art arda iki tamamlanan düğüm arasından akar, tamamlanmayanın üstünden geçmez", () => {
+  // Canlıda görülen gün: 1. düğüm kaçırıldı, 2. tamamlandı. Eski yol 0→1 arasını mor boyuyordu.
+  assert.deepEqual(flowLiquidRuns(["missed", "done", "missed", "missed", "missed"], -1), []);
+  // Olağan sabah: tamamlananlar mor, odak görevine önceki düğümden mavi (eski görünümle aynı).
+  assert.deepEqual(flowLiquidRuns(["done", "done", "current", "upcoming", "target"], 2), [
+    { from: 0, to: 1, tone: "done" },
+    { from: 1, to: 2, tone: "current" },
+  ]);
+  // Araya kaçırılan girince mor parçalanır; mavi odak düğümüne yalnız bir önceki düğümden girer.
+  assert.deepEqual(flowLiquidRuns(["done", "done", "missed", "done", "done", "current", "target"], 5), [
+    { from: 0, to: 1, tone: "done" },
+    { from: 3, to: 4, tone: "done" },
+    { from: 4, to: 5, tone: "current" },
+  ]);
+  // Erken tamamlanan ileri görev: mor odak ve sonraki görevin üstünden akmaz.
+  assert.deepEqual(flowLiquidRuns(["done", "current", "upcoming", "done", "target"], 1), [{ from: 0, to: 1, tone: "current" }]);
+  // Geçmiş gün: hepsi tamamlandıysa yol baştan sona mor.
+  assert.deepEqual(flowLiquidRuns(["done", "done", "done"], -1), [{ from: 0, to: 2, tone: "done" }]);
+});
+
+test("flowLiquidRuns dalganın girişini (-1) yalnız ilk düğüm ve öncesi tamamlandıysa mor boyar", () => {
+  const states = ["done", "done", "current", "upcoming", "target"];
+  assert.deepEqual(flowLiquidRuns(states, 2, { leadIn: true }), [
+    { from: -1, to: 1, tone: "done" },
+    { from: 1, to: 2, tone: "current" },
+  ]);
+  // Haritanın öncesinde tamamlanmamış görev var: giriş boş cam.
+  assert.deepEqual(flowLiquidRuns(states, 2, { leadIn: true, earlierDone: false }), [
+    { from: 0, to: 1, tone: "done" },
+    { from: 1, to: 2, tone: "current" },
+  ]);
+  // Odak ilk düğümse mavi girişten akar; girişi olmayan yılanda (telefon) akacak yol yok.
+  assert.deepEqual(flowLiquidRuns(["current", "upcoming", "target"], 0, { leadIn: true }), [{ from: -1, to: 0, tone: "current" }]);
+  assert.deepEqual(flowLiquidRuns(["current", "upcoming", "target"], 0), []);
 });
 
 // --- Lumi önerileri ----------------------------------------------------------------

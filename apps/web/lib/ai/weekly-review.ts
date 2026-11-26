@@ -14,7 +14,8 @@ import {
 // modele gitmez. Metindeki her sayı girdide geçmek zorundadır: geçmeyen gözlem atılır, öneri geçersizse bütün cevap
 // geçersizdir ve ekran kural tabanlı metne düşer.
 
-export const WEEKLY_REVIEW_PROMPT_VERSION = "weekly-review-v1";
+/** v2: bestDay yalnız açık ara önde gün varken gelir; yoksa model "en verimli gün" demez. */
+export const WEEKLY_REVIEW_PROMPT_VERSION = "weekly-review-v2";
 
 /** Sohbetle aynı küçük model (`ANTHROPIC_MODEL`, varsayılan Haiku 5.5); haftada kullanıcı başına en çok 3 çağrı. */
 export const DEFAULT_WEEKLY_REVIEW_MODEL = "claude-haiku-5-5";
@@ -35,7 +36,7 @@ export const WEEKLY_REVIEW_SYSTEM_PROMPT = `Sen LumiMate'in asistanı Lumi'sin v
 Girdi WEEK_STATS: uygulamanın kullanıcının bir haftası (Pazartesi-Pazar) için hesapladığı sayılar. Ham kayıt, görev adı ya da öğün adı yok; yalnız bu sayılarla çalış. Ekran bu sayıların çoğunu kullanıcıya zaten gösteriyor.
 
 Alanlar:
-- tasks: planned (planlanan görev), completed (tamamlanan), completionRatePercent, daysWithCompletedTask (en az bir görev tamamlanan gün), bestDay (en çok görev tamamlanan gün), longestRunInWeekDays (hafta içindeki en uzun ardışık görev günü dizisi), streakDaysAtWeekEnd (haftanın sonunda süren seri), previousWeek (geçen hafta).
+- tasks: planned (planlanan görev), completed (tamamlanan), completionRatePercent, daysWithCompletedTask (en az bir görev tamamlanan gün), bestDay (açık ara en çok görev tamamlanan gün: en yakın günden en az 2 görev fazla; eşitlikte ya da az farkta bu alan yoktur), longestRunInWeekDays (hafta içindeki en uzun ardışık görev günü dizisi), streakDaysAtWeekEnd (haftanın sonunda süren seri), previousWeek (geçen hafta).
 - nutrition: goal (lose: kilo vermek, maintain: korumak, gain: almak), loggedDays (öğün kaydı olan gün), averagedDays (ortalamaya giren gün), countedDays (hesaba giren gün), averageKcal (kayıtlı günlerin günlük ortalaması; kayıtsız gün sıfır sayılmaz), kcalTarget, position (near_target, below_target, above_target), differenceFromTargetKcal, fitsGoal (konum hedefin türüyle uyumlu mu), weekdayAverageKcal, weekendAverageKcal, weekendVsWeekday, averageProteinG, proteinTargetG, proteinTargetReachedDays, previousWeek.
 - water: loggedDays (su kaydı olan gün), averageLitres, targetLitres, targetReachedDays.
 - weight: entries (kilo kaydı), averageKg (haftalık ortalama), previousWeekAverageKg, change (direction: down, up, same; amountKg).
@@ -47,6 +48,7 @@ Görev: 2-3 gözlem ve gelecek hafta için tek bir küçük öneri yaz.
 Gözlemler:
 - Her biri tek cümle, en çok 150 karakter.
 - Ekrandaki düz sayıyı tekrar etmek yerine bir ilişki, değişim ya da örüntü söyle: geçen haftayla fark, hafta içi ile hafta sonu farkı, hedefe yakınlık, en verimli gün, seri, kayıt düzeni.
+- bestDay yoksa en verimli günden söz etme; başka sayılardan bir gün seçme.
 - Mümkünse farklı konulardan seç. coverage none olan konudan söz etme.
 - coverage low olan konuda veri azlığını açıkça söyle; o konuda eğilim ya da sonuç çıkarma (ör. "Yalnız 2 günün öğün kaydı var; ortalama bu günlere dayanıyor.").
 - Neden-sonuç uydurma. İki sayıyı yan yana koyabilirsin ama birini ötekinin sebebi gibi anlatma.

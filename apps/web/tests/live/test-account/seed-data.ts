@@ -83,6 +83,73 @@ export const SEED_TASKS: readonly SeedTask[] = [
   { key: "tatil", title: "Tatil planı", description: null, category: "Kişisel", color: "orange", priority: "low", dayOffset: 7, start: null, end: null, completed: false },
 ];
 
+/**
+ * Görev RPC'lerinin (create_task_with_id, update_task_with_label) parametreleri. Saatsiz görev saatsiz yazılır:
+ * `p_start_time`/`p_end_time` null; RPC başlangıcı da null bırakır (Lumi'nin görev aracı ve kişisel API saatsiz görevi
+ * aynı biçimde yazar). Web formunda saatsiz görev yoktur (başlangıç boşaltılamaz) ve veri katmanı başlangıcı olmayan
+ * görevi ekranda 09:00'da, bitişsiz gösterir (lib/features/tasks/mappers.ts); bu bir görüntüleme varsayılanıdır,
+ * kayıt saatsizdir.
+ */
+export function seedTaskValues(task: SeedTask, due: DateKey) {
+  return {
+    p_title: task.title,
+    p_description: task.description,
+    p_category: task.category,
+    p_color: task.color,
+    p_priority: task.priority,
+    p_due_date: due,
+    p_start_time: task.start,
+    p_end_time: task.end,
+  };
+}
+
+/** Görev satırının seed'in karşılaştırdığı alanları (`tasks` tablosundan okunur; saatler timestamptz). */
+export type SeedTaskRow = {
+  title: string;
+  due_date: string | null;
+  start_time: string | null;
+  end_time: string | null;
+  description: string | null;
+  priority: string;
+};
+
+const istanbulMinute = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Istanbul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** timestamptz → İstanbul "YYYY-MM-DD HH:MM" (RPC saati görevin gününe İstanbul saatiyle yazar); null → null. */
+function istanbulLocal(value: string | null): string | null {
+  if (!value) return null;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return value;
+  const parts = istanbulMinute.formatToParts(new Date(ms));
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")} ${part("hour")}:${part("minute")}`;
+}
+
+/**
+ * Var olan seed görevi örnekteki hâlinden ayrıldı mı: tarih, ad, not, öncelik ya da saat (başlangıç/bitiş, İstanbul
+ * saatiyle ve görevin gününde). Ayrıldıysa seed `update_task_with_label` ile örneğe döndürür. Ör. saatsiz görev
+ * arayüzden kaydedilince 09:00 alır (formda saatsiz görev yok); tekrar koşmak onu yine saatsiz yapar.
+ */
+export function seedTaskNeedsUpdate(row: SeedTaskRow, task: SeedTask, due: DateKey): boolean {
+  const expectedTime = (time: string | null) => (time === null ? null : `${due} ${time}`);
+  return (
+    row.due_date !== due ||
+    row.title !== task.title ||
+    (row.description ?? null) !== (task.description?.trim() || null) ||
+    row.priority !== task.priority ||
+    istanbulLocal(row.start_time) !== expectedTime(task.start) ||
+    istanbulLocal(row.end_time) !== expectedTime(task.end)
+  );
+}
+
 export type SeedRecurring = {
   title: string;
   description: string | null;

@@ -176,6 +176,90 @@ test("thin and empty weeks report their coverage honestly", () => {
   assert.equal(noProfile.nutrition.kcalTarget, null);
 });
 
+// ---------- En verimli gün: İlerleme ile tek kural -------------------------------------------------------------------
+
+const bestDayRule = await import("../../lib/features/analytics/best-day.ts");
+const progress = await import("../../components/progress/progress-model.ts");
+
+/** Görev yalnız bu haftada; beslenme hedefi yok (öneri zinciri en verimli gün dalına kadar insin). */
+function taskWeek(done) {
+  const week = Object.fromEntries(done.map((count, index) => [index, { tasks_total: Math.max(count, 1), tasks_done: count }]));
+  return rpcPayload({ nutrition: null, week });
+}
+
+test("pickBestDay: açık ara önde gün yoksa (eşitlik, tek aktif gün, bir görevlik fark) null", () => {
+  const pick = (counts) => bestDayRule.pickBestDay(counts, (count) => count);
+  assert.equal(bestDayRule.BEST_DAY_MIN_LEAD, 2);
+  assert.equal(pick([1, 1, 1]), null, "tie");
+  assert.equal(pick([3, 0, 3, 1]), null, "tie at the top");
+  assert.equal(pick([0, 5, 0]), null, "single active day");
+  assert.equal(pick([2, 1]), null, "lead of one");
+  assert.equal(pick([4, 3]), null, "lead of one");
+  assert.equal(pick([0, 3, 1]), 3, "lead of two");
+  assert.equal(pick([5, 3, 1, 5 - 2]), 5);
+  assert.equal(pick([]), null);
+});
+
+test("weekly review makes no 'best day' claim on a tie: stats, model input, rule-based text and panel row", () => {
+  // Pazartesi 2, Salı 2, Çarşamba 1: eskiden en erken gün (Pazartesi) "en verimli" sayılıyordu.
+  const tie = statsOf(taskWeek([2, 2, 1]));
+  assert.equal(tie.tasks.coverage, "ok");
+  assert.equal(tie.tasks.bestDay, null);
+
+  const input = stats.buildWeeklyReviewInput(tie);
+  assert.equal("bestDay" in input.tasks, false, "the field is left out of WEEK_STATS");
+
+  const review = rules.buildRuleBasedReview(tie);
+  assert.deepEqual(review.observations, [{ topic: "tasks", text: "7 günün 3'ünde görev tamamladın." }]);
+  assert.equal(review.suggestion, "Bu ritmi koru; gelecek hafta için tek bir küçük hedef seç.");
+  for (const text of [...review.observations.map((item) => item.text), review.suggestion]) {
+    assert.doesNotMatch(text, /verimli|En çok görevi/, text);
+  }
+
+  const row = viewModel.buildStatRows(tie).find((item) => item.key === "tasks");
+  assert.deepEqual(row.detail, [], "no 'En verimli …' part");
+  assert.doesNotMatch(row.spoken, /verimli/);
+
+  // Bir görevlik fark (4, 3) da iddia değil.
+  assert.equal(statsOf(taskWeek([4, 3])).tasks.bestDay, null);
+});
+
+test("weekly review names a clearly leading day everywhere it is used", () => {
+  // Salı 3, Perşembe 1: iki görev fark.
+  const lead = statsOf(taskWeek([0, 3, 0, 1]));
+  assert.deepEqual(lead.tasks.bestDay, { day: "2026-11-10", name: "Salı", completed: 3 });
+  assert.deepEqual(stats.buildWeeklyReviewInput(lead).tasks.bestDay, { weekday: "Salı", completed: 3 });
+  const review = rules.buildRuleBasedReview(lead);
+  assert.deepEqual(review.observations, [{ topic: "tasks", text: "En çok görevi Salı günü bitirdin: 3 görev." }]);
+  assert.equal(review.suggestion, "Zor işleri Salı gününe koymayı dene; bu hafta en verimli günün oydu.");
+  assert.deepEqual(
+    viewModel.buildStatRows(lead).find((item) => item.key === "tasks").detail.map((part) => part.text),
+    ["En verimli Salı"],
+  );
+});
+
+test("İlerleme's 'Son 7 gün' and the weekly review agree on the best day for the same daily counts", () => {
+  // Haftanın günleri (9–15 Kasım) hem haftalık değerlendirmenin haftası hem 15 Kasım'dan geriye son 7 gün.
+  const patterns = [[1, 1, 1], [2, 2, 1], [0, 5], [2, 1], [3, 0, 1], [5, 3, 1, 0, 2], [0, 0, 0, 0, 0, 4, 1]];
+  for (const done of patterns) {
+    const weekly = statsOf(taskWeek(done)).tasks.bestDay?.day ?? null;
+    const daily = done.map((count, index) => ({
+      date: `2026-11-${String(9 + index).padStart(2, "0")}`,
+      completedCount: count,
+      totalCount: Math.max(count, 1),
+      xp: count * 10,
+    }));
+    const lastSeven = progress.summarizeLastSevenDays(daily, "2026-11-15").best?.date ?? null;
+    assert.equal(lastSeven, weekly, JSON.stringify(done));
+  }
+});
+
+test("the model is told that a missing bestDay means no 'best day' claim", () => {
+  assert.match(ai.WEEKLY_REVIEW_SYSTEM_PROMPT, /bestDay \(açık ara en çok görev tamamlanan gün/);
+  assert.match(ai.WEEKLY_REVIEW_SYSTEM_PROMPT, /bestDay yoksa en verimli günden söz etme/);
+  assert.equal(ai.WEEKLY_REVIEW_PROMPT_VERSION, "weekly-review-v2");
+});
+
 // ---------- Model girdisi -------------------------------------------------------------------------------------------
 
 test("model input carries only aggregates, no dates or raw records", () => {
