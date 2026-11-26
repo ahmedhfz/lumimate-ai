@@ -89,6 +89,18 @@ function focusFallback(fallbackRef: RefObject<HTMLElement | null> | undefined) {
   target.focus({ preventScroll: true });
 }
 
+/**
+ * <1024 açılışın başlangıç noktası (globals.css `.lm-sheet`, `--lm-sheet-offset`): boyunun %115'i kadar aşağısı, geçiş
+ * başlamadan ölçülüp px olarak sabitlenir. Yüzde değer panel boyu değişince yeniden hesaplanır: içeriği açılırken gelen
+ * panel (öğün eklemenin "Son yediklerin"/kayıtlı listeleri) geçiş sürerken uzayınca başlangıç noktası da uzuyor, panel
+ * önce aşağı sıçrayıp sonra tepeye çıkıyordu. px değerle uzayan panel yalnız yukarı, gittiği yöne kayar. Kapanışta
+ * değer kaldırılır (yüzdeye döner): klavye kapanırken uzayan panel yine tamamen ekranın dışına iner.
+ */
+function pinOpeningOffset(panel: HTMLElement) {
+  const height = panel.getBoundingClientRect().height;
+  panel.style.setProperty("--lm-sheet-offset", `${Math.ceil(height * 1.15)}px`);
+}
+
 // Panel: <1024 alttan cam panel (tutamaç + scrim, aşağı sürükleyince kapanır), ≥1024 ortalı cam diyalog. Her genişlikte
 // başlığın sağında kapat (X) düğmesi vardır; tutamaç yalnız işaretçiyle çekme/dokunma tutacağıdır (sekme sırasına ve
 // ekran okuyucuya girmez, erişilebilir kapatma X'tir).
@@ -132,16 +144,35 @@ export function Sheet({
       setMounted(true);
       return;
     }
+    const panel = panelRef.current;
+    // Kapanış yüzdeyle hedeflenir: kapanırken boy değişse de (klavye kapanınca panel uzar) panel ekranın dışına iner.
+    panel?.style.removeProperty("--lm-sheet-offset");
     setVisible(false);
-    const timer = window.setTimeout(() => setMounted(false), reduceMotion ? 0 : 600);
-    return () => window.clearTimeout(timer);
+    const unmount = () => setMounted(false);
+    if (reduceMotion || !panel) {
+      const timer = window.setTimeout(unmount, 0);
+      return () => window.clearTimeout(timer);
+    }
+    // Panel kapanış geçişi (transform) bitince kaldırılır. Sabit süre (600 ms) ana iş parçacığı meşgulken geçişi yarıda
+    // kesiyordu: klavye açıkken X'e basınca klavye de kapanır, pencere uzar ve sayfa yeniden dizilir; geçiş geç başlar,
+    // panel yarı yoldayken birden kayboluyordu. Geçiş hiç başlamazsa (ör. görünmeden kapanan panel) yedek süre.
+    const handleEnd = (event: TransitionEvent) => {
+      if (event.target === panel && event.propertyName === "transform") unmount();
+    };
+    panel.addEventListener("transitionend", handleEnd);
+    const fallback = window.setTimeout(unmount, 1200);
+    return () => {
+      panel.removeEventListener("transitionend", handleEnd);
+      window.clearTimeout(fallback);
+    };
   }, [open, reduceMotion]);
 
   useEffect(() => {
     if (!open || !mounted) return;
     const panel = panelRef.current;
     if (!panel) return;
-    // Kapalı durumun hesaplanmış stili geçişin başlangıcı olsun.
+    // Kapalı durumun hesaplanmış stili geçişin başlangıcı olsun; başlangıç px olarak sabitlenir (pinOpeningOffset).
+    pinOpeningOffset(panel);
     panel.getBoundingClientRect();
     const frame = window.requestAnimationFrame(() => setVisible(true));
     return () => window.cancelAnimationFrame(frame);
@@ -225,7 +256,7 @@ export function Sheet({
   const state = visible ? "open" : "closed";
 
   return createPortal(
-    // Kapanış geçişi sürerken (open=false, ~600 ms) panel inert: odak alamaz, tıklanamaz, ekran okuyucu atlar.
+    // Kapanış geçişi sürerken (open=false, geçiş bitene kadar) panel inert: odak alamaz, tıklanamaz, ekran okuyucu atlar.
     <div className={cn("lm-root", elevated && "lm-root-elevated")} inert={!open}>
       <button
         type="button"

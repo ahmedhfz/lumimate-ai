@@ -494,6 +494,60 @@ test("tarih yardımcıları ve seed tanıma kuralları", () => {
   assert.ok(seed.SEED_MEMORY.startsWith("## İletişim\n- ") && seed.SEED_MEMORY.includes("\n\n## Tercihler\n"));
 });
 
+test("seed görevi: saatsiz görev saatsiz yazılır (Lumi ve kişisel API gibi start/end null)", () => {
+  const market = seed.SEED_TASKS.find((task) => task.key === "market");
+  assert.equal(market.start, null);
+  assert.equal(market.end, null);
+  const values = seed.seedTaskValues(market, "2026-11-25");
+  assert.equal(values.p_start_time, null);
+  assert.equal(values.p_end_time, null);
+  assert.equal(values.p_due_date, "2026-11-25");
+  assert.equal(values.p_title, "Market alışverişi");
+  const vitamin = seed.SEED_TASKS.find((task) => task.key === "ilac");
+  assert.deepEqual([seed.seedTaskValues(vitamin, "2026-11-25").p_start_time, seed.seedTaskValues(vitamin, "2026-11-25").p_end_time], ["09:00", null]);
+});
+
+test("seed görevi: tekrar koşunca saati değişmiş kayıt örnekteki hâline döner", () => {
+  const market = seed.SEED_TASKS.find((task) => task.key === "market");
+  const vitamin = seed.SEED_TASKS.find((task) => task.key === "ilac");
+  const report = seed.SEED_TASKS.find((task) => task.key === "haftalik-rapor");
+  const day = "2026-11-25";
+  const row = (task, overrides = {}) => ({
+    title: task.title,
+    due_date: day,
+    start_time: null,
+    end_time: null,
+    description: task.description,
+    priority: task.priority,
+    ...overrides,
+  });
+
+  // Saatsiz kayıt yerinde: dokunulmaz.
+  assert.equal(seed.seedTaskNeedsUpdate(row(market), market, day), false);
+  // Arayüzden kaydedilince saatsiz görev 09:00 alır (formda saatsiz görev yok): seed onu saatsize geri çevirir.
+  assert.equal(seed.seedTaskNeedsUpdate(row(market, { start_time: "2026-11-25T06:00:00+00:00" }), market, day), true);
+  assert.equal(seed.seedTaskNeedsUpdate(row(market, { end_time: "2026-11-25T07:00:00+00:00" }), market, day), true);
+
+  // Saatli kayıt: veritabanının UTC anı İstanbul saatine göre karşılaştırılır.
+  assert.equal(seed.seedTaskNeedsUpdate(row(vitamin, { start_time: "2026-11-25T06:00:00+00:00" }), vitamin, day), false);
+  assert.equal(seed.seedTaskNeedsUpdate(row(vitamin, { start_time: "2026-11-25T06:30:00+00:00" }), vitamin, day), true);
+  assert.equal(seed.seedTaskNeedsUpdate(row(vitamin, { start_time: null }), vitamin, day), true);
+  // Başlangıç başka güne kaymışsa da (tarih aynı kalsa bile) düzeltilir.
+  assert.equal(seed.seedTaskNeedsUpdate(row(vitamin, { start_time: "2026-11-24T06:00:00+00:00" }), vitamin, day), true);
+  assert.equal(
+    seed.seedTaskNeedsUpdate(row(report, { start_time: "2026-11-25T07:00:00+00:00", end_time: "2026-11-25T08:00:00+00:00" }), report, day),
+    false,
+  );
+
+  // Tarih, ad, not ve öncelik de örneğe döner (eski davranış: yalnız tarih ve ad).
+  assert.equal(seed.seedTaskNeedsUpdate(row(market, { due_date: "2026-11-24" }), market, day), true);
+  assert.equal(seed.seedTaskNeedsUpdate(row(market, { title: "Market" }), market, day), true);
+  assert.equal(seed.seedTaskNeedsUpdate(row(market, { description: null }), market, day), true);
+  assert.equal(seed.seedTaskNeedsUpdate(row(market, { priority: "high" }), market, day), true);
+  // Veritabanı boş notu null saklar.
+  assert.equal(seed.seedTaskNeedsUpdate(row(vitamin, { start_time: "2026-11-25T06:00:00+00:00", description: null }), vitamin, day), false);
+});
+
 test("istemci bekçisi: yalnız test oturumunun Supabase'i, auth uçları yok, Bearer sub test hesabı", () => {
   const account = { userId: TEST_USER, supabaseUrl: SUPABASE, verifiedAt: "x" };
   const bearer = (sub) => `Bearer ${jwt({ sub })}`;

@@ -193,9 +193,10 @@ export async function deviceScreenshot(serial: string, name: string) {
 }
 
 /**
- * Yalnız web içeriği (CDP). Klavye ve Chrome arayüzü görünmez; klavye açıkken de düzen viewport'unun tamamı çıkar
- * (Chrome varsayılanı `interactive-widget=resizes-visual`: klavye düzeni küçültmez, üstüne biner). Klavyenin örttüğü
- * kısmı görmek için `visualViewportScreenshot` ya da `deviceScreenshot` kullanın.
+ * Yalnız web içeriği (CDP). Klavye ve Chrome arayüzü görünmez. LumiMate viewport'u `interactive-widget=resizes-content`
+ * olduğundan klavye açıkken düzen viewport'u klavyenin üstünde biter; bu anahtarı taşımayan sayfalarda (Chrome
+ * varsayılanı `resizes-visual`) klavye düzeni küçültmez, üstüne biner ve görüntü düzen viewport'unun tamamıdır. Kullanıcının
+ * gördüğü için `visualViewportScreenshot` ya da `deviceScreenshot` kullanın.
  */
 export async function pageScreenshot(page: Page, name: string, fullPage = false) {
   const file = shotPath(name);

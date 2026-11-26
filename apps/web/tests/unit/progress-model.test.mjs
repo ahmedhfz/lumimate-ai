@@ -158,8 +158,8 @@ test("summarizeLastSevenDays bugün dahil son 7 günü özetler", () => {
   assert.equal(week.total, 14);
   assert.equal(week.xp, 100);
   assert.equal(week.completionRate, 64);
-  // Eşitlikte en eski gün (Pazar 3, Salı 3).
-  assert.equal(week.best?.date, "2026-10-18");
+  // Zirvede eşitlik (Pazar 3, Salı 3): en verimli gün yok (eskiden en eskisi seçiliyordu).
+  assert.equal(week.best, null);
   // Ölçek haftanın en yüksek günü: en yoğun gün izi doldurur.
   assert.equal(week.scaleMax, 3);
 
@@ -180,7 +180,8 @@ test("summarizeLastSevenDays ölçeği en yüksek güne göre büyütür, en az 
 });
 
 test("buildInsightRows veriyle içgörü, ardından önerileri sıralar", () => {
-  const stats = [stat("2026-10-18", 3, 3, 40), stat("2026-10-20", 3, 4, 30), stat(TODAY, 1, 4, 20)];
+  // Pazar açık ara önde (5, 3, 1).
+  const stats = [stat("2026-10-18", 5, 5, 40), stat("2026-10-20", 3, 4, 30), stat(TODAY, 1, 4, 20)];
   const week = summarizeLastSevenDays(stats, TODAY);
   const rank = buildRankView(profile());
   const suggestion = { id: "simplify-today", title: "Bugünü sadeleştir", description: "Açık görev çok.", checks: [], accent: "purple" };
@@ -189,7 +190,8 @@ test("buildInsightRows veriyle içgörü, ardından önerileri sıralar", () => 
 
   assert.deepEqual(rows.map((row) => row.key), ["best-day", "rhythm", "xp-pace", "suggestion-simplify-today"]);
   assert.equal(text(rows[0]), "En verimli günün Pazar. Zor işleri pazarlara koymayı dene.");
-  assert.equal(text(rows[1]), "Son 7 günde tamamlama oranın %64. Güne daha az ama net görev koymayı dene.");
+  // 9 / 13 = %69.
+  assert.equal(text(rows[1]), "Son 7 günde tamamlama oranın %69. Güne daha az ama net görev koymayı dene.");
   // 90 XP / 7 gün ≈ 12,9 XP/gün → 160 XP için 12,4 → 13 gün.
   assert.equal(text(rows[2]), "Son 7 günde 90 XP kazandın. Bu tempoyla Rank 7'ye yaklaşık 13 günde ulaşırsın.");
   assert.equal(text(rows[3]), "Bugünü sadeleştir. Açık görev çok.");
@@ -201,6 +203,34 @@ test("buildInsightRows tek aktif günde 'en verimli gün' demez, uzak tahmin yap
   assert.deepEqual(rows.map((row) => row.key), ["rhythm", "xp-pace"]);
   // 400 XP / (10/7) = 280 gün > 60 gün: tahmin yok.
   assert.equal(rows[1].parts.map((part) => part.text).join(""), "Son 7 günde 10 XP kazandın.");
+});
+
+// "En verimli gün" yalnız açık ara önde bir gün varsa: en az iki aktif gün ve en yakın günden en az 2 görev fazla.
+// Eşitlikte ya da çok az veriyle (her gün 1 görev) kart ve İçgörüler bir gün iddia etmez.
+test("summarizeLastSevenDays eşitlikte en verimli gün seçmez (canlıdaki Paz/Sal/Çar 1'er görev)", () => {
+  const week = summarizeLastSevenDays([stat("2026-10-18", 1, 2, 10), stat("2026-10-20", 1, 2, 10), stat(TODAY, 1, 2, 20)], TODAY);
+  assert.equal(week.completed, 3);
+  assert.equal(week.best, null);
+  const keys = buildInsightRows(week, buildRankView(profile()), []).map((row) => row.key);
+  assert.ok(!keys.includes("best-day"), keys.join(","));
+  // Zirvede eşitlik (3, 3, 1) de aynı.
+  assert.equal(summarizeLastSevenDays([stat("2026-10-18", 3, 3, 30), stat("2026-10-20", 3, 4, 30), stat(TODAY, 1, 4, 10)], TODAY).best, null);
+});
+
+test("summarizeLastSevenDays tek aktif günde ya da bir görevlik farkta en verimli gün seçmez", () => {
+  assert.equal(summarizeLastSevenDays([stat(TODAY, 5, 6, 50)], TODAY).best, null);
+  assert.equal(summarizeLastSevenDays([stat("2026-10-18", 2, 2, 20), stat(TODAY, 1, 2, 10)], TODAY).best, null);
+  assert.equal(summarizeLastSevenDays([stat("2026-10-18", 4, 4, 40), stat("2026-10-20", 3, 3, 30)], TODAY).best, null);
+});
+
+test("summarizeLastSevenDays açık ara önde günü seçer; İçgörüler ona dayanarak öneri yazar", () => {
+  const week = summarizeLastSevenDays([stat("2026-10-18", 5, 5, 50), stat("2026-10-20", 3, 4, 30), stat(TODAY, 1, 4, 10)], TODAY);
+  assert.equal(week.best?.date, "2026-10-18");
+  assert.equal(week.best?.short, "Paz");
+  const row = buildInsightRows(week, null, []).find((item) => item.key === "best-day");
+  assert.equal(row.parts.map((part) => part.text).join(""), "En verimli günün Pazar. Zor işleri pazarlara koymayı dene.");
+  // En az farkla (3, 1) da açık ara sayılır.
+  assert.equal(summarizeLastSevenDays([stat("2026-10-18", 3, 3, 30), stat(TODAY, 1, 2, 10)], TODAY).best?.date, "2026-10-18");
 });
 
 test("buildInsightRows boş haftada kartların söylediğini tekrar etmez", () => {
@@ -232,7 +262,7 @@ test("buildInsightRows rank bilinmiyorsa XP temposundan rank tahmini yapmaz", ()
 });
 
 test("buildInsightRows her içgörüye tek gezinme eylemi verir (Bugün ya da Plan)", () => {
-  const stats = [stat("2026-10-18", 3, 3, 40), stat("2026-10-20", 3, 4, 30), stat(TODAY, 1, 4, 20)];
+  const stats = [stat("2026-10-18", 5, 5, 40), stat("2026-10-20", 3, 4, 30), stat(TODAY, 1, 4, 20)];
   const week = summarizeLastSevenDays(stats, TODAY);
   const suggestions = ["simplify-today", "start-streak", "energy-break", "keep-rhythm"].map((id) => ({
     id,
@@ -246,7 +276,7 @@ test("buildInsightRows her içgörüye tek gezinme eylemi verir (Bugün ya da Pl
 
   assert.deepEqual(actions, {
     "best-day": "Plana git → /dashboard/plan",
-    // %64 < 70: öneri günlere daha az görev koymak.
+    // %69 < 70: öneri günlere daha az görev koymak.
     rhythm: "Plana git → /dashboard/plan",
     "xp-pace": "Bugün'e git → /dashboard/today",
     "suggestion-simplify-today": "Bugün'e git → /dashboard/today",

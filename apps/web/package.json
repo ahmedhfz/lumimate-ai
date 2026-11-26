@@ -24,7 +24,10 @@
     "test-account:seed": "node tests/live/test-account/seed.ts",
     "test-account:reset": "node tests/live/test-account/reset.ts",
     "device:smoke": "node tests/device/smoke.ts",
-    "device:pwa": "node tests/device/pwa.ts"
+    "device:pwa": "node tests/device/pwa.ts",
+    "device:session": "node tests/device/test-session.ts",
+    "device:signed-in": "node tests/device/signed-in.ts",
+    "device:keyboard": "node tests/device/keyboard.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",

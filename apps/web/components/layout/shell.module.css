@@ -499,6 +499,45 @@
   }
 }
 
+/* ---------- Yazılım klavyesi açıkken (<1024) ----------
+   Viewport `interactive-widget=resizes-content` (app/layout.tsx): Android Chrome'da klavye pencereyi küçültür, sabit
+   katmanlar klavyenin üstünde biter. Klavye açıkken (html[data-keyboard-open], use-keyboard-open.ts) alt nav ve alt
+   solma bandı yer kaplamaz (gizlenir); sayfanın sabit alt katmanı (Asistan yazma alanı) klavyenin 10 px üstüne iner
+   (yuva 6 + yazma alanının 4 px'i); alt pay ve scroll-padding nav'ın kapladığı 86 px (22 + 64) kadar kısalır
+   (132 → 46, yuva doluyken 160 → 74). Bu kurallar kısa pencere kurallarının (≤500 px; klavyeli dikey telefon da bu
+   yüksekliğe iner) alt kısmını ezer; üst bar kısa pencerede yine 8 px'e sıkışır. Klavye sistem çubuğunu örttüğü için alt
+   güvenli alan payı alınmaz. iOS'ta bayrak kurulmaz (düzen eskisi gibi). */
+@media (max-width: 1023px) {
+  :global(html[data-keyboard-open]) .root,
+  :global(html[data-keyboard-open]) .root:has(.dock:not(:empty)) {
+    --lm-bottom-chrome: 46px;
+  }
+
+  /* Nav'ın SVG'si görünürlüğünü satır içi verir (GooeySvg); opaklık onu da gizler. Gizli nav odak ve dokunuş almaz. */
+  :global(html[data-keyboard-open]) .bottomNav,
+  :global(html[data-keyboard-open]) .fadeBottom {
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  :global(html[data-keyboard-open]) .dock {
+    bottom: 6px;
+  }
+
+  :global(html[data-keyboard-open]):has(.fadeBottom) {
+    scroll-padding-bottom: 46px;
+  }
+
+  :global(html[data-keyboard-open]):has(.fadeBottom):has(.dock:not(:empty)) {
+    scroll-padding-bottom: 74px;
+  }
+
+  /* Toast klavyede nav'ın yerine iner (alttan 12 px, globals.css); sayfa sonundaki pay da 86 px kısalır. */
+  :global(html[data-keyboard-open][data-toast-open]) .content::after {
+    height: max(0px, calc(var(--lm-toast-reserve, 0px) - 86px + 12px - var(--lm-bottom-chrome)));
+  }
+}
+
 /* ---------- Lumi adası (P2 üst bar hapı; P3 Bugün başlığı hapı) ---------- */
 .island {
   position: fixed;

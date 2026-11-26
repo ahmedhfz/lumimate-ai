@@ -1,4 +1,5 @@
 import { addDaysToDateKey, isTaskDateKey, type TaskDateKey } from "@lumimate/shared";
+import { pickBestDay } from "../analytics/best-day.ts";
 import { roundTo } from "../nutrition/calculations.ts";
 import { buildWeekKcal, kcalTolerance, weeklyWeightAverages, type DiffTone } from "../nutrition/weekly.ts";
 import { weightDiffTone } from "../nutrition/view-model.ts";
@@ -184,7 +185,11 @@ export type WeeklyTaskStats = {
   rate: number | null;
   /** En az bir görev tamamlanan gün sayısı. */
   activeDays: number;
-  /** En çok görev tamamlanan gün (eşitlikte en erken); en az iki aktif gün yoksa null (tek günle "en verimli" anlamsız). */
+  /**
+   * En verimli gün: en çok görev tamamlanan gün, yalnız açık ara öndeyse (pickBestDay, lib/features/analytics/best-day.ts;
+   * İlerleme'yle aynı kural). Eşitlikte, tek aktif günde ya da bir görevlik farkta null: panel satırı, kural tabanlı metin
+   * ve modele giden girdi o zaman bir gün söylemez.
+   */
   bestDay: { day: TaskDateKey; name: string; completed: number } | null;
   /** Hafta içindeki en uzun ardışık aktif gün dizisi. */
   longestRun: number;
@@ -281,7 +286,8 @@ function buildTaskStats(week: WeeklyReviewDayRow[], previousWeek: WeeklyReviewDa
   const planned = week.reduce((sum, day) => sum + day.tasksTotal, 0);
   const completed = week.reduce((sum, day) => sum + day.tasksDone, 0);
   const activeDays = week.filter((day) => day.tasksDone > 0).length;
-  const best = week.reduce<WeeklyReviewDayRow | null>((winner, day) => (day.tasksDone > (winner?.tasksDone ?? 0) ? day : winner), null);
+  // İlerleme'nin "Son 7 gün" kartıyla aynı kural: açık ara önde gün yoksa (eşitlik, tek aktif gün, az fark) null.
+  const best = pickBestDay(week, (day) => day.tasksDone);
 
   let longestRun = 0;
   let run = 0;
@@ -298,7 +304,7 @@ function buildTaskStats(week: WeeklyReviewDayRow[], previousWeek: WeeklyReviewDa
     completed,
     rate: rate(completed, planned),
     activeDays,
-    bestDay: best && activeDays >= 2 ? { day: best.day, name: weekdayName(best.day), completed: best.tasksDone } : null,
+    bestDay: best ? { day: best.day, name: weekdayName(best.day), completed: best.tasksDone } : null,
     longestRun,
     streakDays,
     previous: previousPlanned > 0 ? { planned: previousPlanned, completed: previousCompleted, rate: rate(previousCompleted, previousPlanned) } : null,

@@ -231,6 +231,43 @@ export function AssistantScreen() {
   const followStream = useCallback(() => scrollToBottom("follow"), [scrollToBottom]);
   const revealEnd = useCallback(() => scrollToBottom("smooth"), [scrollToBottom]);
 
+  // Mobil: yazılım klavyesi açılıp kapanınca pencere kısalıp uzar (interactive-widget=resizes-content). Kullanıcı
+  // sohbetin sonundaysa son mesaj yazma alanının üstünde kalsın: pencere boyu değişince, yeni düzen oturduktan sonraki
+  // karede sona yeniden hizalanır. Yukarıda okurken ve boş sohbette (karşılama başta kalır) dokunulmaz. Sondalık boy
+  // değişmeden önceki son kaydırmada ölçülür (kısalan pencere kaydırma olayı vermez).
+  const welcomeRef = useRef(showWelcome);
+  useEffect(() => {
+    welcomeRef.current = showWelcome;
+  }, [showWelcome]);
+  useEffect(() => {
+    if (isDesktop) return;
+    const root = document.documentElement;
+    const nearEnd = () => root.scrollHeight - window.scrollY - window.innerHeight <= 160;
+    let atEnd = nearEnd();
+    let height = window.innerHeight;
+    let frame = 0;
+    const handleScroll = () => {
+      if (window.innerHeight === height) atEnd = nearEnd();
+    };
+    const handleResize = () => {
+      if (window.innerHeight === height) return;
+      height = window.innerHeight;
+      const follow = atEnd && !welcomeRef.current;
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        if (follow) window.scrollTo({ top: root.scrollHeight - window.innerHeight, behavior: "instant" });
+        atEnd = nearEnd();
+      });
+    };
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("resize", handleResize);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [isDesktop]);
+
   // Akışta eylem kartı eklenince ya da araç durumu görününce sohbet (kullanıcı sondaysa) aşağı izlenir.
   const actionCount = useMemo(
     () => chat.messages.reduce((count, message) => count + (message.actions?.length ?? 0), 0),

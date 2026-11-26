@@ -975,7 +975,10 @@ main[tabindex="-1"]:focus {
     padding: 0;
     border-radius: 28px;
     outline: none;
-    transform: translateY(115%);
+    /* Kapalı konum: panel boyunun %115'i kadar aşağıda. Açılışta başlangıç px olarak sabitlenir (--lm-sheet-offset,
+       Sheet.tsx): yüzde değer, içerik açılırken gelip panel uzayınca (öğün panelinin listeleri) yeni boya göre yeniden
+       hesaplanıyor, açılan panel önce aşağı sıçrayıp sonra tepeye çıkıyordu. Kapanış yüzdeyle olur. */
+    transform: translateY(var(--lm-sheet-offset, 115%));
     transition: transform 560ms var(--ease-premium);
   }
 
@@ -1176,6 +1179,27 @@ main[tabindex="-1"]:focus {
 
   html[data-sheet-open] .lm-toast:not([data-state="open"]) {
     transform: translateY(-26px) scale(0.92);
+  }
+
+  /* Yazılım klavyesi açıkken (<1024, html[data-keyboard-open]; Android Chrome resizes-content, use-keyboard-open.ts):
+     pencere klavyenin üstünde biter. Panel oraya oturur, en fazla yüksekliği pencereyle kısalır (başlık ve X görünür
+     kalır, gövde kayar); klavye sistem çubuğunu örttüğü için alt güvenli alan payı alınmaz. Toast gizlenen nav'ın yerine
+     iner (alttan 12 px); Asistan'da yazma alanının üstündedir (assistant.module.css). */
+  @media (max-width: 1023px) {
+    html[data-keyboard-open] .lm-sheet {
+      bottom: 8px;
+      max-height: calc(100% - 16px - env(safe-area-inset-top, 0px));
+    }
+
+    html[data-keyboard-open]:not([data-sheet-open]) .lm-toast-wrap {
+      bottom: max(12px, calc(var(--lm-toast-bottom, 98px) - 86px));
+    }
+
+    /* Sayfa havası (760 px'lik süs katmanı) kısa sayfada belgeyi uzatıyordu: klavyeyle kısalan pencerede boş sohbet ya da
+       kısa konuşma ~300 px boş zemine kaydırılabiliyor, "sona in" oraya iniyordu. Klavye açıkken sayfanın boyunu aşmaz. */
+    html[data-keyboard-open] .lm-ambient::before {
+      max-height: calc(100% + 40px);
+    }
   }
 
   html[data-appearance="Karanlık"] .lm-danger {

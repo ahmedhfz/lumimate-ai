@@ -155,9 +155,9 @@
   }
 }
 
-/* Kısa pencere (≤500 px: klavye açıkken daralan pencere ya da yatay telefon): başlık yapışık kalmaz, sayfayla kayar.
-   Yapışık başlık + yazma alanı + nav 450 px'lik pencerenin yarısından fazlasını kaplıyor, mesajlara ~210 px kalıyordu;
-   böylece mesajlar kabuğun üst payına kadar (~60 px) uzanır. "Yeni sohbet" ve geçmiş sayfanın başında durur. */
+/* Kısa pencere (≤500 px; yatay telefon): başlık yapışık kalmaz, sayfayla kayar. Yapışık başlık + yazma alanı + nav
+   450 px'lik pencerenin yarısından fazlasını kaplıyor, mesajlara ~210 px kalıyordu; böylece mesajlar kabuğun üst payına
+   kadar (~60 px) uzanır. "Yeni sohbet" ve geçmiş sayfanın başında durur. */
 @media (max-width: 1023px) and (max-height: 500px) {
   .stickyHeader {
     position: relative;
@@ -165,6 +165,24 @@
 
   :global(html):has(main .stickyHeader) {
     scroll-padding-top: calc(60px + var(--lm-offline-h, 0px) + env(safe-area-inset-top, 0px));
+  }
+
+  /* Klavyeli kısa pencerede başlık yapışık kalır (aşağıda): odak payı başlığı da kapsar. */
+  :global(html[data-keyboard-open]):has(main .stickyHeader) {
+    scroll-padding-top: calc(60px + var(--lm-offline-h, 0px) + 58px + env(safe-area-inset-top, 0px));
+  }
+}
+
+/* Yazılım klavyesi açıkken (html[data-keyboard-open]; kabuk alt nav'ı gizler, yazma alanı klavyenin 10 px üstündedir):
+   pencere kısa olsa da başlık yapışık kalır ("Yeni sohbet" ve geçmiş görünür), mesajlar başlıkla yazma alanı arasında
+   kayar. Toast yazma alanının 8 px üstüne iner (yuva 6 + 4 + 56 + 8). */
+@media (max-width: 1023px) {
+  :global(html[data-keyboard-open]) .stickyHeader {
+    position: sticky;
+  }
+
+  :global(html[data-keyboard-open]:not([data-sheet-open])):has(form.composer) :global(.lm-toast-wrap) {
+    bottom: 74px;
   }
 }
 

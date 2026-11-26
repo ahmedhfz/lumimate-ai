@@ -22,6 +22,7 @@ import { GO_SEQUENCE_MS, goShortcutTarget, isTypingTarget, readShortcutsEnabled,
 import { ShortcutsSheet } from "./ShortcutsSheet";
 import { Sidebar } from "./Sidebar";
 import { MobileTopBar } from "./Topbar";
+import { useKeyboardOpenFlag } from "./use-keyboard-open";
 import styles from "./shell.module.css";
 
 // Kabuğun istemci tarafı: mobil üst bar + gooey alt nav (<1024), web kenar rayı (içinde "Ara ⌘K"; ≥1024),
@@ -115,6 +116,8 @@ export function ShellLayout({ children }: { children: ReactNode }) {
   const [dock, setDock] = useState<HTMLDivElement | null>(null);
   const goPendingAt = useRef(0);
   const handledQuickAdd = useRef<string | null>(null);
+  // Yazılım klavyesi açıkken html[data-keyboard-open]: alt menü gizlenir, alt katman klavyeye iner (shell.module.css).
+  useKeyboardOpenFlag();
 
   // Rota değişince palet kapanır (önceki rotayı state'te tutup render sırasında eşitlemek).
   const [seenPath, setSeenPath] = useState(pathname);

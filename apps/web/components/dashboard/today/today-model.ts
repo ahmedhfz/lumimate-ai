@@ -179,29 +179,89 @@ export type FocusPhase = "idle" | "success" | "out" | "in";
 
 // --- Gün Akışı ---------------------------------------------------------------
 
-export type FlowState = "done" | "current" | "upcoming" | "target";
+export type FlowState = "done" | "missed" | "current" | "upcoming" | "target";
 
 /**
- * P2/P3 stateOf: tamamlanan → done; son görev (en az 2 görev varken) → target (Hedef);
- * odak görevi (pickFocusTask; Bugün'deki "Sıradaki" kartıyla aynı görev) → current (mavi vurgu); diğerleri → upcoming.
- * Kartın etiketi "Şimdi" yalnız görev sürerken (isTaskInProgress), değilse "Sıradaki".
+ * P2/P3 stateOf: tamamlanan → done; süresi geçmiş açık görev → missed (Bugün'deki "Kaçırılanlar"la aynı kural,
+ * isTaskMissed; hedef de geçtiyse kaçırılmıştır); son görev (en az 2 görev varken) → target (Hedef); odak görevi
+ * (pickFocusTask; Bugün'deki "Sıradaki" kartıyla aynı görev) → current (mavi vurgu); diğerleri → upcoming.
+ * nowMinutes seçili günün saatidir (dayNowMinutes): geçmiş günde açık görevlerin hepsi kaçırılmış, gelecek günde hiçbiri;
+ * null (saat henüz bilinmiyor) iken kaçırılan yok. Kartın etiketi "Şimdi" yalnız görev sürerken (isTaskInProgress),
+ * değilse "Sıradaki".
  */
-export function flowStates(tasks: AppTask[], focusId: string | null): FlowState[] {
+export function flowStates(tasks: AppTask[], focusId: string | null, nowMinutes: number | null): FlowState[] {
   const count = tasks.length;
   return tasks.map((task, index) => {
     if (!isOpenTask(task)) return "done";
+    if (nowMinutes !== null && isTaskMissed(task, nowMinutes)) return "missed";
     if (index === count - 1 && count > 1) return "target";
     if (task.id === focusId) return "current";
     return "upcoming";
   });
 }
 
-/** Yolun tamamlanan ve odak görevine kadarki kısmının sıra numaraları (yoksa -1). */
-export function flowProgressIndexes(tasks: AppTask[], focusId: string | null) {
-  let lastDone = -1;
-  tasks.forEach((task, index) => {
-    if (!isOpenTask(task)) lastDone = index;
-  });
-  const focus = focusId === null ? -1 : tasks.findIndex((task) => task.id === focusId);
-  return { lastDone, focus };
+/** Yoldaki sıvının bir parçası: düğüm sıra numaralarıyla (-1: ilk düğümden önceki giriş), `to` > `from`. */
+export type FlowRun = { from: number; to: number; tone: "done" | "current" };
+
+/**
+ * Yoldaki sıvı. Mor (tamamlanan) yalnız art arda iki tamamlanan düğümün arasından akar (İlerleme'deki seri
+ * boncuklarıyla aynı kural); tamamlanmamış bir düğümün (kaçırılan, odak, sonraki) üstünden geçmez. Mavi, odak görevine
+ * bir önceki düğümden girer. leadIn: yol ilk düğümden önce başlıyor (≥768 dalga): giriş ilk düğüm ve haritanın
+ * öncesindeki görevler (earlierDone) tamamlandıysa mor, odak ilk düğümse mavidir.
+ */
+export function flowLiquidRuns(
+  states: FlowState[],
+  focusIndex: number,
+  { leadIn = false, earlierDone = true }: { leadIn?: boolean; earlierDone?: boolean } = {},
+): FlowRun[] {
+  const doneAt = (index: number) => (index < 0 ? earlierDone : states[index] === "done");
+  const runs: FlowRun[] = [];
+  let last: FlowRun | null = null;
+  for (let index = leadIn ? 0 : 1; index < states.length; index += 1) {
+    if (!doneAt(index - 1) || !doneAt(index)) continue;
+    if (last && last.to === index - 1) {
+      last.to = index;
+    } else {
+      last = { from: index - 1, to: index, tone: "done" };
+      runs.push(last);
+    }
+  }
+  if (focusIndex > 0 || (focusIndex === 0 && leadIn)) runs.push({ from: focusIndex - 1, to: focusIndex, tone: "current" });
+  return runs;
+}
+
+/**
+ * Vurgulu (mavi) görevin adı: görev sürüyorsa "Şimdi", henüz başlamadıysa "Sıradaki" (Bugün ile aynı görev:
+ * pickFocusTask). "Şimdi" Bugün'deki kalan süre etiketi ve takvim hapıyla aynı kelimedir; lejantta "Sonra" ile çifttir.
+ */
+export function flowCurrentWord(live: boolean): string {
+  return live ? "Şimdi" : "Sıradaki";
+}
+
+/** Kaçırılan görevin adı: Bugün'deki "Kaçırılanlar" hapıyla aynı kelime (lejantta "Tamamlandı" ile çift). */
+export const FLOW_MISSED_WORD = "Kaçırıldı";
+
+/**
+ * Etiket: "Kaçırıldı · Ev", "Hedef · Sosyal", "Şimdi · İş" / "Sıradaki · İş" ya da kategori. Kaçırılan son görev
+ * "Hedef" değil "Kaçırıldı" yazar. live: görev şu an sürüyor (isTaskInProgress). compact (dar alan): durum kelimesi
+ * yalnız, kategori düşer ki etiket kırpılmasın (tam etiket düğmenin aria-label'ında).
+ */
+export function flowCardLabel(task: AppTask, state: FlowState, isGoal: boolean, live: boolean, compact = false): string {
+  const word = state === "missed" ? FLOW_MISSED_WORD : isGoal ? "Hedef" : state === "current" ? flowCurrentWord(live) : null;
+  if (!word) return task.category;
+  return compact ? word : `${word} · ${task.category}`;
+}
+
+/**
+ * Lejant öğeleri, akışın zaman sırasıyla: Tamamlandı, (haritada varsa) Kaçırıldı, Şimdi/Sıradaki, Sonra, Hedef.
+ * "Kaçırıldı" yalnız haritada kaçırılan düğüm varken yer alır (telefonda dört öğe tek satıra sığar).
+ */
+export function flowLegendItems(currentLive: boolean, hasMissed: boolean): { label: string; state: FlowState }[] {
+  return [
+    { label: "Tamamlandı", state: "done" },
+    ...(hasMissed ? [{ label: FLOW_MISSED_WORD, state: "missed" as const }] : []),
+    { label: flowCurrentWord(currentLive), state: "current" },
+    { label: "Sonra", state: "upcoming" },
+    { label: "Hedef", state: "target" },
+  ];
 }
