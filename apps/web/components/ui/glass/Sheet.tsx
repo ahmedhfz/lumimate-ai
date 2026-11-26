@@ -95,10 +95,17 @@ function focusFallback(fallbackRef: RefObject<HTMLElement | null> | undefined) {
  * panel (öğün eklemenin "Son yediklerin"/kayıtlı listeleri) geçiş sürerken uzayınca başlangıç noktası da uzuyor, panel
  * önce aşağı sıçrayıp sonra tepeye çıkıyordu. px değerle uzayan panel yalnız yukarı, gittiği yöne kayar. Kapanışta
  * değer kaldırılır (yüzdeye döner): klavye kapanırken uzayan panel yine tamamen ekranın dışına iner.
+ *
+ * Yüzdeden px'e geçiş geçişsiz yapılır: aksi halde bu değişiklik kendisi bir geçiş başlatıyor, hemen ardından gelen
+ * açılış geçişi o geçişin o anki değerinden (yüzde + px karışımı) başlıyor ve yüzde payı yine boya bağlı kalıyordu
+ * (canlıda 115% × yeni boy kadar aşağı sıçrama sürdü).
  */
 function pinOpeningOffset(panel: HTMLElement) {
+  panel.style.setProperty("transition", "none");
   const height = panel.getBoundingClientRect().height;
   panel.style.setProperty("--lm-sheet-offset", `${Math.ceil(height * 1.15)}px`);
+  panel.getBoundingClientRect();
+  panel.style.removeProperty("transition");
 }
 
 // Panel: <1024 alttan cam panel (tutamaç + scrim, aşağı sürükleyince kapanır), ≥1024 ortalı cam diyalog. Her genişlikte
@@ -138,42 +145,57 @@ export function Sheet({
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  // Açılış: önce kapalı durumda bağla, bir kare sonra "open" ile geçişi başlat. Kapanış: geçiş bitince kaldır.
+  // Açılış: önce kapalı durumda bağla, bir kare sonra "open" ile geçişi başlat. Kapanış: aşağıdaki etki, geçiş bitince
+  // kaldırır.
   useEffect(() => {
     if (open) {
       setMounted(true);
       return;
     }
-    const panel = panelRef.current;
     // Kapanış yüzdeyle hedeflenir: kapanırken boy değişse de (klavye kapanınca panel uzar) panel ekranın dışına iner.
-    panel?.style.removeProperty("--lm-sheet-offset");
+    panelRef.current?.style.removeProperty("--lm-sheet-offset");
     setVisible(false);
-    const unmount = () => setMounted(false);
-    if (reduceMotion || !panel) {
-      const timer = window.setTimeout(unmount, 0);
-      return () => window.clearTimeout(timer);
-    }
-    // Panel kapanış geçişi (transform) bitince kaldırılır. Sabit süre (600 ms) ana iş parçacığı meşgulken geçişi yarıda
-    // kesiyordu: klavye açıkken X'e basınca klavye de kapanır, pencere uzar ve sayfa yeniden dizilir; geçiş geç başlar,
-    // panel yarı yoldayken birden kayboluyordu. Geçiş hiç başlamazsa (ör. görünmeden kapanan panel) yedek süre.
-    const handleEnd = (event: TransitionEvent) => {
-      if (event.target === panel && event.propertyName === "transform") unmount();
+  }, [open]);
+
+  // Kapanış geçişi bitince (kapalı durum işlendikten sonra) kaldırılır. Bekleme duvar saatiyle değil, geçişin kendisiyle
+  // yapılır (Animation.finished): klavye açıkken X'e basınca klavye de kapanır, pencere büyür ve tarayıcı yeni boyda kare
+  // üretene kadar (yavaş cihazda 1-2 sn) ana iş parçacığının animasyon saati durur; geçiş başlamamışken sabit süreli yedek
+  // paneli kaldırıyor, panel kaymadan birden kayboluyordu. Geçiş yerine yenisi gelirse (ör. boyut değişimi) onu bekler;
+  // geçiş yoksa (görünmeden kapanan panel, hareketi azalt) hemen kaldırır. Kare hiç gelmezse 4 sn sonra yine kaldırır.
+  useEffect(() => {
+    if (open || visible || !mounted) return;
+    const panel = panelRef.current;
+    let cancelled = false;
+    const unmount = () => {
+      if (!cancelled) setMounted(false);
     };
-    panel.addEventListener("transitionend", handleEnd);
-    const fallback = window.setTimeout(unmount, 1200);
+    const waitForClose = () => {
+      if (cancelled) return;
+      const running = (panel?.getAnimations() ?? []).filter(
+        (animation) =>
+          (animation as CSSTransition).transitionProperty === "transform" && animation.playState !== "finished",
+      );
+      if (reduceMotion || running.length === 0) {
+        unmount();
+        return;
+      }
+      void Promise.allSettled(running.map((animation) => animation.finished)).then(waitForClose);
+    };
+    waitForClose();
+    const safety = window.setTimeout(unmount, 4000);
     return () => {
-      panel.removeEventListener("transitionend", handleEnd);
-      window.clearTimeout(fallback);
+      cancelled = true;
+      window.clearTimeout(safety);
     };
-  }, [open, reduceMotion]);
+  }, [open, visible, mounted, reduceMotion]);
 
   useEffect(() => {
     if (!open || !mounted) return;
     const panel = panelRef.current;
     if (!panel) return;
-    // Kapalı durumun hesaplanmış stili geçişin başlangıcı olsun; başlangıç px olarak sabitlenir (pinOpeningOffset).
+    // Kapalı durumun hesaplanmış stili geçişin başlangıcı olsun; başlangıç px olarak sabitlenir (pinOpeningOffset, stili
+    // kendisi hesaplatır).
     pinOpeningOffset(panel);
-    panel.getBoundingClientRect();
     const frame = window.requestAnimationFrame(() => setVisible(true));
     return () => window.cancelAnimationFrame(frame);
   }, [open, mounted]);

@@ -1557,7 +1557,8 @@ html[data-reduce-transparency] .lm-scrim {
    (aurora lekeleri durur, giriş animasyonları son karede başlar).
    Geçiş süresi 0s (0.01ms değil): kısa da olsa gerçek bir geçiş, kalıtılan "visibility" değişimini her alt öğede
    bir kare geciktirir; açılan katmanın (komut paleti, toast) içindeki alan o karede visibility:hidden kalır ve
-   focus() sessizce başarısız olur. Kodda transitionend dinleyen yer yok; 0s ile geçiş hiç başlamaz. */
+   focus() sessizce başarısız olur. 0s ile geçiş hiç başlamaz; geçişin bitmesini bekleyen tek yer (Sheet kapanışı,
+   Animation.finished) geçiş yoksa ya da hareketi azalt açıkken beklemez (useLmReducedMotion aynı iki kaynağı okur). */
 html[data-reduce-motion],
 html[data-reduce-motion] *,
 html[data-reduce-motion] *::before,

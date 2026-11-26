@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useIstanbulNowMinutes } from "@/components/dashboard/today/today-hooks";
 import { SolarIcon } from "@/components/icons/solar";
 import { firstNameOf, useDayGreeting } from "@/components/layout/LumiIsland";
 import { OnlineRequiredNote } from "@/components/offline/PendingMark";
@@ -25,6 +26,7 @@ import { AssistantOrb } from "./AssistantOrb";
 import { AssistantWelcome } from "./AssistantWelcome";
 import { ChatComposer, MobileComposerDock } from "./ChatComposer";
 import { ChatMessageList, memorySettingsHref } from "./ChatMessages";
+import { greetingTasksFor } from "./greeting-tasks";
 import { ThreadList } from "./ThreadList";
 import styles from "./assistant.module.css";
 import {
@@ -158,17 +160,13 @@ export function AssistantScreen() {
   // Geçmiş okunmadan sohbet adı bilinmez: "Yeni sohbet" yazıp sonra değişmesin diye ekran adı gösterilir.
   const chatTitle = chat.historyLoaded ? threadLabel(chat.activeThread) : null;
 
-  // Karşılamadaki görev özeti: yalnız bugünün listesi hazırken (aksi halde özetsiz karşılama).
+  // Karşılamadaki görev özeti: yalnız bugünün listesi hazırken (aksi halde özetsiz karşılama). "Sırada" Bugün'deki
+  // "Sıradaki" kartıyla aynı görevdir; saati geçmiş görev sırada söylenmez (greeting-tasks.ts).
+  const nowMinutes = useIstanbulNowMinutes();
   const greetingTasks = useMemo<GreetingTasks | null>(() => {
     if (todayRangeStatus !== "ready") return null;
-    const today = selectTasksForDate(todayRangeTasks, todayKey);
-    const next = today.find((task) => task.status !== "done");
-    return {
-      total: today.length,
-      done: today.filter((task) => task.status === "done").length,
-      next: next ? { title: next.title, time: next.startTime ? next.startTime.slice(0, 5) : null } : null,
-    };
-  }, [todayKey, todayRangeStatus, todayRangeTasks]);
+    return greetingTasksFor(selectTasksForDate(todayRangeTasks, todayKey), nowMinutes);
+  }, [nowMinutes, todayKey, todayRangeStatus, todayRangeTasks]);
 
   // Ton okunana kadar karşılama yazılmaz (yanlış tonla açılıp değişmesin); okunamazsa varsayılan ton.
   const greetingText =
