@@ -3,10 +3,10 @@
 // tamamlanmamış hesapta tanışma katmanı ekranı kapatır).
 //
 // Saatten bağımsızdır. Görev Bugün'ün "Görev ekle" panelinden panelin varsayılan saatiyle eklenir (bugün için şu andan
-// sonraki ilk yarım saat, en geç 23:30–23:45; components/tasks/task-visuals.ts > defaultTaskTimes). Bugün ekranı görevi
-// saatine göre gösterir: "Sıradaki", "Sonra" (ilk üç) ya da yalnız "Kaçırılanlar · N" hapı; akşam "Günü kapat" girişi
-// varken hap da gizlenir. 23:45'ten sonra eklenen görev daha eklenirken kaçırılmış sayılır ve Bugün'de adıyla görünmez.
-// Bu yüzden görünürlük ve silme, seçili günün BÜTÜN görevlerini saatten bağımsız listeleyen Plan ajandasında doğrulanır.
+// sonraki ilk yarım saat; 23:30'dan sonra 23:30–23:59, gün sonuna kadar süren görev; components/tasks/task-visuals.ts >
+// defaultTaskTimes). Bugün ekranı görevi saatine ve öteki görevlere göre "Sıradaki"de ya da "Sonra"da (ilk üç) gösterir;
+// "Sonra"nın ilk üçünde yer bulamayan görev adıyla görünmeyebilir. Bu yüzden görünürlük ve silme, seçili günün BÜTÜN
+// görevlerini saatten bağımsız listeleyen Plan ajandasında doğrulanır.
 // Plan görevin kendi tarihiyle açılır (`?date=`, eklemenin `p_due_date`'i): gece yarısı araya girse de aynı gün gelir.
 //
 // Doğruladıkları: yazmalar gerçekten geçiyor (kalkan `passed` kaydı + 2xx cevap), kimlik denetimi hiçbir yazmayı

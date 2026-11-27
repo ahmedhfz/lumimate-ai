@@ -104,20 +104,27 @@ export const flowLabelTone: Record<FlowState, string> = {
 /**
  * Lejant (haritanın altında, zeminde): düğümlerin küçük karşılıkları. Mavi, haritadaki vurgulu görevin etiketiyle aynı
  * adı alır ("Şimdi" ya da "Sıradaki"); diğer açık görevler Bugün'deki gibi "Sonra". "Kaçırıldı" yalnız haritada
- * kaçırılan düğüm varken (hasMissed) yer alır.
+ * kaçırılan düğüm varken (hasMissed) yer alır. balanced (telefon): dört öğe tek satıra sığar; beş öğe sığmadığında
+ * "Hedef" tek başına alt satıra düşmesin diye öğeler içeriğe göre genişleyen üç sütunda hizalı iki satır olur (3 + 2).
  */
 export function FlowLegend({
   className,
   currentLive,
   hasMissed = false,
+  balanced = false,
 }: {
   className?: string;
   currentLive: boolean;
   hasMissed?: boolean;
+  balanced?: boolean;
 }) {
   const items = flowLegendItems(currentLive, hasMissed);
+  const grid = balanced && items.length > 4;
   return (
-    <ul aria-label="Renkler" className={cn("m-0 flex list-none flex-wrap p-0", className)}>
+    <ul
+      aria-label="Renkler"
+      className={cn("m-0 list-none p-0", grid ? "grid grid-cols-[repeat(3,auto)] justify-start" : "flex flex-wrap", className)}
+    >
       {items.map((item) => (
         <li key={item.label} className="lm-mut inline-flex items-center gap-[7px] text-lm-footnote font-medium">
           <span className={styles.flowKey}>

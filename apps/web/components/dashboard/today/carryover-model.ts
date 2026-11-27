@@ -2,9 +2,11 @@ import { addDaysToDateKey, isTaskDateKey, parseTaskDateKey, type TaskDateKey } f
 import { CARRYOVER_DAYS } from "@/lib/features/date/range";
 import type { AppTask } from "@/lib/features/tasks/types";
 import {
+  DAY_LAST_MINUTE,
+  LATEST_SLOT_START,
   dativeDayLabel,
   fromMinutes,
-  lastStepMinute,
+  nextSlotStart,
   shortDateLabel,
   taskEndTime,
   toMinutes,
@@ -76,17 +78,17 @@ export function previewTitles(tasks: AppTask[]): string {
   return rest > 0 ? `${names[0]} ve ${rest} görev daha` : names.join(", ");
 }
 
-/** Saati geçmiş görevin bugünkü en geç başlangıcı (yeni görevin varsayılan saatiyle aynı sınır). */
-const LAST_START = 23 * 60 + 30;
 /** Bitişsiz görevin dizilirken kapladığı yer. */
 const OPEN_SLOT = 30;
 
 /**
  * "Bugüne al"ın saatleri (görev kimliği → başlangıç/bitiş; yalnız değişenler). Saati bugün henüz geçmemiş görev (henüz
  * başlamamış ya da şu an sürüyor) saatini korur. Saati geçmiş görevler şimdiden sonraki ilk yarım saatten başlayarak eski
- * saat sırasıyla art arda dizilir: süre korunur, bitişsiz görev bitişsiz kalır ve yarım saatlik yer kaplar; en geç
- * 23:30'da başlar. Böylece bugüne alınan görev hemen "Kaçırılanlar"a düşmez, sıradaki iş olur. Saat bilinmiyorsa (null)
- * hiçbir saat değişmez.
+ * saat sırasıyla art arda dizilir (yeni görevin varsayılan saatiyle aynı kural: task-visuals > nextSlotStart): süre
+ * korunur, bitişsiz görev bitişsiz kalır ve yarım saatlik yer kaplar; en geç 23:30'da başlar, bitiş en geç 23:59 (gün
+ * sonu). Günde yer kalmadıysa (gece geç saatte bitiş şimdiden önceye düşüyorsa) saatli görev gün sonuna kadar sürer.
+ * Böylece bugüne alınan saatli görev hemen "Kaçırılanlar"a düşmez, sıradaki ya da süren iş olur. Bitişsiz görev bir
+ * andır: 23:30'dan sonra alınırsa saati geçmiş kalır. Saat bilinmiyorsa (null) hiçbir saat değişmez.
  */
 export function todaySlots(
   tasks: AppTask[],
@@ -94,17 +96,18 @@ export function todaySlots(
 ): Map<string, { startTime: string; endTime: string }> {
   const slots = new Map<string, { startTime: string; endTime: string }>();
   if (nowMinutes === null) return slots;
-  let cursor = (Math.floor(nowMinutes / 30) + 1) * 30;
+  let cursor = nextSlotStart(nowMinutes);
   const late = tasks
     .filter((task) => isTaskMissed(task, nowMinutes))
     .sort((a, b) => a.startTime.localeCompare(b.startTime));
   for (const task of late) {
-    const start = Math.min(cursor, LAST_START);
+    const start = Math.min(cursor, LATEST_SLOT_START);
     const end = taskEndTime(task);
     const duration = end ? Math.max(0, toMinutes(end) - toMinutes(task.startTime)) : 0;
+    const endMinutes = Math.max(start, Math.min(DAY_LAST_MINUTE, start + duration));
     slots.set(task.id, {
       startTime: fromMinutes(start),
-      endTime: end ? fromMinutes(Math.max(start, Math.min(lastStepMinute, start + duration))) : "",
+      endTime: end ? fromMinutes(endMinutes <= nowMinutes ? DAY_LAST_MINUTE : endMinutes) : "",
     });
     cursor = start + (duration || OPEN_SLOT);
   }

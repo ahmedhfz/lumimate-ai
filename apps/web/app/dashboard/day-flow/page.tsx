@@ -241,8 +241,9 @@ export default function DayFlowPage() {
                 onToggleTask={toggle}
               />
               {/* 360 px'te dört öğe ("Sıradaki" ile en uzun hâli) tek satıra sığsın diye aralık daralır; haritada
-                  kaçırılan varken beşinci öğe ("Kaçırıldı") alt satıra inebilir. */}
+                  kaçırılan varken beş öğe sığmaz ve hizalı iki satır olur (3 + 2, balanced). */}
               <FlowLegend
+                balanced
                 className="mt-d-20 gap-x-[14px] gap-y-[6px] px-[2px] max-[389px]:gap-x-[10px]"
                 currentLive={currentLive}
                 hasMissed={states.includes("missed")}

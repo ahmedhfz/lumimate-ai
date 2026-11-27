@@ -1,6 +1,7 @@
-// "En verimli gün" kuralı: tek kaynak. İlerleme'nin "Son 7 gün" kartı ve İçgörüler'i (components/progress/progress-model.ts)
-// ile haftalık değerlendirme (lib/features/weekly-review/stats.ts: panel satırı, kural tabanlı metin, modele giden
-// WEEK_STATS) aynı kuralı buradan alır. Bağımlılığı yoktur; birim testleri modülü Node ile doğrudan çalıştırır.
+// "En verimli gün" kuralı: tek kaynak. İlerleme'nin "Son 7 gün" kartı ve İçgörüler'i (components/progress/progress-model.ts),
+// haftalık değerlendirme (lib/features/weekly-review/stats.ts: panel satırı, kural tabanlı metin, modele giden
+// WEEK_STATS) ve Lumi sohbetinin bağlamı (lib/ai/context-builder.ts: weeklyTrend.bestDay) aynı kuralı buradan alır.
+// Bağımlılığı yoktur; birim testleri modülü Node ile doğrudan çalıştırır.
 
 /** "En verimli gün" için gün, en yakın günden en az bu kadar fazla görev tamamlamış olmalı (açık ara önde). */
 export const BEST_DAY_MIN_LEAD = 2;

@@ -1,7 +1,7 @@
 import { TASK_TIME_ZONE } from "@lumimate/shared";
 import { priorityLabel } from "@/lib/features/tasks/constants";
 import type { AppTask } from "@/lib/features/tasks/types";
-import { taskEndTime, timeRangeLabel, toMinutes } from "@/components/tasks/task-visuals";
+import { DAY_LAST_MINUTE, taskEndTime, timeRangeLabel, toMinutes } from "@/components/tasks/task-visuals";
 
 // Bitiş saati yardımcıları görev detay paneliyle ortaktır (task-visuals); Bugün/Gün Akışı buradan da alır.
 export { taskEndTime, timeRangeLabel };
@@ -57,11 +57,17 @@ function durationLabel(minutes: number): string {
   return rest === 0 ? `${hours} sa` : `${hours} sa ${rest} dk`;
 }
 
-/** Görevin bitiş dakikası; bitiş saati yoksa ya da başlangıçtan sonra değilse başlangıç + 1. */
+const DAY_END_MINUTES = 24 * 60;
+
+/**
+ * Görevin bitiş dakikası; bitiş saati yoksa ya da başlangıçtan sonra değilse başlangıç + 1. Bitiş 23:59 gün sonudur
+ * (24:00): saat kutusu ve gün sınırı 23:59'da durduğu için "gece yarısına kadar" böyle yazılır; görev 23:59'da da sürer.
+ */
 function taskEndMinutes(task: AppTask): number {
   const start = toMinutes(task.startTime);
   const endTime = taskEndTime(task);
-  return Math.max(endTime ? toMinutes(endTime) : start, start + 1);
+  const end = endTime ? toMinutes(endTime) : start;
+  return Math.max(end >= DAY_LAST_MINUTE ? DAY_END_MINUTES : end, start + 1);
 }
 
 /**
@@ -73,7 +79,7 @@ export function isTaskInProgress(task: AppTask, nowMinutes: number): boolean {
   return start <= nowMinutes && nowMinutes < taskEndMinutes(task);
 }
 
-/** Kaçırılan görev: tamamlanmamış ve bitişi (bitişsizse başlangıcı) geçmiş. */
+/** Kaçırılan görev: tamamlanmamış ve bitişi (bitişsizse başlangıcı) geçmiş. 23:59'da biten görev gün içinde kaçmaz. */
 export function isTaskMissed(task: AppTask, nowMinutes: number): boolean {
   return isOpenTask(task) && taskEndMinutes(task) <= nowMinutes;
 }

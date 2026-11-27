@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TASK_TIME_ZONE, isTaskDateKey, type TaskDateKey } from "@lumimate/shared";
+import { pickBestDay } from "@/lib/features/analytics/best-day";
 import { addDaysToDateKey, getDateKey, getTodayDateKey } from "@/lib/features/date/today-key";
 import { buildPreferenceContext, mapPreferenceRow } from "@/lib/onboarding/preferences";
 import { isGoogleCalendarEnabled } from "@/lib/integrations/google-calendar/config";
@@ -80,8 +81,13 @@ export type UserAIContext = {
     completedTasks: number;
     totalTasks: number;
     lowActivityDays: number;
+    /**
+     * En verimli gün: en çok görev tamamlanan gün, yalnız açık ara öndeyse (pickBestDay; İlerleme ve haftalık
+     * değerlendirmeyle aynı kural). Eşitlikte, tek aktif günde ya da bir görevlik farkta null: bağlam bir gün iddia etmez.
+     */
     bestDay: {
       date: string;
+      completedTasks: number;
       completionRate: number;
     } | null;
     worstDay: {
@@ -900,13 +906,13 @@ function getAverageCompletionRate(days: DailyTaskStats[]) {
   return Math.round(days.reduce((total, day) => total + day.completionRate, 0) / days.length);
 }
 
+/** Ortak "en verimli gün" kuralı (lib/features/analytics/best-day.ts): açık ara önde gün yoksa null. */
 function findBestDay(taskDays: DailyTaskStats[]): UserAIContext["weeklyTrend"]["bestDay"] {
-  if (taskDays.length === 0) return null;
-  const bestDay = taskDays.reduce((best, current) =>
-    current.completionRate > best.completionRate ? current : best,
-  );
+  const bestDay = pickBestDay(taskDays, (day) => day.completedTasks);
+  if (!bestDay) return null;
   return {
     date: bestDay.date,
+    completedTasks: bestDay.completedTasks,
     completionRate: bestDay.completionRate,
   };
 }

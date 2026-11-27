@@ -435,6 +435,12 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* En verimli gün yokken iki sütun kartı eşit böler (üçüncü sütun boş kalıp sağı dengesiz göstermesin). Öznitelikli
+   seçici dar telefon kuralından (aşağıda) da güçlüdür. */
+.stats[data-columns="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .stat {
   min-width: 0;
   padding: 0 12px;

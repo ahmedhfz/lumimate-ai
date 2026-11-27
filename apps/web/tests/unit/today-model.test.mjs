@@ -20,6 +20,7 @@ const {
   pickFocusTask,
   pickPostponeCandidate,
 } = await import("../../components/dashboard/today/today-model.ts");
+const { defaultTaskTimes } = await import("../../components/tasks/task-visuals.ts");
 const { mapTaskListRows } = await import("../../lib/features/tasks/mappers.ts");
 const { buildSuggestions } = await import("../../lib/dashboard-data.ts");
 const { getTodayDateKey } = await import("../../lib/features/date/today-key.ts");
@@ -95,6 +96,39 @@ test("bitişsiz görev başlangıç dakikasında sürer, sonra kaçırılır", (
   assert.equal(isTaskMissed(noEnd, at("22:00")), false);
   assert.equal(isTaskMissed(noEnd, at("22:01")), true);
   assert.equal(pickFocusTask([noEnd], at("21:00")).id, noEnd.id);
+});
+
+test("23:59'da biten görev gün sonuna kadar sürer: 23:59'da da 'Şimdi', geçmiş günde kaçırılmış", () => {
+  const night = task("23:30", "23:59");
+  assert.equal(isTaskInProgress(night, at("23:59")), true);
+  assert.equal(isTaskMissed(night, at("23:59")), false);
+  assert.equal(pickFocusTask([night], at("23:59")).id, night.id);
+  assert.equal(etaLabel(night, at("23:59")), "Şimdi");
+  // Ertesi gün (seçili gün geçmişte) kaçırılmıştır.
+  assert.equal(isTaskMissed(night, dayNowMinutes("2026-11-02", "2026-11-03", at("00:05"))), true);
+  // 23:59'dan önce biten görevin kuralı değişmedi.
+  const late = task("23:00", "23:45");
+  assert.equal(isTaskMissed(late, at("23:45")), true);
+  assert.equal(isTaskMissed(late, at("23:44")), false);
+});
+
+test("Bugün'den eklenen görev (varsayılan saat) günün hiçbir dakikasında doğar doğmaz kaçırılmış sayılmaz", () => {
+  const today = "2026-11-02";
+  for (let minute = 0; minute < 24 * 60; minute += 1) {
+    const times = defaultTaskTimes(today, today, minute);
+    const created = task(times.startTime, times.endTime);
+    const label = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+    assert.equal(isTaskMissed(created, minute), false, `${label} → ${times.startTime}–${times.endTime}`);
+    // Bugün'de "Sıradaki" kartına gelir (önce şu an süren, yoksa en yakın gelecek görev).
+    assert.equal(pickFocusTask([created], minute)?.id, created.id, label);
+  }
+  // Sınırlar: 23:40 / 23:46 / 23:59 şimdi süren görev, 00:00 yarım saat sonra.
+  for (const clock of ["23:40", "23:46", "23:59"]) {
+    const times = defaultTaskTimes(today, today, at(clock));
+    assert.equal(isTaskInProgress(task(times.startTime, times.endTime), at(clock)), true, clock);
+  }
+  const midnight = defaultTaskTimes(today, today, at("00:00"));
+  assert.equal(etaLabel(task(midnight.startTime, midnight.endTime), at("00:00")), "30 dk sonra");
 });
 
 test("missedTasks yalnız süresi geçmiş açık görevleri saat sırasıyla verir", () => {

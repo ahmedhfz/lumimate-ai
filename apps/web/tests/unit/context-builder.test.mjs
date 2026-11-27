@@ -331,6 +331,56 @@ test("analytics satırı yoksa seri bilinmiyor kalır", async () => {
   assert.equal(context.unavailableSections.includes("streak_context_unavailable"), false);
 });
 
+/** Haftalık eğilim okuması (`due_date` aralıklı sorgu) bu satırları alır; bugünkü görev okuması TASK_ROW'u. */
+function weeklySupabase(days) {
+  const rows = Object.entries(days).flatMap(([date, { done = 0, todo = 0 }]) => [
+    ...Array.from({ length: done }, () => ({ due_date: date, status: "done" })),
+    ...Array.from({ length: todo }, () => ({ due_date: date, status: "todo" })),
+  ]);
+  fakeSupabase({
+    tables: {
+      tasks: (chain) =>
+        chain.ops.some(([op, column]) => op === "gte" && column === "due_date")
+          ? { data: rows, error: null }
+          : { data: [TASK_ROW], error: null },
+      habits: () => ({ data: [], error: null }),
+      goals: () => ({ data: [], error: null }),
+      profiles: () => ({ data: { total_xp: 120, current_rank_id: null }, error: null }),
+      user_preferences: () => ({ data: null, error: null }),
+    },
+    rpc: {
+      get_task_dashboard_analytics: () => ({ data: [{ total_xp: 120, current_streak: 3, best_streak: 7, week_days: [], recent_days: [] }], error: null }),
+    },
+  });
+  return globalThis.__routeSupabase();
+}
+
+test("weeklyTrend.bestDay ortak 'en verimli gün' kuralıyla: eşitlikte, tek aktif günde ve bir görevlik farkta yok", async () => {
+  const bestDayOf = async (days) => {
+    const context = await buildUserAIContext({ supabase: weeklySupabase(days), userId: "user-1", date: DATE, calendarEnabled: false });
+    return context.weeklyTrend;
+  };
+
+  // Eşitlik (2-2): eskiden ilk gün "en iyi" seçiliyordu.
+  let trend = await bestDayOf({ "2026-10-27": { done: 2 }, "2026-10-28": { done: 2 } });
+  assert.equal(trend.bestDay, null);
+  assert.match(JSON.stringify(trend), /"bestDay":null/);
+  // Tek aktif gün: kıyas yok.
+  trend = await bestDayOf({ "2026-10-28": { done: 5, todo: 1 } });
+  assert.equal(trend.bestDay, null);
+  // Bir görevlik fark (3-2) açık ara sayılmaz.
+  trend = await bestDayOf({ "2026-10-27": { done: 3 }, "2026-10-28": { done: 2 } });
+  assert.equal(trend.bestDay, null);
+  // Hiç tamamlanan yok.
+  trend = await bestDayOf({ "2026-10-27": { todo: 2 }, "2026-10-28": { todo: 1 } });
+  assert.equal(trend.bestDay, null);
+
+  // Açık ara önde gün (4-1): tamamlanan görev sayısına göre; oranı daha düşük olsa da (%80 < %100) o gün.
+  trend = await bestDayOf({ "2026-10-27": { done: 1 }, "2026-10-28": { done: 4, todo: 1 } });
+  assert.deepEqual(trend.bestDay, { date: "2026-10-28", completedTasks: 4, completionRate: 80 });
+  assert.equal(trend.completedTasks, 5);
+});
+
 test("haftalık eğilim aralığı sunucunun saat diliminden bağımsızdır (ay sınırı ve yaz saati geçişi dahil)", async () => {
   const cases = [
     ["2026-10-29", "2026-10-23"],

@@ -20,6 +20,7 @@ const {
   shouldOfferCloseDay,
   todaySlots,
 } = await import("../../components/dashboard/today/carryover-model.ts");
+const { isTaskMissed } = await import("../../components/dashboard/today/today-model.ts");
 const { CARRYOVER_DAYS, getMonthGridRange, getTaskListRange } = await import("../../lib/features/date/range.ts");
 const { readCloseDay } = await import("../../lib/quick-entry.ts");
 
@@ -144,13 +145,33 @@ test("todaySlots saati geçmiş görevleri sıradaki yarım saatten art arda diz
   assert.deepEqual(slots.get(noon.id), { startTime: "18:00", endTime: "18:45" });
 });
 
-test("todaySlots gece geç saatte 23:30'u aşmaz, bitişi 23:45'te keser; saat bilinmiyorsa dokunmaz", () => {
+test("todaySlots gece geç saatte 23:30'u aşmaz, bitişi gün sonunda (23:59) keser; saat bilinmiyorsa dokunmaz", () => {
   const long = task("2026-11-15", "09:00", "11:00");
-  const short = task("2026-11-15", "12:00", "12:30");
+  const short = task("2026-11-15", "12:00", "12:15");
   const slots = todaySlots([long, short], at("23:20"));
-  assert.deepEqual(slots.get(long.id), { startTime: "23:30", endTime: "23:45" });
+  assert.deepEqual(slots.get(long.id), { startTime: "23:30", endTime: "23:59" });
+  // Kısa görev süresini korur (henüz başlamadı).
   assert.deepEqual(slots.get(short.id), { startTime: "23:30", endTime: "23:45" });
   assert.equal(todaySlots([long], null).size, 0);
+});
+
+test("todaySlots günde yer kalmadıysa saatli görevi gün sonuna kadar sürdürür: bugüne alınan görev hemen kaçmaz", () => {
+  const long = task("2026-11-15", "09:00", "11:00");
+  const short = task("2026-11-15", "12:00", "12:15");
+  const noEnd = task("2026-11-15", "08:00", null);
+  for (const clock of ["23:46", "23:59"]) {
+    const slots = todaySlots([long, short, noEnd], at(clock));
+    assert.deepEqual(slots.get(long.id), { startTime: "23:30", endTime: "23:59" }, clock);
+    assert.deepEqual(slots.get(short.id), { startTime: "23:30", endTime: "23:59" }, clock);
+    for (const moved of [long, short]) {
+      const placed = { ...moved, ...slots.get(moved.id), dueDate: TODAY };
+      assert.equal(isTaskMissed(placed, at(clock)), false, `${clock} ${moved.title}`);
+    }
+    // Bitişsiz görev bir andır, bitişsiz kalır (23:30'dan sonra alınınca saati geçmiş kalır).
+    assert.deepEqual(slots.get(noEnd.id), { startTime: "23:30", endTime: "" }, clock);
+  }
+  // 23:40'ta kısa görev süresini korur ve şu an sürer.
+  assert.deepEqual(todaySlots([short], at("23:40")).get(short.id), { startTime: "23:30", endTime: "23:45" });
 });
 
 // --- Günü kapat ----------------------------------------------------------------
