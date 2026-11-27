@@ -26,6 +26,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Locator, Page } from "@playwright/test";
 import { LiveSessionError } from "../live/session-store.ts";
+import { istanbulDateKey } from "../live/test-account/seed-data.ts";
 import {
   adbRaw,
   artifactDir,
@@ -48,6 +49,8 @@ import {
 import { clearDeviceSession, minutesLeft, pushTestSession, shieldDevice, shieldSummary, type PushedTestSession } from "./test-session.ts";
 
 const SCENARIOS = ["giris", "asistan", "ogun", "gorev", "duzenle", "ayarlar"] as const;
+/** Düzenleme senaryosunun açtığı görev: örnek verinin her gün duran tekrarlı görevi (seed-data.ts > SEED_RECURRING). */
+const EDIT_TASK_TITLE = "Su iç ve esne";
 type Scenario = (typeof SCENARIOS)[number];
 
 const { values } = parseArgs({
@@ -632,10 +635,29 @@ async function taskAddScenario(page: Page) {
   await closeSheet(page, dialog);
 }
 
+/**
+ * Görev düzenleme paneli Plan'ın bugünkü ajandasından açılır; düzenleme kaydedilmez. Görev örnek verinin her gün duran
+ * tekrarlı görevidir ("Su iç ve esne", 11:00). Bugün'den açılmaz: Bugün görevi saatine göre gösterir ("Sıradaki",
+ * "Sonra"da ilk üç; saati geçince yalnız "Kaçırılanlar · N" hapında, akşam "Günü kapat" varken hap da gizli), bu yüzden
+ * 11:00'den sonra görev Bugün'de adıyla yoktu ve tıklama 60 sn bekleyip düşüyordu. Ajanda seçili günün bütün görevlerini
+ * saatten bağımsız listeler (smoke-write.spec.ts ile aynı yol); açılan panel (TaskDetailSheet) Bugün'dekiyle aynıdır.
+ */
 async function taskEditScenario(page: Page) {
-  await openScreen(page, "/dashboard/today");
-  // Örnek verinin her gün duran tekrarlı görevi (Bugün'ün odak kartı ya da listesi); düzenleme kaydedilmez.
-  await page.locator("main").getByText("Su iç ve esne", { exact: true }).first().click();
+  const today = istanbulDateKey();
+  await openScreen(page, `/dashboard/plan?date=${today}`);
+  // Hafta panosu da aynı adları taşır: arama ajandayla ("Bu güne görev ekle" düğmeli bölge) sınırlanır.
+  const agenda = page
+    .locator("main")
+    .getByRole("region")
+    .filter({ has: page.getByRole("button", { name: "Bu güne görev ekle", exact: true }) });
+  await agenda.waitFor({ state: "visible", timeout: 60_000 });
+  // Satırın solundaki daire görevi tamamlar (yazma): yalnız satırın "Ayrıntıları aç" düğmesine dokunulur
+  // (etiketi "11:00, Su iç ve esne, tekrarlayan. Ayrıntıları aç").
+  const row = agenda.getByRole("button", { name: new RegExp(`^\\d{1,2}:\\d{2}, ${EDIT_TASK_TITLE}[,.]`) }).first();
+  await row.waitFor({ state: "visible", timeout: 60_000 }).catch(() => {
+    throw new Error(`"${EDIT_TASK_TITLE}" ${today} ajandasında yok (örnek veri eksik olabilir: npm run test-account:seed).`);
+  });
+  await row.click();
   const dialog = page.getByRole("dialog").filter({ visible: true }).last();
   await dialog.waitFor({ state: "visible", timeout: 30_000 });
   await sleep(800);

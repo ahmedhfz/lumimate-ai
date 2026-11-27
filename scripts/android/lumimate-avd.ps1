@@ -15,9 +15,11 @@
     prep-chrome  Tek seferlik hazırlık (tekrarı güvenli): ilgisiz ağır Google uygulamalarını kapatır (-NoTrim),
                  sistem dilini tr-TR yapar (gerekirse misafiri yeniden başlatır), Chrome'u ilk çalıştırma (ToS/FRE)
                  ekranı çıkmadan açılacak hale getirir, bildirim iznini verir ve doğrular.
-    status       AVD, emülatör, Chrome sürümü, ekran ve kurulu PWA durumunu yazar.
+    status       AVD, emülatör süreçleri (kapanış bekçisi dahil), Chrome sürümü, ekran ve kurulu PWA durumunu yazar.
     shot         Sistem çubukları dahil cihaz ekran görüntüsü alır (-Out ile yol; varsayılan .claude/arastirma/emulator).
-    stop         Emülatörü kapatır; başka cihaz bağlı değilse adb sunucusunu da kapatır (-KeepAdb ile kalır).
+    stop         Emülatörü kapatır; qemu çıkınca bu AVD'ye ait olduğu kanıtlanan artıkları (emülatörün `-kill <qemu PID>`
+                 kapanış bekçisi, crashpad_handler) PID'le kapatır ve arkada kalanı yazar; başka cihaz bağlı değilse
+                 adb sunucusunu da kapatır (-KeepAdb ile kalır). Başka AVD'lerin süreçlerine ve ortak netsimd'ye dokunmaz.
 
   Ortam değişkenleri: ANDROID_SDK_ROOT / ANDROID_HOME (yoksa %LOCALAPPDATA%\Android\Sdk), ANDROID_AVD_HOME,
   LUMIMATE_AVD_NAME (varsayılan lumimate-pwa), LUMIMATE_AVD_PORT (varsayılan 5584 -> seri emulator-5584).
@@ -172,6 +174,60 @@ function Get-EmulatorProcesses {
   $pattern = '-avd\s+"?' + [regex]::Escape($AvdName) + '"?(\s|$)'
   return @(Get-CimInstance Win32_Process -Filter "Name='emulator.exe' OR Name LIKE 'qemu-system-%'" -ErrorAction SilentlyContinue |
       Where-Object { $_.CommandLine -and $_.CommandLine -match $pattern })
+}
+
+function Get-ProcessById([int]$Id) {
+  return (Get-CimInstance Win32_Process -Filter "ProcessId=$Id" -ErrorAction SilentlyContinue | Select-Object -First 1)
+}
+
+# qemu'nun çocukları (crashpad_handler, netsimd). Yalnız qemu açıkken alınır: PID yeniden kullanılmış olamaz.
+function Get-QemuChildren($QemuProcesses) {
+  $out = @()
+  foreach ($qemu in @($QemuProcesses)) {
+    $out += @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($qemu.ProcessId)" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CreationDate -ge $qemu.CreationDate })
+  }
+  return $out
+}
+
+# `emu kill` gelince qemu kendi kapanış bekçisini başlatır: cmd.exe /C "<sdk>\emulator/emulator -kill <qemu PID> -sleep 20
+# >nul 2>&1" ve onun çocuğu emulator.exe. Bekçi 20 sn uyur, sonra o PID'i zorla kapatır; qemu birkaç saniyede çıkmış olsa
+# da 20 sn açık kalır (eski `stop` bu yüzden arkada qemu'suz bir emulator.exe bırakıyordu). Komut satırında -avd yoktur:
+# sahiplik hedef PID'den kanıtlanır (Test-OwnWatchdog).
+$WatchdogPattern = '[\\/]emulator(?:\.exe)?"?\s+-kill\s+(\d+)\b'
+
+function Get-KillWatchdogs {
+  return @(Get-CimInstance Win32_Process -Filter "Name='emulator.exe' OR Name='cmd.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.CommandLine -and $_.CommandLine -match $WatchdogPattern } |
+      ForEach-Object { [pscustomobject]@{ Process = $_; Target = [int][regex]::Match($_.CommandLine, $WatchdogPattern).Groups[1].Value } })
+}
+
+# Bekçi bu AVD'nin mi: hedefi (a) `stop`un kill'den önce gördüğü, komut satırında `-avd <ad>` olan qemu ya da (b) bu
+# scriptin açılış logunda (script yalnız bu AVD'yi açar) o PID için "Wait for emulator (pid N)" satırı var ve log, bekçinin
+# doğduğu sıralarda yazılmış (emülatör bu satırı bekçiyi başlatırken yazar). İkisi de yoksa kanıt yok: dokunulmaz.
+function Test-OwnWatchdog($Watchdog, [int[]]$KnownQemuPids) {
+  if (@($KnownQemuPids) -contains $Watchdog.Target) { return $true }
+  $born = $Watchdog.Process.CreationDate
+  $logs = @(Get-ChildItem -LiteralPath $LogDir -Filter 'emulator-*.log' -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -notlike '*.err.log' -and [math]::Abs(($_.LastWriteTime - $born).TotalSeconds) -le 120 })
+  foreach ($log in $logs) {
+    if (Select-String -LiteralPath $log.FullName -Pattern "Wait for emulator (pid $($Watchdog.Target))" -SimpleMatch -Quiet) { return $true }
+  }
+  return $false
+}
+
+# Bekçinin hedefi hâlâ kapanıyor mu: hedef PID açık ve bekçiden önce doğmuş (yeniden kullanılmış bir PID değil).
+function Test-WatchdogTargetAlive($Watchdog) {
+  $target = Get-ProcessById $Watchdog.Target
+  return [bool]($target -and $target.CreationDate -le $Watchdog.Process.CreationDate)
+}
+
+function Format-Proc($Process) { return "$($Process.Name)#$($Process.ProcessId)" }
+
+# adb sunucusu dinliyor mu (yoklama sunucuyu başlatmaz; `adb devices` başlatır ve arkada bırakır).
+function Test-AdbServerUp {
+  $port = if ($env:ANDROID_ADB_SERVER_PORT) { [int]$env:ANDROID_ADB_SERVER_PORT } else { 5037 }
+  try { return [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction Stop) } catch { return $false }
 }
 
 function Test-SerialOnline {
@@ -405,7 +461,24 @@ function Invoke-Status {
     Write-Step "Ayar: $($cfg -join ', ')"
   }
   $procs = @(Get-EmulatorProcesses)
-  Write-Step "Süreç: $(if ($procs.Count) { ($procs | ForEach-Object { "$($_.Name)#$($_.ProcessId)" }) -join ', ' } else { 'çalışmıyor' })"
+  $qemus = @($procs | Where-Object { $_.Name -like 'qemu-system-*' })
+  Write-Step "Süreç: $(if ($procs.Count) { ($procs | ForEach-Object { Format-Proc $_ }) -join ', ' } else { 'çalışmıyor' })"
+  $children = @(Get-QemuChildren $qemus)
+  if ($children.Count) { Write-Step "qemu'nun çocukları: $(($children | ForEach-Object { Format-Proc $_ }) -join ', ')" }
+  # Kapanış bekçisi (emu kill'den sonra ~20 sn yaşar; bkz. Get-KillWatchdogs). Bu AVD'nin değilse dokunulmaz.
+  $qemuPids = @($qemus | ForEach-Object { [int]$_.ProcessId })
+  $watchdogs = @(Get-KillWatchdogs | ForEach-Object {
+      $owner = if (Test-OwnWatchdog $_ $qemuPids) { 'bu AVD' } else { 'sahipliği kanıtlanmadı' }
+      $state = if (Test-WatchdogTargetAlive $_) { 'hedef kapanıyor' } else { 'hedef çıkmış' }
+      "$(Format-Proc $_.Process) -kill $($_.Target) ($owner, $state)"
+    })
+  Write-Step "Kapanış bekçisi: $(if ($watchdogs.Count) { $watchdogs -join '; ' } else { 'yok' })"
+  if ($procs.Count -eq 0) {
+    $netsim = @(Get-CimInstance Win32_Process -Filter "Name='netsimd.exe'" -ErrorAction SilentlyContinue)
+    if ($netsim.Count) { Write-Step "netsimd açık ($(($netsim | ForEach-Object { Format-Proc $_ }) -join ', ')): emülatörlerin ortak ağ süreci, bu AVD kapalıyken başka emülatörün olabilir; dokunulmaz." }
+    # Emülatör kapalıyken status arkada süreç bırakmasın: kapalı adb sunucusu cihaz sormak için başlatılmaz.
+    if (-not (Test-AdbServerUp)) { Write-Step "Cihaz: $Serial çevrimdışı (adb sunucusu kapalı; başlatılmadı)"; return }
+  }
   if (-not (Test-SerialOnline)) { Write-Step "Cihaz: $Serial çevrimdışı"; return }
   Assert-Running
   Write-Step "Cihaz: $Serial, boot_completed=$(Invoke-AdbShell 'getprop sys.boot_completed'), Android $(Invoke-AdbShell 'getprop ro.build.version.release') ($(Invoke-AdbShell 'getprop ro.build.type'))"
@@ -433,8 +506,15 @@ function Invoke-Shot {
 }
 
 function Invoke-Stop {
+  # Kapatmadan önce bu AVD'nin süreçleri (komut satırında -avd <ad>) ve qemu'nun çocukları: sonra sahiplik bunlardan
+  # kanıtlanır. Süreçler ada göre değil, yalnız bu kanıtla ve PID'le hedeflenir.
   $procs = @(Get-EmulatorProcesses)
-  if (Test-SerialOnline) {
+  $qemus = @($procs | Where-Object { $_.Name -like 'qemu-system-*' })
+  $qemuPids = @($qemus | ForEach-Object { [int]$_.ProcessId })
+  $children = @(Get-QemuChildren $qemus)
+  # Emülatör de adb sunucusu da kapalıysa adb'ye hiç sorulmaz (`adb devices` sunucuyu başlatırdı).
+  $useAdb = $procs.Count -gt 0 -or (Test-AdbServerUp)
+  if ($useAdb -and (Test-SerialOnline)) {
     Assert-Running
     Write-Step "Kapatılıyor: $Serial"
     Invoke-Adb emu kill | Out-Null
@@ -446,19 +526,84 @@ function Invoke-Stop {
   while (@(Get-EmulatorProcesses).Count -gt 0 -and $sw.Elapsed.TotalSeconds -lt 120) { Start-Sleep -Seconds 1 }
   $left = @(Get-EmulatorProcesses)
   if ($left.Count -gt 0) {
-    Write-Step "Uyarı: emülatör süreçleri 120 sn sonra hâlâ açık (PID $($left.ProcessId -join ', ')). Script süreç öldürmez; tekrar 'stop' deneyin."
+    # qemu kapanmadıysa kapanış bekçisine dokunulmaz: 20 sn sonra qemu'yu zorla kapatan odur.
+    Write-Step "Uyarı: emülatör süreçleri 120 sn sonra hâlâ açık (PID $($left.ProcessId -join ', ')). Script emülatörü öldürmez; tekrar 'stop' deneyin."
   } elseif ($procs.Count -gt 0) {
     Write-Step ("Emülatör kapandı ({0:N0} sn)." -f $sw.Elapsed.TotalSeconds)
   }
+  if ($left.Count -eq 0) { Stop-OwnLeftovers $qemuPids $children }
 
-  if ($KeepAdb) { return }
-  $others = @(Get-OtherDevices)
-  if ($others.Count -gt 0) {
-    Write-Step "adb sunucusu açık bırakıldı: başka cihazlar bağlı ($($others -join '; '))."
-  } else {
-    & $Adb kill-server 2>&1 | Out-Null
-    Write-Step 'adb sunucusu kapatıldı.'
+  if (-not $useAdb) {
+    Write-Step 'adb sunucusu zaten kapalı.'
+  } elseif (-not $KeepAdb) {
+    $others = @(Get-OtherDevices)
+    if ($others.Count -gt 0) {
+      Write-Step "adb sunucusu açık bırakıldı: başka cihazlar bağlı ($($others -join '; '))."
+    } else {
+      & $Adb kill-server 2>&1 | Out-Null
+      Write-Step 'adb sunucusu kapatıldı.'
+    }
   }
+  Write-LeftoverReport $qemuPids $children
+}
+
+# qemu çıktıktan sonra bu AVD'ye ait kalanlar: kapanış bekçisi (hedefi bu AVD'nin artık kapanmış qemu'su; 20 sn uyuyup
+# o PID'i zorla kapatacaktı, hedef yokken işi kalmadı ve PID bu arada başka bir sürece verilmiş olabilir) ve qemu'nun
+# crashpad_handler çocuğu. Yalnız sahipliği kanıtlananlar, PID'le kapatılır. netsimd'ye dokunulmaz: emülatörlerin ortak
+# ağ sürecidir (aynı örneği başka AVD de kullanır), son cihaz gidince kendisi kapanır.
+function Stop-OwnLeftovers([int[]]$QemuPids, $Children) {
+  $mine = @(Get-KillWatchdogs | Where-Object { (Test-OwnWatchdog $_ $QemuPids) -and -not (Test-WatchdogTargetAlive $_) })
+  # Önce bekçinin kendisi (emulator.exe); onu bekleyen cmd.exe o çıkınca kendiliğinden çıkar, çıkmazsa o da kapatılır.
+  foreach ($w in @($mine | Where-Object { $_.Process.Name -eq 'emulator.exe' })) {
+    Stop-ProcessIfSame $w.Process "Kapanış bekçisi (-kill $($w.Target); hedef qemu çıkmıştı)"
+  }
+  foreach ($w in @($mine | Where-Object { $_.Process.Name -eq 'cmd.exe' })) {
+    if (-not (Wait-ProcessGone $w.Process 3)) { Stop-ProcessIfSame $w.Process "Kapanış bekçisinin kabuğu (-kill $($w.Target))" }
+  }
+
+  foreach ($child in @($Children | Where-Object { $_.Name -eq 'crashpad_handler.exe' })) {
+    if (-not (Wait-ProcessGone $child 5)) { Stop-ProcessIfSame $child "qemu'nun çocuğu" }
+  }
+}
+
+# Süreç (aynı PID ve doğum zamanı: yeniden kullanılmış PID değil) $Seconds içinde çıktı mı.
+function Wait-ProcessGone($Process, [int]$Seconds) {
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  while ($true) {
+    $now = Get-ProcessById $Process.ProcessId
+    if (-not $now -or $now.CreationDate -ne $Process.CreationDate) { return $true }
+    if ($sw.Elapsed.TotalSeconds -ge $Seconds) { return $false }
+    Start-Sleep -Milliseconds 300
+  }
+}
+
+function Stop-ProcessIfSame($Process, [string]$Label) {
+  $now = Get-ProcessById $Process.ProcessId
+  if (-not $now -or $now.CreationDate -ne $Process.CreationDate) { return }
+  try {
+    Stop-Process -Id $Process.ProcessId -Force -ErrorAction Stop
+    Write-Step "$Label kapatıldı: $(Format-Proc $Process)."
+  } catch {
+    Write-Step "Uyarı: $Label kapatılamadı: $(Format-Proc $Process) ($($_.Exception.Message))."
+  }
+}
+
+# Kapanıştan sonra arkada ne kaldı: bu AVD'nin süreçleri, kapanış bekçileri (sahipliğiyle), qemu'nun çocukları.
+function Write-LeftoverReport([int[]]$QemuPids, $Children) {
+  $notes = @()
+  foreach ($p in @(Get-EmulatorProcesses)) { $notes += "$(Format-Proc $p) (bu AVD)" }
+  foreach ($w in @(Get-KillWatchdogs)) {
+    $owner = if (Test-OwnWatchdog $w $QemuPids) { 'bu AVD' } else { 'sahipliği kanıtlanmadı, dokunulmadı' }
+    $notes += "$(Format-Proc $w.Process) (kapanış bekçisi -kill $($w.Target); $owner)"
+  }
+  foreach ($child in @($Children)) {
+    $now = Get-ProcessById $child.ProcessId
+    if (-not $now -or $now.CreationDate -ne $child.CreationDate) { continue }
+    $why = if ($child.Name -eq 'netsimd.exe') { 'emülatörlerin ortak ağ süreci; dokunulmadı, son cihaz gidince kendisi kapanır' } else { "bu AVD'nin qemu'sunun çocuğu" }
+    $notes += "$(Format-Proc $child) ($why)"
+  }
+  if ($notes.Count -eq 0) { Write-Step "Arkada bu AVD'ye ait süreç kalmadı." }
+  else { Write-Step "Arkada kalan: $($notes -join '; ')." }
 }
 
 switch ($Command) {
