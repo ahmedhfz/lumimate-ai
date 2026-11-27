@@ -201,7 +201,7 @@ npm.cmd run session:login:test          # test hesabıyla giriş (ilk girişte s
 npm.cmd run session:refresh:test        # test oturumunu yeniler (önce yerel kimlik denetimi)
 npm.cmd run test-account:seed           # örnek veri (tekrar koşmak çoğaltmaz; değişmiş seed görevini tarih, saat, ad, not ve önceliğiyle örneğe döndürür)
 npm.cmd run test-account:reset          # yalnız örnek veriyi kaldırır; önce bakmak için: -- --dry-run
-npm.cmd run session:smoke:test          # duman: Bugün'de görev ekle → gör → sil (gerçek yazma)
+npm.cmd run session:smoke:test          # duman: Bugün'de görev ekle → Plan'da görevin gününde gör → sil (gerçek yazma, saatten bağımsız)
 npm.cmd run test:live:test-account      # tests/live/test-account/**/*.spec.ts
 ```
 
