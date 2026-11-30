@@ -1,37 +1,17 @@
 # LumiMate Web
 
-- Next App Router kodu `app/` altında. Supabase browser/server ayrımı
-  `lib/supabase/client.ts` ve `lib/supabase/server.ts`; cookie/session
-  yenilemesi `proxy.ts`.
-- Task veri katmanı `lib/use-dashboard-data.ts` + `lib/dashboard-data.ts`;
-  sayfa içinde paralel bir veri kaynağı açmayın.
-- AI endpoint `app/api/ai/chat/`, mantığı `lib/ai/`. Anthropic key ve
-  service-role yalnız server tarafında kalır.
-- Next dokümanları kökteki `node_modules/next/dist/docs/` altında (paket
-  hoist edilmiş; `apps/web/node_modules/next` yok).
-
-## Doğrulama
-
-`npm --workspace apps/web run lint`, `typecheck`, `test`; gerekirse `build`
-(önce `scripts/validate-env.mjs build` çalışır, env eksikse düşer). E2E kökten
-`npm run test:e2e`.
+- Supabase browser/server ayrımı `lib/supabase/client.ts` ve `lib/supabase/server.ts`; cookie/session yenilemesi `proxy.ts`.
+- Task verisi `lib/use-dashboard-data.ts` + `lib/dashboard-data.ts` üzerinden; sayfa içinde paralel veri kaynağı açılmaz.
+- AI endpoint `app/api/ai/chat/`, mantığı `lib/ai/`. Anthropic key ve service-role yalnız server tarafında.
+- Next paketi hoist edilmiş: dokümanlar kökteki `node_modules/next/dist/docs/` altında (`apps/web/node_modules/next` yok).
+- `build` önce `scripts/validate-env.mjs build` çalıştırır; env eksikse düşer. E2E kökten `npm run test:e2e`.
 
 ## Canlı veriye dokunan komutlar
 
-Çalıştırmadan önce `docs/AI_QA_PLAYWRIGHT.md`:
+Çalıştırmadan önce `docs/AI_QA_PLAYWRIGHT.md`'yi oku.
 
-- `test:live`, `session:*`: gerçek hesabın verisiyle. Tarayıcı yazmaları
-  `tests/live/write-shield.ts` ile yutulur, sunucunun kendi yazmaları
-  engellenmez.
-- Gerçek yazma yalnız ajan test hesabıyla: `test-account:*`,
-  `test:live:test-account`, `session:*:test`.
-
-## Dokümanlar
-
-Veri/auth mimarisi `docs/ARCHITECTURE.md`; AI route ve gözlemlenebilirlik
-`docs/AI_OBSERVABILITY.md`; asistan araçları `docs/AI_TOOL_CALLING_PLAN.md`;
-Google Takvim `docs/GOOGLE_CALENDAR_INTEGRATION.md`; hava durumu
-`docs/WEATHER_INTEGRATION.md`.
+- `test:live`, `session:*`: gerçek hesabın verisiyle. Tarayıcı yazmaları `tests/live/write-shield.ts` ile yutulur, sunucunun kendi yazmaları engellenmez.
+- Gerçek yazma yalnız ajan test hesabıyla: `test-account:*`, `test:live:test-account`, `session:*:test`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
