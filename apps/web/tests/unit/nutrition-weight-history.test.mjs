@@ -72,14 +72,16 @@ test("geçmiş: aralıktaki kayıtlar, ilk kayıttan son kayda değişim ve hede
   const all = buildWeightHistory(logs, { range: "all", todayKey: TODAY, goal: "lose" });
   assert.equal(all.range, "all");
   assert.equal(all.start, "2026-08-01");
-  assert.equal(all.end, TODAY);
+  assert.equal(all.end, "2026-12-05");
   assert.equal(all.logs.length, 4);
   assert.equal(all.changeKg, -2.4);
   assert.equal(all.tone, "good");
 
   const month = buildWeightHistory(logs, { range: "month", todayKey: TODAY, goal: "lose" });
   assert.equal(month.range, "month");
-  assert.equal(month.start, "2026-11-08");
+  // Eksen aralığın başından (8 Kasım) değil, aralıktaki ilk kayıttan başlar; son kayıtta biter.
+  assert.equal(month.start, "2026-11-10");
+  assert.equal(month.end, "2026-12-05");
   assert.deepEqual(month.logs, [log("2026-11-10", 70.4), log("2026-12-05", 69.6)]);
   assert.deepEqual(month.first, log("2026-11-10", 70.4));
   assert.equal(month.changeKg, -0.8);
@@ -91,25 +93,60 @@ test("geçmiş: aralıktaki kayıtlar, ilk kayıttan son kayda değişim ve hede
   assert.equal(buildWeightHistory(short, { range: "quarter", todayKey: TODAY, goal: "lose" }).range, "all");
 });
 
-test("az kayıtta eksen en az bir haftadır; tek kayıtta değişim yok", () => {
+test("eksen veriyle başlar, veriyle biter: tek kayıt ortada, kayıt yoksa bugüne uzanan bir hafta", () => {
   const single = buildWeightHistory([log(TODAY, 70)], { range: "all", todayKey: TODAY, goal: "lose" });
-  assert.equal(single.start, "2026-12-01");
+  assert.equal(single.start, TODAY);
+  assert.equal(single.end, TODAY);
   assert.equal(single.changeKg, null);
   assert.equal(single.tone, "neutral");
   const chart = weightHistoryChart(single, TODAY);
   assert.equal(chart.points.length, 1);
-  assert.equal(chart.points[0].x, 95);
+  assert.equal(chart.points[0].x, 50);
   assert.deepEqual(chart.segments, []);
+  assert.deepEqual(
+    chart.xTicks.map((tick) => [tick.label, tick.x]),
+    [["Bugün", 50]],
+  );
 
   const empty = buildWeightHistory([], { range: "all", todayKey: TODAY, goal: null });
   assert.equal(empty.start, "2026-12-01");
+  assert.equal(empty.end, TODAY);
   assert.equal(empty.first, null);
   assert.deepEqual(weightHistoryChart(empty, TODAY).points, []);
 
-  // Son kayıt eskiyse eksen yine bugüne uzanır (kayıtsız günler boş kalır).
+  // Son kayıt eskiyse eksen bugüne uzanmaz: grafik son kayıtta biter, sağda boş günler kalmaz.
   const stale = buildWeightHistory([log("2026-11-20", 70), log("2026-11-22", 69.8)], { range: "all", todayKey: TODAY, goal: null });
   assert.equal(stale.start, "2026-11-20");
-  assert.equal(stale.end, TODAY);
+  assert.equal(stale.end, "2026-11-22");
+  assert.deepEqual(
+    weightHistoryChart(stale, TODAY).points.map((point) => point.x),
+    [5, 95],
+  );
+
+  // Ekrandaki durum: eski bir kayıt ve son bir haftanın kayıtları. "1 ay"da ilk nokta solda, son nokta sağdadır.
+  const firstWeek = [log("2026-10-20", 73), log("2026-12-01", 72.3), log("2026-12-03", 70.4), log("2026-12-06", 69.7), log(TODAY, 69.2)];
+  const month = weightHistoryChart(buildWeightHistory(firstWeek, { range: "month", todayKey: TODAY, goal: "lose" }), TODAY);
+  assert.deepEqual(
+    month.points.map((point) => point.x),
+    [5, 35, 80, 95],
+  );
+  assert.deepEqual(
+    month.xTicks.map((tick) => [tick.label, tick.x]),
+    [
+      [`1${NBSP}Ara`, 5],
+      [`3${NBSP}Ara`, 35],
+      [`5${NBSP}Ara`, 65],
+      ["Bugün", 95],
+    ],
+  );
+  // "Tümü"de ilk etiket ilk kaydın altındadır (14 günlük geriye sayım 26 Ekim'e denk gelse de).
+  const all = weightHistoryChart(buildWeightHistory(firstWeek, { range: "all", todayKey: TODAY, goal: "lose" }), TODAY);
+  assert.equal(all.points[0].x, 5);
+  assert.deepEqual(
+    all.xTicks.map((tick) => tick.label),
+    [`20${NBSP}Eki`, `9${NBSP}Kas`, `23${NBSP}Kas`, "Bugün"],
+  );
+  assert.equal(all.xTicks[0].x, 5);
 });
 
 test("grafik: x gerçek tarihe göre (boş günler sıkışmaz), y kilo; uzun boşluk kesikli", () => {
@@ -138,7 +175,8 @@ test("grafik: x gerçek tarihe göre (boş günler sıkışmaz), y kilo; uzun bo
   assert.deepEqual(
     chart.xTicks.map((tick) => [tick.label, tick.x]),
     [
-      [`28${NBSP}Kas`, 14],
+      // Geriye sayım 28 Kasım'a denk gelir; ilk etiket ilk kaydın günüdür.
+      [`27${NBSP}Kas`, 5],
       [`1${NBSP}Ara`, 41],
       [`4${NBSP}Ara`, 68],
       ["Bugün", 95],
@@ -159,8 +197,11 @@ test("grafik: x gerçek tarihe göre (boş günler sıkışmaz), y kilo; uzun bo
     [true, false],
   );
 
-  // Sık kayıtta (aylar boyunca her gün) ya da çok kayıtta noktalar ayrı ayrı çizilmez.
-  const everyDay = Array.from({ length: 30 }, (_, index) => log(new Date(Date.UTC(2026, 6, 1 + index)).toISOString().slice(0, 10), 70));
+  // Sık kayıtta (aylar önceki bir kayıttan sonra her gün) ya da çok kayıtta noktalar ayrı ayrı çizilmez.
+  const everyDay = [
+    log("2026-01-01", 71),
+    ...Array.from({ length: 30 }, (_, index) => log(new Date(Date.UTC(2026, 6, 1 + index)).toISOString().slice(0, 10), 70)),
+  ];
   assert.equal(weightHistoryChart(buildWeightHistory(everyDay, { range: "all", todayKey: TODAY, goal: null }), TODAY).showDots, false);
   const month = Array.from({ length: 30 }, (_, index) => log(new Date(Date.UTC(2026, 10, 8 + index)).toISOString().slice(0, 10), 70));
   assert.equal(weightHistoryChart(buildWeightHistory(month, { range: "all", todayKey: TODAY, goal: null }), TODAY).showDots, true);
@@ -192,8 +233,9 @@ test("zaman ekseni etiketleri: kısa eksende günler (sonuncusu Bugün), uzun ek
     [`1${NBSP}Ara`, `3${NBSP}Ara`, `5${NBSP}Ara`, "Bugün"],
   );
   assert.deepEqual(
+    // Geriye sayım 9 Kasım'a denk gelir; ilk etiket eksenin ilk günüdür.
     weightXTicks("2026-11-07", TODAY, TODAY).map((tick) => tick.label),
-    [`9${NBSP}Kas`, `23${NBSP}Kas`, "Bugün"],
+    [`7${NBSP}Kas`, `23${NBSP}Kas`, "Bugün"],
   );
   assert.deepEqual(
     weightXTicks("2026-05-10", TODAY, TODAY).map((tick) => [tick.day, tick.label]),
