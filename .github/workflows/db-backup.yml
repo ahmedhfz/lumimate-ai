@@ -6,8 +6,9 @@ name: Database Backup
 
 on:
   schedule:
-    # 02:41 UTC = 05:41 İstanbul. Saat başlarından (GitHub'da en yoğun an) ve veritabanının
-    # kendi cron işlerinden (21:05 ve 00:20 UTC) uzak.
+    # 02:41 UTC = 05:41 İstanbul. Saat başlarından (GitHub'da en yoğun an) ve veritabanının gece
+    # cron işlerinden (21:05 ve 00:20 UTC) uzak. Dakikalık bildirim işi (lumimate-push-tick) dökümü
+    # bozmaz: her şey tek bir anlık görüntüden alınır.
     - cron: "41 2 * * *"
   workflow_dispatch:
     inputs:

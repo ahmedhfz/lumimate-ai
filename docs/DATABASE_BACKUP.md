@@ -1,12 +1,12 @@
 # Veritabanı Yedeği
 
-Son güncelleme: 2026-11-16
+Son güncelleme: 2026-12-07
 
 Canlı Supabase veritabanının (`rvxruspxuqgcdtsqfigh`) günlük, şifreli yedeği ve geri yükleme yolu.
 Supabase ücretsiz planı otomatik yedek almaz; Supabase'in kendi belgesi ücretsiz projelere düzenli
 dışa aktarma ve site dışında saklama önerir ([Database Backups](https://supabase.com/docs/guides/platform/backups)).
 Bu belge kurulumun, geri yüklemenin ve risklerin tek kaynağıdır; canlıdaki kurulum durumu
-`ENVIRONMENT_STATUS.md` > Veritabanı yedeği bölümündedir.
+`ENVIRONMENT_STATUS.md` > Veritabanı Yedeği bölümündedir.
 
 ## Bir bakışta
 
@@ -102,7 +102,8 @@ Sırasıyla; 1-4 merge'den önce yapılırsa ilk zamanlanmış çalışma hatas�
 değişkende durur.
 
 1. **age anahtarı.** `winget install --id FiloSottile.age -e` (ya da `github.com/FiloSottile/age` sürümleri).
-   Varsayılan (X25519) anahtar kullanın; Ubuntu'daki `age` 1.1 post-quantum anahtarları tanımaz.
+   Varsayılan (X25519, `age1...`) anahtar kullanın: Ubuntu'daki `age` 1.1 post-quantum (`age1pq1...`) ve
+   eklenti (ör. `age1yubikey1...`) alıcılarını tanımaz; iş akışı "Validate age recipients" adımında durur.
 
    ```powershell
    age-keygen -o lumimate-yedek-anahtari.txt     # "Public key: age1..." satırını yazar
@@ -230,8 +231,9 @@ Dosyalar `SET session_replication_role = replica` ile başlar; Supabase'de `post
    `NEXT_PUBLIC_SUPABASE_URL` ve `NEXT_PUBLIC_SUPABASE_ANON_KEY` (yeni proje) ile yeniden yayın; GitHub'daki
    aynı adlı release smoke sırları; yeni projede yedek rolü (Kurulum 2-3).
 6. Korunanlar: e-posta şifreleri (bcrypt özetleri `auth.users`'ta), Google kimlik bağlantıları, kişisel API
-   anahtarları (özetleri), Google Takvim bağlantıları (Vercel'deki `INTEGRATION_TOKEN_KEY` aynı kaldıkça),
-   push abonelikleri (VAPID anahtarları aynı kaldıkça). Oturumlar korunmaz; herkes yeniden giriş yapar.
+   anahtarları ve takvim adresleri (belirteç özetleri, düz SHA-256), Google Takvim/Görevler hesap bağlantıları
+   (Vercel'deki `INTEGRATION_TOKEN_KEY` aynı kaldıkça), push abonelikleri (VAPID anahtarları aynı kaldıkça),
+   ajan test hesabı işareti (`app_private.agent_test_accounts`). Oturumlar korunmaz; herkes yeniden giriş yapar.
 
 **B) Migration'lar canlıyla eşleşmiyorsa (`schema.sql` ile).** Boş hedefte, aynı bağlantıyla `psql`'de
 (`\gexec` psql komutudur, SQL Editor'da çalışmaz):
@@ -277,11 +279,12 @@ yüklenmez.
 
 ## Riskler
 
-- **Yedeğin içeriği bütün kişisel veridir:** görevler, öğünler, kilo ve su kayıtları, asistan sohbetleri
-  ve hafızası, e-posta adresleri, şifre özetleri (bcrypt), Google kimlik bilgileri (ad, e-posta, avatar),
-  kişisel API anahtar özetleri, push abonelik uç noktaları, `INTEGRATION_TOKEN_KEY` ile şifreli Google
-  Takvim yenileme belirteçleri, AI kullanım kayıtları. Açılmış yedek bu yüzden kalıcı olarak hiçbir yerde
-  tutulmaz.
+- **Yedeğin içeriği bütün kişisel veridir:** görevler, öğünler ve tarifler, kilo ve su kayıtları, asistan
+  sohbetleri, hafıza belgesi ve revizyonları, haftalık değerlendirmeler, bildirim tercihleri, e-posta
+  adresleri, şifre özetleri (bcrypt), Google kimlik bilgileri (ad, e-posta, avatar), kişisel API anahtarı ve
+  takvim adresi belirteç özetleri, push abonelik uç noktaları, `INTEGRATION_TOKEN_KEY` ile şifreli Google
+  Takvim/Görevler yenileme belirteçleri (birden çok hesap), AI kullanım kayıtları. Açılmış yedek bu yüzden
+  kalıcı olarak hiçbir yerde tutulmaz.
 - **Özel anahtar kaybolursa** bütün yedekler kalıcı olarak okunamaz (kurtarma yolu yok). İkinci alıcı
   anahtar ve parola yöneticisi bunu önler. **Özel anahtar sızarsa** saldırganın ayrıca GitHub erişimi
   gerekir; yine de anahtarı döndürün (yeni anahtarı alıcılara ekleyin, eskisini çıkarın; eski yedekler eski
@@ -310,4 +313,7 @@ yüklenmez.
 - Aylık: bir yedeği yerelde açıp `restore-check.sh` ile prova edin.
 - Yedek rolü parolasını yılda bir ya da şüphede döndürün (Kurulum 2-3, aynı rol).
 - Yeni bir platform tablosu geçici veri tutuyorsa (oturum, belirteç) `dump.sh`'deki `platform_excluded_tables`'a eklenir.
+- `internal_schemas` dışındaki her şema uygulama şeması sayılır ve kendiliğinden yedeğe girer (bugün `public`,
+  `app_private`, `app_push`, `app_api`); yeni uygulama şeması ve tablosu için değişiklik gerekmez. Supabase
+  canlıya bu listede olmayan bir iç şema eklerse o da uygulama şeması sanılır: listeye eklenir.
 - Uygulama tablo sayısı belirgin azalırsa `BACKUP_MIN_APP_TABLES` eşiği güncellenir.
