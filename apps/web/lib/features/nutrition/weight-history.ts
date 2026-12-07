@@ -57,14 +57,17 @@ export function availableWeightRanges(logs: readonly WeightLog[], todayKey: Task
   }).map((option) => option.value);
 }
 
-/** Eksenin en kısa uzunluğu (gün): tek kayıtta ya da birkaç günlük geçmişte de bir haftalık eksen çizilir. */
-export const WEIGHT_HISTORY_MIN_SPAN_DAYS = 6;
+/** Hiç kayıt yokken çizilen boş eksenin uzunluğu (gün): bugüne uzanan bir hafta. */
+export const WEIGHT_HISTORY_EMPTY_SPAN_DAYS = 6;
 
 export type WeightHistory = {
   /** Gösterilen aralık (istenen aralık seçilemiyorsa "Tümü"). */
   range: WeightRange;
   available: WeightRange[];
-  /** Zaman ekseninin ilk ve son günü (son gün her zaman bugün: kayıt girilmeyen son günler boş kalır). */
+  /**
+   * Zaman ekseninin ilk ve son günü: aralıktaki ilk ve son kayıt. Grafik veriyle başlar, veriyle biter; kayıtsız günlerle
+   * dolu boş bir kenar kalmaz. Kayıt yoksa bugüne uzanan bir hafta.
+   */
   start: TaskDateKey;
   end: TaskDateKey;
   /** Aralıktaki kayıtlar, eskiden yeniye. */
@@ -78,7 +81,7 @@ export type WeightHistory = {
 
 /**
  * Kilo geçmişi: aralıktaki kayıtlar ve aralığın ilk kaydından son kayda değişim (rengi hedefe göre, `weightDiffTone`).
- * Eksen "Tümü"nde ilk kayıttan, diğer aralıklarda aralığın başından bugüne uzanır; en az bir haftadır.
+ * Eksen aralıktaki ilk kayıttan son kayda uzanır (aralık "1 ay" olsa da ilk kayıt 1 Aralık'taysa eksen 1 Aralık'ta başlar).
  */
 export function buildWeightHistory(
   all: readonly WeightLog[],
@@ -90,14 +93,12 @@ export function buildWeightHistory(
   const logs = rangeStart ? all.filter((log) => log.day >= rangeStart) : [...all];
   const first = logs[0] ?? null;
   const last = logs[logs.length - 1] ?? null;
-  const minStart = addDaysToDateKey(todayKey, -WEIGHT_HISTORY_MIN_SPAN_DAYS);
-  const dataStart = rangeStart ?? first?.day ?? minStart;
   const changeKg = first && last && logs.length >= 2 ? roundTo(last.kg - first.kg, 1) : null;
   return {
     range: shown,
     available,
-    start: dataStart < minStart ? dataStart : minStart,
-    end: todayKey,
+    start: first?.day ?? addDaysToDateKey(todayKey, -WEIGHT_HISTORY_EMPTY_SPAN_DAYS),
+    end: last?.day ?? todayKey,
     logs,
     first,
     last,
@@ -262,19 +263,20 @@ const tickFormatter = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 
 export type WeightXTick = { day: TaskDateKey; label: string };
 
 /**
- * Zaman ekseninin etiketleri, en çok `maxTicks`. İki aya kadar gün etiketleri ("30 Kas", sonuncusu "Bugün") bugünden geriye
- * eşit adımla (1, 2, 3 gün ya da 1, 2, 4, 8 hafta); daha uzun eksende ay başları ("Kas"; Ocak'ta yıl da), en yeni aydan
- * geriye eşit aralıkla.
+ * Zaman ekseninin etiketleri, en çok `maxTicks`. İki aya kadar gün etiketleri ("30 Kas", bugünse "Bugün") son günden geriye
+ * eşit adımla (1, 2, 3 gün ya da 1, 2, 4, 8 hafta), ilki eksenin ilk günü; daha uzun eksende ay başları ("Kas"; Ocak'ta yıl
+ * da), en yeni aydan geriye eşit aralıkla.
  */
 export function weightXTicks(start: TaskDateKey, end: TaskDateKey, todayKey: string, maxTicks = 4): WeightXTick[] {
   const span = dayNumber(end) - dayNumber(start);
   if (span <= 62) {
     const step = [1, 2, 3, 7, 14, 28, 56].find((candidate) => Math.floor(span / candidate) + 1 <= maxTicks) ?? 56;
+    const label = (day: TaskDateKey) => ({ day, label: day === todayKey ? "Bugün" : formatShortDate(day) });
     const ticks: WeightXTick[] = [];
-    for (let offset = 0; offset <= span; offset += step) {
-      const day = addDaysToDateKey(end, -offset);
-      ticks.unshift({ day, label: day === todayKey ? "Bugün" : formatShortDate(day) });
-    }
+    for (let offset = 0; offset <= span; offset += step) ticks.unshift(label(addDaysToDateKey(end, -offset)));
+    // İlk etiket eksenin ilk gününe (ilk kayda) oturur: geriye sayım ona denk gelmediyse en eski etiketin yerini alır.
+    // Komşu etiketle arası bir adımdan az olmaz, sığar.
+    if (ticks.length > 1 && ticks[0].day !== start) ticks[0] = label(start);
     return ticks;
   }
   const months: TaskDateKey[] = [];
@@ -313,12 +315,14 @@ export const WEIGHT_DOTS_MIN_GAP = 2.2;
 
 /**
  * Grafik geometrisi (0–100 koordinat; x soldan sağa, y yukarıdan aşağı). x gerçek tarihe göredir: aradaki kayıtsız günler
- * sıkışmaz, eksen bugüne kadar uzanır. Noktalar kenara yapışmasın diye yatayda `inset` kadar pay bırakılır.
+ * sıkışmaz; ilk kayıt solda, son kayıt sağda, tek kayıt (ya da tek güne düşen eksen) ortadadır. Noktalar kenara yapışmasın
+ * diye yatayda `inset` kadar pay bırakılır.
  */
 export function weightHistoryChart(history: WeightHistory, todayKey: string, { inset = 5 }: { inset?: number } = {}): WeightChart {
   const startNumber = dayNumber(history.start);
-  const span = Math.max(1, dayNumber(history.end) - startNumber);
-  const xOf = (day: string) => roundTo(inset + ((dayNumber(day) - startNumber) / span) * (100 - 2 * inset), 2);
+  const span = dayNumber(history.end) - startNumber;
+  const xOf = (day: string) =>
+    span <= 0 ? 50 : roundTo(inset + ((dayNumber(day) - startNumber) / span) * (100 - 2 * inset), 2);
   const xTicks = weightXTicks(history.start, history.end, todayKey).map((tick) => ({ ...tick, x: xOf(tick.day) }));
   if (history.logs.length === 0) return { points: [], segments: [], yTicks: [], xTicks, showDots: false };
 
