@@ -15,6 +15,17 @@ import {
   listRecentAIChatLogs,
   type AIChatLogRow,
 } from "./helpers/ai-logs";
+import {
+  TODAY_ASSISTANT_PROMPT_VERSION,
+  TODAY_ASSISTANT_WEB_PROMPT_VERSION,
+} from "../../apps/web/lib/ai/today-assistant.ts";
+
+/**
+ * Normal sohbet logunun sürümü hedef ortamın `AI_WEB_SEARCH_ENABLED` bayrağına bağlıdır: kapalıyken taban sürüm, açıkken
+ * (canlı) web ekli sürüm. Spec hangi ortama koştuğunu bilmediği için ikisini de kabul eder; ikisi de uygulamanın
+ * sabitlerinden gelir, sürüm artınca test kendiliğinden izler. Bellek komutlarının logu her zaman taban sürümü yazar.
+ */
+const NORMAL_CHAT_PROMPT_VERSIONS = [TODAY_ASSISTANT_PROMPT_VERSION, TODAY_ASSISTANT_WEB_PROMPT_VERSION];
 
 /**
  * `POST /api/ai/chat` aynı köken ister (tarayıcı fetch'i `Origin` gönderir; Playwright `request` göndermez). Oturum
@@ -114,7 +125,7 @@ test.describe("authenticated AI chat QA", () => {
       expect(latestLog).toBeTruthy();
       expect(latestLog?.success).toBeTruthy();
       expect(latestLog?.route).toBe("/api/ai/chat");
-      expect(latestLog?.prompt_version).toBe("today-assistant-v6");
+      expect(NORMAL_CHAT_PROMPT_VERSIONS).toContain(latestLog?.prompt_version);
       expect(latestLog?.latency_ms ?? 0).toBeGreaterThanOrEqual(0);
       expect(latestLog?.memory_count ?? 0).toBeGreaterThanOrEqual(0);
       expect(latestLog?.context_unavailable_count ?? 0).toBeGreaterThanOrEqual(0);
@@ -292,7 +303,7 @@ test.describe("authenticated AI chat QA", () => {
       if (aiLogsTableReady) {
         const logs = await listRecentAIChatLogs("memory_remember", logSearchStart);
         expect(logs[0]?.success).toBeTruthy();
-        expect(logs[0]?.prompt_version).toBe("today-assistant-v6");
+        expect(logs[0]?.prompt_version).toBe(TODAY_ASSISTANT_PROMPT_VERSION);
         expectNoRawAILogLeak(logs[0]);
         const revisions = await listRecentAIChatLogs("memory_revision", logSearchStart);
         expect(revisions[0]).toBeTruthy();
