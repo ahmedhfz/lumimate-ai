@@ -72,6 +72,11 @@ export function formatShortDate(dateKey: string) {
   return `${day}${NBSP}${MONTH_SHORT[month]}`;
 }
 
+/** Kısa ay adı: "Eki". */
+export function formatShortMonth(dateKey: string) {
+  return MONTH_SHORT[dateParts(dateKey).month];
+}
+
 /**
  * Başlıktaki aralık: "27 Eki – 2 Kas", aynı ayda "2 – 8 Kas". Yıl yazılmaz: ileri hafta seçilemediği ve geriye en çok
  * 52 hafta gidildiği için gün-ay aralığı penceresinde tektir (yıl ekran okuyucu metninde, `nutritionWeekLabel`).

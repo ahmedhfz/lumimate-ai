@@ -155,11 +155,21 @@ export function nutritionDayPhrase(dateKey: string, todayKey: string) {
   return `${formatDateKey(dateKey)}'${MONTH_LOCATIVE[Number(dateKey.slice(5, 7)) - 1]}`;
 }
 
-/** Kilo kaydının başarı metni: "Kilo kaydedildi: 78,4 kg"; geçmiş günde "Dünkü kilo …", "28 Ekim kilosu …". */
-export function weightSavedMessage(weightKg: number, dateKey: string, todayKey: string) {
+/**
+ * Kilo kaydının başarı metni: "Kilo kaydedildi: 78,4 kg"; geçmiş günde "Dünkü kilo …", "28 Ekim kilosu …". Kilo
+ * geçmişinden düzeltmede `updated`: "28 Ekim kilosu güncellendi: 78,2 kg".
+ */
+export function weightSavedMessage(weightKg: number, dateKey: string, todayKey: string, { updated = false } = {}) {
   const back = daysBeforeToday(dateKey, todayKey);
-  const subject = back === 0 ? "Kilo" : back === 1 ? "Dünkü kilo" : `${formatDateKey(dateKey)} kilosu`;
-  return `${subject} kaydedildi: ${formatKg(weightKg)} kg`;
+  const subject = back === 0 ? (updated ? "Bugünkü kilo" : "Kilo") : back === 1 ? "Dünkü kilo" : `${formatDateKey(dateKey)} kilosu`;
+  return `${subject} ${updated ? "güncellendi" : "kaydedildi"}: ${formatKg(weightKg)} kg`;
+}
+
+/** Silinen kilo kaydının metni: "Bugünkü kilo silindi", "Dünkü kilo silindi", "28 Ekim kilosu silindi". */
+export function weightDeletedMessage(dateKey: string, todayKey: string) {
+  const back = daysBeforeToday(dateKey, todayKey);
+  const subject = back === 0 ? "Bugünkü kilo" : back === 1 ? "Dünkü kilo" : `${formatDateKey(dateKey)} kilosu`;
+  return `${subject} silindi`;
 }
 
 const timeFormatter = new Intl.DateTimeFormat("tr-TR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: TIME_ZONE });

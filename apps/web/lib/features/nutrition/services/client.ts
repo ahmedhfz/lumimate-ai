@@ -82,6 +82,47 @@ export async function fetchWeightLogs(
   return { status: "ready", data: data ?? [] };
 }
 
+/** Kilo geçmişi okumasının sayfa boyu (Supabase'in varsayılan satır sınırı, `max_rows`). */
+export const WEIGHT_HISTORY_PAGE_SIZE = 1000;
+/**
+ * Okumanın en çok sayfası. Gün başına tek kayıt ve en eski gün 2000-01-01 olduğundan kayıt sayısı ~10 sayfayı geçemez;
+ * aşılırsa okuma sessizce kesilmez, hata döner.
+ */
+const WEIGHT_HISTORY_MAX_PAGES = 40;
+
+/**
+ * Kullanıcının `to` gününe kadarki BÜTÜN kilo kayıtları (kilo geçmişi paneli), eskiden yeniye. Supabase bir istekte en
+ * çok `max_rows` satır döner; tek istekle eskiden yeniye okumak sınırı aşınca en yeni kayıtları sessizce düşürürdü. Bu
+ * yüzden yeniden eskiye sayfa sayfa okunur ve ilk sayfanın toplam sayısına (`count: "exact"`) ulaşana kadar devam edilir:
+ * sunucunun sınırı sayfa boyundan küçük olsa da kayıt kaybolmaz. Toplam okunamazsa eksik dönen sayfa son sayfadır.
+ * Okumalar arasında eklenen kayıt bir satırı iki sayfada gösterebilir; aynı günün tekrarını çağıran ayıklar
+ * (`normalizeWeightLogs`). Hafta görünümünün dar aralıklı okuması `fetchWeightLogs`'tur.
+ */
+export async function fetchAllWeightLogs(
+  supabase: SupabaseAppClient,
+  to: TaskDateKey,
+): Promise<DataResult<{ logged_on: string; weight_kg: number }[]>> {
+  const rows: { logged_on: string; weight_kg: number }[] = [];
+  let total: number | null = null;
+  for (let page = 0; page < WEIGHT_HISTORY_MAX_PAGES; page += 1) {
+    const offset = rows.length;
+    const { data, error, count } = await supabase
+      .from("weight_logs")
+      .select("logged_on, weight_kg", page === 0 ? { count: "exact" } : undefined)
+      .lte("logged_on", to)
+      .order("logged_on", { ascending: false })
+      .range(offset, offset + WEIGHT_HISTORY_PAGE_SIZE - 1);
+
+    if (error) return { status: "error", error: getNutritionErrorMessage(error, "Kilo kayıtları alınamadı.") };
+    if (page === 0) total = typeof count === "number" ? count : null;
+    const batch = data ?? [];
+    rows.push(...batch);
+    const done = batch.length === 0 || (total !== null ? rows.length >= total : batch.length < WEIGHT_HISTORY_PAGE_SIZE);
+    if (done) return { status: "ready", data: rows.reverse() };
+  }
+  return { status: "error", error: "Kilo kayıtlarının hepsi alınamadı." };
+}
+
 /** İlk kurulumda ve kilo değiştiğinde önce günün kilosu, sonra profil yazılır (iki ayrı çağrı, atomik değil). */
 export async function saveNutritionProfile(
   supabase: SupabaseAppClient,
@@ -344,6 +385,14 @@ export async function upsertWeightLog(supabase: SupabaseAppClient, day: TaskDate
   const { error } = await supabase.rpc("upsert_weight_log", { p_logged_on: day, p_weight_kg: weightKg });
 
   if (error) return { ok: false, error: getNutritionErrorMessage(error, "Kilo kaydedilemedi.") };
+  return { ok: true, data: undefined };
+}
+
+/** Günün kilo kaydını siler. Kayıt zaten yoksa (P0002: başka sekmede silinmiş) istenen sonuç oluşmuştur, başarı sayılır. */
+export async function deleteWeightLog(supabase: SupabaseAppClient, day: TaskDateKey): Promise<MutationResult<void>> {
+  const { error } = await supabase.rpc("delete_weight_log", { p_logged_on: day });
+
+  if (error && error.code !== "P0002") return { ok: false, error: getNutritionErrorMessage(error, "Kilo kaydı silinemedi.") };
   return { ok: true, data: undefined };
 }
 

@@ -105,10 +105,13 @@ type WeightCardProps = {
   trend: WeightTrend | null;
   goal: string | null;
   onOpen: () => void;
+  /** Kartın kendisine dokununca: kilo geçmişi paneli. */
+  onOpenHistory: () => void;
 };
 
-// Kilo (P2/P3): son kilo, haftalık fark (hedefe göre renk) ve son 7 günün ince eğilim çizgisi; "Kilo ekle" panel açar.
-export function WeightTrendCard({ latestWeight, todayKey, trend, goal, onOpen }: WeightCardProps) {
+// Kilo (P2/P3): son kilo, haftalık fark (hedefe göre renk) ve son 7 günün ince eğilim çizgisi. Kartın tamamı kilo
+// geçmişini açar (gerilmiş düğme; başlıktaki ok bunu gösterir); "Kilo ekle" üstünde durur ve kilo panelini açar.
+export function WeightTrendCard({ latestWeight, todayKey, trend, goal, onOpen, onOpenHistory }: WeightCardProps) {
   const points = trend ? weightChartPoints(trend.points) : [];
   const last = points.at(-1);
   const diff = trend ? trend.diffKg : null;
@@ -120,7 +123,7 @@ export function WeightTrendCard({ latestWeight, todayKey, trend, goal, onOpen }:
   const noDiffNote = latestWeight ? (staleNote ?? (trend ? "Bu hafta ilk kayıt" : "Bugün kaydedildi")) : "Henüz kilo kaydı yok";
 
   const addButton = (className: string) => (
-    <Button variant="tint" onClick={onOpen} className={className}>
+    <Button variant="tint" onClick={onOpen} className={cn("relative z-[2]", className)}>
       <SolarIcon name="add" size={16} />
       Kilo ekle
     </Button>
@@ -129,12 +132,14 @@ export function WeightTrendCard({ latestWeight, todayKey, trend, goal, onOpen }:
   return (
     <section
       aria-labelledby="nutrition-weight-title"
-      className="glass-card lm-rise flex flex-col gap-[4px] rounded-[20px] p-d-16 md:p-d-18"
+      className="glass-card lm-rise relative flex flex-col gap-[4px] rounded-[20px] p-d-16 md:p-d-18"
       style={{ animationDelay: "300ms" }}
     >
+      <button type="button" onClick={onOpenHistory} aria-label="Kilo geçmişini aç" className={styles.cardLink} />
       <div className="flex items-center justify-between gap-2">
-        <h2 id="nutrition-weight-title" className="lm-h2">
+        <h2 id="nutrition-weight-title" className="lm-h2 flex items-center gap-[2px]">
           Kilo
+          <SolarIcon name="alt-arrow-right" size={18} className="text-lm-ink3" />
         </h2>
         {addButton("-my-[11px] hidden gap-[6px] pl-[10px] pr-[12px] text-lm-pri-text md:inline-flex")}
       </div>
