@@ -25,7 +25,7 @@ Bu dosya canlı doğrulama, env ve hosted servis durumunu tutar. Secret değerle
 | PR 2 local DB | 2026-07-14: forward migration fresh izole PostgreSQL'de uygulandı; 34 assertion ile bağımsız session lock, rollback, same-ID restore, 1.205 kayıt pagination, analytics ve label conflict doğrulandı. 2026-10-19: review düzeltmeleri sonrası Supabase CLI 2.109.1 ile `db reset`, `db lint` hatasız ve 38 assertion geçti (canlı streak decay ve case-variant label merge dahil) |
 | Dependency audit | 2026-10-30: 5 low, 3 moderate, 4 high, 0 critical; tamamı mobil/Expo araç zincirinde. High'ların tamamı patch'siz build/CLI-only `image-size` ve `zod@3` istisnaları; `audit:ci` geçiyor (`DEPENDENCY_AUDIT_PLAN.md`) |
 | PWA local smoke | 2026-10-19: `VERCEL_ENV=production` build + `next start` ile girişsiz `/manifest.webmanifest` yönlendirmesiz `200 application/manifest+json`, 4 ikon `200 image/png`; `/login` head'inde manifest, apple-touch-icon ve theme-color var; enforce CSP altında tarayıcıda ihlal yok. Telefonda kurulum henüz doğrulanmadı |
-| Veritabanı yedeği | 2026-11-16: `db-backup.yml` iş akışı ve `scripts/backup` hazır. 2026-12-07: `lumimate_backup` rolü ve `BACKUP_DATABASE_URL` secret'ı tanımlı olarak bildirildi (bu dalda doğrulanmadı); age anahtarı (`BACKUP_AGE_RECIPIENTS`) ve ilk çalışma bekliyor (aşağıda "Veritabanı Yedeği"). Aynı gün Docker'sız yerel emülasyonda (PostgreSQL 18, Supabase platform taslakları, repodaki 47 migration, örnek veri) `dump.sh` salt-okunur rolle ve `restore-check.sh` değiştirilmeden geçti: satır sayıları ve 1.240 yapı/yetki satırı birebir; silinen satır ve kaldırılan GRANT yakalandı. Canlıya karşı hiç çalışmadı; ilk çalışmaya kadar canlı veritabanının hiç yedeği yok |
+| Veritabanı yedeği | 2026-11-16: `db-backup.yml` iş akışı ve `scripts/backup` hazır. 2026-12-07: canlıda `lumimate_backup` rolü salt-okunur sorguyla doğrulandı (`bypassrls`, `pg_read_all_data`, `default_transaction_read_only=on`, bağlantı sınırı 5, süper kullanıcı değil; sunucu 17.6; uygulama şemaları yalnız `app_api`, `app_private`, `app_push`, `public`, hepsi `postgres` sahipli). `BACKUP_DATABASE_URL` secret'ı ve iki X25519 alıcılı `BACKUP_AGE_RECIPIENTS` variable'ı tanımlı; ilk çalışma bekliyor (aşağıda "Veritabanı Yedeği"). Aynı gün Docker'sız yerel emülasyonda (PostgreSQL 18, Supabase platform taslakları, repodaki 47 migration, örnek veri) `dump.sh` salt-okunur rolle ve `restore-check.sh` değiştirilmeden geçti: satır sayıları ve 1.240 yapı/yetki satırı birebir; silinen satır ve kaldırılan GRANT yakalandı. Canlıya karşı hiç çalışmadı; ilk çalışmaya kadar canlı veritabanının hiç yedeği yok |
 | Çevrimdışı açılış ve fotoğraf paylaşımı (local) | 2026-11-11: production build + `next start`, Playwright Chromium kalıcı profil, 390 px (açık ve koyu): bir kez çevrimiçi açıldıktan sonra sunucu kapalı ve tarayıcı çevrimdışıyken kabuk, IndexedDB verisi ve çevrimdışı şeridi açıldı; sekmeler arası gezinme, kısayol adresleri ve sıraya alınan tamamlama çalıştı; önbellek yokken uygulamanın çevrimdışı sayfası çıktı; iki yayın arasında eski önbellekle açılış bozulmadı, yeni yayına geçildi; çıkışta kabuklar silindi; POST paylaşım benzetiminde fotoğraf analize (istek kesilerek) ulaştı, metin görev paneline gitti; kapatma bayrağı worker'ı ve önbellekleri sildi. Gerçek telefonda (WebAPK paylaş menüsü, uçak modunda soğuk açılış) henüz doğrulanmadı |
 
 Monorepo sonrası deploy notu:
@@ -206,12 +206,12 @@ Notlar:
 
 ## Veritabanı Yedeği
 
-Tasarım, kurulum komutları ve geri yükleme: `DATABASE_BACKUP.md`. Durum (2026-12-07): kod hazır; rol ve bağlantı sırrı var olarak bildirildi (rol ayrıntıları ve sırrın biçimi bu dalda doğrulanmadı), age anahtarı bekliyor.
+Tasarım, kurulum komutları ve geri yükleme: `DATABASE_BACKUP.md`. Durum (2026-12-07): kod hazır; rol canlıda doğrulandı, bağlantı sırrı ve alıcı anahtarlar tanımlı; ilk çalışma bekliyor.
 
-- [ ] age anahtar çifti üretildi, özel anahtar parola yöneticisinde (ikinci alıcı önerilir)
-- [x] `lumimate_backup` rolü canlıda açıldı (`bypassrls`, `pg_read_all_data`, salt-okunur varsayılan, bağlantı sınırı 5), parolası SCRAM özetiyle verildi (2026-12-07 itibarıyla bildirildi)
-- [x] `BACKUP_DATABASE_URL` secret tanımlandı (2026-12-07 itibarıyla bildirildi)
-- [ ] `BACKUP_AGE_RECIPIENTS` variable tanımlandı
+- [x] İki age (X25519) anahtar çifti üretildi (2026-12-07); özel anahtarlar kullanıcının bilgisayarında, parola yöneticisine taşınması kullanıcıda
+- [x] `lumimate_backup` rolü canlıda açıldı (`bypassrls`, `pg_read_all_data`, salt-okunur varsayılan, bağlantı sınırı 5), parolası SCRAM özetiyle verildi (2026-12-07 sorguyla doğrulandı)
+- [x] `BACKUP_DATABASE_URL` secret tanımlandı (biçimi ilk çalışmada doğrulanacak)
+- [x] `BACKUP_AGE_RECIPIENTS` variable tanımlandı (2026-12-07, iki alıcı)
 - [ ] İlk elle çalışma yeşil; bir yedek yerelde açılıp `restore-check.sh` ile prova edildi
 - [ ] (Opsiyonel) depo artifact/günlük saklaması 400 güne çıkarıldı; Healthchecks.io ping'i tanımlandı
 
