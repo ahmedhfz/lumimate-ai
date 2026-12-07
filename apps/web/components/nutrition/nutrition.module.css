@@ -1106,6 +1106,181 @@ button.wkBar {
   box-shadow: 0 0 0 1.5px rgba(11, 14, 28, 0.7);
 }
 
+/* Kartın tamamını kaplayan düğme (kilo kartı → kilo geçmişi). Kartın içeriği (konumlu tekne ve noktalar dahil) altında
+   görünür kalır, dokunuşu düğme alır; kartın kendi düğmeleri (`relative z-[2]`) üstünde kendi işini yapar. */
+.cardLink {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 160ms ease;
+}
+
+.cardLink:active {
+  background: var(--tint);
+}
+
+.cardLink:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cardLink:hover {
+    background: var(--tint);
+  }
+}
+
+/* ---------- Kilo geçmişi paneli ---------- */
+/* Grafik: hafta görünümündeki kilo teknesinin büyüğü (.lm-vessel; sıvının yüzeyi kiloyu izler), x gerçek tarih, y kilo.
+   Kılavuz çizgileri ve seçili kaydın dikey çizgisi HTML'dir (1 px kalır), sıvı ve çizgi ölçeklenen SVG'dir (çizgi
+   kalınlığı sabit). Dokunmatikte yatay sürükleme kaydı seçer, dikey sürükleme paneli kaydırır. */
+.whPlot {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 196px;
+  border-radius: 20px;
+  touch-action: pan-y;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (min-width: 768px) {
+  .whPlot {
+    height: 236px;
+  }
+}
+
+.whPlot:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: 3px;
+}
+
+.whPlotSkeleton {
+  height: 196px;
+}
+
+@media (min-width: 768px) {
+  .whPlotSkeleton {
+    height: 236px;
+  }
+}
+
+.whLiquid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform: scaleY(0);
+  transform-origin: 50% 100%;
+  transition: transform 1100ms var(--ease-premium);
+}
+
+.whReady .whLiquid {
+  transform: none;
+}
+
+.whGrid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px solid var(--line);
+}
+
+.whGuide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  transition: left 160ms var(--ease-premium);
+}
+
+.whDots {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 360ms ease 620ms;
+}
+
+.whReady .whDots {
+  opacity: 1;
+}
+
+.whDots .wtDotSelected {
+  transition: left 160ms var(--ease-premium), top 160ms var(--ease-premium);
+}
+
+.whYAxis {
+  position: relative;
+  flex: none;
+  width: 30px;
+}
+
+.whYAxis > span {
+  position: absolute;
+  left: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+
+/* x etiketleri grafiğin genişliğinde (y etiketlerinin sütunu + aralık kadar sağ pay). */
+.whXAxis {
+  position: relative;
+  height: 18px;
+  margin: 6px 38px 0 0;
+}
+
+.whXAxis > span {
+  position: absolute;
+  top: 0;
+}
+
+.whRows {
+  margin: 0;
+  padding: 0 14px;
+  list-style: none;
+  border-radius: 18px;
+}
+
+.whRow + .whRow {
+  border-top: 1px solid var(--line);
+}
+
+.whRowButton {
+  display: flex;
+  width: calc(100% + 28px);
+  min-height: 52px;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -14px;
+  padding: 6px 14px;
+  border-radius: 14px;
+  text-align: left;
+}
+
+.whRowButton:disabled {
+  cursor: default;
+}
+
+.whRowButton:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: -2px;
+}
+
+/* Grafikte seçili kaydın satırı: tarih yazısı mor (grafikteki incinin rengi), zemin değişmez. */
+.whRowSelected > span:first-child {
+  color: var(--pri-text);
+}
+
+.whEditor {
+  padding: 2px 0 12px;
+}
+
 /* ---------- Kilo paneli kaydırıcısı ---------- */
 .range {
   position: relative;

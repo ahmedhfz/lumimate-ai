@@ -15,6 +15,7 @@ import type { MealDraftValues } from "@/lib/features/nutrition/meal-draft";
 import {
   addMealEntries,
   deleteMealEntries,
+  deleteWeightLog,
   saveNutritionProfile,
   updateMealEntry,
   upsertWeightLog,
@@ -24,6 +25,7 @@ import { savedItemsFromEntries } from "@/lib/features/nutrition/saved-meals";
 import { deleteSavedMeal, saveSavedMeal } from "@/lib/features/nutrition/services/saved-meals";
 import { NUTRITION_WEEK_ERROR, useNutritionDay } from "@/lib/features/nutrition/use-nutrition-day";
 import { useNutritionWeek } from "@/lib/features/nutrition/use-nutrition-week";
+import { useWeightHistory } from "@/lib/features/nutrition/use-weight-history";
 import {
   addedMessage,
   defaultMealForTime,
@@ -34,9 +36,11 @@ import {
   nutritionDayNav,
   nutritionDayPhrase,
   shiftNutritionDay,
+  weightDeletedMessage,
   weightSavedMessage,
   weightTrendForDay,
 } from "@/lib/features/nutrition/view-model";
+import type { WeightLog } from "@/lib/features/nutrition/weight-history";
 import { nutritionWeekNav, nutritionWeekStart, shiftNutritionWeek, type NutritionView } from "@/lib/features/nutrition/weekly";
 import { clearQuickAddFromUrl, readQuickAdd, type ShareProblem, type SharedPhoto } from "@/lib/quick-entry";
 import { discardSharedPhoto, takeSharedPhoto } from "@/lib/sw/client";
@@ -55,6 +59,7 @@ import { useVoiceInputAvailable } from "./use-voice-input";
 import { useWaterLog } from "./use-water-log";
 import { WATER_STEP_ML, WaterGlassCard, WeightTrendCard } from "./WaterWeightCards";
 import { WeeklyKcalCard } from "./WeeklyKcalCard";
+import { WeightHistorySheet } from "./WeightHistorySheet";
 import { WeightSheet } from "./WeightSheet";
 import styles from "./nutrition.module.css";
 
@@ -312,6 +317,9 @@ export function NutritionScreen() {
   const [detail, setDetail] = useState<{ open: boolean; meal: NutritionMeal | null }>({ open: false, meal: null });
   const [goalsOpen, setGoalsOpen] = useState(false);
   const [weightOpen, setWeightOpen] = useState(false);
+  // Kilo geçmişi paneli (kilo kartına dokununca); kayıtlar panel açılınca okunur.
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const weightHistory = useWeightHistory({ open: historyOpen, todayKey });
   // Hafta görünümünden açılan kilo panelinin başlangıç değeri (aralıktaki en son kilo).
   const [weekWeightStartKg, setWeekWeightStartKg] = useState<number | null>(null);
   const segmentRef = useRef<HTMLDivElement>(null);
@@ -360,6 +368,7 @@ export function NutritionScreen() {
     setAddRequest((current) => (current.open ? { ...current, open: false } : current));
     setGoalsOpen(false);
     setWeightOpen(false);
+    setHistoryOpen(false);
   };
 
   const changeDay = (nextDay: TaskDateKey) => {
@@ -575,6 +584,39 @@ export function NutritionScreen() {
     return result;
   };
 
+  // Kilo geçmişinden düzeltme ve silme: kayıt kendi gününe yazılır (seçili günden bağımsız); gün, geçmiş ve (hafta
+  // görünümündeyse) hafta yeniden okunur. Silmenin "Geri al"ı kaydı aynı değerle yeniden yazar.
+  const refreshWeights = () => {
+    void weightHistory.reload();
+    if (view === "week") void weekData.reload();
+  };
+
+  const saveHistoryWeight = async (day: TaskDateKey, weightKg: number) => {
+    const result = await runMutation((supabase) => upsertWeightLog(supabase, day, weightKg));
+    if (result.ok) {
+      refreshWeights();
+      showToast({ text: weightSavedMessage(weightKg, day, getTodayDateKey(), { updated: true }), kind: "done" });
+    }
+    return result;
+  };
+
+  const deleteHistoryWeight = async (log: WeightLog) => {
+    const result = await runMutation((supabase) => deleteWeightLog(supabase, log.day));
+    if (result.ok) {
+      refreshWeights();
+      showToast({
+        text: weightDeletedMessage(log.day, getTodayDateKey()),
+        kind: "done",
+        onUndo: () =>
+          void runMutation((supabase) => upsertWeightLog(supabase, log.day, log.kg)).then((undone) => {
+            if (undone.ok) refreshWeights();
+            else showToast({ text: undone.error, kind: "info" });
+          }),
+      });
+    }
+    return result;
+  };
+
   const saveGoals = async (values: NutritionProfileValues) => {
     const result = await runMutation((supabase) => saveNutritionProfile(supabase, values, null));
     if (result.ok) {
@@ -636,6 +678,27 @@ export function NutritionScreen() {
     />
   ) : null;
 
+  // Kilo geçmişi paneli iki görünümde de aynı: kilo kartına dokununca açılır. Kayıt yokken "Kilo ekle" kilo panelini
+  // açar (gün görünümünde seçili güne, hafta görünümünde bugüne yazar).
+  const historySheet = knownProfile ? (
+    <WeightHistorySheet
+      open={historyOpen}
+      onClose={() => setHistoryOpen(false)}
+      logs={weightHistory.logs}
+      loading={weightHistory.loading}
+      error={weightHistory.error}
+      onRetry={() => void weightHistory.reload()}
+      goal={knownProfile.goal}
+      todayKey={todayKey}
+      onSave={saveHistoryWeight}
+      onDelete={deleteHistoryWeight}
+      onAdd={() => {
+        setHistoryOpen(false);
+        setWeightOpen(true);
+      }}
+    />
+  ) : null;
+
   // Hafta görünümü: kalori ve kilo kartları (hedefler son okunan profilden). Öğün ekleme paneli bağlı kalır (taslak
   // korunur); öğün ve kilo eklemesi bugüne yazar.
   if (view === "week") {
@@ -654,6 +717,7 @@ export function NutritionScreen() {
               setWeekWeightStartKg(startKg ?? (day?.latest_weight ? Number(day.latest_weight.weight_kg) : null));
               setWeightOpen(true);
             }}
+            onOpenWeightHistory={() => setHistoryOpen(true)}
           />
         ) : day ? (
           <EmptyState onSetup={() => openIntro("nutrition")} />
@@ -674,6 +738,7 @@ export function NutritionScreen() {
             onSave={saveWeightToday}
           />
         ) : null}
+        {historySheet}
       </main>
     );
   }
@@ -761,6 +826,7 @@ export function NutritionScreen() {
             trend={week ? trend : null}
             goal={profile.goal}
             onOpen={() => setWeightOpen(true)}
+            onOpenHistory={() => setHistoryOpen(true)}
           />
         </div>
 
@@ -808,6 +874,7 @@ export function NutritionScreen() {
         onClose={() => setWeightOpen(false)}
         onSave={saveWeight}
       />
+      {historySheet}
     </main>
   );
 }

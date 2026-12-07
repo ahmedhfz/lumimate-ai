@@ -23,6 +23,8 @@ type WeekWeightCardProps = {
   isCurrentWeek: boolean;
   todayKey: string;
   onAddWeight: () => void;
+  /** Kartın kendisine dokununca: kilo geçmişi paneli. */
+  onOpenHistory: () => void;
   onRetry: () => void;
   retrying: boolean;
 };
@@ -122,7 +124,8 @@ function WeightTrendChart({ summary, todayKey }: { summary: WeekWeightSummary; t
 
 // Haftalık ortalama kilo ve kaç kayıttan hesaplandığı, önceki haftaya göre fark (rengi hedefe göre, weightDiffTone)
 // ve 12 haftalık eğilim. Bu hafta kayıt yoksa "Kilo ekle" (bugüne yazar; geçmiş güne gün görünümünden eklenir).
-export function WeekWeightCard({ summary, isCurrentWeek, todayKey, onAddWeight, onRetry, retrying }: WeekWeightCardProps) {
+// Kilo kayıtları okunduysa kartın tamamı kilo geçmişini açar (gerilmiş düğme; başlıktaki ok bunu gösterir).
+export function WeekWeightCard({ summary, isCurrentWeek, todayKey, onAddWeight, onOpenHistory, onRetry, retrying }: WeekWeightCardProps) {
   const selected = summary?.selected ?? null;
   const hasTrend = summary ? summary.weeks.some((week) => week.averageKg !== null) : false;
   const diff = summary?.diffKg ?? null;
@@ -132,12 +135,14 @@ export function WeekWeightCard({ summary, isCurrentWeek, todayKey, onAddWeight, 
   return (
     <section
       aria-labelledby="nutrition-week-weight-title"
-      className="glass-card lm-rise flex min-w-0 flex-col rounded-[24px] p-d-20 md:p-d-22"
+      className="glass-card lm-rise relative flex min-w-0 flex-col rounded-[24px] p-d-20 md:p-d-22"
       style={{ animationDelay: "120ms" }}
     >
+      {summary ? <button type="button" onClick={onOpenHistory} aria-label="Kilo geçmişini aç" className={styles.cardLink} /> : null}
       <div className="flex min-h-11 items-center">
-        <h2 id="nutrition-week-weight-title" className="lm-h2">
+        <h2 id="nutrition-week-weight-title" className="lm-h2 flex items-center gap-[2px]">
           Kilo
+          {summary ? <SolarIcon name="alt-arrow-right" size={18} className="text-lm-ink3" /> : null}
         </h2>
       </div>
 
@@ -157,7 +162,7 @@ export function WeekWeightCard({ summary, isCurrentWeek, todayKey, onAddWeight, 
         <div className="mt-1 flex flex-col items-start gap-4">
           <p className="lm-mut text-lm-body">{isCurrentWeek ? "Bu hafta henüz kilo kaydı yok." : "Bu tarihlerde kilo kaydı yok."}</p>
           {isCurrentWeek ? (
-            <Button variant="tint" onClick={onAddWeight} className="gap-[6px] pl-[12px] pr-[16px] text-lm-pri-text">
+            <Button variant="tint" onClick={onAddWeight} className="relative z-[2] gap-[6px] pl-[12px] pr-[16px] text-lm-pri-text">
               <SolarIcon name="add" size={16} />
               Kilo ekle
             </Button>

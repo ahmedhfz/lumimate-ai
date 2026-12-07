@@ -18,6 +18,7 @@ type NutritionWeekViewProps = {
   onAddMeal: () => void;
   /** Kilo ekleme paneli aralıktaki en son kiloyla açılır (yoksa null). */
   onAddWeight: (startKg: number | null) => void;
+  onOpenWeightHistory: () => void;
 };
 
 export function WeekLoadingState() {
@@ -32,7 +33,16 @@ export function WeekLoadingState() {
 // Hafta görünümü: kalori ve kilo kartları. Hesaplar weekly.ts'te (saf); veri useNutritionWeek'ten. Hafta değişince yeni
 // hafta okunurken önceki haftanın kartları soluk ve etkisiz (inert) kalır (gün görünümüyle aynı), boş iskelete düşmez.
 // Hiç veri yokken iskelet ya da "Tekrar dene"li hata; eldeki haftanın tazelenmesi başarısızsa kartların üstünde kompakt not.
-export function NutritionWeekView({ week, todayKey, kcalTarget, goal, onOpenDay, onAddMeal, onAddWeight }: NutritionWeekViewProps) {
+export function NutritionWeekView({
+  week,
+  todayKey,
+  kcalTarget,
+  goal,
+  onOpenDay,
+  onAddMeal,
+  onAddWeight,
+  onOpenWeightHistory,
+}: NutritionWeekViewProps) {
   const { data, previous, loading, error, reload } = week;
   const { retrying, retry } = useRetry(reload);
   const stale = !data && loading && previous !== null;
@@ -60,6 +70,7 @@ export function NutritionWeekView({ week, todayKey, kcalTarget, goal, onOpenDay,
           isCurrentWeek={isCurrentWeek}
           todayKey={todayKey}
           onAddWeight={() => onAddWeight(weight?.latestKg ?? null)}
+          onOpenHistory={onOpenWeightHistory}
           onRetry={retry}
           retrying={retrying}
         />
