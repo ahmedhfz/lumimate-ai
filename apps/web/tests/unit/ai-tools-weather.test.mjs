@@ -47,7 +47,7 @@ function setup({ saved = SAVED_IZMIR, readError = null, fetchOptions = {}, reque
   return { om, reads, ctx, turn, call, tools };
 }
 
-test("tanım: okuma aracı, harici kaynak DEĞİL, strict değil, hava domain'i; gerçek defterin sonunda", () => {
+test("tanım: okuma aracı, harici kaynak DEĞİL, strict değil, hava domain'i; defterde bellek aracından hemen önce", () => {
   const [tool] = WEATHER_TOOLS;
   assert.equal(tool.name, "get_weather");
   assert.equal(tool.kind, "read");
@@ -56,7 +56,8 @@ test("tanım: okuma aracı, harici kaynak DEĞİL, strict değil, hava domain'i;
   assert.equal(tool.strict, undefined);
   assert.equal(tool.domain, "weather");
   assert.equal(tool.isAvailable, undefined, "her kullanıcıya sunulur (kayıtlı şehir yoksa model sorar)");
-  assert.equal(toolRegistry.tools.at(-1).name, "get_weather");
+  const names = toolRegistry.tools.map((item) => item.name);
+  assert.deepEqual(names.slice(names.indexOf("get_weather"), names.indexOf("get_weather") + 2), ["get_weather", "update_memory"]);
   assert.deepEqual(Object.keys(tool.inputSchema.properties), ["location", "from", "to", "hourly_date"]);
   assert.equal(tool.inputSchema.required, undefined);
   assert.equal(toolStartLabel(toolRegistry, "get_weather"), "Hava durumuna bakıyor…");

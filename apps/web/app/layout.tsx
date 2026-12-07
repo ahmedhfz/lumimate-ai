@@ -1,6 +1,7 @@
 ﻿import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import favicon from "@/components/icons/logo-icon-48.png";
+import { prePaintScript, themeColors } from "@/lib/pre-paint-script";
 import "./globals.css";
 
 // Inter: next/font ile derleme anında indirilip kendi barındırılır (CSP font-src 'self').
@@ -36,9 +37,6 @@ export const metadata: Metadata = {
   },
 };
 
-// Sayfanın tepesi: globals.css lm --bg1 (arka plan gradyanının başı ve mobil üst solma bandı); manifest.ts theme_color açık değerle aynı.
-const themeColors = { light: "#f7f3ff", dark: "#0b0e1c" };
-
 export const viewport: Viewport = {
   // JS'siz yedek. Uygulamanın görünümü sistem temasından bağımsızdır (varsayılan Aydınlık, Ayarlar'da seçilir);
   // geçerli rengi ön-boyama betiğinin başa eklediği theme-color etiketi verir (ilk eşleşen etiket kazanır).
@@ -49,31 +47,11 @@ export const viewport: Viewport = {
   // İçerik çentik ve ana ekran çubuğu bölgelerine uzanır; kabuk, auth, onboarding, panel ve toast katmanları
   // üst/alt env(safe-area-inset-*) paylarını kendileri alır (cover olmadan iOS bu değerleri 0 verir).
   viewportFit: "cover",
+  // Yazılım klavyesi düzen viewport'unu küçültür (Android Chrome 108+): sabit katmanlar (paneller, Asistan yazma alanı)
+  // klavyenin üstünde biter, tarayıcı görünür alanı kaydırıp başlıkları ekrandan çıkarmaz. Klavye açıkken kabuk alt
+  // menüyü gizler (use-keyboard-open.ts). iOS Safari bu anahtarı desteklemez; orada davranış değişmez.
+  interactiveWidget: "resizes-content",
 };
-
-// Görünüm ayarlarının uygulandığı rotalar: SettingsApplier'ı bağlayan kabuklar (DashboardShell, AuthShell ve gizlilik
-// sayfası). Yeni bir kabuk SettingsApplier'ı bağladığında önekini buraya da ekleyin.
-const themedPathPrefixes = [
-  "/dashboard",
-  "/login",
-  "/signup",
-  "/verify-email",
-  "/forgot-password",
-  "/reset-password",
-  "/gizlilik",
-];
-
-// Ön-boyama betiğinin theme-color etiketi. Büyük harf bilinçli: React 19, Next'in theme-color etiketlerini sahiplenirken
-// DOM'daki etiketleri content + name ile eşler; farklı yazım bu etiketin onların yerine sahiplenilip kaldırılmasını önler.
-const themeColorOverride = { light: themeColors.light.toUpperCase(), dark: themeColors.dark.toUpperCase() };
-
-// İlk boyamadan önce çalışır (beyaz/karanlık tema yanıp sönmesin):
-// 1) Chromium pozitif tespit edilirse html'e lm-refract ekler (cam kırılması; Safari'de url() backdrop-filter blur'u bozar).
-// 2) Temalı rotalarda lumimate:settings ayarlarını html data özniteliklerine yazar
-//    (components/layout/SettingsApplier.tsx applySettings ile aynı mantık).
-// 3) head'in başına theme-color ekler ve html[data-appearance] değiştikçe (SettingsApplier: Ayarlar, Sistem teması,
-//    temasız sayfaya geçiş) rengi günceller; etiket kaldırılırsa geri koyar.
-const prePaintScript = `(function(){try{var d=document.documentElement,n=navigator,u=n.userAgent||"",b=(n.userAgentData&&n.userAgentData.brands)||[];if(b.some(function(x){return /Chromium/i.test(x.brand)})||(/\\bChrome\\/\\d/.test(u)&&!/CriOS|EdgiOS|FxiOS/.test(u)))d.classList.add("lm-refract");var p=${JSON.stringify(themedPathPrefixes)},l=location.pathname;if(p.some(function(x){return l===x||l.indexOf(x+"/")===0})){var s={};try{s=JSON.parse(localStorage.getItem("lumimate:settings")||"{}")||{}}catch(e){}var a=s.appearanceMode;if(a!=="Aydınlık"&&a!=="Karanlık")a=matchMedia("(prefers-color-scheme: dark)").matches?"Karanlık":"Aydınlık";d.dataset.appearance=a;d.dataset.density=s.density==="Rahat"||s.density==="Kompakt"?s.density:"Dengeli";if(s.reduceTransparency===true)d.dataset.reduceTransparency="true";if(s.reduceMotion===true)d.dataset.reduceMotion="true"}var k=${JSON.stringify(themeColorOverride)},h=document.head,t=document.createElement("meta");t.name="theme-color";var c=function(){var v=d.dataset.appearance==="Karanlık"?k.dark:k.light;if(t.content!==v)t.content=v;if(t.parentNode!==h)h.insertBefore(t,h.firstChild)};c();var o=new MutationObserver(c);o.observe(d,{attributes:true,attributeFilter:["data-appearance"]});o.observe(h,{childList:true})}catch(e){}})();`;
 
 // Root layout: tüm sayfaların ortak HTML iskeletini kurar.
 export default function RootLayout({
@@ -88,6 +66,20 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: prePaintScript }} />
       </head>
       <body>
+        {/* Açılış introsu (globals.css .lm-launch, lib/pre-paint-script.ts LAUNCH_INTRO): statik katman, varsayılan
+            gizli; yalnız ön-boyama betiği html[data-launch-intro] yazınca ilk boyamada görünür ve CSS ile oynar. */}
+        <div className="lm-launch" aria-hidden="true" hidden>
+          <div className="lm-launch__iris">
+            <div className="lm-launch__rim" />
+          </div>
+          <div className="lm-launch__veil" />
+          <div className="lm-launch__glow" />
+          <div className="lm-launch__splash" />
+          <div className="lm-launch__ring" />
+          <div className="lm-launch__orb" />
+          <div className="lm-launch__logo" />
+          <div className="lm-launch__sheen" />
+        </div>
         {/* Cam kırılma filtresi: yalnız html.lm-refract varken .glass-control backdrop-filter'ında kullanılır. */}
         <svg aria-hidden="true" focusable="false" width="0" height="0" style={{ position: "absolute" }}>
           <filter

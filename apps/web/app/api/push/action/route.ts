@@ -3,15 +3,16 @@ import { getIstanbulDateKey, isTaskDateKey } from "@lumimate/shared";
 import { taskToFormValues } from "@/components/tasks/task-visuals";
 import { postponeOptions } from "@/lib/features/tasks/postpone";
 import { fetchTaskBundle, updateTask } from "@/lib/features/tasks/services/client";
-import { isPushAction, isTaskId } from "@/lib/push/payload";
+import { isPushAction, isTaskAction, isTaskId, WATER_ACTION_ML } from "@/lib/push/payload";
 import { isJsonRequest, isSameOriginRequest } from "@/lib/push/request-guard";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/supabase/session-user";
 
-// Bildirimdeki "Tamamla" / "Yarına ertele": service worker uygulama açılmadan buraya POST atar. Aynı origin'den
-// gelen fetch kullanıcının oturum çerezini taşır; işlem kullanıcının kendi oturumuyla, uygulamanın kullandığı görev
-// RPC'leriyle yapılır (tamamlama set_task_completion, erteleme Ertele menüsünün ilk seçeneğiyle update_task_with_label).
-// Origin aynı değilse 403, oturum yoksa 401; service worker başarısızlıkta uygulamayı görevle açar.
+// Bildirimdeki "Tamamla" / "Yarına ertele" / "+250 ml": service worker uygulama açılmadan buraya POST atar. Aynı
+// origin'den gelen fetch kullanıcının oturum çerezini taşır; işlem kullanıcının kendi oturumuyla, uygulamanın kullandığı
+// RPC'lerle yapılır (tamamlama set_task_completion, erteleme Ertele menüsünün ilk seçeneğiyle update_task_with_label, su
+// add_water_log ile bugüne (İstanbul) bir bardak). "Öğün ekle" sunucuya gelmez (worker paneli açar).
+// Origin aynı değilse 403, oturum yoksa 401; service worker başarısızlıkta uygulamayı bildirimin adresiyle açar.
 
 function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } });
@@ -27,12 +28,15 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => null);
-  if (
-    !isRecord(body) ||
-    Object.keys(body).some((key) => key !== "action" && key !== "taskId") ||
-    !isPushAction(body.action) ||
-    !isTaskId(body.taskId)
-  ) {
+  const action = isRecord(body) && isPushAction(body.action) ? body.action : null;
+  const validTaskAction =
+    action !== null &&
+    isTaskAction(action) &&
+    isRecord(body) &&
+    Object.keys(body).every((key) => key === "action" || key === "taskId") &&
+    isTaskId(body.taskId);
+  const validWaterAction = action === "water" && isRecord(body) && Object.keys(body).every((key) => key === "action");
+  if (!isRecord(body) || !action || !(validTaskAction || validWaterAction)) {
     return errorResponse("Bildirim eylemi geçersiz.", 400);
   }
 
@@ -42,9 +46,21 @@ export async function POST(request: Request) {
     return errorResponse("Oturum bulunamadı.", 401);
   }
 
-  const taskId = body.taskId;
+  if (action === "water") {
+    const { error } = await supabase.rpc("add_water_log", {
+      p_logged_on: getIstanbulDateKey(),
+      p_amount_ml: WATER_ACTION_ML,
+    });
+    if (error) {
+      console.error("[api/push/action] water_failed", error.code ?? "");
+      return errorResponse("Su eklenemedi.", 500);
+    }
+    return NextResponse.json({ ok: true });
+  }
 
-  if (body.action === "complete") {
+  const taskId = body.taskId as string;
+
+  if (action === "complete") {
     const { error } = await supabase.rpc("set_task_completion", { p_task_id: taskId, p_completed: true });
     if (error) {
       console.error("[api/push/action] complete_failed", error.code ?? "");

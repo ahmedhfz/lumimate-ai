@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import type { MealEntryInput, MealFatLevel, MutationResult, NutritionMeal, TaskDateKey } from "@lumimate/shared";
 import { SolarIcon } from "@/components/icons/solar";
 import { OnlineRequiredNote } from "@/components/offline/PendingMark";
+import { useMediaQuery } from "@/components/onboarding/intro-hooks";
 import { Button, IconButton, SectionCaption, Sheet, useToast } from "@/components/ui/glass";
 import type { ReferenceOption } from "@/lib/ai/nutrition/grounding";
 import { MAX_MEAL_TEXT_LENGTH } from "@/lib/ai/nutrition/limits";
@@ -75,6 +76,7 @@ import { MealComposeList } from "./MealComposeList";
 import { ComposeSlotPicker, LumiNote, StepError } from "./MealAddSteps";
 import { RecipeSheet } from "./RecipeSheet";
 import { RecipesSection, savedMealComboId, SavedMealsSection } from "./SavedLists";
+import { offsetInScroller, scrollContainerOf, scrollWithinSheet } from "./sheet-scroll";
 import { useSpeechCapture } from "./use-voice-input";
 import styles from "./nutrition.module.css";
 
@@ -245,6 +247,9 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   const micButtonRef = useRef<HTMLButtonElement>(null);
 
   const nextKey = () => `k${(keyRef.current += 1)}`;
+  // Dar telefonda (≈390 px altı) kutunun yanında mikrofon ve kamera varken uzun yer tutucu iki satıra kırılıp kutuyu
+  // büyütüyordu (alan yer tutucuya göre boyutlanır): kısa metin. Erişilebilir ad her genişlikte tam metindir.
+  const narrowBox = useMediaQuery("(max-width: 389px)");
 
   // Her açılışta öğün isteğe göre ayarlanır; korunan taslak varken genel "+" (öğünsüz istek) taslağın öğününü bozmaz,
   // öğün satırındaki "+" (elle öğün) her zaman kazanır. Kaydedilmeden kapanan panelin taslağı ve yazısı korunur
@@ -605,8 +610,10 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
   const focusInput = () => {
     setQuery("");
     window.requestAnimationFrame(() => {
-      inputRef.current?.focus();
-      inputRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      const area = inputRef.current;
+      if (!area) return;
+      area.focus({ preventScroll: true });
+      scrollWithinSheet(area, "center");
     });
   };
 
@@ -983,7 +990,7 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 enterKeyHint={numericEntry ? "search" : "send"}
                 inputMode={numericEntry ? "numeric" : undefined}
                 autoComplete="off"
-                placeholder={numericEntry ? "Barkod numarası" : "Ne yedin? Yaz ya da ara"}
+                placeholder={numericEntry ? "Barkod numarası" : narrowBox ? "Ne yedin?" : "Ne yedin? Yaz ya da ara"}
                 readOnly={thinking}
                 onChange={(event) => {
                   setQuery(event.target.value);
@@ -991,9 +998,10 @@ export function MealAddSheet({ request, voiceAvailable, onClose, onSaveEntries, 
                 }}
                 onBlur={() => setNumericEntry(false)}
                 onKeyDown={handleKeyDown}
-                // En az 1 satır, en çok 110 px (sonrası içte kayar). Genişlik w-full'dan gelir (içerikle oynamaz).
+                // En az 1 satır, en çok 110 px (sonrası içte kayar). Genişlik w-full'dan gelir (içerikle oynamaz). Yer
+                // tutucu tek satırda kalır (büyük yazı boyutunda da kutu yer tutucuyla iki satıra çıkmasın).
                 className={cn(
-                  "block max-h-[110px] min-h-[1lh] w-full resize-none overflow-y-auto bg-transparent text-lm-input outline-none [field-sizing:content] placeholder:text-lm-ink2 focus-visible:outline-none",
+                  "block max-h-[110px] min-h-[1lh] w-full resize-none overflow-y-auto bg-transparent text-lm-input outline-none [field-sizing:content] placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:text-lm-ink2 focus-visible:outline-none",
                   thinking ? "text-lm-ink2" : "text-lm-ink",
                 )}
               />
@@ -1354,6 +1362,9 @@ type HomeSuggestionsProps = {
   onCreateRecipe: () => void;
 };
 
+/** Kayıtlılar bölümünün başı panelin üst %60'ındaysa "Kayıtlı" açılışında kaydırılmaz (başlığı ve birkaç satırı görünür). */
+const SAVED_VISIBLE_RATIO = 0.6;
+
 function recentLabel(recent: RecentMealRow) {
   if (recent.quantity !== null && recent.unit) return `${recent.name} · ${formatInteger(recent.quantity)} ${recent.unit}`;
   return recent.grams !== null ? `${recent.name} · ${formatInteger(recent.grams)} g` : recent.name;
@@ -1399,6 +1410,9 @@ function HomeSuggestions({
   const savedRef = useRef<HTMLDivElement>(null);
   const scrolledRef = useRef(false);
 
+  // "Kayıtlı" kartıyla açılınca kayıtlılar görünür olmalı, ama içerik gereksiz kaydırılmaz: bölüm kayan alanın üst
+  // kısmında (taslak boşken öyledir) zaten görünüyorsa öğün seçimi ve kutu da görünür kalır. Yalnız bölüm görünür alanın
+  // altındaysa (korunan taslak üstte) ona kaydırılır; yalnız panelin kayan gövdesi kayar (başlık ve kapatma yerinde).
   useEffect(() => {
     if (!focusSaved) {
       scrolledRef.current = false;
@@ -1406,7 +1420,13 @@ function HomeSuggestions({
     }
     if (!savedLoaded || scrolledRef.current) return;
     scrolledRef.current = true;
-    window.requestAnimationFrame(() => savedRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    window.requestAnimationFrame(() => {
+      const target = savedRef.current;
+      const scroller = target ? scrollContainerOf(target) : null;
+      if (!target || !scroller) return;
+      if (offsetInScroller(target, scroller) < scroller.clientHeight * SAVED_VISIBLE_RATIO) return;
+      scrollWithinSheet(target, "start");
+    });
   }, [focusSaved, savedLoaded]);
 
   return (
@@ -1450,7 +1470,7 @@ function HomeSuggestions({
       ) : null}
 
       {/* Kayıtlılar: kayıtlı öğünler ve ev yemeği tarifleri. "Kayıtlı" kartıyla açılınca buraya kaydırılır. */}
-      <div ref={savedRef} className="scroll-mt-4">
+      <div ref={savedRef}>
         <SavedMealsSection
           meals={savedMeals}
           combos={combos}

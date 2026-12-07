@@ -25,7 +25,10 @@ export type Database = {
           input_tokens: number | null
           iterations: number | null
           latency_ms: number | null
+          memory_adds: number | null
           memory_count: number
+          memory_deletes: number | null
+          memory_replaces: number | null
           message_id: string | null
           model: string | null
           output_tokens: number | null
@@ -51,7 +54,10 @@ export type Database = {
           input_tokens?: number | null
           iterations?: number | null
           latency_ms?: number | null
+          memory_adds?: number | null
           memory_count?: number
+          memory_deletes?: number | null
+          memory_replaces?: number | null
           message_id?: string | null
           model?: string | null
           output_tokens?: number | null
@@ -77,7 +83,10 @@ export type Database = {
           input_tokens?: number | null
           iterations?: number | null
           latency_ms?: number | null
+          memory_adds?: number | null
           memory_count?: number
+          memory_deletes?: number | null
+          memory_replaces?: number | null
           message_id?: string | null
           model?: string | null
           output_tokens?: number | null
@@ -316,6 +325,7 @@ export type Database = {
       ai_usage_daily: {
         Row: {
           created_at: string
+          memory_revision_count: number
           request_count: number
           updated_at: string
           usage_date: string
@@ -324,6 +334,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          memory_revision_count?: number
           request_count?: number
           updated_at?: string
           usage_date: string
@@ -332,6 +343,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          memory_revision_count?: number
           request_count?: number
           updated_at?: string
           usage_date?: string
@@ -808,43 +820,79 @@ export type Database = {
           created_at: string
           daily_summary: boolean
           daily_summary_time: string
+          day_close: boolean
+          meal_breakfast_time: string | null
+          meal_dinner_time: string | null
+          meal_lunch_time: string | null
+          meal_reminder: boolean
           quiet_end: string
           quiet_hours: boolean
           quiet_start: string
           streak_warning: boolean
           streak_warning_time: string
+          task_lead_minutes: number
           task_reminders: boolean
+          task_repeat: boolean
+          task_repeat_minutes: number
           timezone: string
           updated_at: string
           user_id: string
+          water_reminder: boolean
+          water_reminder_times: string[]
+          weekly_review: boolean
+          weekly_review_time: string
         }
         Insert: {
           created_at?: string
           daily_summary?: boolean
           daily_summary_time?: string
+          day_close?: boolean
+          meal_breakfast_time?: string | null
+          meal_dinner_time?: string | null
+          meal_lunch_time?: string | null
+          meal_reminder?: boolean
           quiet_end?: string
           quiet_hours?: boolean
           quiet_start?: string
           streak_warning?: boolean
           streak_warning_time?: string
+          task_lead_minutes?: number
           task_reminders?: boolean
+          task_repeat?: boolean
+          task_repeat_minutes?: number
           timezone?: string
           updated_at?: string
           user_id: string
+          water_reminder?: boolean
+          water_reminder_times?: string[]
+          weekly_review?: boolean
+          weekly_review_time?: string
         }
         Update: {
           created_at?: string
           daily_summary?: boolean
           daily_summary_time?: string
+          day_close?: boolean
+          meal_breakfast_time?: string | null
+          meal_dinner_time?: string | null
+          meal_lunch_time?: string | null
+          meal_reminder?: boolean
           quiet_end?: string
           quiet_hours?: boolean
           quiet_start?: string
           streak_warning?: boolean
           streak_warning_time?: string
+          task_lead_minutes?: number
           task_reminders?: boolean
+          task_repeat?: boolean
+          task_repeat_minutes?: number
           timezone?: string
           updated_at?: string
           user_id?: string
+          water_reminder?: boolean
+          water_reminder_times?: string[]
+          weekly_review?: boolean
+          weekly_review_time?: string
         }
         Relationships: [
           {
@@ -1432,6 +1480,7 @@ export type Database = {
           kind: string
           month_day: number | null
           priority: string
+          reminder_lead_minutes: number | null
           start_time: string | null
           starts_on: string
           stopped_at: string | null
@@ -1452,6 +1501,7 @@ export type Database = {
           kind: string
           month_day?: number | null
           priority: string
+          reminder_lead_minutes?: number | null
           start_time?: string | null
           starts_on: string
           stopped_at?: string | null
@@ -1472,6 +1522,7 @@ export type Database = {
           kind?: string
           month_day?: number | null
           priority?: string
+          reminder_lead_minutes?: number | null
           start_time?: string | null
           starts_on?: string
           stopped_at?: string | null
@@ -1505,6 +1556,7 @@ export type Database = {
           occurrence_date: string | null
           priority: string
           recurrence_id: string | null
+          reminder_lead_minutes: number | null
           sort_order: number
           source: string
           start_time: string | null
@@ -1527,6 +1579,7 @@ export type Database = {
           occurrence_date?: string | null
           priority?: string
           recurrence_id?: string | null
+          reminder_lead_minutes?: number | null
           sort_order?: number
           source?: string
           start_time?: string | null
@@ -1549,6 +1602,7 @@ export type Database = {
           occurrence_date?: string | null
           priority?: string
           recurrence_id?: string | null
+          reminder_lead_minutes?: number | null
           sort_order?: number
           source?: string
           start_time?: string | null
@@ -1622,6 +1676,92 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_memory_documents: {
+        Row: {
+          content: string
+          created_at: string
+          enabled: boolean
+          legacy_migrated_at: string | null
+          updated_at: string
+          user_id: string
+          version: number
+        }
+        Insert: {
+          content?: string
+          created_at?: string
+          enabled?: boolean
+          legacy_migrated_at?: string | null
+          updated_at?: string
+          user_id: string
+          version?: number
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          enabled?: boolean
+          legacy_migrated_at?: string | null
+          updated_at?: string
+          user_id?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_memory_documents_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_memory_revisions: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          ops: Json
+          source: string
+          user_id: string
+          user_message_id: string | null
+          version: number
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          ops?: Json
+          source: string
+          user_id: string
+          user_message_id?: string | null
+          version: number
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          ops?: Json
+          source?: string
+          user_id?: string
+          user_message_id?: string | null
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_memory_revisions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_memory_revisions_user_message_id_fkey"
+            columns: ["user_message_id"]
+            isOneToOne: false
+            referencedRelation: "ai_messages"
             referencedColumns: ["id"]
           },
         ]
@@ -1797,6 +1937,56 @@ export type Database = {
             foreignKeyName: "weather_locations_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      weekly_reviews: {
+        Row: {
+          created_at: string
+          generated_at: string | null
+          generation_count: number
+          input_hash: string | null
+          model: string | null
+          observations: Json | null
+          prompt_version: string | null
+          suggestion: string | null
+          updated_at: string
+          user_id: string
+          week_start: string
+        }
+        Insert: {
+          created_at?: string
+          generated_at?: string | null
+          generation_count?: number
+          input_hash?: string | null
+          model?: string | null
+          observations?: Json | null
+          prompt_version?: string | null
+          suggestion?: string | null
+          updated_at?: string
+          user_id: string
+          week_start: string
+        }
+        Update: {
+          created_at?: string
+          generated_at?: string | null
+          generation_count?: number
+          input_hash?: string | null
+          model?: string | null
+          observations?: Json | null
+          prompt_version?: string | null
+          suggestion?: string | null
+          updated_at?: string
+          user_id?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weekly_reviews_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -2110,6 +2300,7 @@ export type Database = {
           task_updated_at: string
         }[]
       }
+      claim_memory_revision: { Args: never; Returns: Json }
       claim_push_deliveries: {
         Args: { p_limit?: number; p_secret: string }
         Returns: {
@@ -2122,6 +2313,10 @@ export type Database = {
           p256dh: string
           ttl_seconds: number
         }[]
+      }
+      claim_weekly_review_generation: {
+        Args: { p_week_start: string }
+        Returns: Json
       }
       complete_onboarding: {
         Args: {
@@ -2205,6 +2400,10 @@ export type Database = {
       }
       delete_calendar_feed: { Args: never; Returns: boolean }
       delete_food: { Args: { p_food_id: string }; Returns: undefined }
+      delete_google_calendar_account: {
+        Args: { p_account_id: string }
+        Returns: boolean
+      }
       delete_google_calendar_connection: { Args: never; Returns: boolean }
       delete_meal_entry: { Args: { p_entry_id: string }; Returns: undefined }
       delete_push_subscription: {
@@ -2237,7 +2436,12 @@ export type Database = {
           token_prefix: string
         }[]
       }
+      get_google_calendar_account_credentials: {
+        Args: { p_account_id?: string | null }
+        Returns: Json
+      }
       get_google_calendar_credentials: { Args: never; Returns: Json }
+      get_google_calendar_display_settings: { Args: never; Returns: Json }
       get_google_calendar_status: { Args: never; Returns: Json }
       get_notification_preferences: {
         Args: never
@@ -2251,6 +2455,32 @@ export type Database = {
           streak_warning_time: string
           task_reminders: boolean
           timezone: string
+        }[]
+      }
+      get_notification_settings: {
+        Args: never
+        Returns: {
+          daily_summary: boolean
+          daily_summary_time: string
+          day_close: boolean
+          meal_breakfast_time: string | null
+          meal_dinner_time: string | null
+          meal_lunch_time: string | null
+          meal_reminder: boolean
+          quiet_end: string
+          quiet_hours: boolean
+          quiet_start: string
+          streak_warning: boolean
+          streak_warning_time: string
+          task_lead_minutes: number
+          task_reminders: boolean
+          task_repeat: boolean
+          task_repeat_minutes: number
+          timezone: string
+          water_reminder: boolean
+          water_reminder_times: string[]
+          weekly_review: boolean
+          weekly_review_time: string
         }[]
       }
       get_nutrition_day: { Args: { p_day: string }; Returns: Json }
@@ -2275,6 +2505,32 @@ export type Database = {
           recent_days: Json
           total_xp: number
           week_days: Json
+        }[]
+      }
+      get_task_reminder_settings: {
+        Args: { p_recurrence_id?: string | null; p_task_id?: string | null }
+        Returns: {
+          active: boolean
+          default_lead: number
+          series_lead: number | null
+          task_lead: number | null
+        }[]
+      }
+      get_weekly_review: { Args: { p_week_start: string }; Returns: Json }
+      is_agent_test_account: { Args: never; Returns: boolean }
+      list_google_calendar_accounts: {
+        Args: never
+        Returns: {
+          calendar_ids: string[] | null
+          connected_at: string
+          created_at: string
+          google_email: string
+          google_sub: string
+          id: string
+          is_default: boolean
+          last_error: string | null
+          scopes: string[]
+          status: string
         }[]
       }
       list_personal_api_keys: {
@@ -2319,6 +2575,14 @@ export type Database = {
           xp_reward: number
         }[]
       }
+      mark_google_calendar_account_needs_reauth: {
+        Args: {
+          p_account_id: string
+          p_expected_ciphertext?: string | null
+          p_reason: string
+        }
+        Returns: boolean
+      }
       mark_google_calendar_needs_reauth: {
         Args: { p_expected_ciphertext?: string | null; p_reason: string }
         Returns: undefined
@@ -2362,6 +2626,15 @@ export type Database = {
       }
       record_ai_web_searches: { Args: { p_count: number }; Returns: number }
       refund_ai_daily_usage: { Args: never; Returns: undefined }
+      replace_google_calendar_account_token: {
+        Args: {
+          p_account_id: string
+          p_ciphertext: string
+          p_expected_ciphertext: string
+          p_key_id: string
+        }
+        Returns: boolean
+      }
       replace_google_calendar_token: {
         Args: {
           p_ciphertext: string
@@ -2380,6 +2653,16 @@ export type Database = {
         Returns: string
       }
       revoke_personal_api_key: { Args: { p_key_id: string }; Returns: boolean }
+      save_google_calendar_account: {
+        Args: {
+          p_ciphertext: string
+          p_google_email: string
+          p_google_sub: string
+          p_key_id: string
+          p_scopes: string[]
+        }
+        Returns: Json
+      }
       save_google_calendar_connection: {
         Args: {
           p_ciphertext: string
@@ -2389,6 +2672,53 @@ export type Database = {
           p_scopes: string[]
         }
         Returns: undefined
+      }
+      save_notification_settings: {
+        Args: {
+          p_daily_summary: boolean
+          p_daily_summary_time: string
+          p_day_close: boolean
+          p_meal_breakfast_time: string | null
+          p_meal_dinner_time: string | null
+          p_meal_lunch_time: string | null
+          p_meal_reminder: boolean
+          p_quiet_end: string
+          p_quiet_hours: boolean
+          p_quiet_start: string
+          p_streak_warning: boolean
+          p_streak_warning_time: string
+          p_task_lead_minutes: number
+          p_task_reminders: boolean
+          p_task_repeat: boolean
+          p_task_repeat_minutes: number
+          p_water_reminder: boolean
+          p_water_reminder_times: string[]
+          p_weekly_review: boolean
+          p_weekly_review_time: string
+        }
+        Returns: {
+          daily_summary: boolean
+          daily_summary_time: string
+          day_close: boolean
+          meal_breakfast_time: string | null
+          meal_dinner_time: string | null
+          meal_lunch_time: string | null
+          meal_reminder: boolean
+          quiet_end: string
+          quiet_hours: boolean
+          quiet_start: string
+          streak_warning: boolean
+          streak_warning_time: string
+          task_lead_minutes: number
+          task_reminders: boolean
+          task_repeat: boolean
+          task_repeat_minutes: number
+          timezone: string
+          water_reminder: boolean
+          water_reminder_times: string[]
+          weekly_review: boolean
+          weekly_review_time: string
+        }[]
       }
       save_recipe: {
         Args: {
@@ -2452,8 +2782,54 @@ export type Database = {
         }
         Returns: undefined
       }
+      save_memory_document: {
+        Args: {
+          p_content: string
+          p_expected_version: number
+          p_ops?: Json
+          p_source?: string
+          p_user_message_id?: string | null
+        }
+        Returns: Json
+      }
+      save_weekly_review: {
+        Args: {
+          p_input_hash: string
+          p_model?: string | null
+          p_observations: Json
+          p_prompt_version?: string | null
+          p_suggestion: string
+          p_week_start: string
+        }
+        Returns: string
+      }
+      set_google_calendar_account_display_calendars: {
+        Args: { p_account_id: string; p_calendar_ids: string[] | null }
+        Returns: boolean
+      }
+      set_google_calendar_default_account: {
+        Args: { p_account_id: string }
+        Returns: boolean
+      }
+      set_google_calendar_display_calendars: {
+        Args: { p_calendar_ids: string[] | null }
+        Returns: boolean
+      }
+      set_google_calendar_display_selections: {
+        Args: { p_selections: Json }
+        Returns: boolean
+      }
+      set_memory_enabled: { Args: { p_enabled: boolean }; Returns: boolean }
+      set_recurrence_reminder_lead: {
+        Args: { p_lead_minutes: number | null; p_recurrence_id: string }
+        Returns: undefined
+      }
       set_task_completion: {
         Args: { p_completed: boolean; p_task_id: string }
+        Returns: undefined
+      }
+      set_task_reminder_lead: {
+        Args: { p_lead_minutes: number | null; p_task_id: string }
         Returns: undefined
       }
       stop_task_recurrence: {

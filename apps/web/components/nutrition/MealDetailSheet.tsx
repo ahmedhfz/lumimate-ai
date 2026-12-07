@@ -17,7 +17,7 @@ import {
   type MealDraftValues,
 } from "@/lib/features/nutrition/meal-draft";
 import { SAVED_MEAL_NAME_LENGTH, savedMealNameError, suggestSavedMealName } from "@/lib/features/nutrition/saved-meals";
-import { describeAmount, formatInteger, mealStartTime } from "@/lib/features/nutrition/view-model";
+import { describeAmount, formatInteger, mealEntriesInOrder, mealStartTime } from "@/lib/features/nutrition/view-model";
 import { useCanWriteOnline } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
 import { CountUpInteger } from "./CountUpInteger";
@@ -111,7 +111,8 @@ export function MealDetailSheet({
   }
 
   const current = shownMeal ?? "breakfast";
-  const list = entries.filter((entry) => entry.meal === current);
+  // Kalemler kayıt saatine göre (öğün satırındaki özetle aynı sıra).
+  const list = mealEntriesInOrder(entries, current);
   const label = MEAL_LABELS[current];
   const time = mealStartTime(list, dayKey);
   const activeEditing = editing && list.some((entry) => entry.id === editing.id) ? editing : null;

@@ -435,6 +435,12 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* En verimli gün yokken iki sütun kartı eşit böler (üçüncü sütun boş kalıp sağı dengesiz göstermesin). Öznitelikli
+   seçici dar telefon kuralından (aşağıda) da güçlüdür. */
+.stats[data-columns="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .stat {
   min-width: 0;
   padding: 0 12px;
@@ -617,20 +623,39 @@
   color: var(--ink);
 }
 
-/* Parçalar ("3 / 5 görev tamamlandı", "· 40 XP") kendi içinde bölünmez; sığmayan parça bütün olarak alt satıra iner. */
+/* Parçalar ("3 / 5 görev tamamlandı", "40 XP") sığmazsa bütün olarak alt satıra iner. Ayraç her parçanın başındadır;
+   iç kap ayraç genişliği kadar sola taşar ve dış kap taşanı gizler: satır başına düşen ayraç görünmez, alt satır "·" ile
+   başlamaz. */
 .daySummaryText {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 4px;
   margin: 2px 0 0;
+  overflow: hidden;
   font-size: 13px;
   line-height: 18px;
   font-weight: 400;
   color: var(--ink2);
 }
 
+.daySummaryParts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -12px;
+}
+
+/* Sığmayan parça bütün olarak alt satıra iner; tek başına satırdan uzunsa kendi içinde sarar. Ayraç sol dolguda
+   (sarılan iç satırlar kırpma alanına düşmez). */
 .daySummaryPart {
-  white-space: nowrap;
+  position: relative;
+  min-width: 0;
+  padding-left: 12px;
+  overflow-wrap: anywhere;
+}
+
+.daySummarySep {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 12px;
+  text-align: center;
 }
 
 .daySummaryLink {
@@ -657,7 +682,9 @@
   }
 }
 
-/* Dar telefonlar (<390): en uzun etiket ("tamamlanma") ortadaki sütunda; kısa "görev" sütunu daralır. */
+/* Dar telefonlar (<390): en uzun etiket ("tamamlanma") ortadaki sütunda; kısa "görev" sütunu daralır. Gün çubukları
+   (dokunulabilir sütunlar) kartın yan dolgusuna taşar ve kart kenarına 6 px kalır: 360'ta her sütun ≥44 px olur
+   (dolgunun içinde 41 px'ti). Tüpler sütunun ortasında; çizim yalnız biraz genişler. */
 @media (max-width: 389px) {
   .stats {
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 1fr);
@@ -665,6 +692,10 @@
 
   .stat {
     padding: 0 10px;
+  }
+
+  .bars {
+    margin-inline: calc(6px - 20px * var(--dS));
   }
 }
 

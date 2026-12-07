@@ -1,0 +1,295 @@
+/* Google Takvim etkinlikleri (Plan ajandası, Bugün, hafta panosu, ayrıntı paneli). Görevden ayrışır ama renk taşımaz:
+   etkinliklerin rengi yoktur (DESIGN_SYSTEM.md › renk tek anlam taşır). Ayrım biçimdedir: tamamlama dairesi yerine
+   yumuşak kare içinde takvim ikonu, iki satır (başlık + saat aralığı · takvim), görev çipinin dolgusu yerine ince
+   çerçeve. Salt okunurdur; satır yalnız ayrıntıyı açar. */
+
+/* Ajanda satırı: TaskCheckButton'ın 44 px sütununda dekoratif takvim karosu, sağında ayrıntıyı açan düğme. */
+.rowLine {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 14px 0 6px;
+  transition: background-color 200ms ease;
+}
+
+.glyphCell {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+}
+
+.glyph {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--tint);
+  color: var(--ink2);
+}
+
+.row {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  min-height: 58px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0 8px 4px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+
+/* Saat sütunu yalnız geniş ajanda kartında (Plan ajandası kapsayıcı sorgusu, plan.module.css .agendaList): dar kartta
+   görev satırı gibi saat yalnız alt satırda yazar, başlıklar aynı hizadan başlar. Geniş kartta sütun görev satırının
+   saat + renk noktası genişliğindedir (44 + 12 + 8): başlıklar yine aynı hizada (nokta yok, renk taşımaz). */
+.time {
+  display: none;
+  flex: none;
+  width: 64px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink2);
+}
+
+@container (min-width: 480px) {
+  .time {
+    display: block;
+  }
+}
+
+.body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.title {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.meta {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+/* Tekrar işareti ilk satırın ortasında. */
+.meta > svg {
+  margin-top: 2.5px;
+}
+
+/* Alt satır iki satıra kadar iner: tüm gün etkinliğinde aralık + takvim adı ("Tüm gün · 20 – 24 Kasım · Aile ve
+   arkadaşlar ortak takvimi") tek satırda takvim adını yutuyordu. */
+.metaText {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+/* Davete yanıt verilmemiş ya da "belki": başlık soluk. */
+.isTentative .title {
+  color: var(--ink2);
+}
+
+.chevron {
+  flex: none;
+  opacity: 0.4;
+}
+
+/* "Şimdi" (Bugün): süren etkinlik. Mor değil (mor görev/bugün anlamını taşır): dolu mürekkep hap. */
+.now {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg1);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rowLine:hover {
+    background-color: var(--tint);
+  }
+}
+
+/* Hafta panosundaki etkinlik çipi (≥768): görev çipinin dolgusu ve renk çubuğu yerine ince çerçeve. */
+.chip {
+  display: block;
+  padding: 5px 6px 6px 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  transition: background-color 200ms ease;
+}
+
+.chipTime {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.chipTitle {
+  display: -webkit-box;
+  margin-top: 2px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+@media (max-width: 1100px) {
+  .chip {
+    padding: 5px 4px 6px 5px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover {
+    background-color: var(--tint);
+  }
+}
+
+/* Gün düğmesindeki etkinlik işareti (hafta şişeleri ve telefondaki ay ızgarası): rakam kutusunun içinde, rakamın
+   altında ortalı küçük nokta (takvim uygulamalarındaki "etkinlik var" noktası; kutunun içinde: komşu satırın gününe ait
+   sanılmasın). Sağ üst köşedeki halka rakamın yanında derece işareti gibi okunuyordu ("18°"). Renk taşımaz: rakamın
+   rengini alır (bugün mor, seçili kutuda açık); anlamı düğmenin erişilebilir adındadır (", 2 takvim etkinliği"). */
+.dayMark {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+/* Sakin bilgi satırı (bağlantı yenilenmeli): ikon + tek cümle + Ayarlar bağlantısı. Cümle hesabın e-postasını taşır:
+   uzun e-posta dar ekranda (360-393 px) taşmasın diye her yerden bölünebilir. */
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 10px 4px 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.noteText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.noteLink {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin: -13px 0;
+  color: var(--pri-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.noteLink:hover {
+  text-decoration: underline;
+}
+
+/* Ayrıntı paneli. */
+.facts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 18px;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.fact + .fact {
+  border-top: 1px solid var(--line);
+}
+
+.factLabel {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.factValue {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+/* Takvim adının altında hesabın e-postası (yalnız birden çok Google hesabı bağlıyken): ikincil mürekkep, satırın
+   yardımcı metni boyunda. Uzun e-posta dar sütunda her yerden bölünür (.factValue). */
+.factSub {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink2);
+}
+
+.sheetCaption {
+  margin: 12px 4px 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BrandLogo } from "@/components/icons/brand";
 import { SolarIcon } from "@/components/icons/solar";
@@ -17,6 +18,7 @@ import {
   type ActionCardModel,
   type ActionGlyph,
   type ActionLinkModel,
+  type ActionMemoryModel,
   type ActionOp,
   type ActionTone,
 } from "./action-model";
@@ -85,7 +87,12 @@ function Spinner() {
   return <span aria-hidden="true" className="lm-spin size-[14px] border-2" />;
 }
 
-/** Yapıldı satırının sağındaki "Geri al" (metin düğme; 44 px vuruş alanı satırı büyütmesin diye negatif pay). */
+/**
+ * Yapıldı satırının sağındaki "Geri al" (metin düğme; 44 px vuruş alanı satırı büyütmesin diye negatif pay). Alt payı
+ * ayrıntı satırının üstüne taşar: düğme ondan sonra gelen satırın üstünde çizilir (z), yoksa alt 8 px'i ayrıntı satırına
+ * düşerdi. 375 px'ten dar ekranda yalnız ikon (44 px): başlık sütunu "Geri al" yazısı yüzünden 3 satıra sıkışmasın; ad
+ * aria-label'da.
+ */
 function UndoButton({ button, onPress }: { button: ActionButtonModel; onPress: () => void }) {
   return (
     <button
@@ -93,15 +100,21 @@ function UndoButton({ button, onPress }: { button: ActionButtonModel; onPress: (
       aria-label={button.name}
       aria-busy={button.busy || undefined}
       aria-disabled={button.disabled || undefined}
+      title={button.label}
       onClick={() => {
         if (!button.busy && !button.disabled) onPress();
       }}
-      className="lm-link -my-[8px] -mr-[6px] min-h-[44px] gap-[5px] self-start px-[6px] text-lm-footnote aria-disabled:cursor-default aria-disabled:text-[var(--ink2)]"
+      className="lm-link relative z-[1] -my-[8px] -mr-[6px] min-h-[44px] gap-[5px] self-start px-[6px] text-lm-footnote aria-disabled:cursor-default aria-disabled:text-[var(--ink2)] max-[374px]:min-w-[44px] max-[374px]:justify-center"
     >
       {button.busy ? <Spinner /> : <SolarIcon name="undo-left-round" size={16} />}
-      {button.label}
+      <span className="max-[374px]:sr-only">{button.label}</span>
     </button>
   );
+}
+
+/** Sayı ile birimi bölünmez boşlukla bağlar: dar satırda "(500" / "ml)" diye kırılmasın (sunucu metni değişmez). */
+function keepUnits(text: string) {
+  return text.replace(/(\d)\s+(?=(?:ml|l|lt|kcal|kg|g|gr|dk|sa|saat|dakika|bardak|kase|dilim|adet|porsiyon)\b)/giu, "$1\u00a0");
 }
 
 function DecisionButtons({
@@ -162,7 +175,7 @@ function Title({ id, brand, children }: { id: string; brand: ActionBrand | null;
       {/* "Geri al" ile aynı satırı paylaşır: çok uzun başlık dar telefonda sütuna dönüşmesin diye 3 satırda kesilir. */}
       <span className="line-clamp-3 min-w-0">
         <TitleLogo brand={brand} />
-        {children}
+        {typeof children === "string" ? keepUnits(children) : children}
       </span>
     </p>
   );
@@ -176,12 +189,12 @@ function Reason({ text }: { text: string | null }) {
 /** Ayrıntı satırları: liste (her biri ayrı satır) ya da tek satırda "·" ile birleşik. */
 function Lines({ lines, asList }: { lines: string[]; asList: boolean }) {
   if (!lines.length) return null;
-  if (!asList) return <p className="m-0 text-lm-footnote text-[var(--ink2)] [overflow-wrap:anywhere]">{lines.join(" · ")}</p>;
+  if (!asList) return <p className="m-0 text-lm-footnote text-[var(--ink2)] [overflow-wrap:anywhere]">{keepUnits(lines.join(" · "))}</p>;
   return (
     <>
       {lines.map((line, index) => (
         <p key={index} className="m-0 text-lm-footnote text-[var(--ink2)] [overflow-wrap:anywhere]">
-          {line}
+          {keepUnits(line)}
         </p>
       ))}
     </>
@@ -259,6 +272,59 @@ function DraftLink({ link, children }: { link: ActionLinkModel; /** Metinle dü�
   );
 }
 
+const MEMORY_CHANGE_LABEL = { add: "Eklendi", delete: "Silindi", replace: "Güncellendi" } as const;
+
+/**
+ * "Bellek güncellendi" kartının ayrıntısı: değişen her satır (bölüm adı küçük ve soluk; eklenen satır düz, silinen satır
+ * üstü çizili ve soluk, değişen satırda eski hâl üstü çizili, yenisi altında) ve altta "Yönet" (Ayarlar'daki bellek).
+ * Satır başındaki işaret görseldir; ekran okuyucu "Eklendi / Silindi / Güncellendi" duyar.
+ */
+function MemoryChanges({ memory }: { memory: ActionMemoryModel }) {
+  return (
+    <>
+      {memory.changes.length ? (
+        <ul className="m-0 mt-[4px] flex list-none flex-col gap-[6px] p-0">
+          {memory.changes.map((change, index) => (
+            <li key={index} className="grid grid-cols-[14px_minmax(0,1fr)] gap-x-[6px] text-lm-footnote [overflow-wrap:anywhere]">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "font-semibold leading-[18px]",
+                  change.kind === "add" ? "text-[var(--ok-text)]" : change.kind === "delete" ? "text-[var(--rose-text)]" : "text-[var(--pri-text)]",
+                )}
+              >
+                {change.kind === "add" ? "+" : change.kind === "delete" ? "−" : "~"}
+              </span>
+              <span className="min-w-0">
+                <span className="sr-only">{MEMORY_CHANGE_LABEL[change.kind]}: </span>
+                <span className="text-[var(--ink2)]">{change.section} · </span>
+                {change.kind === "delete" ? (
+                  <s className="text-[var(--ink2)]">{change.before}</s>
+                ) : change.kind === "replace" ? (
+                  <>
+                    <s className="text-[var(--ink2)]">{change.before}</s>
+                    <span className="sr-only">, yeni hâli: </span>
+                    <span className="block text-[var(--ink)]">{change.after}</span>
+                  </>
+                ) : (
+                  <span className="text-[var(--ink)]">{change.after}</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <Link
+        href={memory.manageHref}
+        className="lm-link -mb-[8px] -ml-[6px] mt-[2px] inline-flex min-h-[44px] items-center gap-[4px] px-[6px] text-lm-footnote"
+      >
+        Yönet
+        <SolarIcon name="alt-arrow-right" size={14} />
+      </Link>
+    </>
+  );
+}
+
 function CardBody({
   model,
   titleId,
@@ -309,7 +375,7 @@ function CardBody({
         </p>
         <p id={titleId} className="m-0 text-lm-body font-medium text-[var(--ink)] [overflow-wrap:anywhere]">
           <TitleLogo brand={model.brand} />
-          {model.title}
+          {keepUnits(model.title)}
         </p>
         <Lines lines={model.lines} asList={model.linesAsList} />
         {model.diff.length ? (
@@ -369,6 +435,7 @@ function CardBody({
       {undo ? <UndoButton button={undo} onPress={() => onPress("undo")} /> : null}
       <div className="col-span-2 min-w-0">
         <Lines lines={model.lines} asList={model.linesAsList} />
+        {model.memory ? <MemoryChanges memory={model.memory} /> : null}
         <Warnings warnings={model.warnings} />
         <Reason text={model.reason} />
       </div>

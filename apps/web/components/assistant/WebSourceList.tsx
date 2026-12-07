@@ -45,7 +45,8 @@ export function WebSourceList({ sources, className }: { sources: WebSource[]; cl
                 className="flex min-h-[48px] min-w-0 items-center gap-[10px] rounded-[18px] px-[14px] py-[6px] text-[var(--ink)] no-underline focus-visible:outline-offset-[-3px] [@media(hover:hover)]:hover:bg-[var(--tint)]"
               >
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-lm-footnote font-medium">{source.title}</span>
+                  {/* Sayfa başlıkları uzun olur: iki satıra kadar (tek satırda telefonda ~33 karakterde kesiliyordu). */}
+                  <span className="line-clamp-2 text-lm-footnote font-medium [overflow-wrap:anywhere]">{source.title}</span>
                   <span className="truncate text-lm-caption text-[var(--ink2)]">{source.domain}</span>
                 </span>
                 <SolarIcon name="arrow-right-up" size={16} color="var(--ink2)" />

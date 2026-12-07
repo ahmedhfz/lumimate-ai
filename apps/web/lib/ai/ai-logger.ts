@@ -11,7 +11,10 @@ export type AIChatRouteType =
   | "auth_error"
   | "nutrition_parse"
   | "nutrition_label"
-  | "ai_action";
+  | "ai_action"
+  | "weekly_review"
+  | "memory_revision"
+  | "memory_migration";
 
 /**
  * Araç döngüsü sayaçları (migration 20261111160000). Yalnız sayı; araç adı, argüman ya da sonuç loglanmaz.
@@ -26,6 +29,13 @@ export type AIToolLogCounters = {
   toolFailures?: number | null;
   iterations?: number | null;
   webSearchRequests?: number | null;
+  /**
+   * Bellek revizyonunun işlem sayıları (migration 20261118100000; yalnız `memory_revision` / `memory_migration`
+   * satırlarında). Bellek içeriği loglanmaz.
+   */
+  memoryAdds?: number | null;
+  memoryReplaces?: number | null;
+  memoryDeletes?: number | null;
 };
 
 type CreateAIChatLogParams = {
@@ -63,6 +73,9 @@ function toolCounterColumns(params: AIToolLogCounters) {
     ["tool_failures", params.toolFailures],
     ["iterations", params.iterations],
     ["web_search_requests", params.webSearchRequests],
+    ["memory_adds", params.memoryAdds],
+    ["memory_replaces", params.memoryReplaces],
+    ["memory_deletes", params.memoryDeletes],
   ];
   for (const [column, value] of entries) {
     const normalized = normalizeOptionalInteger(value);

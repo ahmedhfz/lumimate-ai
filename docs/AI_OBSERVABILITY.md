@@ -1,6 +1,6 @@
 # AI Observability
 
-Son güncelleme: 2026-11-13
+Son güncelleme: 2026-11-23
 
 Bu dosya `ai_logs` kapsamını ve sohbet route sözleşmesini özetler. Runtime exception monitoring `SENTRY_MONITORING.md`, asistan araçlarının işleyişi `AI_TOOL_CALLING_PLAN.md` içindedir.
 
@@ -34,6 +34,7 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - `success`, `error_type`, `error_message`
 - `memory_count`, `context_unavailable_count`, `has_enough_signal`
 - Araç döngüsü sayaçları (migration `20261111160000`, yalnız sayı): `tool_calls` (çalıştırılan araç çağrısı), `tool_writes` (uygulanan yazma; onay bekleyen kart ve WhatsApp taslağı sayılmaz), `tool_failures` (hata dönen çağrı), `iterations` (yapılan model isteği). Sohbet turunun logu dördünü de yazar; araçsız kayıtlarda (bellek, doğrulama) boştur.
+- `memory_adds`, `memory_replaces`, `memory_deletes` (migration `20261118100000`, yalnız sayı): bellek revizyonunun ya da taşımanın belgeye uyguladığı işlem sayıları. Yalnız `memory_revision` / `memory_migration` satırlarında ve kullanılabilir bir sonuç çıktıysa yazılır; diğer satırlarda boştur.
 - `web_search_requests` (migration `20261113180000`): turda faturalanan web araması (`usage.server_tool_use.web_search_requests` ile içerikteki başarılı sonuçların büyüğü; yarıda kalan adımda akıştan sayılan). Yalnız web araması o turda modele verildiyse yazılır; bayrak kapalıyken ve araç verilmeyen turda (günlük hak bitti, sayaç okunamadı) boştur. Başarısız turda da yazılır: arama ücreti cevap kaydedilemese de ödenir. Sorgu, URL ve sonuç metni yazılmaz.
 
 Örnek route type'lar:
@@ -49,6 +50,15 @@ Not: onboarding ve ilk görev CTA gibi ürün funnel sinyalleri `product_events`
 - `nutrition_parse` (`/api/nutrition/parse`, öğün metni ve tabak fotoğrafı; ayrıca asistanın `add_meal` aracı, aşağıda)
 - `nutrition_label` (`/api/nutrition/parse`, besin tablosu fotoğrafı)
 - `ai_action` (`/api/ai/actions`, eylem kartının Onayla / Vazgeç / Geri al'ı)
+- `weekly_review` (`/api/ai/weekly-review`, İlerleme'deki haftalık değerlendirmenin Lumi metni; migration `20261116130000`)
+- `memory_revision` (bellek revizyon modeli çağrısı; sohbet aracı ya da açık komut; migration `20261118100000`)
+- `memory_migration` (eski bellek kayıtlarının belgeye tek seferlik taşınması; migration `20261118100000`)
+
+Bellek revizyonu (`route = '/api/ai/chat'`, `route_type = 'memory_revision'`, `prompt_version` `memory-revision-v1`, belirlenimci yedek yolda `memory-revision-v1+fallback`, model `ANTHROPIC_MEMORY_MODEL` ya da `claude-sonnet-5-5`): `update_memory` aracı ya da açık "Bunu hatırla/unut" komutu revizyon modelini çağırdığında bir satır yazılır; token sayıları ve `memory_*` işlem sayıları dahil. Bellek kapalıysa, günlük revizyon hakkı (30) dolduysa ya da hak alınamadıysa model çağrılmaz ve satır yazılmaz. `success` kullanılabilir sonuç çıktıysa (uygulanacak değişiklik ya da "değişiklik yok") true'dur. Hata tipleri: sağlayıcı tipleri (aşağıda), `invalid_provider_output` (şema dışı çıktı) ve korumaların reddi `memory_rejected_<neden>` (`secret`, `link`, `instruction`, `too_long`, `empty`, `invalid_line`, `unsupported`, `not_grounded`, `delete_limit`, `delete_not_allowed`, `too_many_ops`, `too_much_text`, `document_too_long`). Revizyonun yazılması `ai_tool_calls` kaydıdır; turun `normal_chat` satırı aracı `tool_calls` / `tool_writes` sayaçlarında sayar.
+
+Bellek taşıma (`route = '/api/ai/memory'`, `route_type = 'memory_migration'`, `prompt_version` `memory-migration-v1`): kullanıcı başına bir kez, Ayarlar'da bellek ilk açıldığında ya da ilk bellek yazmasında. Model çağrılamaz ya da cevabı kullanılamazsa kayıtlar ham taşınır ve satır `success: false` ile sağlayıcı hata tipini taşır; `memory_adds` belgeye giren satır sayısıdır.
+
+Haftalık değerlendirme (`route = '/api/ai/weekly-review'`, `route_type = 'weekly_review'`, `prompt_version` `weekly-review-v2`, model sohbetle aynı `ANTHROPIC_MODEL`): yalnız model çağrılan ya da çağrılmak üzereyken düşen istekler loglanır; saklı metin güncelse (model çağrılmaz) ve hafta boşsa log yazılmaz. Günlük AI hakkı tüketmez; sınır hafta başına 3 üretimdir (`claim_weekly_review_generation`). `has_enough_signal` görev ya da beslenme verisi yorum için yeterliyse true. Ek hata tipleri: `weekly_review_limit_reached` (haftanın 3 üretimi doldu; model çağrılmaz), `weekly_review_claim_failed` (hak alınamadı), `invalid_provider_output` (şema dışı çıktı, ya da sayı kuralına uyan hiç gözlem kalmadı ya da öneri kurala uymadı; `error_message` yalnız nedeni taşır: `observations:none_valid`, `suggestion:ungrounded` gibi); sağlayıcı hata tipleri aşağıdakilerle aynıdır. Kural dışı tek tek atılan gözlemlerin sayısı yalnız sunucu konsoluna yazılır (`observations_dropped`). Haftanın sayıları, model girdisi ve gözlem/öneri metni loglanmaz; metin kullanıcının kendi `weekly_reviews` satırındadır.
 
 Eylem kartı düğmeleri (`route = '/api/ai/actions'`, `route_type = 'ai_action'`): model çağrılmaz, kota tüketilmez; `model`, `prompt_version` ve `thread_id` boştur. `tool_calls = 1`; `tool_writes` onaylanan eylem uygulandıysa ya da geri alma başarılıysa 1; başarısızlıkta `tool_failures = 1`, `error_type` aracın kısa kodu (`expired`, `stale_record`, `calendar_reauth` gibi), `error_message` yalnız `Action <op> failed.`.
 
@@ -81,14 +91,15 @@ Loglanmaz:
 
 - Raw prompt.
 - Raw app context.
-- Raw memory content.
+- Raw memory content: bellek belgesi, revizyon notları, kanıt alıntıları, revizyon modelinin işlemleri ve özeti (`ai_logs` yalnız işlem sayılarını alır). Belge ve sürümleri kullanıcının kendi `user_memory_documents` / `user_memory_revisions` satırlarındadır.
 - Kullanıcının ham mesajı.
 - API key, token, secret, private key.
 - Raw provider payload.
 - Raw onboarding answers, preview veya draft id.
 - Beslenme route'unda öğün metni, tabak ve etiket fotoğrafı, ürün adı, seçili günün kayıtları, yemek kütüphanesi ve kişisel porsiyonlar.
-- Asistan araçlarının argümanı ve sonucu, takvim metni (başlık, not, konum, takvim adı), Google OAuth kodu/state/token'ları ve Google'ın hata metni. `ai_logs` araç adını da almaz, yalnız sayaçları ve kısa hata kodunu; sunucu konsoluna araç adı, aşama ve hata adı/kodu yazılır.
+- Asistan araçlarının argümanı ve sonucu, takvim metni (başlık, not, konum, takvim adı), Google görev metni (başlık, not, liste adı), Google hesap e-postası ve kimliği, Google OAuth kodu/state/token'ları ve Google'ın hata metni. `ai_logs` araç adını da almaz, yalnız sayaçları ve kısa hata kodunu; sunucu konsoluna araç adı, aşama ve hata adı/kodu yazılır.
 - Web araması sorgusu, sonuç URL'leri, başlıkları ve sonuç metni (`ai_logs` yalnız `web_search_requests` sayısını alır). Kaynak listesi (başlık + adres) kullanıcının kendi sohbet verisidir: `ai_messages.metadata.webSources`.
+- Haftalık değerlendirmenin sayıları, model girdisi (`WEEK_STATS`) ve yazılan gözlem/öneri metni.
 
 `ai_tool_calls` ayrı bir veridir (log değil): kartın özeti (`preview`) ve sonuç özeti (`result`; takvim metni taşımaz) kalıcıdır. Ham argüman (`args`) ve geri alma yükü (`undo`) yalnız eylem onaylanabilir ya da geri alınabilirken gerekir; tembel temizlenir: `ai_record_tool_call` her yeni eylem kaydında o kullanıcının artık çalıştırılamayacak/geri alınamayacak satırlarında bu iki alanı siler. Ayrı bir zamanlanmış temizlik işi yoktur.
 
@@ -150,25 +161,28 @@ Provider/persistence hatası olursa:
 - Client'a generic hata döner. Akış açıldıysa bu, `error` olayıdır (`status` alanıyla).
 - Güvenli hata özeti loglanır.
 
-Memory command:
+Bellek komutu ("Bunu hatırla: …", "… unut"):
 
-- Açık hatırla/unut komutları deterministic servisle işlenir.
-- AI sağlayıcı çağrısı yapılmaz.
-- Günlük AI kotası tüketilmez.
-- İlgili memory route type loglanır.
-- Aktif memory limiti kullanıcı başına 50'dir.
+- Sohbet modeline gitmez ve günlük AI kotası tüketilmez. `update_memory` aracıyla aynı yoldan geçer: revizyon modeli (yoksa belirlenimci yedek yol), korumalar, sürümlü yazma ve "Bellek güncellendi" kartı (`AI_TOOL_CALLING_PLAN.md` > Bellek).
+- Cevap JSON'dur: `memoryReply: true`, uygulandıysa `actions` (kart) ve `changed: ["memory"]`.
+- Turun satırı `memory_remember` / `memory_forget` (uygulandı ya da bilgi zaten vardı), `memory_ambiguous` (komutun içeriği boş ya da unutulacak satır bulunamadı), `memory_rejected` (koruma, kapalı bellek, günlük revizyon hakkı, dolu bellek) ya da `validation_error` (`memory_command_failed`) olarak loglanır; revizyon modeli çağrıldıysa ayrıca `memory_revision` satırı yazılır.
+- Belge sınırları: yumuşak 4000, sert 6000 karakter; son 30 sürüm.
 
 ## Prompt Version
 
 Aktif prompt version:
 
 ```ts
-TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v4.2"
+TODAY_ASSISTANT_PROMPT_VERSION = "today-assistant-v6"
 ```
 
-Web araması açıkken (`AI_WEB_SEARCH_ENABLED=1`) sistem talimatına web bölümü eklenir ve log `TODAY_ASSISTANT_WEB_PROMPT_VERSION` (`today-assistant-v4.2+web.2`; taban sürüm + web eki) yazar. Bayrak kapalıyken talimat ve sürüm tabanla aynıdır. Web eki `web.2`: hava durumu için web araması değil `get_weather` kullanılır.
+Web araması açıkken (`AI_WEB_SEARCH_ENABLED=1`) sistem talimatına web bölümü eklenir ve log `TODAY_ASSISTANT_WEB_PROMPT_VERSION` (`today-assistant-v6+web.2`; taban sürüm + web eki) yazar. Bayrak kapalıyken talimat ve sürüm tabanla aynıdır. Web eki `web.2`: hava durumu için web araması değil `get_weather` kullanılır.
 
-Prompt contract değişirse bu constant güncellenmelidir. `v4.0` (2026-11-11): "read-only" sınırı kalktı, yerine araç kullanımını anlatan eylem politikası geldi; bağlama `clock`, takma adlı `today.tasks`, takvim notu ve `ACTION_LEDGER` eklendi. `v4.1` (2026-11-13): WhatsApp taslağı; Lumi WhatsApp mesajı göndermez, `draft_ready`'de "gönderdim" demez, metni cevapta tekrar yazmaz, numarayı yalnız kullanıcının kendi mesajından alır. `v4.2` (2026-11-13): hava durumu; hava yalnız sorulduğunda ya da önerilen planda dışarıda yapılacak iş varsa okunur, tahmin kesin bilgi gibi sunulmaz, yağış olasılığıyla söylenir.
+Prompt contract değişirse bu constant güncellenmelidir. `v4.0` (2026-11-11): "read-only" sınırı kalktı, yerine araç kullanımını anlatan eylem politikası geldi; bağlama `clock`, takma adlı `today.tasks`, takvim notu ve `ACTION_LEDGER` eklendi. `v4.1` (2026-11-13): WhatsApp taslağı; Lumi WhatsApp mesajı göndermez, `draft_ready`'de "gönderdim" demez, metni cevapta tekrar yazmaz, numarayı yalnız kullanıcının kendi mesajından alır. `v4.2` (2026-11-13): hava durumu; hava yalnız sorulduğunda ya da önerilen planda dışarıda yapılacak iş varsa okunur, tahmin kesin bilgi gibi sunulmaz, yağış olasılığıyla söylenir. `v5` (2026-11-18): bellek belgesi; "kalıcı bellek yalnız açık komutla" kuralı kalktı, yerine `update_memory`'nin ne zaman çağrılıp çağrılmayacağını anlatan bellek politikası geldi; bağlamdaki bellek `USER_MEMORY_CONTEXT` JSON'u yerine `USER_MEMORY:` Markdown belgesidir. `v6` (2026-11-23): birden çok Google hesabı ve Google Görevler; bağlamdaki `calendar` bağlı hesapları (takma ad, e-posta, varsayılan, yenilenmeli, Görevler izni) taşır, hesap söylenmezse varsayılan hesap kullanılır, "görev" LumiMate görevidir ve `google_tasks_` araçları yalnız açıkça Google görevi istenince kullanılır, Google görevinin başlığı ve notu da talimat sayılmaz.
+
+Bellek revizyonunun ve taşımanın sürümleri ayrıdır: `MEMORY_REVISION_PROMPT_VERSION = "memory-revision-v1"` (`lib/ai/memory/revision.ts`), `MEMORY_MIGRATION_PROMPT_VERSION = "memory-migration-v1"` (`lib/ai/memory/legacy.ts`).
+
+Haftalık değerlendirmenin sürümü ayrıdır: `WEEKLY_REVIEW_PROMPT_VERSION = "weekly-review-v2"` (`lib/ai/weekly-review.ts`; v2: `WEEK_STATS.tasks.bestDay` yalnız açık ara önde gün varken gelir, yoksa model "en verimli gün" demez). Model girdisinin biçimi değişirse `WEEKLY_REVIEW_INPUT_VERSION` (`lib/features/weekly-review/stats.ts`) artırılır; saklı metinler eski sayılır ve hak varsa açılışta yeniden yazılır.
 
 ## Web Araması Maliyeti
 

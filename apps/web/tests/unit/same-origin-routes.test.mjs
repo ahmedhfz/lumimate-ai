@@ -35,16 +35,22 @@ const ROUTES = {
   "api/ai/actions/[id]": { POST: ORIGIN },
   "api/ai/chat": { GET: READ, POST: ORIGIN },
   "api/ai/chat/threads": { POST: ORIGIN, PATCH: ORIGIN, DELETE: ORIGIN },
-  "api/ai/memories": { GET: READ, POST: ORIGIN, PATCH: ORIGIN, DELETE: ORIGIN },
+  // POST migrate bir model çağrısıdır (para harcatır); PUT/PATCH belgeyi ve anahtarı yazar.
+  "api/ai/memory": { GET: READ, POST: ORIGIN, PUT: ORIGIN, PATCH: ORIGIN },
+  "api/ai/memory/versions": { GET: READ, POST: ORIGIN },
   "api/ai/usage": { GET: READ },
-  "api/integrations/google-calendar": { GET: READ, DELETE: ORIGIN },
+  "api/ai/weekly-review": { POST: ORIGIN },
+  "api/integrations/google-calendar": { GET: READ, PATCH: ORIGIN, DELETE: ORIGIN },
   "api/integrations/google-calendar/callback": {
     GET: exempt(
       "Google'dan dönen üst düzey GET gezinmesi (Origin uygulamanın değildir). Tek kullanımlık şifreli durum çerezi " +
         "(state + PKCE doğrulayıcısı) ve akışı başlatan kullanıcıyla eşleşme korur.",
     ),
   },
+  // Google'a giden okumalar da POST + köken denetimi: kotayı karşı site harcatamaz (aynı kökenli GET Origin taşımaz).
+  "api/integrations/google-calendar/calendars": { POST: ORIGIN, PUT: ORIGIN },
   "api/integrations/google-calendar/connect": { POST: ORIGIN },
+  "api/integrations/google-calendar/events": { POST: ORIGIN },
   "api/nutrition/barcode": { GET: READ },
   "api/nutrition/parse": { POST: ORIGIN },
   "api/nutrition/search": { GET: READ },

@@ -64,9 +64,11 @@ export type ToolRisk = ActionMode;
  * `internal`: yalnız kullanıcının kendi verisi (Supabase). `external`: dışarı giden yan etki (takvim yazması); her zaman
  * onay ister. `client_link`: sunucuda yan etki yok, istemciye kullanıcının kendi tıklayacağı bir bağlantı/eylem döner;
  * onay kartına düşmez (kullanıcının dokunuşu onaydır), doğrudan yazma tavanına sayılmaz, kirli turda kartına kontrol
- * uyarısı eklenir (policy.ts).
+ * uyarısı eklenir (policy.ts). `memory`: kullanıcının bellek belgesi (`update_memory`): kullanıcı kararıyla onay kartına
+ * düşmez (sormadan yazılır, kart "Geri al" sunar), doğrudan yazma tavanına sayılmaz; kirli turda yazmayı araç kendisi
+ * reddeder (onay yerine yazmama).
  */
-export type ToolEffect = "internal" | "external" | "client_link";
+export type ToolEffect = "internal" | "external" | "client_link" | "memory";
 
 /** Yazmanın onaya düşme nedeni (modele ve telemetriye kısa kod olarak gider). */
 export type ApprovalReason =
@@ -113,6 +115,12 @@ export type TurnState = {
    * verdiği bir değerin (ör. WhatsApp numarası) kullanıcıdan geldiğini buradan doğrular. Onay/geri al bağlamında boştur.
    */
   userTexts: readonly string[];
+  /**
+   * Tur, kullanıcının açık bellek komutudur ("Bunu hatırla: …", "… unut"; sohbet modeli çağrılmaz). Yalnız sohbet
+   * route'u koyar; model bu alanı etkileyemez. Bellek aracı buna göre kaynağı (`explicit_command`) ve modelsiz yedek
+   * yolu seçer.
+   */
+  memoryCommand?: "remember" | "forget";
 };
 
 export type ToolContext = {
@@ -133,8 +141,11 @@ export type ToolCallContext = ToolContext & {
   signal: AbortSignal;
 };
 
-/** `execute` bağlamı: `actionId` (`ai_tool_calls.id`) dış API'de idempotency anahtarı olarak kullanılabilir. */
-export type ExecuteContext = ToolCallContext & { actionId: string };
+/**
+ * `execute` bağlamı: `actionId` (`ai_tool_calls.id`) dış API'de idempotency anahtarı olarak kullanılabilir;
+ * `userMessageId` eylemin bağlı olduğu kullanıcı mesajıdır (ör. bellek sürümünün sohbet bağı).
+ */
+export type ExecuteContext = ToolCallContext & { actionId: string; userMessageId?: string | null };
 
 /** Girdi şeması: Anthropic `input_schema`. Kök her zaman `additionalProperties: false` olan nesnedir. */
 export type ToolInputSchema = {
@@ -231,6 +242,14 @@ type WriteToolCore<P, A extends JsonObject> = ToolDefinitionBase<P> & {
   parseArgs(stored: unknown): Result<A>;
   /** Yazmayı yapar. Onaylı yolda kart hazırlandıktan sonra kayıt değişmiş olabilir: gerekirse `stale_record`. */
   execute(args: A, ctx: ExecuteContext): Promise<Result<ExecuteOutcome>>;
+  /**
+   * İsteğe bağlı. Onay ve geri al öncesi, araç genel olarak kullanılabilirken (`isAvailable`) BU eylemin hedefi şu an
+   * kullanılamıyorsa nedeni: `stored` onayda saklanan args, geri alda saklanan geri alma yüküdür (ikisi de doğrulanmamış
+   * DB değeri). Ör. çok hesaplı takvimde eylemin Google hesabı yeniden bağlanmalı. Hata dönerse satır sahiplenilmez:
+   * kart beklemede (ya da "Geri al" ile) kalır, kullanıcı nedeni giderip süre içinde yeniden dener. Kalıcı sorunlar
+   * (hesap silinmiş) burada değil `execute`/`undo`'da hata olarak döner ve satırı kapatır. Ağa çıkmamalı (tur önbelleği).
+   */
+  targetUnavailableError?(stored: unknown, ctx: ToolContext): ToolError | null | Promise<ToolError | null>;
 };
 
 /** Yazma aracı ya geri alınabilir (`undo`) ya da bunu açıkça reddeder (`undoable: false`). */

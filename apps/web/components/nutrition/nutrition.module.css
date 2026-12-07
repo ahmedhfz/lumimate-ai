@@ -646,6 +646,39 @@
   }
 }
 
+/* ---------- Su kartı ---------- */
+/* Dar kartta (mobilde iki kolonlu yan satır, ≥1080 içerikte 300 px yan sütun) bardak ve litre üstte, "−" ve "+ 250 ml"
+   altta tam genişlikte. Geniş kartta (768–1079 içerikte yan satır, kart ~340–480 px) düğmeler bardağın sağında aynı
+   satırda ve doğal genişlikte: tam genişlikte "+ 250 ml" kart boyu 260–390 px uzuyor, kartın yarısı boş kalıyordu. */
+.waterCard {
+  container: water-card / inline-size;
+}
+
+.waterBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: calc(12px * var(--dS));
+  min-width: 0;
+}
+
+@container water-card (min-width: 300px) {
+  .waterBody {
+    flex-direction: row;
+    align-items: center;
+    gap: calc(16px * var(--dS));
+  }
+
+  .waterActions {
+    flex: none;
+  }
+
+  .waterActions .waterAdd {
+    flex: none;
+    padding-inline: 18px;
+  }
+}
+
 /* ---------- Su bardağı ---------- */
 /* Ekranın imza göstergelerinden: cam bardak, içinde dalgalı su ve kabarcıklar. Sıvı seviyesi hedefin yüzdesidir. */
 .glass {
@@ -1659,8 +1692,9 @@ button.wkBar {
 }
 
 /* ---------- Öğün ekle: taslak satırları, yapışık taslak çubuğu ---------- */
-/* Taslak satırı: geniş listede ad | gram | kcal | çıkar; 320 px'ten dar listede (≈360 px altı ekran, kamera kartı) ad tam
-   genişlikte üstte, gram ve kcal altta. Gram kutusu ve kcal sütunu adı daraltıp harf harf kırdırmasın. */
+/* Taslak satırı: geniş listede (tablet, web) ad | gram | kcal | çıkar; telefon genişliğinde (liste 400 px'ten dar:
+   ≈450 px altı ekran, kamera kartı dahil) ad tam satırda (yanında çıkar), altında solda porsiyon notu, sağda gram ve kcal.
+   Dört sütunda ad 393'te ~130 px'e sıkışıp üç satırda kesiliyordu. */
 .composeList {
   container: compose-list / inline-size;
 }
@@ -1721,49 +1755,105 @@ button.wkBar {
   margin-top: 6px;
 }
 
-@container compose-list (width < 320px) {
+/* Geniş düzende ad ve alt satırı tek hücrede (composeMain); dar düzende hücre "display: contents" olur, ad ve alt satır
+   ayrı ızgara öğesine dönüşür. Ad sarmalayıcısı flow-root: "Bunu mu demek istedin?" düğmesinin vuruş alanını büyüten
+   negatif kenar boşluğu dışarı taşmaz, satır yüksekliği değişmez. */
+.composeName {
+  display: flow-root;
+  min-width: 0;
+}
+
+/* Alt satır yalnız yazıdır: adın vuruş alanı onun üstüne taşar, dokunuş ada geçer. */
+.composeSub {
+  margin-top: 2px;
+  pointer-events: none;
+}
+
+@container compose-list (width < 400px) {
   .composeRow {
     grid-template-columns: minmax(0, 1fr) auto 50px;
     grid-template-areas:
       "main main remove"
-      ". grams kcal"
+      "sub grams kcal"
       "fat fat fat"
       "note note note";
-    row-gap: 4px;
   }
 
+  .composeMain {
+    display: contents;
+  }
+
+  /* Boş yağ/not satırları boşluk eklemesin diye satır aralığı yok: adın alt boşluğu iki satırı ayırır. */
+  .composeName {
+    grid-area: main;
+    margin-bottom: 6px;
+  }
+
+  /* Gram kutusuyla aynı satırda ortalanır; geniş düzendeki 2 px üst boşluk gerekmez. */
+  .composeSub {
+    grid-area: sub;
+    min-width: 0;
+    margin-top: 0;
+  }
+
+  /* Çıkar adın ilk satırıyla ortalanır (44 px dokunma alanı satırı uzatmaz: 21 px satır, ±11,5 px taşma). */
   .composeRemove {
     justify-self: end;
     align-self: start;
+    margin-top: -11.5px;
+    margin-bottom: -11.5px;
   }
 }
 
 /* Taslak çubuğu ve kaydet düğmesi panelin altına yapışır: aramada ya da uzun taslakta ekran dışında kalmaz. Panel
-   kenarına kadar uzanan opak bant (cam içinde cam yok); negatif kenar boşlukları panelin iç boşluğunu karşılar. */
-.draftDock {
+   kenarına kadar uzanan opak bant (cam içinde cam yok); negatif yan kenar boşlukları panelin iç boşluğunu karşılar.
+   Yapışkan öğe kaydırıcının alt iç boşluğunun (20 px, ≥1024'te 24 px) üstünde durur: o şerit çubuğun altına eklenen
+   aynı zeminli parçayla kapanır (eskiden oradan liste yazısı görünüyordu). Negatif "bottom" yerine bu yol: iç boşluğu
+   yapışkan sınırdan düşmeyen bir tarayıcıda da çubuk kesilmez, yalnız alttaki parça görünmez kalır.
+   resultDock: kamera sonuç kartının (px 18, pb 20, her genişlikte) aynı çubuğu; öğün seçimi ve kaydet düğmesi. */
+.draftDock,
+.resultDock {
   position: sticky;
   bottom: 0;
   z-index: 2;
-  margin: 16px -18px -20px;
-  padding: 12px 18px 20px;
+  margin: 16px -18px 0;
+  padding: 12px 18px 0;
   /* Tam opak: --glass-chrome %97-99 opak; altından kayan yazı sızmasın diye zemin rengi altta. */
   background: var(--glass-chrome), var(--bg2);
   border-top: 1px solid var(--track);
 }
 
+.draftDock::after,
+.resultDock::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 20px;
+  /* Çubuğun zemini; şeride düşen dokunuş alttaki (görünmeyen) satıra geçmez. */
+  background: inherit;
+}
+
 @media (min-width: 1024px) {
   .draftDock {
-    margin: 16px -24px -24px;
-    padding: 12px 24px 24px;
+    margin: 16px -24px 0;
+    padding: 12px 24px 0;
+  }
+
+  .draftDock::after {
+    height: 24px;
   }
 }
 
-:global(html[data-reduce-transparency]) .draftDock {
+:global(html[data-reduce-transparency]) .draftDock,
+:global(html[data-reduce-transparency]) .resultDock {
   background: var(--bg2);
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .draftDock {
+  .draftDock,
+  .resultDock {
     background: var(--bg2);
   }
 }

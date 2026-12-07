@@ -1,0 +1,422 @@
+/* Haftalık değerlendirme: İlerleme'deki giriş satırı ve açılan panel. Panel cam karttır (Sheet); içindeki yüzeyler
+   glass-tint'tir (cam içinde cam yok). Sayılar tek tint grupta ince çizgili satırlardır; oranı olan satırda değer yatay cam
+   tüpteki sıvıdır (renk anlamı ekranla aynı: mor görev/protein, yeşil kalori, amber hedefin ters yanı, mavi su).
+   Punto: caption 12/16, footnote 13/18, body 15/21, headline 17/22; kalınlık 400/500/600. */
+
+/* ---------- Giriş satırı (İlerleme ızgarasında tam genişlik) ---------- */
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  padding: calc(12px * var(--dS)) calc(16px * var(--dS));
+  border-radius: 20px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.entryIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--pri-soft);
+  color: var(--pri-text);
+}
+
+.entryText {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Satır içi akış (flex değil): metin anonim flex öğesi olunca dar ekranda tüm genişliği alıyor, hap satırın sağına
+   itiliyordu. Son kelime + hap bölünmez; sığmazsa ikisi birlikte alt satıra iner. */
+.entryTitle {
+  display: block;
+  margin: 0;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+}
+
+.entryTitleTail {
+  white-space: nowrap;
+}
+
+.entryMeta {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+/* "Yeni": bu cihazda henüz açılmamış en yeni hafta. Küçük lila hap (durum, eylem değil). */
+.entryNew {
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: 1px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--pri-soft);
+  color: var(--pri-text);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+.entryChevron {
+  flex: none;
+  color: var(--ink2);
+}
+
+/* Dar telefon (<390, ör. 360): başlık + "Yeni" hapı tek satıra sığsın diye aralık ve ikon dairesi biraz küçülür (Dengeli
+   yoğunlukta 360'ta 2 px eksik kalıyordu; Rahat'ta sığmazsa hap son kelimeyle birlikte alt satıra iner). */
+@media (max-width: 389px) {
+  .entry {
+    gap: 10px;
+  }
+
+  .entryIcon {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* ---------- Panel ---------- */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Hafta gezinmesi: solda aralık ve göreli ad, sağda oklar (art arda dokunulabilsin diye yerleri sabit). */
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.navLabel {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.navRange {
+  display: block;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.navRelative {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.navArrows {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+
+.navArrow[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Okunan başka hafta yüklenirken önceki haftanın içeriği soluk ve etkisiz kalır. */
+.dim {
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+/* Sayılar: tek tint grup, satırlar ince çizgiyle ayrılır. */
+.rows {
+  margin: 0;
+  padding: 2px 14px;
+  list-style: none;
+  border-radius: 18px;
+}
+
+.row {
+  padding: 12px 0;
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+.rowHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rowLabel {
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.rowValue {
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.rowTube {
+  height: 10px;
+  margin-top: 8px;
+}
+
+/* Parçalar " · " ile ayrılır. Ayraç her parçanın başındadır (ilki dahil) ve satır başına düşen ayraç kırpılır: iç kap
+   ayraç genişliği kadar sola taşar, dış kap taşanı gizler. Böylece dar ekranda kırılan satır "·" ile başlamaz. */
+.rowDetail {
+  margin: 6px 0 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--ink2);
+}
+
+.rowParts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -14px;
+}
+
+/* Parça sığmazsa bütün olarak alt satıra iner (flex satırı parçayı tam genişliğiyle yerleştirir); yalnız tek başına bir
+   satırdan uzunsa kendi içinde sarar. Ayraç parçanın sol dolgusunda durur: sarılan iç satırlar kırpma alanına düşmez. */
+.rowPart {
+  position: relative;
+  min-width: 0;
+  padding-left: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* Ayraç her zaman nötr; parçanın tonu yalnız kendi metnine. Genişlik kırpma payı (.rowParts) ile aynı. */
+.rowSep {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 14px;
+  text-align: center;
+  color: var(--ink2);
+}
+
+.rowPart[data-tone="good"] {
+  color: var(--ok-text);
+}
+
+.rowPart[data-tone="warn"] {
+  color: var(--warn-text);
+}
+
+/* Gözlemler: başlık (küçük, nötr) ve satırlar; her satırın başında konusunu gösteren küçük nokta. */
+.section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--ink);
+}
+
+.sectionHeadIcon {
+  color: var(--pri-text);
+}
+
+.obsList {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.obs {
+  display: flex;
+  gap: 10px;
+  padding: 8px 0;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--ink);
+}
+
+.obs p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 7px;
+  border-radius: 999px;
+  background: var(--ink3);
+}
+
+.dot[data-topic="tasks"] {
+  background: var(--pri);
+}
+
+.dot[data-topic="nutrition"] {
+  background: var(--ok);
+}
+
+.dot[data-topic="water"] {
+  background: var(--help);
+}
+
+.dot[data-topic="weight"] {
+  background: var(--ink2);
+}
+
+/* Lumi yazarken: satır iskeleti ve tek satır durum. */
+.skelList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.skel {
+  display: block;
+  height: 14px;
+  border-radius: 8px;
+  background: var(--track);
+  animation: reviewPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes reviewPulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+.pendingText {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+/* Gelecek hafta için tek öneri: tint yüzey, solda sıcak tonda ışık ikonu (İçgörüler'in başlık ikonu gibi). */
+.suggestion {
+  display: flex;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 18px;
+}
+
+.suggestionIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+
+.suggestionText {
+  margin: 2px 0 0;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* Kaynak notu ve "Yeniden yaz". */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: -4px;
+}
+
+.note {
+  display: flex;
+  gap: 6px;
+  flex: 1 1 220px;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.noteIcon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.regenerate {
+  gap: 6px;
+  margin-left: auto;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.loadingBlock {
+  display: block;
+  border-radius: 18px;
+  background: var(--track);
+  animation: reviewPulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skel,
+  .loadingBlock {
+    animation: none;
+  }
+}
+
+:global(html[data-reduce-motion]) .skel,
+:global(html[data-reduce-motion]) .loadingBlock {
+  animation: none;
+}
+
+/* Satır kapları sırayla dolar (Son 7 gün tüpleriyle aynı). */
+.rowTube :global(.lm-tube-fill) {
+  transition-delay: var(--tube-delay, 0ms);
+}

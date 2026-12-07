@@ -4,14 +4,25 @@ import { useRef, useState, type RefObject } from "react";
 import { useOpenSession } from "@/components/tasks/task-hooks";
 import { Button, Sheet, useToast } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
-import { calendarDisconnectToast } from "./calendar-connection-model";
+import { calendarRemoveToast, removeSheetCopy, type CalendarAccount } from "./calendar-connection-model";
+import { EmailText } from "./EmailText";
 import type { CalendarConnectionApi } from "./use-calendar-connection";
 
-// Google Takvim bağlantısını kesme onayı (LogoutSheet deseni): soru panel başlığında, altında tek cümle ve iki düğme.
-// Hata olursa panel açık kalır, hata panelde yazar. Başarıda panel kapanır ve toast çıkar; Google'daki izin
-// kaldırılamadıysa bölümde kalıcı not görünür (veri katmanının revokeFailed'ı).
+// Bir Google hesabını kaldırma onayı (LogoutSheet ve WeatherRemoveSheet deseni): soru panel başlığında, altında hangi
+// hesabın kaldırılacağını söyleyen tek açıklama (varsayılan hesapsa yerine geçecek hesap da) ve iki düğme. "Vazgeç"
+// hiçbir istek atmaz. Hata olursa panel açık kalır, hata panelde yazar. Başarıda panel kapanır ve hesabın e-postasıyla
+// toast çıkar; Google'daki izin kaldırılamadıysa bölümde o hesap için kalıcı not görünür (veri katmanının
+// revokeFailedEmails'i). Çift dokunuş iki istek atmaz (pendingRef).
 
-function DisconnectSheetBody({ disconnect, onClose }: { disconnect: CalendarConnectionApi["disconnect"]; onClose: () => void }) {
+function DisconnectSheetBody({
+  account,
+  disconnect,
+  onClose,
+}: {
+  account: CalendarAccount;
+  disconnect: CalendarConnectionApi["disconnect"];
+  onClose: () => void;
+}) {
   const { showToast } = useToast();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -22,15 +33,16 @@ function DisconnectSheetBody({ disconnect, onClose }: { disconnect: CalendarConn
     pendingRef.current = true;
     setPending(true);
     setError("");
-    const result = await disconnect();
+    const result = await disconnect(account.id);
     pendingRef.current = false;
     setPending(false);
     if (!result.ok) {
       setError(result.error);
       return;
     }
+    // Hesabın satırı kalktığı için panelin odak dönüşü yedek hedefe ("Hesap ekle" ya da "Bağla") gider.
     onClose();
-    const toast = calendarDisconnectToast(result.data.revokeFailed);
+    const toast = calendarRemoveToast(result.data.email, result.data.revokeFailed);
     showToast({ text: toast.text, kind: toast.kind });
   };
 
@@ -47,35 +59,56 @@ function DisconnectSheetBody({ disconnect, onClose }: { disconnect: CalendarConn
           Vazgeç
         </Button>
         <Button variant="danger" className="flex-1 lg:flex-[2_1_auto]" loading={pending} onClick={() => void handleDisconnect()}>
-          Bağlantıyı kes
+          Kaldır
         </Button>
       </div>
     </>
   );
 }
 
+/** Kaldırılacak hesap ve panel açıldığı andaki hesap listesi (varsayılan hesabın yerine geçecek hesabı söylemek için). */
+export type CalendarRemoveTarget = { account: CalendarAccount; accounts: readonly CalendarAccount[] };
+
 export function CalendarDisconnectSheet({
   open,
   onClose,
+  target,
   disconnect,
   returnFocusFallbackRef,
 }: {
   open: boolean;
   onClose: () => void;
+  /**
+   * Açılışta çağıranın sabitlediği hedef. Kapanış geçişi sürerken de aynı kalır: kaldırma bitince liste değişir ama
+   * kapanan panel aynı hesabı söylemeye devam eder.
+   */
+  target: CalendarRemoveTarget | null;
   disconnect: CalendarConnectionApi["disconnect"];
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 }) {
   // Her açılış taze başlar (kapanış animasyonu sürerken yeniden açılsa da eski hata metni kalmaz).
   const session = useOpenSession(open);
+  const account = target?.account ?? null;
+  const copy = target ? removeSheetCopy(target.account, target.accounts) : null;
   return (
     <Sheet
-      open={open}
+      open={open && Boolean(account)}
       onClose={onClose}
-      title="Google Takvim bağlantısı kesilsin mi?"
-      description="Lumi takvimini artık göremez ve yazamaz. Etkinliklerin silinmez."
+      title={copy?.title ?? "Google hesabı kaldırılsın\u00a0mı?"}
+      description={
+        copy ? (
+          <span className="[overflow-wrap:anywhere]">
+            <span className="font-medium text-[var(--ink)]">
+              <EmailText text={copy.email} />
+            </span>{" "}
+            {/* Varsayılan hesap kaldırılırken açıklama yerine geçecek hesabın e-postasını da taşır. */}
+            <EmailText text={copy.description} />
+          </span>
+        ) : null
+      }
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
-      <DisconnectSheetBody key={session} disconnect={disconnect} onClose={onClose} />
+      {account ? <DisconnectSheetBody key={session} account={account} disconnect={disconnect} onClose={onClose} /> : null}
     </Sheet>
   );
 }

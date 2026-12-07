@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CHAT_SSE_CONTENT_TYPE, createSseParser, type ChatThreadPayload } from "@/lib/ai/chat-sse";
-import { isExplicitMemoryCommand } from "@/lib/ai/memory-service";
+import { isExplicitMemoryCommand } from "@/lib/ai/memory/commands";
 import type { ActionView, ToolDomain } from "@/lib/ai/tools/action-view";
 import { parseWebSources } from "@/lib/ai/web-sources";
 import { getTodayDateKey } from "@/lib/task-data";

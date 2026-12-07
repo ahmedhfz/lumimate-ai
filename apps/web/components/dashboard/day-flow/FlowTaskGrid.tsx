@@ -30,12 +30,13 @@ export function FlowTaskGrid({ title, tasks, onOpenTask, onToggleTask }: FlowTas
   return (
     <section aria-label={title} className="lm-rise flex flex-col gap-[10px]" style={{ animationDelay: "160ms" }}>
       <h2 className="lm-h2 flex min-h-[32px] items-center px-[4px]">
-        {title} <span className="ml-[6px] font-medium text-lm-ink3">{tasks.length}</span>
+        {title} <span className="ml-[6px] font-medium text-lm-ink2">{tasks.length}</span>
       </h2>
       <div className="glass-card overflow-hidden rounded-[20px]">
         {/* Hücrelerin üst ve sol çizgileri ızgaranın dışına bir piksel taşar ve kartın kenarında kırpılır: yalnız aradaki
-            çizgiler görünür (kolon sayısı genişliğe göre değişse de). */}
-        <ul className="-ml-px -mt-px mb-0 mr-0 grid list-none grid-cols-[repeat(auto-fill,minmax(300px,1fr))] p-0">
+            çizgiler görünür (kolon sayısı genişliğe göre değişse de). Kolon en az 340 px: 768'de 2, 1280'de 3 değil 2 kolon
+            (görev adına ~210 yerine ~370 px); ad en fazla iki satır. */}
+        <ul className="-ml-px -mt-px mb-0 mr-0 grid list-none grid-cols-[repeat(auto-fill,minmax(340px,1fr))] p-0">
           {tasks.map((task) => {
             const done = task.status === "done";
             return (
@@ -53,7 +54,7 @@ export function FlowTaskGrid({ title, tasks, onOpenTask, onToggleTask }: FlowTas
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
                     <span
-                      className="truncate text-lm-body font-semibold"
+                      className="line-clamp-2 break-words text-lm-body font-semibold"
                       style={{ color: done ? "var(--ink2)" : "var(--ink)", textDecoration: done ? "line-through" : "none" }}
                     >
                       {task.title}

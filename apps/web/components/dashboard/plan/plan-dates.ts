@@ -1,9 +1,11 @@
 import { addDaysToDateKey, isTaskDateKey, parseTaskDateKey, type TaskDateKey } from "@lumimate/shared";
+import { longDateLabel, relativeLongDateLabel } from "@/components/tasks/task-visuals";
 import { getWeekStartDateKey } from "@/lib/features/date/range";
 import type { AppTask } from "@/lib/features/tasks/types";
 
 // Plan ekranının tarih yardımcıları. Anahtarlar "YYYY-MM-DD" (Europe/Istanbul takvim günü); biçimlendirme UTC
-// üzerinden yapılır (anahtar zaten yerel gündür, saat dilimi kayması olmasın diye).
+// üzerinden yapılır (anahtar zaten yerel gündür, saat dilimi kayması olmasın diye). Tam tarih uygulamanın ortak
+// biçimindedir: `longDateLabel` ("20 Ekim Salı"; Bugün, Gün Akışı, görev ve etkinlik panelleriyle aynı).
 
 export type PlanViewMode = "week" | "month";
 
@@ -94,13 +96,20 @@ export function weekdayLong(dateKey: string): string {
   return format(dateKey, { weekday: "long" });
 }
 
-/** "20 Ekim" */
-export function dayMonthLabel(dateKey: string): string {
-  return format(dateKey, { day: "numeric", month: "long" });
+/**
+ * Seçili günün ajanda başlığı: "Bugün · 30 Ekim Cuma" / "Yarın · 31 Ekim Cumartesi" / "Dün · 29 Ekim Perşembe" ya da tam
+ * tarih "2 Kasım Pazartesi" (başka yılda "4 Ocak 2027 Pazartesi"). Göreli gün başlığın içindedir, üstte ayrı etiket yok;
+ * yazım Gün Akışı'yla aynıdır (`relativeLongDateLabel`).
+ */
+export function agendaTitleLabel(dateKey: string, todayKey: string): string {
+  return relativeLongDateLabel(dateKey, todayKey);
 }
 
-/** Ay ızgarası başlığı (prototip: Pt Sa Ça Pe Cu Ct Pz). Görseldir; gün düğmelerinin adı tam gün adını taşır. */
-export const monthWeekdayLabels = ["Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz"] as const;
+/**
+ * Ay ızgarası başlığı: hafta şeridi ve panosuyla aynı üç harf (Pzt Sal Çar …; prototipteki iki harf Hafta ⇄ Ay
+ * geçişinde değişiyordu). Görseldir; gün düğmelerinin adı tam gün adını taşır.
+ */
+export const monthWeekdayLabels = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"] as const;
 
 /** Ay kaydırma: aynı gün numarası korunur, kısa ayda ayın son gününe sıkıştırılır (31 Ocak → 28/29 Şubat). */
 export function shiftMonth(dateKey: string, amount: number): string {
@@ -120,7 +129,7 @@ export function sameMonth(left: string, right: string): boolean {
  * katmanın sözlü karşılığıdır.
  */
 export function dayAriaLabel(day: PlanDay, todayKey: string): string {
-  const base = `${dayMonthLabel(day.key)} ${weekdayLong(day.key)}`;
+  const base = longDateLabel(day.key, todayKey);
   const today = day.key === todayKey ? ", bugün" : "";
   if (!day.tasks) return `${base}${today}`;
   if (day.tasks.length === 0) return `${base}${today}, görev yok`;

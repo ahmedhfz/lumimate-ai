@@ -3,18 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AiTone } from "@lumimate/shared";
 import { useIntroSaved } from "@/components/onboarding/OnboardingContext";
-import { PROFILE_CHANGED_EVENT } from "@/lib/events";
+import { parseMemoryView } from "@/lib/ai/memory/view";
+import { MEMORY_CHANGED_EVENT, PROFILE_CHANGED_EVENT } from "@/lib/events";
 import { defaultUserPreferences } from "@/lib/onboarding/preferences";
 import type { MemoryItem } from "./types";
 
-// Asistan ekranının yan verileri (yalnız okuma): AI tonu (GET /api/user-preferences) ve kayıtlı bilgiler
-// (GET /api/ai/memories). Tercih kaydı yoksa sunucudaki varsayılan ton geçerlidir (Ayarlar da onu gösterir).
+// Asistan ekranının yan verileri (yalnız okuma): AI tonu (GET /api/user-preferences) ve Lumi'nin bellek belgesinin
+// notları (GET /api/ai/memory). Tercih kaydı yoksa sunucudaki varsayılan ton geçerlidir (Ayarlar da onu gösterir).
 
 type ToneState = { status: "loading" } | { status: "ready"; tone: AiTone } | { status: "error" };
-type MemoryState = { status: "loading" } | { status: "ready"; items: MemoryItem[] } | { status: "error" };
+type MemoryState = { status: "loading" } | { status: "ready"; items: MemoryItem[]; enabled: boolean } | { status: "error" };
 
 type PreferencesResponse = { preferences?: { aiTone?: AiTone } | null };
-type MemoriesResponse = { memories?: { id?: unknown; type?: unknown; content?: unknown }[] };
 
 async function fetchTone(signal: AbortSignal): Promise<ToneState> {
   const response = await fetch("/api/user-preferences", { signal });
@@ -24,15 +24,18 @@ async function fetchTone(signal: AbortSignal): Promise<ToneState> {
 }
 
 async function fetchMemories(signal: AbortSignal): Promise<MemoryState> {
-  const response = await fetch("/api/ai/memories", { signal });
+  const response = await fetch("/api/ai/memory", { signal, cache: "no-store" });
   if (!response.ok) return { status: "error" };
-  const data = (await response.json().catch(() => ({}))) as MemoriesResponse;
-  const items = (data.memories ?? []).flatMap((memory) =>
-    typeof memory.id === "string" && typeof memory.content === "string" && memory.content.trim()
-      ? [{ id: memory.id, type: typeof memory.type === "string" ? memory.type : "", content: memory.content.trim() }]
-      : [],
-  );
-  return { status: "ready", items };
+  const data = (await response.json().catch(() => ({}))) as { memory?: unknown };
+  const memory = parseMemoryView(data.memory);
+  if (!memory) return { status: "error" };
+  // Bellek kapalıyken Lumi notları kullanmaz: panelde de gösterilmez.
+  const items = memory.enabled
+    ? memory.sections.flatMap((section) =>
+        section.lines.map((content, index) => ({ id: `${section.section}-${index}`, type: section.section, content })),
+      )
+    : [];
+  return { status: "ready", items, enabled: memory.enabled };
 }
 
 function isAbort(error: unknown) {
@@ -79,8 +82,10 @@ export function useAssistantContext() {
       refreshMemories();
     };
     window.addEventListener(PROFILE_CHANGED_EVENT, handleProfileChanged);
+    window.addEventListener(MEMORY_CHANGED_EVENT, refreshMemories);
     return () => {
       window.removeEventListener(PROFILE_CHANGED_EVENT, handleProfileChanged);
+      window.removeEventListener(MEMORY_CHANGED_EVENT, refreshMemories);
       toneAbortRef.current?.abort();
       memoryAbortRef.current?.abort();
     };

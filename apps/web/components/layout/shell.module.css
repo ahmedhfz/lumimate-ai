@@ -4,14 +4,16 @@
    --lm-page-chrome-y (≥1024: sayfanın üstünde ve altında kabuğun kapladığı toplam dikey pay). */
 
 /* Yan boşluk güvenli alanı da kapsar (viewport-fit=cover): yatay telefonda çentik/Dynamic Island tarafındaki inset
-   (ör. 47 px) 16/24 px'ten büyüktür. Ortalı parçalar (ada, nav) kaymasın diye iki yanın büyüğü iki yana birden verilir. */
+   (ör. 47 px) 16/24 px'ten büyüktür. Ortalı parçalar (ada, nav) kaymasın diye iki yanın büyüğü iki yana birden verilir.
+   Üst pay, çevrimdışı şeridi görünürken onun yüksekliği kadar uzar (--lm-offline-h: şerit + 8 px; OfflineStrip html'e
+   yazar, yoksa 0). Şerit barın 8 px altındadır; içerik şeridin 16 px altından başlar. */
 .root {
   position: relative;
   min-height: 100vh;
   min-height: 100dvh;
   overflow-x: clip;
   --lm-gutter: max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
-  --lm-top-chrome: calc(76px + env(safe-area-inset-top, 0px));
+  --lm-top-chrome: calc(76px + var(--lm-offline-h, 0px) + env(safe-area-inset-top, 0px));
   --lm-bottom-chrome: calc(132px + env(safe-area-inset-bottom, 0px));
 }
 
@@ -26,7 +28,7 @@
    Aynı değerler aşağıda bar, nav, solma bantları, alt katman yuvası ve html scroll-padding kurallarında da kullanılır. */
 @media (max-width: 1023px) and (max-height: 500px) {
   .root {
-    --lm-top-chrome: calc(60px + env(safe-area-inset-top, 0px));
+    --lm-top-chrome: calc(60px + var(--lm-offline-h, 0px) + env(safe-area-inset-top, 0px));
     --lm-bottom-chrome: calc(76px + env(safe-area-inset-bottom, 0px));
   }
 
@@ -41,7 +43,8 @@
   .root {
     --lm-top-chrome: 0px;
     --lm-bottom-chrome: 0px;
-    /* Pencereye sığan sayfalar (Asistan) için: .page dolgusu (üst 28 + alt 28). Bu değer değişirse burası da değişir. */
+    /* Pencereye sığan sayfalar (Asistan, `data-fit-window`) için: .page dolgusu (üst 28 + alt 28). Bu değer değişirse
+       burası da değişir. */
     --lm-page-chrome-y: calc(28px + 28px);
   }
 }
@@ -52,7 +55,7 @@
    pay, solma bantlarının varlığına bağlıdır, onboarding açıkken kendiliğinden sıfırlanır. */
 @media (max-width: 1023px) {
   :global(html):has(.fadeTop) {
-    scroll-padding-top: calc(76px + env(safe-area-inset-top, 0px));
+    scroll-padding-top: calc(76px + var(--lm-offline-h, 0px) + env(safe-area-inset-top, 0px));
   }
 
   :global(html):has(.fadeBottom) {
@@ -67,7 +70,7 @@
 
 @media (max-width: 1023px) and (max-height: 500px) {
   :global(html):has(.fadeTop) {
-    scroll-padding-top: calc(60px + env(safe-area-inset-top, 0px));
+    scroll-padding-top: calc(60px + var(--lm-offline-h, 0px) + env(safe-area-inset-top, 0px));
   }
 
   :global(html):has(.fadeBottom) {
@@ -87,6 +90,31 @@
   padding: var(--lm-top-chrome) var(--lm-gutter) var(--lm-bottom-chrome);
 }
 
+/* Toast payı (<1024): toast tam genişlikte nav'ın üstünde durur (alttan 98 + ~56 px) ve alt paydan (132) yüksektir;
+   sayfa sonundaki son satır altında kalırdı. Toast görünürken (html[data-toast-open], Toast.tsx) sayfa sonuna toast'ın
+   kapladığı yükseklik (--lm-toast-reserve) + 12 px boşluk ile alt pay arasındaki fark kadar pay eklenir; sayfa sondaysa
+   Toast.tsx o kadar kaydırır. Pay anında gelir, toast kapanınca geçişle çekilir (sondaki sayfa zıplamadan yerine iner).
+   Alt katman yuvası doluyken (Asistan yazma alanı) uygulanmaz: toast orada yazma alanının üstündedir ve sohbet kendi
+   kaydırmasını yönetir. ≥1024'te toast sağ altta küçük bir karttır; sayfa itilmez, son satırı sayfanın sabit alt
+   dolgusu korur (.page). */
+@media (max-width: 1023px) {
+  .content::after {
+    content: "";
+    display: block;
+    height: 0;
+    transition: height 420ms var(--ease-premium);
+  }
+
+  :global(html[data-toast-open]) .content::after {
+    height: max(0px, calc(var(--lm-toast-reserve, 0px) + 12px + env(safe-area-inset-bottom, 0px) - var(--lm-bottom-chrome)));
+    transition: none;
+  }
+
+  .root:has(.dock:not(:empty)) .content::after {
+    display: none;
+  }
+}
+
 @media (min-width: 1024px) {
   /* Kenar rayı + içerik. Ray zeminle bütünleşir (kart değildir); tek yüzeyler içerik kartlarıdır. */
   .frame {
@@ -104,10 +132,18 @@
     padding: 0;
   }
 
+  /* Alt dolgu masaüstü toast'ının payıdır: toast sağ altta durur (alttan 24 px, en az 58 px yüksek; globals.css
+     .lm-toast-wrap) ve 28 px'lik eski dolguda sayfa sonundaki son satırın sağ ucunu örtüyordu. Dolgu toast + 12 px
+     boşluktur. Sabittir: telefondaki gibi toast açılınca eklenmez, sayfa kaydırılmaz ve kaydırma çubuğu belirip
+     kaybolmaz. Pencereye sığan sayfa (Asistan, `data-fit-window`) 28 px'te kalır (--lm-page-chrome-y). */
   .page {
     max-width: 1120px;
     margin: 0 auto;
-    padding: 28px 0;
+    padding: 28px 0 calc(24px + 58px + 12px);
+  }
+
+  .page:has([data-fit-window]) {
+    padding-bottom: 28px;
   }
 }
 
@@ -214,12 +250,13 @@
 }
 
 /* ---------- Arama butonu (P3 .lm-search) ---------- */
+/* 44 px: dokunmatik dizüstü ve tablet yatayında da dokunma hedefi (prototipte 40). */
 .search {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  height: 40px;
+  height: 44px;
   box-sizing: border-box;
   padding: 0 8px 0 12px;
   border: 1px solid var(--line);
@@ -249,7 +286,15 @@
   }
 }
 
-/* Kaydırma kenarı solması: içerik cam kontrollerin arkasından geçerken okunurluğu korur (P2, iOS scroll edge). */
+/* Kaydırma kenarı solması (P2, iOS scroll edge): bar, ada, "+" ve alt nav ayrı cam haplardır; aralarındaki zemini bu
+   bantlar verir. Hapların hizası boyunca dolu (alttan geçen yazı haplar arasından ve nav'ın altından okunmaz), sonra
+   kısa bir solmayla biter. Bulanıklığa güvenmez (dokunmatikte kalıcı katmanda backdrop-filter yok, bkz. globals.css).
+   Bantların rengi zeminin o ucundaki gradyan rengidir (--bg1 üst, --bg3 alt); dolu kısım tam opaktır (%97'de bile büyük
+   başlıklar hayalet gibi seçiliyordu), aurora lekeleri yalnız bu şeritte örtülür.
+   - Üst: yükseklik kabuğun üst payı kadardır ve tam orada saydamlaşır; duran sayfada içeriğin ilk satırına binmez.
+     Çevrimdışı şeridi görünürken pay (ve dolu kısım) şeridin altına kadar uzar.
+   - Alt: nav'ın üstünün (22 + 64 = 86) 10 px yukarısına kadar dolu: Asistan yazma alanı ile nav arasındaki 6 px'lik
+     yarık da (yuva 92'de) örtülür. 116'da biter; alt pay 132 olduğundan sayfa sonundaki içerik etkilenmez. */
 .fadeTop,
 .fadeBottom {
   position: fixed;
@@ -258,20 +303,38 @@
   pointer-events: none;
 }
 
+/* Solma kuyruğu yumuşak (ease-out): dolu kısımdan sonra hızlı, sona doğru yavaş saydamlaşır; sert bir bar kenarı
+   gibi görünmez. --fade-tail kuyruğun boyu. */
 .fadeTop {
+  --fade-tail: 20px;
   top: 0;
   z-index: 34;
-  height: calc(80px + env(safe-area-inset-top, 0px));
-  background: linear-gradient(180deg, var(--bg1) 0%, var(--bg1) 34%, transparent 100%);
-  opacity: 0.94;
+  height: var(--lm-top-chrome);
+  /* color-mix desteklemeyen tarayıcıda doğrusal kuyruk (aşağıdaki bildirim geçersiz sayılıp düşer). */
+  background: linear-gradient(180deg, var(--bg1) calc(100% - var(--fade-tail)), transparent);
+  background: linear-gradient(
+    180deg,
+    var(--bg1) calc(100% - var(--fade-tail)),
+    color-mix(in srgb, var(--bg1) 70%, transparent) calc(100% - var(--fade-tail) * 0.7),
+    color-mix(in srgb, var(--bg1) 32%, transparent) calc(100% - var(--fade-tail) * 0.35),
+    transparent
+  );
 }
 
 .fadeBottom {
+  --fade-solid: calc(96px + env(safe-area-inset-bottom, 0px));
+  --fade-tail: 20px;
   bottom: 0;
   z-index: 15;
-  height: calc(120px + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(0deg, var(--bg3) 0%, var(--bg3) 22%, transparent 100%);
-  opacity: 0.9;
+  height: calc(var(--fade-solid) + var(--fade-tail));
+  background: linear-gradient(0deg, var(--bg3) var(--fade-solid), transparent);
+  background: linear-gradient(
+    0deg,
+    var(--bg3) var(--fade-solid),
+    color-mix(in srgb, var(--bg3) 70%, transparent) calc(var(--fade-solid) + var(--fade-tail) * 0.3),
+    color-mix(in srgb, var(--bg3) 32%, transparent) calc(var(--fade-solid) + var(--fade-tail) * 0.65),
+    transparent
+  );
 }
 
 .barLeft,
@@ -330,12 +393,35 @@
   animation: lmNavIn 760ms 80ms var(--ease-premium) backwards;
 }
 
+/* Sahne kapsayıcı sorgusu kaynağıdır: ölçüm öncesi yedek yuvalar dar sahnede eşitlenir (aşağıda). */
 .navStage {
   position: absolute;
   left: 6px;
   right: 6px;
   top: 6px;
   height: 52px;
+  container-type: inline-size;
+}
+
+/* Ölçüm öncesi yedekte etkin hapın adı (ölçülmüş .navLabel ile aynı yazı). */
+.navPreLabel {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* MobileNav compact eşiği (sahne < 312 px = 120 + 4 × 4 + 4 × 44): adlar sığmaz, yuvalar eşit, hapta yalnız ikon.
+   Yalnız ölçümden önce; sonra konumu motor yazar. */
+@container (max-width: 311.98px) {
+  .bottomNav:not([data-measured]) .navLink {
+    left: calc((100% + 4px) * var(--lm-nav-i, 0) / 5) !important;
+    width: calc((100% - 16px) / 5) !important;
+  }
+
+  .navPreLabel {
+    display: none;
+  }
 }
 
 .navLabel {
@@ -381,12 +467,15 @@
 
 /* Kısa pencere (yatay telefon): bkz. .root. Bar 8 px'te, nav 56 px (sahne 44; MobileNav yüksekliği sahneden ölçer). */
 @media (max-width: 1023px) and (max-height: 500px) {
+  /* Bar 8..52, nav 8..64 (yuva 70'te): solmalar 10-12 px, dolu kısım hapların hizasını örter; alt bant alt payda
+     (76) biter. */
   .fadeTop {
-    height: calc(64px + env(safe-area-inset-top, 0px));
+    --fade-tail: 12px;
   }
 
   .fadeBottom {
-    height: calc(84px + env(safe-area-inset-bottom, 0px));
+    --fade-solid: calc(66px + env(safe-area-inset-bottom, 0px));
+    --fade-tail: 10px;
   }
 
   .barLeft,
@@ -410,6 +499,45 @@
   }
 }
 
+/* ---------- Yazılım klavyesi açıkken (<1024) ----------
+   Viewport `interactive-widget=resizes-content` (app/layout.tsx): Android Chrome'da klavye pencereyi küçültür, sabit
+   katmanlar klavyenin üstünde biter. Klavye açıkken (html[data-keyboard-open], use-keyboard-open.ts) alt nav ve alt
+   solma bandı yer kaplamaz (gizlenir); sayfanın sabit alt katmanı (Asistan yazma alanı) klavyenin 10 px üstüne iner
+   (yuva 6 + yazma alanının 4 px'i); alt pay ve scroll-padding nav'ın kapladığı 86 px (22 + 64) kadar kısalır
+   (132 → 46, yuva doluyken 160 → 74). Bu kurallar kısa pencere kurallarının (≤500 px; klavyeli dikey telefon da bu
+   yüksekliğe iner) alt kısmını ezer; üst bar kısa pencerede yine 8 px'e sıkışır. Klavye sistem çubuğunu örttüğü için alt
+   güvenli alan payı alınmaz. iOS'ta bayrak kurulmaz (düzen eskisi gibi). */
+@media (max-width: 1023px) {
+  :global(html[data-keyboard-open]) .root,
+  :global(html[data-keyboard-open]) .root:has(.dock:not(:empty)) {
+    --lm-bottom-chrome: 46px;
+  }
+
+  /* Nav'ın SVG'si görünürlüğünü satır içi verir (GooeySvg); opaklık onu da gizler. Gizli nav odak ve dokunuş almaz. */
+  :global(html[data-keyboard-open]) .bottomNav,
+  :global(html[data-keyboard-open]) .fadeBottom {
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  :global(html[data-keyboard-open]) .dock {
+    bottom: 6px;
+  }
+
+  :global(html[data-keyboard-open]):has(.fadeBottom) {
+    scroll-padding-bottom: 46px;
+  }
+
+  :global(html[data-keyboard-open]):has(.fadeBottom):has(.dock:not(:empty)) {
+    scroll-padding-bottom: 74px;
+  }
+
+  /* Toast klavyede nav'ın yerine iner (alttan 12 px, globals.css); sayfa sonundaki pay da 86 px kısalır. */
+  :global(html[data-keyboard-open][data-toast-open]) .content::after {
+    height: max(0px, calc(var(--lm-toast-reserve, 0px) - 86px + 12px - var(--lm-bottom-chrome)));
+  }
+}
+
 /* ---------- Lumi adası (P2 üst bar hapı; P3 Bugün başlığı hapı) ---------- */
 .island {
   position: fixed;
@@ -428,8 +556,26 @@
   animation: lmFade 520ms 160ms ease backwards;
 }
 
+/* Açık ada öneri metni taşır: zemini opaktır (web başlığındaki açık adayla aynı malzeme), arkadaki sayfa yazısı
+   (ör. Bugün küresinin "%20"si) metne karışmaz. "Şeffaflığı azalt"ın !important kuralı yine kazanır. */
 .island[data-open="true"] {
   border-radius: 28px;
+}
+
+/* Seçici dokunmatikteki ".glass-control.lm-glass-chrome" dolgusundan bir adım özgül (CSS sırası belirsiz olsa da kazanır). */
+:global(.glass-control).island[data-open="true"] {
+  background: var(--glass-card), var(--bg2);
+}
+
+/* Vuruş alanı tam 44 px: kök overflow:hidden olduğu için 1 px'lik gerçek kenarlık düğmeyi iç kutuya (42 px) kırpıyordu.
+   Kenarlık çizgisi iç gölgeyle aynı yerde çizilir; görünüm değişmez. */
+.island[data-open],
+.islandHeader[data-open] {
+  border-width: 0;
+  box-shadow:
+    inset 0 0 0 1px var(--glass-border),
+    inset 0 1px 0 var(--glass-hi),
+    var(--glass-shadow);
 }
 
 @media (max-width: 1023px) and (max-height: 500px) {
@@ -465,6 +611,7 @@
   -webkit-backdrop-filter: blur(28px) saturate(170%);
   backdrop-filter: blur(28px) saturate(170%);
   box-shadow:
+    inset 0 0 0 1px var(--glass-border),
     inset 0 1px 0 var(--glass-hi),
     0 28px 60px -28px rgba(38, 24, 110, 0.45),
     var(--glass-shadow);

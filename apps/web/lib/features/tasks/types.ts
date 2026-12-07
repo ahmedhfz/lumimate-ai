@@ -58,6 +58,12 @@ export type TaskFormValues = Omit<
    * örneğin günüdür. Var olan örneğin düzenlenmesi (yalnız bu görev) bu alanı taşımaz.
    */
   recurrence?: TaskRecurrenceRule | null;
+  /**
+   * Görev bildiriminin zamanı (başlangıçtan kaç dakika önce; 0 = saatinde). Yalnız formda değiştirildiyse taşınır:
+   * tanımsız = dokunma, null = üst düzeyin seçimine (tekrarın ya da Ayarlar'daki genel ayarın) dön. Görev yazıldıktan
+   * sonra ayrı RPC ile kaydedilir (set_task_reminder_lead / set_recurrence_reminder_lead).
+   */
+  reminderLead?: number | null;
 };
 
 /** Kuralı düzenleme formunun kaynağı (public.task_recurrences satırı). */

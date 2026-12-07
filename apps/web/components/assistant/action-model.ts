@@ -14,14 +14,18 @@ import {
   type ToolDomain,
 } from "@/lib/ai/tools/action-view";
 import { buildClientLinkUrl, parseClientLink } from "@/lib/ai/tools/client-link";
-import { NUTRITION_CHANGED_EVENT, PROFILE_CHANGED_EVENT } from "@/lib/events";
+import { CALENDAR_CHANGED_EVENT, MEMORY_CHANGED_EVENT, NUTRITION_CHANGED_EVENT, PROFILE_CHANGED_EVENT } from "@/lib/events";
+import { CALENDAR_EVENTS_CACHE_PREFIX } from "@/lib/features/calendar/calendar-events-model";
 import { ONLINE_REQUIRED } from "@/lib/offline/messages";
 import type { ChatMessage } from "./types";
 
 /** Kart düğmelerinin uç noktaya gönderdiği işlem. */
 export type ActionOp = "approve" | "reject" | "undo";
 
-const DOMAINS: readonly ToolDomain[] = ["tasks", "nutrition", "calendar"];
+const DOMAINS: readonly ToolDomain[] = ["tasks", "nutrition", "calendar", "memory"];
+
+/** Bellek kartındaki "Yönet": Ayarlar › AI sekmesi ve bellek paneli. */
+export const MEMORY_MANAGE_HREF = "/dashboard/settings?tab=ai-memory&open=memory";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Ayrıştırma ve birleştirme
@@ -167,22 +171,30 @@ export function mergeDomains(...groups: readonly (readonly ToolDomain[])[]): Too
 
 /**
  * Değişen ekran → gönderilecek olay. Görevler mevcut profil olayıyla yenilenir (use-dashboard-data görev listesini
- * yeniden okur); beslenme ekranı kendi olayını dinler; takvimin uygulama içinde yenilenecek ekranı yok.
+ * yeniden okur); beslenme ekranı kendi olayını dinler; takvim etkinlikleri (Plan ve Bugün) takvim olayıyla Google'dan
+ * yeniden okunur.
  */
 export function eventsForDomains(domains: readonly ToolDomain[]): string[] {
   const events: string[] = [];
   if (domains.includes("tasks")) events.push(PROFILE_CHANGED_EVENT);
   if (domains.includes("nutrition")) events.push(NUTRITION_CHANGED_EVENT);
+  if (domains.includes("calendar")) events.push(CALENDAR_CHANGED_EVENT);
+  if (domains.includes("memory")) events.push(MEMORY_CHANGED_EVENT);
   return events;
 }
 
 /**
  * Değişen ekran → silinecek okuma önbelleği önekleri (lib/offline/read-cache.ts). Asistan ekranı açıkken beslenme
  * ekranları kapalıdır: önbellekte asistandan önceki gün kalır ve ekran açılınca ağ cevabından önce o gösterilirdi.
- * Görevlerin önbelleği silinmez: kabuktaki veri katmanı profil olayıyla listeyi yeniden okuyup önbelleği yazar.
+ * Takvim etkinliklerinin önbelleği de aynı nedenle silinir (açık olmayan Plan'ın başka bir ayı asistandan önceki hâli
+ * göstermesin). Görevlerin önbelleği silinmez: kabuktaki veri katmanı profil olayıyla listeyi yeniden okuyup önbelleği
+ * yazar.
  */
 export function cachePrefixesForDomains(domains: readonly ToolDomain[]): string[] {
-  return domains.includes("nutrition") ? ["nutrition:"] : [];
+  const prefixes: string[] = [];
+  if (domains.includes("nutrition")) prefixes.push("nutrition:");
+  if (domains.includes("calendar")) prefixes.push(CALENDAR_EVENTS_CACHE_PREFIX);
+  return prefixes;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -212,8 +224,10 @@ export type ActionBrand = "google-calendar" | "whatsapp";
  * Eylem dış bir hizmete gidiyorsa onun logosu: Google Takvim eylemleri ve WhatsApp taslağı. Uygulama içi eylemlerde
  * (görev, beslenme) null. Logo durumu söylemez; durum soldaki dairededir.
  */
-export function actionBrand(view: Pick<ActionView, "domain" | "clientLink">): ActionBrand | null {
+export function actionBrand(view: Pick<ActionView, "domain" | "clientLink"> & { tool?: string }): ActionBrand | null {
   if (view.clientLink?.kind === "whatsapp") return "whatsapp";
+  // Google Görevler araçları takvimin alanını paylaşır ama Google Takvim'i anmaz: logo yalnız o hizmeti anan yerde.
+  if (view.tool?.startsWith("google_tasks_")) return null;
   if (view.domain === "calendar") return "google-calendar";
   return null;
 }
@@ -259,7 +273,23 @@ export type ActionCardModel = {
   description: string;
   /** Yalnız `link` kartında: açılacak bağlantı ve metin. */
   link: ActionLinkModel | null;
+  /** Yalnız bellek kartında ("Bellek güncellendi"): değişen satırlar ve "Yönet" bağlantısı. */
+  memory: ActionMemoryModel | null;
 };
+
+export type ActionMemoryChange = { kind: "add" | "delete" | "replace"; section: string; before: string | null; after: string | null };
+
+export type ActionMemoryModel = { changes: ActionMemoryChange[]; manageHref: string };
+
+/** Kartın önce → sonra satırlarından bellek değişiklikleri: yalnız sonra = eklendi, yalnız önce = silindi. */
+export function memoryChanges(view: Pick<ActionView, "diff">): ActionMemoryChange[] {
+  return (view.diff ?? []).map((row) => ({
+    kind: row.before === null ? "add" : row.after === null ? "delete" : "replace",
+    section: row.label,
+    before: row.before,
+    after: row.after,
+  }));
+}
 
 const BUTTON_LABELS: Record<ActionOp, string> = { approve: "Onayla", reject: "Vazgeç", undo: "Geri al" };
 
@@ -339,6 +369,7 @@ export function actionCardModel(
         text: view.clientLink.text,
         hasRecipient: view.clientLink.phone !== null,
       },
+      memory: null,
     };
   }
 
@@ -387,6 +418,8 @@ export function actionCardModel(
     offline: offlineBlocked,
     description,
     link: null,
+    // Bellek kartı uygulanmışken değişen satırları ve "Yönet"i gösterir (geri alınınca sessiz tek satır).
+    memory: view.domain === "memory" && kind === "done" ? { changes: memoryChanges(view), manageHref: MEMORY_MANAGE_HREF } : null,
   };
 }
 

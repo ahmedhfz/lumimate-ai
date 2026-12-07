@@ -9,6 +9,8 @@ import { TaskDetailSheet } from "@/components/tasks/TaskDetailSheet";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
 import { ErrorNotice, useRetry } from "@/components/ui/glass";
+import { CalendarEventSheet } from "@/components/dashboard/calendar/CalendarEventSheet";
+import { TodayCalendar } from "@/components/dashboard/calendar/TodayCalendar";
 import { BirthdayCard } from "@/components/dashboard/today/BirthdayCard";
 import { CarryEntry } from "@/components/dashboard/today/CarryEntry";
 import { CarryoverSheet } from "@/components/dashboard/today/CarryoverSheet";
@@ -42,9 +44,18 @@ import {
   useToggleTaskWithToast,
   useUndoDeleteWithToast,
 } from "@/components/dashboard/today/today-hooks";
-import { datePillLabel, isOpenTask, isTaskMissed, missedTasks } from "@/components/dashboard/today/today-model";
+import { isOpenTask, isTaskMissed, missedTasks } from "@/components/dashboard/today/today-model";
+import { longDateLabel } from "@/components/tasks/task-visuals";
 import { useIntroSaved } from "@/components/onboarding/OnboardingContext";
 import { PROFILE_CHANGED_EVENT } from "@/lib/events";
+import {
+  accountEmailOf,
+  calendarNameOf,
+  type DayEvent,
+  type DisplayEvent,
+} from "@/lib/features/calendar/calendar-events-model";
+import { useCalendarEvents } from "@/lib/features/calendar/use-calendar-events";
+import { getTaskListRange } from "@/lib/features/date/range";
 import { getRemainingKcal } from "@/lib/features/nutrition/calculations";
 import { fallbackProfile } from "@/lib/features/profile/mappers";
 import { nextRankLabel } from "@/lib/features/profile/rank-label";
@@ -118,6 +129,13 @@ export default function TodayPage() {
   const [firstTaskSuggestion, setFirstTaskSuggestion] = useState<string | null>(null);
   const shownSuggestionRef = useRef<string | null>(null);
   const focusColumnRef = useRef<HTMLDivElement>(null);
+  // Google Takvim etkinlikleri: Plan'ın bu ayki aralığıyla aynı (tek okuma, iki ekran). Görev sayısına, yüzdeye ve seriye
+  // girmez; görevlerin yüklenmesini beklemez.
+  const calendarRange = useMemo(() => getTaskListRange(todayKey, todayKey), [todayKey]);
+  const calendar = useCalendarEvents(calendarRange);
+  const todayEvents = calendar.byDate.get(todayKey) ?? noEvents;
+  const [openEvent, setOpenEvent] = useState<DisplayEvent | null>(null);
+  const openCalendarEvent = useCallback((item: DayEvent) => setOpenEvent(item.event), []);
 
   // Bugünün görevleri: aktif aralık bugünü kapsamasa da (ör. Plan'dan gelince) bugünü içeren liste.
   const tasksReady = todayRangeStatus === "ready";
@@ -334,10 +352,11 @@ export default function TodayPage() {
     <main aria-labelledby={titleId} data-mood="today" className="lm-ambient flex flex-col gap-d-14 md:gap-d-20">
       <header className="lm-rise relative z-[6] flex flex-wrap items-end justify-between gap-x-[20px] gap-y-[16px]">
         <div className="w-full min-w-0 lg:w-auto">
-          {/* Tarih ve tempo düz metin (hap değil). Tempo görev sayılarından hesaplanır: yalnız açık görev varken
+          {/* Tarih ve tempo düz metin (hap değil). Tarih uygulamanın ortak biçimindedir ("23 Kasım Pazartesi"; Plan,
+              Gün Akışı ve etkinlik paneliyle aynı). Tempo görev sayılarından hesaplanır: yalnız açık görev varken
               anlamlı (görevsiz ya da bitmiş günde "Sakin" bir şey söylemez); liste okunmadan gösterilmez. */}
           <p className="lm-cap flex items-center justify-between gap-[8px] px-[4px] lg:justify-start lg:px-0">
-            <span>{datePillLabel(todayKey)}</span>
+            <span>{longDateLabel(todayKey, todayKey)}</span>
             {tasksReady && remainingCount > 0 ? (
               <span className="lg:before:mr-[8px] lg:before:content-['·']">{tempo} tempo</span>
             ) : null}
@@ -434,6 +453,14 @@ export default function TodayPage() {
           {tasksLoading || taskCount > 0 ? (
             <UpNext tasks={upcoming} nowMinutes={nowMinutes} loading={tasksLoading} onOpenTask={openTask} />
           ) : null}
+          {/* Bugünün takvim etkinlikleri (salt okunur); gösterilecek etkinlik yoksa hiç çizilmez. */}
+          <TodayCalendar
+            todayKey={todayKey}
+            events={todayEvents}
+            calendars={calendar.calendars}
+            nowMinutes={nowMinutes}
+            onOpenEvent={openCalendarEvent}
+          />
         </div>
 
         <div className="flex min-w-0 flex-col gap-d-14 md:col-start-2 md:row-start-2 md:gap-d-20">
@@ -494,10 +521,20 @@ export default function TodayPage() {
         onMove={(targets) => void closeDayMove(targets)}
         onKeep={closeDayKeep}
       />
+      <CalendarEventSheet
+        event={openEvent}
+        calendarName={openEvent ? calendarNameOf(calendar.calendars, openEvent) : null}
+        accountEmail={openEvent ? accountEmailOf(calendar.calendars, calendar.accounts, openEvent) : null}
+        multipleAccounts={calendar.multipleAccounts}
+        onClose={() => setOpenEvent(null)}
+        returnFocusFallbackRef={focusColumnRef}
+      />
       <TaskUndoToast task={deletedTask} onUndo={undoDelete} onDismiss={dismissDeletedTask} />
     </main>
   );
 }
+
+const noEvents: DayEvent[] = [];
 
 async function trackProductEvent(eventType: string, metadata: Record<string, string>) {
   await fetch("/api/product-events", {

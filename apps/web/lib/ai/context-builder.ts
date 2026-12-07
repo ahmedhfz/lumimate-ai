@@ -1,13 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TASK_TIME_ZONE, isTaskDateKey, type TaskDateKey } from "@lumimate/shared";
+import { pickBestDay } from "@/lib/features/analytics/best-day";
 import { addDaysToDateKey, getDateKey, getTodayDateKey } from "@/lib/features/date/today-key";
 import { buildPreferenceContext, mapPreferenceRow } from "@/lib/onboarding/preferences";
 import { isGoogleCalendarEnabled } from "@/lib/integrations/google-calendar/config";
-import { readGoogleCalendarStatus, type GoogleCalendarDb } from "@/lib/integrations/google-calendar/store";
+import {
+  canUseGoogleAccount,
+  listGoogleCalendarAccounts,
+  type GoogleCalendarDb,
+} from "@/lib/integrations/google-calendar/store";
 import type { ActionStatus } from "@/lib/ai/tools/action-view";
 import { parseToolCallRow, toActionView } from "@/lib/ai/tools/actions-store";
-import type { CalendarAvailability } from "@/lib/ai/tools/calendar";
-import { aliasFor, type RefTable } from "@/lib/ai/tools/refs";
+import { toModelAccounts, type GoogleAccountsSnapshot, type ModelGoogleAccount } from "@/lib/ai/tools/google-accounts";
+import { aliasFor, createRefTable, type RefTable } from "@/lib/ai/tools/refs";
 import { clockFromTimestamp } from "@/lib/ai/tools/task-format";
 
 export type RiskLevel = "low" | "medium" | "high";
@@ -35,10 +40,10 @@ export type BuildUserAIContextParams = {
   /** Takvim durum satırı; verilmezse özellik bayrağından (`isGoogleCalendarEnabled`) okunur. */
   calendarEnabled?: boolean;
   /**
-   * Turun takvim durumu (sohbet route'u araçların tur okumasını verir: `calendarAvailability(ctx)`). Verilirse durum
-   * burada ayrıca okunmaz ve `calendarEnabled` yok sayılır; turda bağlantı durumu bir kez okunur.
+   * Turun Google hesapları (sohbet route'u araçların tur okumasını verir: `googleAccountsSnapshot(ctx)`). Verilirse
+   * hesaplar burada ayrıca okunmaz ve `calendarEnabled` yok sayılır; turda hesap listesi bir kez okunur.
    */
-  calendarStatus?: () => Promise<CalendarAvailability>;
+  googleAccounts?: () => Promise<GoogleAccountsSnapshot>;
 };
 
 /** `today.tasks` satırı: takma kimlik, başlık, durum (todo | in_progress | done), saat ("10:00" ya da "10:00-11:00"). */
@@ -76,8 +81,13 @@ export type UserAIContext = {
     completedTasks: number;
     totalTasks: number;
     lowActivityDays: number;
+    /**
+     * En verimli gün: en çok görev tamamlanan gün, yalnız açık ara öndeyse (pickBestDay; İlerleme ve haftalık
+     * değerlendirmeyle aynı kural). Eşitlikte, tek aktif günde ya da bir görevlik farkta null: bağlam bir gün iddia etmez.
+     */
     bestDay: {
       date: string;
+      completedTasks: number;
       completionRate: number;
     } | null;
     worstDay: {
@@ -101,9 +111,15 @@ export type UserAIContext = {
     taskStreak: number | null;
   };
   preferences: ReturnType<typeof buildPreferenceContext>;
-  /** Takvim özelliği açık ama bağlı değilse ya da yeniden bağlanması gerekiyorsa kısa not; aksi halde alan yok. */
+  /**
+   * Google hesapları (takvim özelliği açıkken): bağlı değilse kısa not; bağlıysa hesaplar (takma ad, e-posta, varsayılan
+   * mı, yenilenmeli mi, Google Görevler izni) ve not. Özellik kapalıysa ya da okunamadıysa alan yok. E-postalar modele
+   * gider (kullanıcı kararı 2026-11-23: hesapları ayırt edebilsin); takvim/görev içeriği burada yoktur.
+   */
   calendar?: {
-    status: "not_connected" | "needs_reauth";
+    /** connected: en az bir hesap kullanılabilir; needs_reauth: hesapların hepsi yeniden bağlanmalı. */
+    status: "not_connected" | "needs_reauth" | "connected";
+    accounts?: ModelGoogleAccount[];
     note: string;
   };
   behavioralSignals: {
@@ -230,7 +246,7 @@ export async function buildUserAIContext(params: BuildUserAIContextParams): Prom
       getPreferenceContext(baseParams),
       getCalendarContext(
         baseParams,
-        params.calendarStatus ?? (() => readCalendarStatus(params.supabase, params.calendarEnabled ?? isGoogleCalendarEnabled())),
+        params.googleAccounts ?? (() => readGoogleAccounts(params.supabase, params.calendarEnabled ?? isGoogleCalendarEnabled())),
       ),
     ]);
     const contextBase = {
@@ -375,45 +391,58 @@ function buildClock(now: Date): UserAIContext["clock"] {
   };
 }
 
-/** Takvim durumu (route tur okumasını vermediyse): özellik kapalıysa veritabanına gidilmez. Hata fırlatmaz. */
-async function readCalendarStatus(supabase: SupabaseClient, enabled: boolean): Promise<CalendarAvailability> {
-  if (!enabled) return "disabled";
+/** Google hesapları (route tur okumasını vermediyse): özellik kapalıysa veritabanına gidilmez. Hata fırlatmaz. */
+async function readGoogleAccounts(supabase: SupabaseClient, enabled: boolean): Promise<GoogleAccountsSnapshot> {
+  if (!enabled) return { status: "disabled" };
   try {
-    return (await readGoogleCalendarStatus(supabase as GoogleCalendarDb)).status;
+    return { status: "ready", accounts: await listGoogleCalendarAccounts(supabase as GoogleCalendarDb) };
   } catch {
-    return "unreadable";
+    return { status: "unreadable" };
   }
 }
 
+const GOOGLE_NOTES = {
+  notConnected: "Google Takvim bağlı değil; takvime bakmak ya da yazmak için kullanıcı Ayarlar > AI bölümünden bağlamalı.",
+  allNeedReauth:
+    "Google Takvim bağlantısının yenilenmesi gerekiyor (Ayarlar > AI); o zamana kadar takvim ve Google Görevler işlemleri yapılamaz.",
+  defaultTarget:
+    "Hesap ya da takvim söylenmezse takvim yazmaları ve Google Görevler varsayılan hesapta (default) yapılır; kullanıcı başka hesabı söylerse account alanına onun id'sini ver.",
+  someNeedReauth: "needsReauth işaretli hesap Ayarlar > AI'dan yeniden bağlanana kadar kullanılamaz; diğer hesaplar çalışır.",
+  noTasksPermission:
+    "tasks: false olan hesapta Google Görevler izni yok; kullanıcı isterse Ayarlar > AI > Bağlantılar'da o hesabın \"Yeniden bağla\" düğmesiyle izin verebilir.",
+} as const;
+
 /**
- * Takvim için tek satırlık durum: yalnız özellik açıkken ve bağlantı yokken ya da yenilenmesi gerekirken. Bağlıysa
- * araçlar zaten görünür; not eklenmez. Okunamazsa bölüm eksik işaretlenir.
+ * Google hesapları bölümü: yalnız özellik açıkken. Hesap yoksa "bağlı değil" notu; hesaplar varsa takma adları (a1 =
+ * varsayılan; araçlar aynı turda aynı adı kullanır), e-postaları, yenilenmeli olanlar ve Görevler izni. Okunamazsa
+ * bölüm eksik işaretlenir.
  */
 async function getCalendarContext(
   params: ContextFetchParams,
-  readStatus: () => Promise<CalendarAvailability>,
+  readAccounts: () => Promise<GoogleAccountsSnapshot>,
 ): Promise<UserAIContext["calendar"] | null> {
-  let status: CalendarAvailability;
+  let snapshot: GoogleAccountsSnapshot;
   try {
-    status = await readStatus();
+    snapshot = await readAccounts();
   } catch {
-    status = "unreadable";
+    snapshot = { status: "unreadable" };
   }
 
-  if (status === "not_connected") {
-    return {
-      status,
-      note: "Google Takvim bağlı değil; takvime bakmak ya da yazmak için kullanıcı Ayarlar > AI bölümünden bağlamalı.",
-    };
+  if (snapshot.status === "disabled") return null;
+  if (snapshot.status === "unreadable") {
+    addUnavailableSection(params.unavailableSections, "calendar_status_unavailable");
+    return null;
   }
-  if (status === "needs_reauth") {
-    return {
-      status,
-      note: "Google Takvim bağlantısının yenilenmesi gerekiyor (Ayarlar > AI); o zamana kadar takvim işlemleri yapılamaz.",
-    };
-  }
-  if (status === "unreadable") addUnavailableSection(params.unavailableSections, "calendar_status_unavailable");
-  return null;
+  if (snapshot.accounts.length === 0) return { status: "not_connected", note: GOOGLE_NOTES.notConnected };
+
+  const accounts = toModelAccounts(params.refs ?? createRefTable(), snapshot.accounts);
+  const usable = snapshot.accounts.filter((account) => canUseGoogleAccount(account, "calendar"));
+  if (usable.length === 0) return { status: "needs_reauth", accounts, note: GOOGLE_NOTES.allNeedReauth };
+
+  const notes: string[] = [GOOGLE_NOTES.defaultTarget];
+  if (usable.length < snapshot.accounts.length) notes.push(GOOGLE_NOTES.someNeedReauth);
+  if (usable.some((account) => !account.capabilities.tasks)) notes.push(GOOGLE_NOTES.noTasksPermission);
+  return { status: "connected", accounts, note: notes.join(" ") };
 }
 
 /** ACTION_LEDGER satırı: aracın adı, kartın kısa başlığı ve eylemin GÜNCEL durumu. Gerçek kimlik ve ham args yok. */
@@ -877,13 +906,13 @@ function getAverageCompletionRate(days: DailyTaskStats[]) {
   return Math.round(days.reduce((total, day) => total + day.completionRate, 0) / days.length);
 }
 
+/** Ortak "en verimli gün" kuralı (lib/features/analytics/best-day.ts): açık ara önde gün yoksa null. */
 function findBestDay(taskDays: DailyTaskStats[]): UserAIContext["weeklyTrend"]["bestDay"] {
-  if (taskDays.length === 0) return null;
-  const bestDay = taskDays.reduce((best, current) =>
-    current.completionRate > best.completionRate ? current : best,
-  );
+  const bestDay = pickBestDay(taskDays, (day) => day.completedTasks);
+  if (!bestDay) return null;
   return {
     date: bestDay.date,
+    completedTasks: bestDay.completedTasks,
     completionRate: bestDay.completionRate,
   };
 }

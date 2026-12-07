@@ -8,6 +8,7 @@
       "env": [
         "AI_WEB_SEARCH_ENABLED",
         "ANTHROPIC_API_KEY",
+        "ANTHROPIC_MEMORY_MODEL",
         "ANTHROPIC_MODEL",
         "ANTHROPIC_NUTRITION_MODEL",
         "GOOGLE_CALENDAR_CLIENT_ID",

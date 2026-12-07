@@ -2,16 +2,20 @@
 
 import { useCallback, useRef, useState } from "react";
 import { SolarIcon } from "@/components/icons/solar";
-import { Button, ErrorNotice, useRetry, useToast } from "@/components/ui/glass";
+import { Button, ErrorNotice, useRetry } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 import type { WeatherLocationApi } from "./use-weather-location";
 import { weatherRowView, weatherServiceName } from "./weather-location-model";
 import { WeatherLocationSheet, WeatherSources } from "./WeatherLocationSheet";
+import { WeatherRemoveSheet } from "./WeatherRemoveSheet";
 import styles from "./settings.module.css";
 
 // Ayarlar → AI → Bağlantılar: hava durumu satırı (Google Takvim satırıyla aynı kalıp: ikon, ad + durum, eylem). Şehir
-// yoksa "Şehir seç", varsa şehir ve "Değiştir" + ikincil sakin "Kaldır" (toast'ta "Geri al"). Altında veri kaynağı ve
-// lisans bağlantısı (Open-Meteo, CC BY 4.0). Yüklenirken iskelet, okunamazsa kompakt hata notu ("Tekrar dene").
+// yoksa "Şehir seç", varsa şehir ve "Değiştir" + ikincil sakin "Kaldır". "Kaldır" önce onay panelini açar (takvimdeki
+// "Bağlantıyı kaldır" gibi); onaydan sonra toast'ta "Geri al". Altında veri kaynağı ve lisans bağlantısı (Open-Meteo,
+// CC BY 4.0). Yüklenirken iskelet, okunamazsa kompakt hata notu ("Tekrar dene").
+
+type OpenSheet = "location" | "remove" | null;
 
 function WeatherIcon() {
   return <SolarIcon name="sun-2" size={20} className={cn(styles.rowIcon, styles.connectionIcon)} />;
@@ -32,38 +36,13 @@ function WeatherRowSkeleton() {
 }
 
 export function WeatherLocationRow({ weather }: { weather: WeatherLocationApi }) {
-  const { status, location, reload, save, remove } = weather;
+  const { status, location, reload, save } = weather;
   const { retrying, retry } = useRetry(reload);
-  const { showToast } = useToast();
-  const [open, setOpen] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const [sheet, setSheet] = useState<OpenSheet>(null);
   const actionRef = useRef<HTMLButtonElement>(null);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => setSheet(null), []);
 
   const showError = status === "error" || (retrying && status === "loading");
-
-  const handleRemove = async () => {
-    if (removing || !location) return;
-    const previous = location;
-    setRemoving(true);
-    const result = await remove();
-    setRemoving(false);
-    // Satır yeniden çizilince "Kaldır" düğmesi kalkar: odak birincil düğmeye ("Şehir seç") geçer.
-    actionRef.current?.focus();
-    if (!result.ok) {
-      showToast({ text: result.error, kind: "error", onRetry: () => void handleRemove() });
-      return;
-    }
-    showToast({
-      text: "Hava durumu şehri kaldırıldı",
-      kind: "delete",
-      onUndo: () => {
-        void save(previous.id).then((restored) => {
-          if (!restored.ok) showToast({ text: restored.error, kind: "error" });
-        });
-      },
-    });
-  };
 
   const view = status === "ready" ? weatherRowView(location) : null;
 
@@ -76,7 +55,7 @@ export function WeatherLocationRow({ weather }: { weather: WeatherLocationApi })
           title="Hava durumu şehri yüklenemedi."
           onRetry={retry}
           retrying={retrying}
-          className={cn(styles.item, styles.connectionError)}
+          className={cn(styles.item, styles.connectionError, styles.inlineError)}
         />
       ) : view ? (
         <div className={cn(styles.item, styles.connection)}>
@@ -97,7 +76,7 @@ export function WeatherLocationRow({ weather }: { weather: WeatherLocationApi })
               variant="tint"
               aria-haspopup="dialog"
               aria-label={view.actionName}
-              onClick={() => setOpen(true)}
+              onClick={() => setSheet("location")}
             >
               {view.actionLabel}
             </Button>
@@ -105,9 +84,9 @@ export function WeatherLocationRow({ weather }: { weather: WeatherLocationApi })
               <Button
                 variant="ghost"
                 className="px-[10px] text-[var(--ink2)]"
+                aria-haspopup="dialog"
                 aria-label="Hava durumu şehrini kaldır"
-                loading={removing}
-                onClick={() => void handleRemove()}
+                onClick={() => setSheet("remove")}
               >
                 Kaldır
               </Button>
@@ -119,12 +98,14 @@ export function WeatherLocationRow({ weather }: { weather: WeatherLocationApi })
       )}
 
       <WeatherLocationSheet
-        open={open}
+        open={sheet === "location"}
         onClose={close}
         current={location}
         save={save}
         returnFocusFallbackRef={actionRef}
       />
+      {/* Kaldırınca satırdaki "Kaldır" kalkar: odak birincil düğmeye ("Şehir seç") döner. */}
+      <WeatherRemoveSheet open={sheet === "remove"} onClose={close} weather={weather} returnFocusFallbackRef={actionRef} />
     </>
   );
 }

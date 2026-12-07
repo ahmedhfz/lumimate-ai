@@ -14,6 +14,8 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { CALENDAR_TOOLS } from "./calendar.ts";
 import { STRICT_STRING_FORMATS, STRICT_TOOL_LIMITS, TOOL_NAME_PATTERN } from "./constants.ts";
+import { GOOGLE_TASKS_TOOLS } from "./google-tasks.ts";
+import { MEMORY_TOOLS } from "./memory.ts";
 import { NUTRITION_TOOLS } from "./nutrition-tools.ts";
 import { TASK_TOOLS } from "./task-tools.ts";
 import type { AnyToolDefinition, JsonSchema, ToolContext } from "./types.ts";
@@ -22,7 +24,7 @@ import { WHATSAPP_TOOLS } from "./whatsapp.ts";
 
 // =====================================================================================================================
 // TOPLAMA NOKTASI: araç dosyalarının dizileri buraya, sabit sırayla eklenir (görev, beslenme, takvim, WhatsApp taslağı,
-// hava durumu).
+// hava durumu, bellek, Google Görevler).
 // =====================================================================================================================
 const REGISTERED_TOOLS: readonly AnyToolDefinition[] = [
   ...TASK_TOOLS,
@@ -30,6 +32,8 @@ const REGISTERED_TOOLS: readonly AnyToolDefinition[] = [
   ...CALENDAR_TOOLS,
   ...WHATSAPP_TOOLS,
   ...WEATHER_TOOLS,
+  ...MEMORY_TOOLS,
+  ...GOOGLE_TASKS_TOOLS,
 ];
 
 export type ToolRegistry = {
@@ -38,8 +42,8 @@ export type ToolRegistry = {
   get(name: string): AnyToolDefinition | undefined;
 };
 
-const DOMAINS = new Set(["tasks", "nutrition", "calendar", "messaging", "weather"]);
-const EFFECTS = new Set(["internal", "external", "client_link"]);
+const DOMAINS = new Set(["tasks", "nutrition", "calendar", "messaging", "weather", "memory"]);
+const EFFECTS = new Set(["internal", "external", "client_link", "memory"]);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Şema yürüyüşü
@@ -187,6 +191,7 @@ export function checkToolDefinitions(tools: readonly AnyToolDefinition[]): strin
       if (typeof tool.run !== "function") problems.push(`${name}: okuma aracında run fonksiyonu yok.`);
       if (tool.effect === "external") problems.push(`${name}: okuma aracı dışarıya yan etki (effect: external) taşıyamaz.`);
       if (tool.effect === "client_link") problems.push(`${name}: bağlantı aracı (effect: client_link) yazma türünde olmalı.`);
+      if (tool.effect === "memory") problems.push(`${name}: bellek aracı (effect: memory) yazma türünde olmalı.`);
     } else if (tool.kind === "write") {
       if (tool.risk !== "direct" && tool.risk !== "approval") problems.push(`${name}: risk "direct" ya da "approval" olmalı.`);
       if (tool.effect === "external" && tool.risk !== "approval") {
@@ -196,8 +201,15 @@ export function checkToolDefinitions(tools: readonly AnyToolDefinition[]): strin
       if (tool.effect === "client_link" && (tool.risk !== "direct" || tool.undoable !== false)) {
         problems.push(`${name}: bağlantı aracı (effect: client_link) risk: "direct" ve undoable: false olmalı.`);
       }
+      // Bellek onaysız yazılır; kullanıcının tek emniyeti kart üzerindeki "Geri al"dır.
+      if (tool.effect === "memory" && (tool.risk !== "direct" || typeof tool.undo !== "function")) {
+        problems.push(`${name}: bellek aracı (effect: memory) risk: "direct" olmalı ve geri alınabilmeli (undo).`);
+      }
       for (const method of ["prepare", "parseArgs", "execute"] as const) {
         if (typeof tool[method] !== "function") problems.push(`${name}: yazma aracında ${method} fonksiyonu yok.`);
+      }
+      if (tool.targetUnavailableError !== undefined && typeof tool.targetUnavailableError !== "function") {
+        problems.push(`${name}: targetUnavailableError verildiyse fonksiyon olmalı.`);
       }
       const hasUndo = typeof tool.undo === "function";
       if (hasUndo === (tool.undoable === false)) {

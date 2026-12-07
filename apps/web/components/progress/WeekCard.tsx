@@ -10,8 +10,8 @@ import { daySummary, type WeekSummary } from "./progress-model";
 import { useEntryReady } from "./use-entry-ready";
 import styles from "./progress.module.css";
 
-// "Son 7 gün" kartı: tamamlanan görev, tamamlama oranı, en verimli gün (ince çizgiyle ayrılmış üç sütun) ve günlük
-// çubuklar. Çubuklar cam tüptür (Beslenme'deki haftalık grafikle aynı dil): içindeki sıvı o gün tamamlanan görevler;
+// "Son 7 gün" kartı: tamamlanan görev, tamamlama oranı, en verimli gün (ince çizgiyle ayrılmış üç sütun; en verimli gün
+// yalnız açık ara önde bir gün varken, yoksa iki sütun kartı eşit böler, sağda boş sütun kalmaz) ve günlük çubuklar. Çubuklar cam tüptür (Beslenme'deki haftalık grafikle aynı dil): içindeki sıvı o gün tamamlanan görevler;
 // bugünün ve açık günün sıvısı dolu mor, diğerleri soluk mor. Hiç görev tamamlanmadıysa sayılar yerine tek satır durum
 // ve görev ekleme eylemi yazılır (oran ve en verimli gün o zaman tanımsızdır; "–" yer tutucusu gösterilmez) ve tüpler
 // kısa, boş durur. Gün sayısı yalnız görev tamamlanan günde, tüpün üstünde yazılır.
@@ -74,8 +74,8 @@ export function WeekCard({
         Son 7 gün
       </h2>
 
-      {week.completed > 0 && week.completionRate !== null && week.best ? (
-        <ul className={styles.stats}>
+      {week.completed > 0 && week.completionRate !== null ? (
+        <ul className={styles.stats} data-columns={week.best ? 3 : 2}>
           <li className={styles.stat}>
             <p className={styles.statValue}>{week.completed}</p>
             <p className={styles.statLabel}>görev</p>
@@ -84,14 +84,17 @@ export function WeekCard({
             <p className={styles.statValue}>%{week.completionRate}</p>
             <p className={styles.statLabel}>tamamlanma</p>
           </li>
-          <li className={styles.stat}>
-            <p aria-hidden="true" className={styles.statValue}>
-              {week.best.short}
-            </p>
-            <p className={styles.statLabel}>
-              en verimli<span className="sr-only">: {week.best.long}</span>
-            </p>
-          </li>
+          {/* Yalnız açık ara önde bir gün varken (eşitlikte ya da az veriyle yok); yokken iki sütun eşit yayılır. */}
+          {week.best ? (
+            <li className={styles.stat}>
+              <p aria-hidden="true" className={styles.statValue}>
+                {week.best.short}
+              </p>
+              <p className={styles.statLabel}>
+                en verimli<span className="sr-only">: {week.best.long}</span>
+              </p>
+            </li>
+          ) : null}
         </ul>
       ) : (
         <div className={styles.weekEmptyRow}>
@@ -155,11 +158,18 @@ export function WeekCard({
               <div className={styles.daySummaryBody}>
                 <p className={styles.daySummaryTitle}>{summary.title}</p>
                 <p className={styles.daySummaryText}>
-                  {summary.detail.map((part, index) => (
-                    <span key={part} className={styles.daySummaryPart}>
-                      {index > 0 ? `· ${part}` : part}
-                    </span>
-                  ))}
+                  {/* Her parçanın başında ayraç; satır başındaki kırpılır (alt satıra inen parça "·" ile başlamaz). İlk
+                      parçanınki hiç görünmez, ekran okuyucudan da gizli. */}
+                  <span className={styles.daySummaryParts}>
+                    {summary.detail.map((part, index) => (
+                      <span key={part} className={styles.daySummaryPart}>
+                        <span aria-hidden={index === 0 || undefined} className={styles.daySummarySep}>
+                          ·
+                        </span>
+                        {part}
+                      </span>
+                    ))}
+                  </span>
                 </p>
               </div>
               <Link href={summary.planHref} className={styles.daySummaryLink}>

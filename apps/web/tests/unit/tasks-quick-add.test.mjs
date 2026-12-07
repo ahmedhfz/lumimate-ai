@@ -432,6 +432,18 @@ test("varsayılan saat: bugün için sonraki yarım saat, 1 saat süreli; diğer
   assert.deepEqual(defaultTaskTimes(MON, MON, at(17, 10)), { startTime: "17:30", endTime: "18:30" });
   assert.deepEqual(defaultTaskTimes(MON, MON, at(17, 30)), { startTime: "18:00", endTime: "19:00" });
   assert.deepEqual(defaultTaskTimes(MON, MON, at(8, 59)), { startTime: "09:00", endTime: "10:00" });
-  assert.deepEqual(defaultTaskTimes(MON, MON, at(23, 50)), { startTime: "23:30", endTime: "23:45" });
+  assert.deepEqual(defaultTaskTimes(MON, MON, at(0, 0)), { startTime: "00:30", endTime: "01:30" });
   assert.deepEqual(defaultTaskTimes("2026-11-03", MON, at(17, 10)), { startTime: "09:00", endTime: "10:00" });
+});
+
+test("varsayılan saat gece: bitiş gün sonunda (23:59) kesilir, 23:30'dan sonra 23:30–23:59 (şimdi süren görev)", () => {
+  const at = (hh, mm) => hh * 60 + mm;
+  assert.deepEqual(defaultTaskTimes(MON, MON, at(22, 20)), { startTime: "22:30", endTime: "23:30" });
+  // Eskiden 23:45'te kesiliyordu; artık bir saat gün sonuna kadar.
+  assert.deepEqual(defaultTaskTimes(MON, MON, at(22, 40)), { startTime: "23:00", endTime: "23:59" });
+  assert.deepEqual(defaultTaskTimes(MON, MON, at(23, 29)), { startTime: "23:30", endTime: "23:59" });
+  // Eskiden 23:30–23:45: 23:45'ten sonra eklenen görev daha kaydedilirken kaçırılmış sayılıyordu.
+  for (const minute of [at(23, 30), at(23, 40), at(23, 45), at(23, 46), at(23, 59)]) {
+    assert.deepEqual(defaultTaskTimes(MON, MON, minute), { startTime: "23:30", endTime: "23:59" }, String(minute));
+  }
 });

@@ -161,7 +161,7 @@ function parseDiff(value: unknown): ActionDiffRow[] | undefined {
   return rows.length > 0 ? rows : undefined;
 }
 
-const DOMAINS: readonly ToolDomain[] = ["tasks", "nutrition", "calendar", "messaging"];
+const DOMAINS: readonly ToolDomain[] = ["tasks", "nutrition", "calendar", "messaging", "memory"];
 
 export function parseStoredPreview(value: unknown): StoredPreview | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { CalendarReauthNote } from "@/components/dashboard/calendar/CalendarEventRow";
+import { CalendarEventSheet } from "@/components/dashboard/calendar/CalendarEventSheet";
 import { PlanAgenda } from "@/components/dashboard/plan/PlanAgenda";
 import { PlanMonthGrid } from "@/components/dashboard/plan/PlanMonthGrid";
 import { PlanPeriodNav } from "@/components/dashboard/plan/PlanPeriodNav";
@@ -29,6 +31,13 @@ import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskUndoToast } from "@/components/tasks/TaskUndoToast";
 import { useToggleTaskWithToast, useUndoDeleteWithToast } from "@/components/dashboard/today/today-hooks";
 import { ErrorNotice, SegmentedControl, useRetry } from "@/components/ui/glass";
+import {
+  accountEmailOf,
+  calendarNameOf,
+  type DayEvent,
+  type DisplayEvent,
+} from "@/lib/features/calendar/calendar-events-model";
+import { useCalendarEvents } from "@/lib/features/calendar/use-calendar-events";
 import { getTaskListRange } from "@/lib/features/date/range";
 import { selectTaskById, sortTasksByTime } from "@/lib/features/tasks/selectors";
 import { getTodayDateKey, type AppTask, type TaskFormValues } from "@/lib/task-data";
@@ -82,6 +91,11 @@ export default function PlanPage() {
   // istek atılmaz.
   const range = useMemo(() => getTaskListRange(selectedDate, todayKey), [selectedDate, todayKey]);
   useDashboardTaskRange(range);
+  // Google Takvim etkinlikleri aynı aralık için (salt okunur, görevlerden bağımsız yüklenir; sayılara girmez).
+  const calendar = useCalendarEvents(range);
+  const [openEvent, setOpenEvent] = useState<DisplayEvent | null>(null);
+  // Yenilenmesi gereken hesaplar ajandanın altındaki notta adıyla söylenir; diğer hesapların etkinlikleri görünür.
+  const reauthEmails = useMemo(() => calendar.reauthAccounts.map((account) => account.email), [calendar.reauthAccounts]);
 
   const tasksByDate = useMemo(() => {
     const map = new Map<string, AppTask[]>();
@@ -208,6 +222,8 @@ export default function PlanPage() {
     setDetailTaskId(task.id);
   };
 
+  const openCalendarEvent = useCallback((item: DayEvent) => setOpenEvent(item.event), []);
+
   const goToToday = () => {
     focusTodayPending.current = true;
     setSelectedDate(todayKey);
@@ -286,6 +302,7 @@ export default function PlanPage() {
                 selectedKey={selectedDate}
                 todayKey={todayKey}
                 label={`${weekLabel} haftası`}
+                eventsByDate={calendar.byDate}
                 onSelect={selectDay}
                 onSwipe={shiftPeriod}
                 className="lm-rise"
@@ -297,8 +314,10 @@ export default function PlanPage() {
                 todayKey={todayKey}
                 title={weekLabel}
                 nav={periodNav("tint")}
+                eventsByDate={calendar.byDate}
                 onSelect={selectDay}
                 onOpenTask={openBoardTask}
+                onOpenEvent={openCalendarEvent}
                 className="lm-rise"
                 style={{ animationDelay: "60ms" }}
               />
@@ -310,6 +329,7 @@ export default function PlanPage() {
               todayKey={todayKey}
               title={monthYear}
               nav={periodNav("tint")}
+              eventsByDate={calendar.byDate}
               onSelect={selectDay}
               style={{ animationDelay: "60ms" }}
             />
@@ -322,9 +342,17 @@ export default function PlanPage() {
             dateKey={selectedDate}
             todayKey={todayKey}
             tasks={selectedDay.tasks}
+            events={calendar.byDate.get(selectedDate)}
+            calendars={calendar.calendars}
+            calendarNotice={
+              calendar.reauthAccounts.length > 0 || calendar.connection === "needs_reauth" ? (
+                <CalendarReauthNote emails={reauthEmails} />
+              ) : null
+            }
             unavailable={loadFailed}
             onOpenTask={(task) => setDetailTaskId(task.id)}
             onToggleTask={(task) => void toggleWithToast(task)}
+            onOpenEvent={openCalendarEvent}
             onAddTask={() => openCreate(selectedDate)}
             style={{ animationDelay: "120ms" }}
           />
@@ -355,6 +383,14 @@ export default function PlanPage() {
         defaultDate={createState.date}
         onClose={() => setCreateState((current) => ({ ...current, open: false }))}
         onSubmit={handleCreate}
+      />
+      <CalendarEventSheet
+        event={openEvent}
+        calendarName={openEvent ? calendarNameOf(calendar.calendars, openEvent) : null}
+        accountEmail={openEvent ? accountEmailOf(calendar.calendars, calendar.accounts, openEvent) : null}
+        multipleAccounts={calendar.multipleAccounts}
+        onClose={() => setOpenEvent(null)}
+        returnFocusFallbackRef={agendaRef}
       />
       <TaskUndoToast task={deletedTask} onUndo={undoDelete} onDismiss={dismissDeletedTask} />
     </main>

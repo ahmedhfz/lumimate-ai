@@ -6,15 +6,15 @@ import { RecurrenceMark } from "@/components/tasks/RecurrenceMark";
 import { recurrenceA11yLabel } from "@/lib/features/tasks/recurrence";
 import type { AppTask } from "@/lib/features/tasks/types";
 import {
-  flowProgressIndexes,
-  flowStates,
+  flowCardLabel,
+  flowLiquidRuns,
   isTaskInProgress,
   timeRangeLabel,
   type FlowState,
 } from "@/components/dashboard/today/today-model";
 import styles from "@/components/dashboard/today/today.module.css";
 import { cn } from "@/lib/utils";
-import { FlowNodeButton, FlowTube, flowCardLabel, flowLabelClass, flowLabelColor } from "./flow-visuals";
+import { FlowNodeButton, FlowTube, flowLabelClass, flowLabelTone, flowTubeRuns } from "./flow-visuals";
 
 // Masaüstü yatay dalga (prototip geometrisi, 1036×560): 5 düğüm yuvası, etiketler sırayla üstte ve altta. Yol, içinden
 // sıvı akan cam bir tüptür (FlowTube); düğümler cam küreler. Etiketler kart değil: zeminde ortalı yazı, düğüme ince bir
@@ -29,9 +29,10 @@ const FPROG = [0.17, 0.36, 0.55, 0.74, 0.9];
 const LIFT = 24;
 const STAGE_H = 488;
 
-// Bağlantı çizgisi: ince ve sakin; yalnız odak ve hedef kendi renginde.
+// Bağlantı çizgisi: ince ve sakin; yalnız odak ve hedef kendi renginde (kaçırılanın durumu etiket ve düğümde).
 const connector: Record<FlowState, { color: string; opacity: number }> = {
   done: { color: "var(--ink)", opacity: 0.16 },
+  missed: { color: "var(--ink)", opacity: 0.16 },
   current: { color: "var(--help)", opacity: 0.7 },
   upcoming: { color: "var(--ink)", opacity: 0.16 },
   target: { color: "var(--warn)", opacity: 0.7 },
@@ -74,24 +75,25 @@ export function waveWindow(tasks: AppTask[], focusId: string | null): WaveWindow
 type FlowWaveProps = {
   /** waveWindow(günün görevleri, odak). */
   wave: WaveWindow;
+  /** Haritadaki görevlerin durumları (flowStates(wave.tasks, …); sayfa seçili günün saatiyle hesaplar). */
+  states: FlowState[];
   /** Odak görevi (pickFocusTask); mavi vurgu. */
   focusId: string | null;
   ready: boolean;
-  /** Europe/Istanbul dakikası (useIstanbulNowMinutes); vurgulu görevin "Şu an" / "Sıradaki" etiketi buna göre. */
+  /** Europe/Istanbul dakikası (useIstanbulNowMinutes); vurgulu görevin "Şimdi" / "Sıradaki" etiketi buna göre. */
   nowMinutes: number | null;
   onOpenTask: (task: AppTask) => void;
   onToggleTask: (task: AppTask) => void;
 };
 
-export function FlowWave({ wave, focusId, ready, nowMinutes, onOpenTask, onToggleTask }: FlowWaveProps) {
+export function FlowWave({ wave, states, focusId, ready, nowMinutes, onOpenTask, onToggleTask }: FlowWaveProps) {
   const id = useId().replace(/:/g, "");
   const visible = wave.tasks;
   const count = visible.length;
-  const states = flowStates(visible, focusId);
-  const { lastDone, focus } = flowProgressIndexes(visible, focusId);
+  const focus = focusId === null ? -1 : visible.findIndex((task) => task.id === focusId);
+  // Yol ilk düğümden önce başlar (giriş): giriş, ilk düğüm ve haritanın öncesindeki görevler tamamlandıysa mor.
   const progress = (index: number) => (index < 0 ? 0 : FPROG[index]);
-  const doneFraction = ready ? progress(lastDone) : 0;
-  const currentFraction = ready ? progress(Math.max(lastDone, focus)) : 0;
+  const runs = flowTubeRuns(flowLiquidRuns(states, focus, { leadIn: true, earlierDone: wave.beforeAllDone }), progress);
   const cx = (index: number) => `${((FX[index] / 1036) * 100).toFixed(3)}%`;
 
   return (
@@ -108,15 +110,7 @@ export function FlowWave({ wave, focusId, ready, nowMinutes, onOpenTask, onToggl
           className={cn("absolute left-0 overflow-visible", styles.flowWaveSvg)}
           style={{ top: -LIFT }}
         >
-          <FlowTube
-            d={PATH}
-            id={id}
-            doneFraction={doneFraction}
-            currentFraction={currentFraction}
-            axis="x"
-            width={1036}
-            height={560}
-          />
+          <FlowTube d={PATH} id={id} runs={runs} ready={ready} axis="x" width={1036} height={560} />
         </svg>
 
         {/* Pencere öncesi görevler: yolun başında (altında) özet. */}
@@ -170,7 +164,7 @@ export function FlowWave({ wave, focusId, ready, nowMinutes, onOpenTask, onToggl
                   <RecurrenceMark task={task} size={13} className="ml-[4px] inline-block align-[-2px]" />
                 </span>
                 <span className="mt-[4px] flex min-w-0 flex-col text-lm-caption">
-                  <span className="truncate font-medium" style={{ color: flowLabelColor[state] }}>
+                  <span className={cn("truncate font-medium", flowLabelTone[state])}>
                     {flowCardLabel(task, state, isGoal, live)}
                   </span>
                   <span

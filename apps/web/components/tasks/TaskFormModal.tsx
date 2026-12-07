@@ -53,7 +53,7 @@ type FormSnapshot = { editing: AppTask | null; defaultDate?: string; initialTitl
 
 function TaskFormModalPanel({ open, mode, task, defaultDate, initialTitle, onClose, onSubmit }: TaskFormModalProps) {
   const { showToast } = useToast();
-  const focusRef = useRef<HTMLInputElement | null>(null);
+  const focusRef = useRef<HTMLElement | null>(null);
   const session = useOpenSession(open);
   const todayKey = getTodayDateKey();
   const live: FormSnapshot = { editing: mode === "edit" && task ? task : null, defaultDate, initialTitle };
@@ -92,6 +92,7 @@ function TaskFormModalPanel({ open, mode, task, defaultDate, initialTitle, onClo
           initialValues={initialValues}
           todayKey={todayKey}
           notice={editing?.recurrence ? SINGLE_OCCURRENCE_NOTICE : undefined}
+          reminder={editing ? { kind: "task", taskId: editing.id } : { kind: "new" }}
           onSubmit={handleSubmit}
           onCancel={onClose}
           titleInputRef={(element) => {

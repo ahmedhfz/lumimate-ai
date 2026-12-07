@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { SolarIcon } from "@/components/icons/solar";
 import { OnlineRequiredNote } from "@/components/offline/PendingMark";
 import { useOpenSession } from "@/components/tasks/task-hooks";
@@ -189,13 +189,33 @@ function KeyItem({
   );
 }
 
+/** Adresi "/" sonrasından kırılabilir yapar (<wbr>); sığmayan adres kelime ortasından bölünmez. Metin değişmez. */
+function withPathBreaks(text: string): ReactNode[] {
+  // "https://" bölünmez: yalnız tek "/" (yol ayracı) sonrası kırılma noktasıdır.
+  const parts: string[] = [];
+  let start = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] === "/" && text[index - 1] !== "/" && text[index + 1] !== "/" && index + 1 < text.length) {
+      parts.push(text.slice(start, index + 1));
+      start = index + 1;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts.map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 ? <wbr /> : null}
+      {part}
+    </Fragment>
+  ));
+}
+
 function ExampleRow({ label, text, copyLabel }: { label: string; text: string; copyLabel: string }) {
   const codeRef = useRef<HTMLElement>(null);
   return (
     <div className={styles.apiExampleRow}>
       <span className={styles.apiExampleLabel}>{label}</span>
       <code ref={codeRef} className={styles.apiInlineCode}>
-        {text}
+        {withPathBreaks(text)}
       </code>
       <CopyButton text={text} label={copyLabel} targetRef={codeRef} />
     </div>

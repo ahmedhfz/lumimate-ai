@@ -5,6 +5,7 @@ import { ShellLayout } from "@/components/layout/ShellLayout";
 import { OnboardingDraftSubmitter } from "@/components/onboarding/OnboardingDraftSubmitter";
 import { OnboardingRoot } from "@/components/onboarding/OnboardingRoot";
 import { AppBackground } from "@/components/ui/glass";
+import { CalendarEventsProvider } from "@/lib/features/calendar/use-calendar-events";
 import { OfflineProvider } from "@/lib/offline/use-offline";
 import { cn } from "@/lib/utils";
 import styles from "./shell.module.css";
@@ -20,11 +21,14 @@ export function DashboardShell({ userId, children }: { userId: string; children:
       <AppBackground />
       <OfflineProvider key={userId} userId={userId}>
         <DashboardDataProvider>
-          <OnboardingDraftSubmitter />
-          {/* OnboardingApiProvider (useOnboarding) + tanışma/tanıtım durumu; katman ShellLayout içindeki IntroHost'ta. */}
-          <OnboardingRoot>
-            <ShellLayout>{children}</ShellLayout>
-          </OnboardingRoot>
+          {/* Google Takvim etkinlikleri (Plan, Bugün): görev verisinden bağımsız, salt okunur katman. */}
+          <CalendarEventsProvider>
+            <OnboardingDraftSubmitter />
+            {/* OnboardingApiProvider (useOnboarding) + tanışma/tanıtım durumu; katman ShellLayout içindeki IntroHost'ta. */}
+            <OnboardingRoot>
+              <ShellLayout>{children}</ShellLayout>
+            </OnboardingRoot>
+          </CalendarEventsProvider>
         </DashboardDataProvider>
       </OfflineProvider>
     </div>

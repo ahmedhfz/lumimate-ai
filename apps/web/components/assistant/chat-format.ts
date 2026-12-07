@@ -94,6 +94,131 @@ export function formatThreadTime(value: string) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Lumi cevabının sade biçimi. Model düz metin yazar ama zaman zaman Markdown işaretleri kullanır; tam bir Markdown
+// işleyicisi yerine sohbet balonunda okunur birkaç kalıp: madde ve numaralı satır (asılı girintiyle), başlık (kalın),
+// tablo (satırlar "·" ile; ayraç satırı düşer), kod çiti (işaretsiz blok), satır içi `kod` ve **kalın**. Bağlantı
+// üretilmez (adres düz metin kalır). Kopyala ham metni kopyalar.
+
+export type MessageBlock =
+  | { kind: "text"; text: string }
+  | { kind: "gap" }
+  | { kind: "heading"; text: string }
+  | { kind: "item"; marker: string; ordered: boolean; text: string }
+  | { kind: "row"; cells: string[]; header: boolean }
+  | { kind: "code"; lines: string[] };
+
+export type InlineSegment = { kind: "text" | "bold" | "code"; text: string };
+
+const FENCE_LINE = /^\s*```/;
+const BULLET_LINE = /^\s*[-*•]\s+(.*)$/;
+const ORDERED_LINE = /^\s*(\d{1,3})[.)]\s+(.*)$/;
+const HEADING_LINE = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/;
+const RULE_LINE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
+const TABLE_ROW_LINE = /^\s*\|(.*)\|\s*$/;
+const TABLE_DIVIDER_LINE = /^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*(?::?-{2,}:?\s*)?\|?\s*$/;
+
+/** Cevabı satır bloklarına ayırır. Kapanmamış kod çiti (akış sürerken) o ana kadarki satırlarla blok olur. */
+export function parseMessageBlocks(content: string): MessageBlock[] {
+  const blocks: MessageBlock[] = [];
+  let code: string[] | null = null;
+
+  for (const line of content.split("\n")) {
+    if (FENCE_LINE.test(line)) {
+      if (code) {
+        blocks.push({ kind: "code", lines: code });
+        code = null;
+      } else {
+        code = [];
+      }
+      continue;
+    }
+    if (code) {
+      code.push(line);
+      continue;
+    }
+    if (!line.trim() || RULE_LINE.test(line)) {
+      blocks.push({ kind: "gap" });
+      continue;
+    }
+    if (line.includes("|") && TABLE_DIVIDER_LINE.test(line)) {
+      const previous = blocks.at(-1);
+      if (previous?.kind === "row") previous.header = true;
+      continue;
+    }
+    const row = TABLE_ROW_LINE.exec(line);
+    if (row) {
+      blocks.push({ kind: "row", cells: row[1].split("|").map((cell) => cell.trim()), header: false });
+      continue;
+    }
+    const heading = HEADING_LINE.exec(line);
+    if (heading) {
+      blocks.push({ kind: "heading", text: heading[1] });
+      continue;
+    }
+    const ordered = ORDERED_LINE.exec(line);
+    if (ordered) {
+      blocks.push({ kind: "item", marker: `${ordered[1]}.`, ordered: true, text: ordered[2] });
+      continue;
+    }
+    const bullet = BULLET_LINE.exec(line);
+    if (bullet) {
+      blocks.push({ kind: "item", marker: "•", ordered: false, text: bullet[1] });
+      continue;
+    }
+    blocks.push({ kind: "text", text: line });
+  }
+  if (code) blocks.push({ kind: "code", lines: code });
+
+  // Baştaki/sondaki boş satırlar düşer, art arda boş satırlar tek boşluğa iner.
+  const result: MessageBlock[] = [];
+  for (const block of blocks) {
+    if (block.kind === "gap" && (!result.length || result.at(-1)?.kind === "gap")) continue;
+    result.push(block);
+  }
+  if (result.at(-1)?.kind === "gap") result.pop();
+  return result;
+}
+
+/**
+ * Satır içi biçim: **kalın** ve `kod`. Kapanmamış ** satır sonuna kadar kalındır (akarken yanıp sönmesin); kapanmamış
+ * ` düz metin kalır.
+ */
+export function parseInline(text: string): InlineSegment[] {
+  const segments: InlineSegment[] = [];
+  let cursor = 0;
+
+  while (cursor < text.length) {
+    const bold = text.indexOf("**", cursor);
+    const tick = text.indexOf("`", cursor);
+    const starts = [bold, tick].filter((index) => index !== -1);
+    if (!starts.length) {
+      segments.push({ kind: "text", text: text.slice(cursor) });
+      break;
+    }
+    const start = Math.min(...starts);
+    if (start > cursor) segments.push({ kind: "text", text: text.slice(cursor, start) });
+
+    if (start === tick) {
+      const end = text.indexOf("`", start + 1);
+      if (end === -1) {
+        segments.push({ kind: "text", text: text.slice(start) });
+        break;
+      }
+      if (end > start + 1) segments.push({ kind: "code", text: text.slice(start + 1, end) });
+      cursor = end + 1;
+      continue;
+    }
+
+    const end = text.indexOf("**", start + 2);
+    const inner = end === -1 ? text.slice(start + 2) : text.slice(start + 2, end);
+    if (inner) segments.push({ kind: "bold", text: inner });
+    cursor = end === -1 ? text.length : end + 2;
+  }
+
+  return segments;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Günlük AI hakkı göstergesi (sohbet ve beslenme ayrıştırması aynı kotayı kullanır).
 
 export type UsageLevel = "calm" | "low" | "out";
@@ -185,10 +310,17 @@ export function toMemoryAction(memoryAction: MemoryActionResponse | undefined): 
 // ---------------------------------------------------------------------------------------------------------------
 // Karşılama: kaydedilmeyen ilk Lumi mesajı. Tona göre (P2/P3 toneText) ve gerçek bugünkü görevlerle yazılır.
 
+/**
+ * Karşılamanın görev özeti (greeting-tasks.ts `greetingTasksFor`, Bugün ekranıyla aynı tanım). `next` Bugün'deki
+ * "Sıradaki" görevidir (şu an süren ya da saati gelmemiş; `live`: şu an sürüyor); saati geçmiş açık görevler `next`
+ * olmaz, `missed`te sayılır.
+ */
 export type GreetingTasks = {
   total: number;
   done: number;
-  next: { title: string; time: string | null } | null;
+  /** Saati geçmiş açık görev sayısı (Bugün'deki "Kaçırılanlar"). */
+  missed?: number;
+  next: { title: string; time: string | null; live?: boolean } | null;
 };
 
 type GreetingInput = {
@@ -221,36 +353,58 @@ function taskState(tasks: GreetingTasks): TaskState {
   return tasks.done >= tasks.total ? "done" : "open";
 }
 
+/**
+ * Sıradaki görev yokken saati geçmiş görevler (Bugün'deki "Kaçırılanlar"): suçlamayan, sakin bir cümle ve tona göre
+ * küçük bir öneri. Sıradaki görev varken kaçırılanlar anılmaz (Bugün'deki hap onları zaten gösterir).
+ */
+function missedSentence(missed: number, tone: AiTone) {
+  switch (tone) {
+    case "friend":
+      return `Saati geçen ${missed} görev Kaçırılanlar'da; istersen birlikte yeniden planlayalım.`;
+    case "life_coach":
+      return `Saati geçen ${missed} görev Kaçırılanlar'da; hangisini yeniden planlayalım?`;
+    case "direct_assistant":
+      return `Sırada görev yok; Kaçırılanlar: ${missed}.`;
+    case "calm_supporter":
+    default:
+      return `Saati geçen ${missed} görev Kaçırılanlar'da; acele yok, birlikte bakabiliriz.`;
+  }
+}
+
+/** Sıradaki görev cümlesi: saati gelmemişse "Sırada / Sıradaki", şu an sürüyorsa "Şu an / Şimdi". */
+function nextSentence(next: NonNullable<GreetingTasks["next"]>, tone: AiTone) {
+  const title = cleanTitle(next.title);
+  const time = next.time;
+  const at = time ? `, ${time}` : "";
+  switch (tone) {
+    case "friend":
+      return next.live ? `Şu an ${title} zamanı.` : `Sırada ${title} var${time ? `, saat ${time}` : ""}.`;
+    case "life_coach":
+      return `Günün ana hedefi: ${title}${at}.`;
+    case "direct_assistant":
+    case "calm_supporter":
+    default:
+      return next.live ? `Şimdi: ${title}.` : `Sıradaki: ${title}${at}.`;
+  }
+}
+
 /** Açık görevli gün (P2 toneText.greet): sayı ve sıradaki görev tona göre farklı kurulur. */
 function openTaskFacts(tasks: GreetingTasks, tone: AiTone) {
   // Sayıya Türkçe ek üretmemek için "tanesi/tanesini" kalıbı (her sayıda doğru).
   const done = tasks.done > 0 ? tasks.done : null;
-  const title = tasks.next ? cleanTitle(tasks.next.title) : null;
-  const time = tasks.next?.time ?? null;
-  const at = time ? `, ${time}` : "";
+  const missed = tasks.missed ?? 0;
+  const follow = tasks.next ? nextSentence(tasks.next, tone) : missed > 0 ? missedSentence(missed, tone) : null;
 
   switch (tone) {
     case "friend":
-      return joinSentences(
-        `Bugün ${tasks.total} görevin var${done ? `, ${done} tanesini çoktan bitirdin` : ""}.`,
-        title ? `Sırada ${title} var${time ? `, saat ${time}` : ""}.` : null,
-      );
+      return joinSentences(`Bugün ${tasks.total} görevin var${done ? `, ${done} tanesini çoktan bitirdin` : ""}.`, follow);
     case "life_coach":
-      return joinSentences(
-        `Bugün ${tasks.total} görevin var${done ? `, ${done} tanesi tamam` : ""}.`,
-        title ? `Günün ana hedefi: ${title}${at}.` : null,
-      );
+      return joinSentences(`Bugün ${tasks.total} görevin var${done ? `, ${done} tanesi tamam` : ""}.`, follow);
     case "direct_assistant":
-      return joinSentences(
-        `Bugün ${tasks.total} görev var${done ? `, ${done} tanesi bitti` : ""}.`,
-        title ? `Sıradaki: ${title}${at}.` : null,
-      );
+      return joinSentences(`Bugün ${tasks.total} görev var${done ? `, ${done} tanesi bitti` : ""}.`, follow);
     case "calm_supporter":
     default:
-      return joinSentences(
-        `Bugün ${tasks.total} görevin var${done ? `, ${done} tanesini bitirdin` : ""}.`,
-        title ? `Sıradaki: ${title}${at}.` : null,
-      );
+      return joinSentences(`Bugün ${tasks.total} görevin var${done ? `, ${done} tanesini bitirdin` : ""}.`, follow);
   }
 }
 

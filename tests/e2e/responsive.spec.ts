@@ -8,6 +8,7 @@ import {
 } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { newLiveContext } from "../../apps/web/tests/live/fixtures.ts";
 import { hasE2ECredentials, loginWithE2EUser } from "./helpers/auth";
 
 type ResponsiveViewport = {
@@ -57,6 +58,9 @@ const DASHBOARD_ROUTES = [
 // Opsiyonel: ekran görüntüsü + ölçüm JSON'u yazılacak klasör ve route/viewport filtreleri.
 const outputDir = process.env.RESPONSIVE_OUTPUT_DIR;
 const authStatePath = process.env.RESPONSIVE_AUTH_STATE;
+// Kayıtlı canlı oturum (`npm run session:login`, docs/AI_QA_PLAYWRIGHT.md): dashboard route'ları o oturumla ve yazma
+// kalkanı altında açılır; E2E kimlik bilgisi gerekmez, oturum düşerse yeniden giriş denenmez (test düşer).
+const liveSession = process.env.RESPONSIVE_LIVE_SESSION === "1";
 const routeFilter = parseList(process.env.RESPONSIVE_ROUTES);
 const viewportFilter = parseList(process.env.RESPONSIVE_VIEWPORTS);
 
@@ -86,13 +90,24 @@ test.describe("responsive layout", () => {
 
   test.describe("dashboard routes", () => {
     test.skip(
-      !hasE2ECredentials,
+      !liveSession && !hasE2ECredentials,
       "E2E_USER_EMAIL ve E2E_USER_PASSWORD olmadan authenticated E2E testleri skip edilir.",
     );
 
     for (const route of selectRoutes(DASHBOARD_ROUTES)) {
       for (const viewport of viewports) {
         test(`${route} @ ${viewport.name}`, async ({ browser }) => {
+          if (liveSession) {
+            const { context } = await newLiveContext(browser, { ...contextOptions(viewport), label: `${route} @ ${viewport.name}` });
+
+            try {
+              await checkRoute(await openRoute(context, route), route, viewport);
+            } finally {
+              await context.close();
+            }
+            return;
+          }
+
           let context = await browser.newContext(contextOptions(viewport, await getAuthState(browser)));
 
           try {

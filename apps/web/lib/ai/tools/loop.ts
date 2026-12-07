@@ -162,15 +162,19 @@ const READ_LABELS: Record<ToolDomain, string> = {
   calendar: "Takvime bakıyor…",
   messaging: "Hazırlanıyor…",
   weather: "Hava durumuna bakıyor…",
+  memory: "Belleğe bakıyor…",
 };
 
 /** `tool_start` olayının kısa Türkçe etiketi (aracın domain/kind bilgisinden). */
 export function toolStartLabel(registry: ToolRegistry, name: string): string {
   const tool = registry.get(name);
   if (!tool) return "Hazırlanıyor…";
+  // Google Görevler araçları takvimin domain'ini paylaşır (kart logosu, yenilenen veri); etiket kendi adlarıyla.
+  if (tool.kind === "read" && tool.name.startsWith("google_tasks_")) return "Google Görevler'e bakıyor…";
   if (tool.kind === "read") return READ_LABELS[tool.domain];
   // Bağlantı aracı (WhatsApp taslağı) bir şey kaydetmez.
-  return tool.effect === "client_link" ? "Taslak hazırlıyor…" : "Kaydediyor…";
+  if (tool.effect === "client_link") return "Taslak hazırlıyor…";
+  return tool.effect === "memory" ? "Belleği güncelliyor…" : "Kaydediyor…";
 }
 
 const CACHEABLE_TAIL = new Set(["text", "tool_result"]);

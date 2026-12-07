@@ -25,12 +25,27 @@ const LIST_LIMIT = 3;
 
 /**
  * "Sonra N" ve "Tümünü gör" (→ Gün Akışı). İlk üç açık görev tek kartta, ince çizgilerle ayrılmış satırlar olarak
- * listelenir; kalanlar kartın altındaki "N görev daha" satırıyla Gün Akışı'na gider. Başlıktaki sayı her zaman
- * toplamdır; sıfırsa altına ayrıca "görev yok" yazılmaz. Satıra dokununca görev detayı açılır.
+ * listelenir; kalanlar kartın altındaki "N görev daha" satırıyla Gün Akışı'na gider. Başlıktaki sayı toplamdır.
+ * Satıra dokununca görev detayı açılır. Sırada açık görev kalmadıysa (hepsi bitti ya da kaçırıldı) boş "Sonra 0"
+ * bölümü çizilmez; yalnız Gün Akışı'na giden sakin bağlantı kalır (günün akışı oradan görülür).
  */
 export function UpNext({ tasks, nowMinutes, loading, onOpenTask }: UpNextProps) {
   const listed = tasks.slice(0, LIST_LIMIT);
   const moreCount = tasks.length - listed.length;
+
+  if (!loading && tasks.length === 0) {
+    return (
+      <div className="lm-rise flex justify-center" style={{ animationDelay: "240ms" }}>
+        <Link
+          href={dayFlowHref}
+          className="inline-flex min-h-[44px] items-center gap-[2px] rounded-[10px] px-[8px] text-lm-footnote font-medium text-[var(--pri-text)]"
+        >
+          Gün Akışı&apos;nda gör
+          <SolarIcon name="alt-arrow-right" size={15} />
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <section
@@ -40,7 +55,7 @@ export function UpNext({ tasks, nowMinutes, loading, onOpenTask }: UpNextProps) 
     >
       <div className="flex min-h-[32px] items-center justify-between gap-[10px] px-[4px]">
         <h2 className="lm-h2">
-          Sonra <span className="ml-[2px] font-medium text-lm-ink3">{loading ? "…" : tasks.length}</span>
+          Sonra <span className="ml-[2px] font-medium text-lm-ink2">{loading ? "…" : tasks.length}</span>
         </h2>
         <Link
           href={dayFlowHref}
@@ -99,17 +114,18 @@ function UpNextRow({
       onClick={() => onOpen(task)}
     >
       <span aria-hidden="true" className="h-[8px] w-[8px] flex-none rounded-full" style={{ background: taskHex(task) }} />
+      {/* Ad satırın tam genişliğini alır (en fazla iki satır); kalan süre alt satırın sağında. */}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-lm-body font-semibold">{task.title}</span>
+        <span className="line-clamp-2 break-words text-lm-body font-semibold">{task.title}</span>
         <span className="lm-mut mt-[2px] flex min-w-0 items-center gap-[4px] text-lm-footnote font-medium">
           <RecurrenceMark task={task} size={13} />
           <span className="truncate">
             {task.startTime} · {task.category}
           </span>
           <PendingMark pending={pending} />
+          {eta ? <span className="ml-auto flex-none whitespace-nowrap pl-[8px]">{eta}</span> : null}
         </span>
       </span>
-      {eta ? <span className="lm-mut flex-none whitespace-nowrap text-lm-footnote font-medium">{eta}</span> : null}
       <SolarIcon name="alt-arrow-right" size={15} className="flex-none opacity-40" />
     </button>
   );

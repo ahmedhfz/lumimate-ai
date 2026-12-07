@@ -51,17 +51,21 @@
     align-items: start;
   }
 
-  /* Takvim tam genişlik, ajanda ve "Bu hafta" şişeleri altında iki sütun. */
+  /* Takvim tam genişlik; altında ajanda ve "Bu hafta" şişeleri. Ajanda okunan yüzeydir, geniş sütunu o alır; şişeler
+     dar sütunda (en az 272 px: başlık ve toplam tek satıra sığar). Eşit iki sütunda 768'de ajanda 346 px'e iniyor,
+     yanında 400 px boş kalıyordu. */
   .side {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) minmax(272px, 0.55fr);
     gap: calc(28px * var(--dS));
     align-items: start;
   }
 
-  /* Boş haftada "Bu hafta" yok: ajanda tek başına tam genişlik alır (yanında boş yarım sütun kalmaz). */
+  /* Boş haftada "Bu hafta" yok: ajanda tek başına kalır; çok geniş ekranda "+" başlıktan kopmasın diye sınırlı. */
   .side > :only-child {
     grid-column: 1 / -1;
+    width: 100%;
+    max-width: 640px;
   }
 }
 
@@ -298,9 +302,10 @@
   }
 }
 
-/* Şeritteki şişe: seçilince dipten büyür (yer açmak için üstte ve altta pay). */
+/* Şeritteki şişe: seçilince dipten büyür. Üst pay büyümeden fazladır (80 × 0.12 = 9.6 px < 16 px): seçili şişe ve
+   çerçevesi gün kısaltmasına değmez (1.14 ve 12 px'te arada 0.8 px kalıyordu). */
 .stripVial {
-  margin: 12px 0 8px;
+  margin: 16px 0 8px;
   transform-origin: 50% 100%;
   transition:
     transform 420ms var(--ease-spring),
@@ -308,7 +313,7 @@
 }
 
 .stripDay[aria-checked="true"] .stripVial {
-  transform: scale(1.14);
+  transform: scale(1.12);
   box-shadow:
     var(--vessel-shadow),
     0 0 0 1.5px var(--ink);
@@ -711,6 +716,41 @@
   color: var(--ink2);
 }
 
+/* Google Takvim etkinlikleri: telefonda rakamın köşesinde halka (calendar.module.css .dayMark), ≥768'de hücrenin
+   dibinde "N etkinlik" satırı. Görev tüpüne ve noktalarına girmez. */
+.stripNum,
+.cellNum {
+  position: relative;
+}
+
+.cellEventCount {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .cellDayMark {
+    display: none;
+  }
+
+  .cellEventCount {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 3px;
+    margin-top: auto;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 12px;
+    line-height: 14px;
+    font-weight: 500;
+    color: var(--ink2);
+  }
+
+  .cellEvents ~ .cellEventCount {
+    margin-top: 0;
+  }
+}
+
 @media (min-width: 768px) {
   .month {
     overflow: hidden;
@@ -817,6 +857,8 @@
   color: var(--ink2);
 }
 
+/* Liste kartı satırların kapsayıcısıdır (container query): satır düzeni ekran genişliğine değil kartın genişliğine
+   göre seçilir (telefon, 768'deki sütun ve ≥1440 yan sütun dar; 1280 geniş). */
 .agendaList {
   display: flex;
   flex-direction: column;
@@ -825,6 +867,7 @@
   overflow: hidden;
   border-radius: 20px;
   list-style: none;
+  container-type: inline-size;
 }
 
 .agendaList > li + li {
@@ -861,7 +904,42 @@
   border-radius: 10px;
 }
 
-/* Saat sütunu: sabit genişlik ve tablo rakamı, satırlar arasında hizalı. */
+/* Dar kart (varsayılan, < 480 px): saat sütunu yok; ad satırın tam genişliğinde, altında renk noktası, tekrar işareti
+   ve "09:00 – 10:00 · İş" (takvim etkinliği satırıyla aynı kalıp). Telefonda ada kartın ~%50'si yerine ~%73'ü kalır. */
+.rowTime,
+.rowLead,
+.rowMarks {
+  display: none;
+}
+
+.rowBody {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rowMeta {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.rowMetaText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Saat sütunu (geniş kart): sabit genişlik ve tablo rakamı, satırlar arasında hizalı. */
 .rowTime {
   flex: none;
   width: 44px;
@@ -881,7 +959,6 @@
 
 .rowTitle {
   min-width: 0;
-  flex: 1;
   overflow-wrap: anywhere;
   font-size: 15px;
   line-height: 21px;
@@ -892,6 +969,35 @@
 .rowTitle.isDone {
   color: var(--ink2);
   text-decoration: line-through;
+}
+
+/* Geniş kart (≥ 480 px, ör. 1280): solda saat sütunu ve renk noktası, ad yanında tek satır düzeni; işaretler adın
+   sonunda. Etkinlik satırı aynı hizayı calendar.module.css'te alır. */
+@container (min-width: 480px) {
+  .rowTime {
+    display: block;
+  }
+
+  .rowLead {
+    display: flex;
+    flex: none;
+  }
+
+  .rowMarks {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* İşaret yoksa boş öğe satıra fazladan aralık eklemesin. */
+  .rowMarks:empty {
+    display: none;
+  }
+
+  .rowMeta {
+    display: none;
+  }
 }
 
 .rowChevron {

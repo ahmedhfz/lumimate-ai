@@ -579,29 +579,33 @@ export function MealCamera({
                 </p>
               ) : null}
 
-              {/* Öğün: seçili hap kaydın gideceği öğün, yıldız Lumi'nin seçimi; dokunmak bütün kalemleri o öğüne yazar. */}
-              <ComposeSlotPicker className="mt-4" selected={slotView.selected} lumi={slotView.lumi} onChange={onSlotChange} />
+              {/* Öğün seçimi ve kaydet kartın altına yapışık (öğün ekle panelindeki taslak çubuğu gibi): çok kalemli
+                  tabakta kart kendi içinde kaysa da ana eylem ilk bakışta görünür. */}
+              <div className={styles.resultDock}>
+                {/* Öğün: seçili hap kaydın gideceği öğün, yıldız Lumi'nin seçimi; dokunmak bütün kalemleri o öğüne yazar. */}
+                <ComposeSlotPicker selected={slotView.selected} lumi={slotView.lumi} onChange={onSlotChange} />
 
-              {/* Kart parlak bir kamera görüntüsünün üstünde durabilir: ikincil düğme kontrol camıyla (kenarlıklı) çizilir. */}
-              <div className="mt-3 flex gap-2">
-                {mode === "photo" ? (
-                  <Button variant="secondary" size="lg" className="flex-none px-4" onClick={reset}>
-                    Tekrar çek
+                {/* Kart parlak bir kamera görüntüsünün üstünde durabilir: ikincil düğme kontrol camıyla (kenarlıklı) çizilir. */}
+                <div className="mt-3 flex gap-2">
+                  {mode === "photo" ? (
+                    <Button variant="secondary" size="lg" className="flex-none px-4" onClick={reset}>
+                      Tekrar çek
+                    </Button>
+                  ) : (
+                    <Button variant="secondary" size="lg" className="flex-none px-4" onClick={() => finish("more")} disabled={invalid || resultItems.length === 0}>
+                      Bir tane daha
+                    </Button>
+                  )}
+                  <Button className="min-w-0 flex-1 px-3" onClick={() => finish("save")} disabled={invalid || resultItems.length === 0}>
+                    {saveLabel}
                   </Button>
-                ) : (
-                  <Button variant="secondary" size="lg" className="flex-none px-4" onClick={() => finish("more")} disabled={invalid || resultItems.length === 0}>
-                    Bir tane daha
-                  </Button>
-                )}
-                <Button className="min-w-0 flex-1 px-3" onClick={() => finish("save")} disabled={invalid || resultItems.length === 0}>
-                  {saveLabel}
-                </Button>
+                </div>
+                {mode === "barcode" ? (
+                  <button type="button" className="lm-link mt-1 w-full" onClick={() => readLabelFor(phase.barcode)}>
+                    Yanlış ürün mü? Etiketi çek
+                  </button>
+                ) : null}
               </div>
-              {mode === "barcode" ? (
-                <button type="button" className="lm-link mt-1 w-full" onClick={() => readLabelFor(phase.barcode)}>
-                  Yanlış ürün mü? Etiketi çek
-                </button>
-              ) : null}
             </>
           ) : null}
 

@@ -1,0 +1,77 @@
+/* Görev formu (TaskFormBody): panel kabuğu Sheet'tir (gövde .lm-sheet-body kayar; dolgusu yanlar 18 px, alt 20 px,
+   ≥1024 24 px). */
+
+/* Eylem satırı (Vazgeç / Kaydet / Ekle) ve hemen üstündeki notlar: form panelden uzunsa (düzenleme, kural, açık
+   "Ayrıntılar") panelin dibine yapışır; kaydırılan alanlar altında kaybolur, üst kenar 12 px'te yumuşak solar. Zemin
+   panelin camıyla aynı dolgu, altında düz --bg1: opaktır (yarı saydam "Vazgeç" düğmesinin arkasından alttaki çipler
+   okunmasın). Panelin yan ve alt dolgusuna taşar ki zemin kenardan kenara olsun (köşeleri panelin yuvarlak kırpması
+   keser). Form sığıyorsa normal akıştaki yerinde durur: üstteki 18 px (≥1024 20 px) boşluk = 6 + 12 px dolgu. */
+.actions {
+  position: sticky;
+  /* Yapışma kaydırma kabının dolgu içi kenarına göredir: gövdenin alt dolgusu (20 px) kadar eksi, çubuk panelin dibine
+     oturur (0'da dibin 20 px üstünde kalıyor, sığan formda da yukarı itilip üstteki çiplerin altını örtüyordu). */
+  bottom: -20px;
+  z-index: 2;
+  margin: 6px -18px -20px;
+  padding: 12px 18px 20px;
+  /* Panelin kendi dolgusu (geçici katman camı; token yoksa içerik camı) düz zemin üstünde. */
+  background: var(--glass-overlay, var(--glass-card)), var(--bg1);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 12px);
+  mask-image: linear-gradient(180deg, transparent 0, #000 12px);
+}
+
+@media (min-width: 1024px) {
+  .actions {
+    bottom: -24px;
+    margin: 8px -24px -24px;
+    padding: 12px 24px 24px;
+  }
+}
+
+/* Klavyeyle gezinirken (Tab) ya da özet çipinden bölüm açılınca alan görünür alana kaydırılır: yapışkan eylem
+   satırının (≤ ~90 px) altında kalmasın diye alt kaydırma payı. Eylem satırının kendisi hariç. */
+.form :not(.actions, .actions *) {
+  scroll-margin-bottom: 104px;
+}
+
+/* Büyüyen metin alanı (ad, açıklama) en çok yüksekliğe gelip içi kayınca sonraki satır alt dolguda yarım görünür: o
+   dolgu şeridi solar (yarım satır yerine "devamı var" izi). Alan taşmıyorsa alt dolgu boştur, görünüm değişmez. */
+.fadeEnd {
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent);
+}
+
+/* En çok yükseklik satırın katı: 2 × dolgu + N satır. Satır yüksekliği panelde dokunmatikte 24 px, masaüstünde 22 px
+   (globals.css) olduğu için `lh` birimiyle; birimi bilmeyen eski tarayıcıda (Safari < 16.4) önceki px değeri geçerli. */
+.titleMax {
+  max-height: 98px;
+  max-height: calc(3lh + 26px);
+}
+
+.descriptionMax {
+  max-height: 146px;
+  max-height: calc(5lh + 26px);
+}
+
+@media (min-width: 1024px) {
+  .titleMax {
+    max-height: 96px;
+    max-height: calc(3lh + 30px);
+  }
+
+  .descriptionMax {
+    max-height: 134px;
+    max-height: calc(5lh + 24px);
+  }
+}
+
+/* Şeffaflığı azalt: panel düz --bg2 olur; eylem satırı da. */
+:global(html[data-reduce-transparency]) .actions {
+  background: var(--bg2);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .actions {
+    background: var(--bg2);
+  }
+}

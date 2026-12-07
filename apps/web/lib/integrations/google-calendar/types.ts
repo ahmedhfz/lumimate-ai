@@ -17,6 +17,59 @@ export type GoogleCalendarAuth = {
   refreshAccessToken(): Promise<string>;
 };
 
+// --- Google hesapları (çok hesap; migration 20261123100000) -------------------------------------------------------
+
+export type GoogleCalendarAccountStatus = "active" | "needs_reauth";
+
+/** needs_reauth nedeni (sabit kodlar; veritabanı başka değer kabul etmez). */
+export type GoogleCalendarReauthReason = "invalid_grant" | "scope_missing" | "decrypt_failed";
+
+/**
+ * Hesabın Google'da VERDİĞİ izinler (saklanan kapsamlardan türetilir). Durumdan bağımsızdır: needs_reauth hesapta
+ * kapsamlar gösterim için kalır. Bir yeteneğin KULLANILABİLMESİ ayrıca `status === "active"` ister
+ * (`canUseGoogleAccount`).
+ */
+export type GoogleAccountCapabilities = {
+  /** İki zorunlu takvim kapsamı (calendar.events + calendar.calendarlist.readonly). */
+  calendar: boolean;
+  /** İsteğe bağlı Google Tasks kapsamı (`https://www.googleapis.com/auth/tasks`). Mevcut eski bağlantılarda yok. */
+  tasks: boolean;
+};
+
+/** Sunucu içi hesap görünümü (`list_google_calendar_accounts`). Şifreli metin ve key_id taşımaz. */
+export type GoogleCalendarAccount = {
+  id: string;
+  /** Google kullanıcı kimliği (hesap anahtarı). İstemciye gönderilmez. */
+  googleSub: string;
+  /** Gösterim e-postası (değişebilir; kimlik `googleSub`'dır). */
+  email: string;
+  status: GoogleCalendarAccountStatus;
+  /** Yalnız needs_reauth iken dolu. */
+  lastError: GoogleCalendarReauthReason | null;
+  /** Kullanıcı başına tam bir varsayılan hesap (hesap varsa). Asistan hesap söylenmezse buraya yazar. */
+  isDefault: boolean;
+  scopes: string[];
+  capabilities: GoogleAccountCapabilities;
+  /** Plan/Bugün seçimi: null = birincil takvim, [] = hiçbiri. Bütün hesaplarda toplam en çok 10 (null = 1 sayılır). */
+  calendarIds: string[] | null;
+  /** Son (yeniden) bağlanma anı, ISO. */
+  connectedAt: string;
+  /** Hesabın ilk eklendiği an, ISO; liste bu sırayla gelir (en eski önce). */
+  createdAt: string;
+};
+
+/** İstemciye giden hesap (`GET /api/integrations/google-calendar` → `accounts[]`): googleSub ve ham kapsamlar yok. */
+export type GoogleCalendarAccountView = {
+  id: string;
+  email: string;
+  status: GoogleCalendarAccountStatus;
+  lastError: GoogleCalendarReauthReason | null;
+  isDefault: boolean;
+  connectedAt: string;
+  capabilities: GoogleAccountCapabilities;
+  calendarIds: string[] | null;
+};
+
 /** İsteğe bağlı çalışma bağımlılıkları (testte sahte `fetch`/`sleep`; route'ta istemci kopunca iptal için `signal`). */
 export type GoogleCalendarRequestOptions = {
   fetch?: typeof fetch;
@@ -200,6 +253,69 @@ export type FreeSlotsResult = FreeSlotsComputation & {
   /** false ise bazı takvimler okunamadı ya da etkinlik tavanı aşıldı: boş görünen aralıklar dolu olabilir. */
   complete: boolean;
   failedCalendars: FailedCalendar[];
+};
+
+/** Ekran (Plan, Bugün) için yerel an: İstanbul tarihi ve saatli etkinlikte saat. */
+export type DisplayMoment = {
+  date: string;
+  /** Tüm gün etkinlikte null. */
+  time: string | null;
+};
+
+/**
+ * Plan ve Bugün'de gösterilen salt-okunur etkinlik. Bilinçli olarak dar: not (açıklama), katılımcılar, konferans,
+ * ekler ve düzenleme yetkisi yoktur; bunlar Google'dan hiç istenmez (`fields`). Tüm gün etkinlikte `end.date` DAHİL son
+ * gündür; saatli etkinlik gece yarısını geçebilir (`end.date` sonraki gün).
+ */
+export type DisplayEvent = {
+  /** Google etkinlik kimliği (tekrarlayan etkinlikte o tekrarın kimliği). */
+  id: string;
+  calendarId: string;
+  /** Düz metin; başlıksızsa boş dize (arayüz "(başlıksız)" yazar). */
+  title: string;
+  allDay: boolean;
+  start: DisplayMoment;
+  end: DisplayMoment;
+  location?: string;
+  /** Etkinliğin Google Takvim'deki adresi (yalnız https, Google alan adı). */
+  link?: string;
+  recurring: boolean;
+  /** Kullanıcı davete "belki" dedi ya da henüz yanıtlamadı. Reddedilen etkinlik hiç gelmez. */
+  tentative?: boolean;
+  /**
+   * Etkinliğin okunduğu Google hesabı. Çok hesaplı okumada (`listAccountsDisplayEvents`) hep dolu; tek hesaplı
+   * `listDisplayEvents`'te yok. Takvim ve etkinlik kimlikleri hesaplar arasında tekil değildir (paylaşılan takvim iki
+   * hesapta da görünür): her anahtar hesap kimliğiyle kurulur.
+   */
+  accountId?: string;
+};
+
+export type DisplayCalendar = {
+  id: string;
+  /** Kullanıcının verdiği ad ya da takvim adı (temizlenmiş, kırpılmış). */
+  name: string;
+  primary: boolean;
+  /** Takvimin okunduğu Google hesabı (çok hesaplı okumada hep dolu). Takvim `(accountId, id)` çiftiyle tekildir. */
+  accountId?: string;
+  /** O hesabın gösterim e-postası (çok hesaplı okumada hep dolu). */
+  accountEmail?: string;
+};
+
+/** Çok hesaplı ekran etkinliği (`listAccountsDisplayEvents`, Plan/Bugün istemcisi): hesap kimliği zorunlu. */
+export type AccountDisplayEvent = DisplayEvent & { accountId: string };
+
+/** Çok hesaplı ekran takvimi: hesap kimliği ve e-postası zorunlu. */
+export type AccountDisplayCalendar = DisplayCalendar & { accountId: string; accountEmail: string };
+
+export type DisplayEventsResult = {
+  /** Başlangıca göre sıralı; aynı etkinlik iki takvimde görünüyorsa bir kez. */
+  events: DisplayEvent[];
+  /** Okunan takvimler (adlar için). */
+  calendars: DisplayCalendar[];
+  /** Okunamayan (silinmiş, erişimi kalkmış ya da geçici hata) seçili takvim sayısı. */
+  failedCalendarCount: number;
+  /** Etkinlik tavanı aşıldı: liste eksik. */
+  truncated: boolean;
 };
 
 export type InsertEventResult = {

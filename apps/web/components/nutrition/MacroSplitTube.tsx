@@ -45,9 +45,11 @@ export function MacroSplitTube({ protein, carbs, fat, legend = true, className }
         <span className="lm-tube-shine" />
       </span>
       {legend ? (
-        <p className="m-0 mt-2 flex flex-wrap gap-x-[14px] gap-y-1 text-lm-footnote font-medium">
+        // 390 px altında (panel içi ~306–323 px) aralıklar daralır: üç makro iki basamaklı değerlerle tek satırda kalır
+        // ("Yağ 28,8 g" tek başına ikinci satıra düşüyordu).
+        <p className="m-0 mt-2 flex flex-wrap gap-x-[14px] gap-y-1 text-lm-footnote font-medium max-[389px]:gap-x-[10px]">
           {parts.map((part) => (
-            <span key={part.key} className="inline-flex items-center gap-[6px] whitespace-nowrap">
+            <span key={part.key} className="inline-flex items-center gap-[6px] whitespace-nowrap max-[389px]:gap-[4px]">
               <span aria-hidden="true" className={styles.macroDot} style={{ background: MACRO_TONES[part.key].fill }} />
               <span className="lm-mut">{MACRO_TONES[part.key].short}</span>
               <span>{formatMacroGrams(part.grams)}</span>

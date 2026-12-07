@@ -1,4 +1,5 @@
 import { TASK_TIME_ZONE, addDaysToDateKey, isTaskDateKey, parseTaskDateKey, type TaskDateKey } from "@lumimate/shared";
+import { withRelativeDay } from "@/lib/features/date/relative-day";
 import { categoryDefaultColor } from "@/lib/features/tasks/constants";
 import type { AppTask, TaskColor, TaskFormValues, TaskPriority } from "@/lib/features/tasks/types";
 
@@ -36,7 +37,25 @@ export const priorityTextClass: Record<TaskPriority, string> = {
 
 // --- Saat -----------------------------------------------------------------
 
+/** Formdaki ±15 dk adımının üst sınırı (saat kutusunun "+" düğmesi burada durur). */
 export const lastStepMinute = 23 * 60 + 45;
+
+/**
+ * Günün son dakikası (23:59). Bitişi bu olan görev gün sonuna kadar sürer: 23:59'da da "Şimdi"dir, kaçırılmış sayılmaz
+ * (today-model > isTaskMissed). Gün sonunu aşan bitiş burada kesilir (varsayılan saat, hızlı ekleme, "Bugüne al").
+ */
+export const DAY_LAST_MINUTE = 23 * 60 + 59;
+
+/** Bugüne yeni yerleşen görevin en geç başlangıcı: günün son yarım saati (yeni görevin varsayılanı ve "Bugüne al"). */
+export const LATEST_SLOT_START = 23 * 60 + 30;
+
+/**
+ * Şu andan sonraki ilk yarım saat (17:10 → 17:30, 17:30 → 18:00). Günde yer kalmadıysa (23:30'dan sonra) 23:30: o
+ * zaman yerleşen görev hemen başlamış olur ve gün sonuna kadar sürer.
+ */
+export function nextSlotStart(nowMinutes: number): number {
+  return Math.min(LATEST_SLOT_START, (Math.floor(nowMinutes / 30) + 1) * 30);
+}
 
 export function toMinutes(time: string): number {
   const match = /^(\d{1,2}):(\d{2})/.exec(time);
@@ -45,7 +64,7 @@ export function toMinutes(time: string): number {
 }
 
 export function fromMinutes(minutes: number): string {
-  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(minutes)));
+  const clamped = Math.max(0, Math.min(DAY_LAST_MINUTE, Math.round(minutes)));
   return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`;
 }
 
@@ -103,8 +122,10 @@ function istanbulNowMinutes(): number {
 }
 
 /**
- * Yeni görevin varsayılan saatleri: bugün için şu andan sonraki ilk yarım saat (17:10 → 17:30, 17:40 → 18:00; en geç
- * 23:30), 1 saat süreli; diğer günler 09:00–10:00.
+ * Yeni görevin varsayılan saatleri: bugün için şu andan sonraki ilk yarım saat (17:10 → 17:30, 17:40 → 18:00), 1 saat
+ * süreli, gün sonunu aşarsa 23:59'da biter (22:40 → 23:00–23:59). Günde yarım saat kalmadıysa (23:30'dan sonra)
+ * 23:30–23:59: görev eklendiği an "Şimdi"dir, gece yarısına kadar kaçırılmış sayılmaz (Bugün'de "Sıradaki" olur).
+ * Diğer günler 09:00–10:00.
  */
 export function defaultTaskTimes(
   dateKey: string,
@@ -112,8 +133,8 @@ export function defaultTaskTimes(
   nowMinutes: number = istanbulNowMinutes(),
 ): { startTime: string; endTime: string } {
   if (dateKey !== todayKey) return { startTime: "09:00", endTime: "10:00" };
-  const start = Math.min(23 * 60 + 30, (Math.floor(nowMinutes / 30) + 1) * 30);
-  return { startTime: fromMinutes(start), endTime: fromMinutes(Math.min(lastStepMinute, start + 60)) };
+  const start = nextSlotStart(nowMinutes);
+  return { startTime: fromMinutes(start), endTime: fromMinutes(Math.min(DAY_LAST_MINUTE, start + 60)) };
 }
 
 // --- Tarih ----------------------------------------------------------------
@@ -166,6 +187,16 @@ export function relativeDayLabel(dateKey: string, todayKey: string): "Bugün" | 
   if (dateKey === addDaysToDateKey(todayKey, 1)) return "Yarın";
   if (dateKey === addDaysToDateKey(todayKey, -1)) return "Dün";
   return null;
+}
+
+/**
+ * Göreli günlü tam tarih: "Yarın · 24 Kasım Salı", "Dün · 22 Kasım Pazar", "Bugün · 23 Kasım Pazartesi"; diğer günler
+ * yalnız tam tarih ("25 Kasım Çarşamba", başka yılda yıl da yazılır). Plan ajanda başlığı ve Gün Akışı (bugün dışında).
+ */
+export function relativeLongDateLabel(dateKey: string, todayKey: string): string {
+  const relative = relativeDayLabel(dateKey, todayKey);
+  const date = longDateLabel(dateKey, todayKey);
+  return relative ? withRelativeDay(relative, date) : date;
 }
 
 // Ay adlarının yönelme eki (Ekim’e, Kasım’a ...).

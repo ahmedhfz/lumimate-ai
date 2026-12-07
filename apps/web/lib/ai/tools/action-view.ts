@@ -30,9 +30,10 @@ export type ActionStatus = (typeof ACTION_STATUSES)[number];
 /**
  * Aracın ait olduğu ekran: istemci eylem uygulanınca/geri alınınca hangi veriyi yenileyeceğini buradan bilir.
  * `messaging`: mesaj taslağı (WhatsApp); uygulamada yenilenecek veri yok. `weather` yalnız okuma aracıdır (kart ve
- * değişen veri üretmez); domain araç durum etiketini ("Hava durumuna bakıyor…") seçer.
+ * değişen veri üretmez); domain araç durum etiketini ("Hava durumuna bakıyor…") seçer. `memory`: Lumi'nin bellek
+ * belgesi ("Bellek güncellendi" kartı; istemci bellek panellerini yeniler).
  */
-export type ToolDomain = "tasks" | "nutrition" | "calendar" | "messaging" | "weather";
+export type ToolDomain = "tasks" | "nutrition" | "calendar" | "messaging" | "weather" | "memory";
 
 /** Çağrının nasıl yürüdüğü: `direct` hemen uygulandı (geri al sunulur), `approval` onay kartı bekledi. */
 export type ActionMode = "direct" | "approval";
@@ -258,6 +259,12 @@ const ERROR_MESSAGES: Record<string, string> = {
   calendar_conflict: "Etkinlik Google Takvim'deki bir kayıtla çakıştı; Google Takvim'den kontrol et.",
   calendar_rate_limited: "Google Takvim şu an yoğun; biraz sonra yeniden dene.",
   calendar_unavailable: "Google Takvim'e şu an ulaşılamıyor; biraz sonra yeniden dene.",
+  google_account_not_found: "Bu işlemin Google hesabı artık bağlı değil; isteği yeniden yaz.",
+  // Google Görevler
+  google_tasks_no_permission: "Bu hesapta Görevler izni yok; Ayarlar › AI › Bağlantılar'da \"Yeniden bağla\" ile verebilirsin.",
+  google_tasks_forbidden: "Bu görev listesinde yetkin yok; Google Görevler'den düzenle.",
+  google_tasks_rate_limited: "Google Görevler şu an yoğun; biraz sonra yeniden dene.",
+  google_tasks_unavailable: "Google Görevler'e şu an ulaşılamıyor; biraz sonra yeniden dene.",
   // Hava durumu (yalnız okuma: kartta görünmez, model ve telemetri kodu görür; liste bütünlüğü için burada)
   weather_location_missing: "Hava durumu için şehir seçilmemiş; Ayarlar › AI › Bağlantılar'dan seçebilirsin.",
   weather_location_unavailable: "Kayıtlı şehir okunamadı; biraz sonra yeniden dene.",
@@ -265,6 +272,17 @@ const ERROR_MESSAGES: Record<string, string> = {
   weather_out_of_range: "Tahmin yalnız bugün ve sonraki 6 gün için var.",
   weather_rate_limited: "Hava durumu servisi şu an yoğun; biraz sonra yeniden dene.",
   weather_unavailable: "Hava durumu servisine şu an ulaşılamıyor; biraz sonra yeniden dene.",
+  // Bellek (yazmadan önceki hatalar kart açmaz; model ve telemetri görür. Geri al hataları kartta görünür.)
+  memory_untrusted_context: "Sohbette harici içerik okunduğu için belleğe yazılmadı; istersen “Bunu hatırla: …” yaz.",
+  memory_disabled: "Bellek kapalı; Ayarlar › AI'dan açabilirsin.",
+  memory_daily_limit: "Bugünkü bellek güncelleme sınırı doldu; yarın yeniden dene.",
+  memory_secret: "Şifre, kart ya da kimlik numarası gibi bilgiler belleğe yazılmaz.",
+  memory_unsupported: "Senin mesajlarında dayanağı olmadığı için belleğe yazılmadı.",
+  memory_rejected: "Bellek kurallarına uymadığı için yazılmadı.",
+  memory_too_long: "Bellek dolu; Ayarlar'dan bazı satırları kısalt ya da sil.",
+  memory_unavailable: "Belleğe şu an ulaşılamadı; biraz sonra yeniden dene.",
+  memory_version_missing: "Bu sürüm artık geçmişte yok; Ayarlar'daki bellek geçmişine bak.",
+  memory_changed: "Bellek bu arada değişti; Ayarlar'daki geçmişten geri yükleyebilirsin.",
 };
 
 /** Kartta metni tanımlı hata kodları (test: araçların ürettiği her kodun metni olmalı). */

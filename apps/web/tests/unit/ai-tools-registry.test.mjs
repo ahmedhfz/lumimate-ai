@@ -78,6 +78,8 @@ const CALENDAR_NAMES = [
 ];
 const WHATSAPP_NAMES = ["draft_whatsapp_message"];
 const WEATHER_NAMES = ["get_weather"];
+const MEMORY_NAMES = ["update_memory"];
+const GOOGLE_TASKS_NAMES = ["google_tasks_list", "google_tasks_create_task", "google_tasks_set_task_done"];
 
 test("uygulamanın gerçek araç defteri bütün kurallardan geçer", () => {
   assert.deepEqual(checkToolDefinitions(toolRegistry.tools), []);
@@ -91,16 +93,22 @@ test("uygulamanın gerçek araç defteri bütün kurallardan geçer", () => {
   }
 });
 
-test("gerçek defter: görev, beslenme, takvim, WhatsApp taslağı ve hava durumu araçları sabit sırayla kayıtlı; strict bütçesi sınırların altında", () => {
+test("gerçek defter: görev, beslenme, takvim, WhatsApp taslağı, hava durumu, bellek ve Google Görevler araçları sabit sırayla kayıtlı; strict bütçesi sınırların altında", () => {
   assert.deepEqual(
     toolRegistry.tools.map((tool) => tool.name),
-    [...TASK_NAMES, ...NUTRITION_NAMES, ...CALENDAR_NAMES, ...WHATSAPP_NAMES, ...WEATHER_NAMES],
+    [...TASK_NAMES, ...NUTRITION_NAMES, ...CALENDAR_NAMES, ...WHATSAPP_NAMES, ...WEATHER_NAMES, ...MEMORY_NAMES, ...GOOGLE_TASKS_NAMES],
   );
   // Anthropic istek başına sınır: 20 strict araç, 24 opsiyonel, 16 birleşik tipli parametre.
-  assert.deepEqual(strictBudget(toolRegistry.tools), { tools: 7, optionalParams: 15, unionParams: 0 });
+  assert.deepEqual(strictBudget(toolRegistry.tools), { tools: 8, optionalParams: 15, unionParams: 0 });
   assert.deepEqual(
     toolRegistry.tools.filter((tool) => tool.strict).map((tool) => tool.name),
-    ["create_task", "set_task_done", "update_task", "log_water", "log_weight", "add_meal", "draft_whatsapp_message"],
+    ["create_task", "set_task_done", "update_task", "log_water", "log_weight", "add_meal", "draft_whatsapp_message", "update_memory"],
+  );
+  // Bellek aracı onaysız yazar (kullanıcı kararı) ama her zaman geri alınabilir; kendi ekranındadır.
+  const memoryTools = toolRegistry.tools.filter((tool) => tool.effect === "memory");
+  assert.deepEqual(
+    memoryTools.map((tool) => [tool.name, tool.kind, tool.risk, tool.domain, typeof tool.undo]),
+    [["update_memory", "write", "direct", "memory", "function"]],
   );
   // Yazma araçlarında geri alma kuralı: ya undo ya açıkça undoable:false (takvim silmesi ve taslak).
   const notUndoable = toolRegistry.tools.filter((tool) => tool.kind === "write" && tool.undoable === false).map((tool) => tool.name);
@@ -170,6 +178,8 @@ test("ad, sürüm, undo beyanı ve dış etki kuralları denetlenir", () => {
   assert.match(problems([writeTool({ effect: "external" })]), /risk: "approval" olmalı/);
   assert.deepEqual(checkToolDefinitions([writeTool({ effect: "external", risk: "approval" })]), []);
   assert.match(problems([writeTool({ execute: undefined })]), /execute fonksiyonu yok/);
+  assert.match(problems([writeTool({ targetUnavailableError: "hesap" })]), /targetUnavailableError verildiyse fonksiyon/);
+  assert.deepEqual(checkToolDefinitions([writeTool({ targetUnavailableError: async () => null })]), []);
 
   // Bağlantı aracı (client_link): yazma türünde, doğrudan ve geri alınamaz olmalı.
   assert.match(problems([readTool({ effect: "client_link" })]), /bağlantı aracı \(effect: client_link\) yazma türünde/);

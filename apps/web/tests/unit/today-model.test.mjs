@@ -9,7 +9,10 @@ registerRouteHooks();
 const {
   breakSlot,
   dayNowMinutes,
-  flowProgressIndexes,
+  etaLabel,
+  flowCardLabel,
+  flowLegendItems,
+  flowLiquidRuns,
   flowStates,
   isTaskInProgress,
   isTaskMissed,
@@ -17,6 +20,8 @@ const {
   pickFocusTask,
   pickPostponeCandidate,
 } = await import("../../components/dashboard/today/today-model.ts");
+const { defaultTaskTimes } = await import("../../components/tasks/task-visuals.ts");
+const { mapTaskListRows } = await import("../../lib/features/tasks/mappers.ts");
 const { buildSuggestions } = await import("../../lib/dashboard-data.ts");
 const { getTodayDateKey } = await import("../../lib/features/date/today-key.ts");
 const { buildPaletteGroups, matchScore } = await import("../../components/layout/command-palette-model.ts");
@@ -93,6 +98,39 @@ test("bitişsiz görev başlangıç dakikasında sürer, sonra kaçırılır", (
   assert.equal(pickFocusTask([noEnd], at("21:00")).id, noEnd.id);
 });
 
+test("23:59'da biten görev gün sonuna kadar sürer: 23:59'da da 'Şimdi', geçmiş günde kaçırılmış", () => {
+  const night = task("23:30", "23:59");
+  assert.equal(isTaskInProgress(night, at("23:59")), true);
+  assert.equal(isTaskMissed(night, at("23:59")), false);
+  assert.equal(pickFocusTask([night], at("23:59")).id, night.id);
+  assert.equal(etaLabel(night, at("23:59")), "Şimdi");
+  // Ertesi gün (seçili gün geçmişte) kaçırılmıştır.
+  assert.equal(isTaskMissed(night, dayNowMinutes("2026-11-02", "2026-11-03", at("00:05"))), true);
+  // 23:59'dan önce biten görevin kuralı değişmedi.
+  const late = task("23:00", "23:45");
+  assert.equal(isTaskMissed(late, at("23:45")), true);
+  assert.equal(isTaskMissed(late, at("23:44")), false);
+});
+
+test("Bugün'den eklenen görev (varsayılan saat) günün hiçbir dakikasında doğar doğmaz kaçırılmış sayılmaz", () => {
+  const today = "2026-11-02";
+  for (let minute = 0; minute < 24 * 60; minute += 1) {
+    const times = defaultTaskTimes(today, today, minute);
+    const created = task(times.startTime, times.endTime);
+    const label = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+    assert.equal(isTaskMissed(created, minute), false, `${label} → ${times.startTime}–${times.endTime}`);
+    // Bugün'de "Sıradaki" kartına gelir (önce şu an süren, yoksa en yakın gelecek görev).
+    assert.equal(pickFocusTask([created], minute)?.id, created.id, label);
+  }
+  // Sınırlar: 23:40 / 23:46 / 23:59 şimdi süren görev, 00:00 yarım saat sonra.
+  for (const clock of ["23:40", "23:46", "23:59"]) {
+    const times = defaultTaskTimes(today, today, at(clock));
+    assert.equal(isTaskInProgress(task(times.startTime, times.endTime), at(clock)), true, clock);
+  }
+  const midnight = defaultTaskTimes(today, today, at("00:00"));
+  assert.equal(etaLabel(task(midnight.startTime, midnight.endTime), at("00:00")), "30 dk sonra");
+});
+
 test("missedTasks yalnız süresi geçmiş açık görevleri saat sırasıyla verir", () => {
   const a = task("08:00", "08:30");
   const b = task("09:00", "09:30", { status: "done" });
@@ -117,16 +155,138 @@ test("dayNowMinutes geçmiş günde her şeyi kaçırılmış, gelecek günde il
   assert.equal(missedTasks([overdue, evening], future).length, 0);
 });
 
-test("flowStates mavi vurguyu odak görevine verir (ilk açık göreve değil)", () => {
+// --- Gün Akışı: durumlar, etiketler ve yoldaki sıvı -------------------------------------------------------------
+
+/** Gün Akışı'nın sayfada yaptığı hesap: seçili günün saat kuralı, odak ve durumlar. */
+function flowOf(list, dateKey, todayKey, nowMinutes) {
+  const dayNow = dayNowMinutes(dateKey, todayKey, nowMinutes);
+  const focus = pickFocusTask(list, dayNow);
+  return { dayNow, focus, states: flowStates(list, focus?.id ?? null, dayNow) };
+}
+
+test("flowStates mavi vurguyu odak görevine verir; süresi geçmiş açık görev 'missed' olur", () => {
   const done = task("08:00", "08:30", { status: "done" });
   const overdue = task("13:00", "13:30");
   const running = task("16:30", "17:45");
   const later = task("18:30", "19:00");
   const goal = task("22:00", null);
   const list = [done, overdue, running, later, goal];
-  assert.deepEqual(flowStates(list, running.id), ["done", "upcoming", "current", "upcoming", "target"]);
-  assert.deepEqual(flowProgressIndexes(list, running.id), { lastDone: 0, focus: 2 });
-  assert.deepEqual(flowProgressIndexes(list, null), { lastDone: 0, focus: -1 });
+  assert.deepEqual(flowStates(list, running.id, at("17:10")), ["done", "missed", "current", "upcoming", "target"]);
+  // Saat bilinmiyorken (hidrasyon karesi) kaçırılan yok: Bugün'deki missedTasks de boş döner.
+  assert.deepEqual(flowStates(list, running.id, null), ["done", "upcoming", "current", "upcoming", "target"]);
+});
+
+test("Gün Akışı ile Bugün aynı gerçeği söyler: 'Kaçırılanlar 4' iken akışta 4 kaçırılan düğüm, odak yok", () => {
+  // Canlıda görülen gün (16:05): yalnız Vitamin tamamlandı, açık görevlerin hepsinin saati geçti; son görev hedefti.
+  const walk = task("07:30", "08:00", { title: "Sabah yürüyüşü" });
+  const vitamin = task("09:00", null, { title: "Vitamin al", status: "done" });
+  const market = task("09:00", null, { title: "Market alışverişi" });
+  const report = task("10:00", "11:00", { title: "Haftalık raporu gönder" });
+  const water = task("11:00", null, { title: "Su iç ve esne" });
+  const list = [walk, vitamin, market, report, water];
+  const now = at("16:05");
+  const { focus, states } = flowOf(list, "2026-11-02", "2026-11-02", now);
+
+  assert.equal(focus, null);
+  assert.deepEqual(states, ["missed", "done", "missed", "missed", "missed"]);
+  assert.equal(states.filter((state) => state === "missed").length, missedTasks(list, now).length);
+  list.forEach((item, index) => assert.equal(states[index] === "missed", isTaskMissed(item, now), item.title));
+  // Hedef de geçtiyse "Hedef" değil "Kaçırıldı" yazar.
+  assert.equal(flowCardLabel(water, states[4], true, false), "Kaçırıldı · İş");
+});
+
+test("flowStates geçmiş günde açık görevlerin hepsini kaçırılmış, gelecek günde hiçbirini sayar", () => {
+  const done = task("08:00", "08:30", { status: "done" });
+  const morning = task("09:00", "10:00");
+  const evening = task("20:00", "21:00");
+  const goal = task("22:00", null);
+  const list = [done, morning, evening, goal];
+
+  const past = flowOf(list, "2026-11-01", "2026-11-02", at("12:00"));
+  assert.equal(past.focus, null);
+  assert.deepEqual(past.states, ["done", "missed", "missed", "missed"]);
+  assert.equal(past.states.filter((state) => state === "missed").length, missedTasks(list, past.dayNow).length);
+
+  const future = flowOf(list, "2026-11-03", "2026-11-02", at("12:00"));
+  assert.equal(future.focus.id, morning.id);
+  assert.deepEqual(future.states, ["done", "current", "upcoming", "target"]);
+  assert.equal(missedTasks(list, future.dayNow).length, 0);
+});
+
+test("saatsiz görev (start_time null) Bugün'deki gibi 09:00'da sayılır: iki ekran aynı durumu verir", () => {
+  // Web arayüzünde saatsiz görev yok: veri katmanı başlangıcı olmayan satırı 09:00'da, bitişsiz gösterir.
+  const [untimed, timed] = mapTaskListRows([
+    { id: "u1", title: "Market alışverişi", description: null, status: "todo", priority: "low", due_date: "2026-11-02", start_time: null, end_time: null, completed_at: null, created_at: "2026-11-01T08:00:00Z", xp_reward: 10, category: "Ev", color: "orange" },
+    { id: "t1", title: "Rapor", description: null, status: "todo", priority: "high", due_date: "2026-11-02", start_time: "2026-11-02T15:00:00Z", end_time: "2026-11-02T16:00:00Z", completed_at: null, created_at: "2026-11-01T08:00:00Z", xp_reward: 20, category: "İş", color: "purple" },
+  ]);
+  assert.equal(untimed.startTime, "09:00");
+  assert.equal(untimed.hasEndTime, false);
+
+  const morning = flowOf([untimed, timed], "2026-11-02", "2026-11-02", at("08:30"));
+  assert.deepEqual(morning.states, ["current", "target"]);
+  // 16:05: saatsiz görev Bugün'de "Kaçırılanlar"da, akışta "missed"; 18:00'deki görev hâlâ günün hedefi.
+  const afternoon = flowOf([untimed, timed], "2026-11-02", "2026-11-02", at("16:05"));
+  assert.deepEqual(afternoon.states, ["missed", "target"]);
+  assert.deepEqual(missedTasks([untimed, timed], at("16:05")).map((item) => item.id), ["u1"]);
+});
+
+test("flowCardLabel kaçırılan görevi 'Kaçırıldı' diye adlandırır; dar alanda kategori düşer", () => {
+  const overdue = task("13:00", "13:30", { category: "Ev" });
+  assert.equal(flowCardLabel(overdue, "missed", false, false), "Kaçırıldı · Ev");
+  assert.equal(flowCardLabel(overdue, "missed", false, false, true), "Kaçırıldı");
+  // Diğer durumlar değişmedi.
+  assert.equal(flowCardLabel(overdue, "current", false, true), "Şimdi · Ev");
+  assert.equal(flowCardLabel(overdue, "current", false, false), "Sıradaki · Ev");
+  assert.equal(flowCardLabel(overdue, "target", true, false), "Hedef · Ev");
+  assert.equal(flowCardLabel(overdue, "upcoming", false, false), "Ev");
+});
+
+test("flowLegendItems 'Kaçırıldı'yı yalnız haritada kaçırılan varken, zaman sırasında gösterir", () => {
+  const labels = (items) => items.map((item) => `${item.label}:${item.state}`);
+  assert.deepEqual(labels(flowLegendItems(false, false)), ["Tamamlandı:done", "Sıradaki:current", "Sonra:upcoming", "Hedef:target"]);
+  assert.deepEqual(labels(flowLegendItems(true, true)), [
+    "Tamamlandı:done",
+    "Kaçırıldı:missed",
+    "Şimdi:current",
+    "Sonra:upcoming",
+    "Hedef:target",
+  ]);
+});
+
+test("flowLiquidRuns: mor sıvı yalnız art arda iki tamamlanan düğüm arasından akar, tamamlanmayanın üstünden geçmez", () => {
+  // Canlıda görülen gün: 1. düğüm kaçırıldı, 2. tamamlandı. Eski yol 0→1 arasını mor boyuyordu.
+  assert.deepEqual(flowLiquidRuns(["missed", "done", "missed", "missed", "missed"], -1), []);
+  // Olağan sabah: tamamlananlar mor, odak görevine önceki düğümden mavi (eski görünümle aynı).
+  assert.deepEqual(flowLiquidRuns(["done", "done", "current", "upcoming", "target"], 2), [
+    { from: 0, to: 1, tone: "done" },
+    { from: 1, to: 2, tone: "current" },
+  ]);
+  // Araya kaçırılan girince mor parçalanır; mavi odak düğümüne yalnız bir önceki düğümden girer.
+  assert.deepEqual(flowLiquidRuns(["done", "done", "missed", "done", "done", "current", "target"], 5), [
+    { from: 0, to: 1, tone: "done" },
+    { from: 3, to: 4, tone: "done" },
+    { from: 4, to: 5, tone: "current" },
+  ]);
+  // Erken tamamlanan ileri görev: mor odak ve sonraki görevin üstünden akmaz.
+  assert.deepEqual(flowLiquidRuns(["done", "current", "upcoming", "done", "target"], 1), [{ from: 0, to: 1, tone: "current" }]);
+  // Geçmiş gün: hepsi tamamlandıysa yol baştan sona mor.
+  assert.deepEqual(flowLiquidRuns(["done", "done", "done"], -1), [{ from: 0, to: 2, tone: "done" }]);
+});
+
+test("flowLiquidRuns dalganın girişini (-1) yalnız ilk düğüm ve öncesi tamamlandıysa mor boyar", () => {
+  const states = ["done", "done", "current", "upcoming", "target"];
+  assert.deepEqual(flowLiquidRuns(states, 2, { leadIn: true }), [
+    { from: -1, to: 1, tone: "done" },
+    { from: 1, to: 2, tone: "current" },
+  ]);
+  // Haritanın öncesinde tamamlanmamış görev var: giriş boş cam.
+  assert.deepEqual(flowLiquidRuns(states, 2, { leadIn: true, earlierDone: false }), [
+    { from: 0, to: 1, tone: "done" },
+    { from: 1, to: 2, tone: "current" },
+  ]);
+  // Odak ilk düğümse mavi girişten akar; girişi olmayan yılanda (telefon) akacak yol yok.
+  assert.deepEqual(flowLiquidRuns(["current", "upcoming", "target"], 0, { leadIn: true }), [{ from: -1, to: 0, tone: "current" }]);
+  assert.deepEqual(flowLiquidRuns(["current", "upcoming", "target"], 0), []);
 });
 
 // --- Lumi önerileri ----------------------------------------------------------------
@@ -234,4 +394,54 @@ test("G kısayolları Türkçe harfleri eşler (İ ve ı İlerleme'ye gider)", (
   assert.equal(shortcutLetter("N"), "n");
   assert.equal(goShortcutHint("/dashboard/progress"), "G İ");
   assert.equal(goShortcutHint("/dashboard/settings"), null);
+});
+
+test("etaLabel tek başına duran etiket olarak büyük harfle başlar ('Şimdi', takvim hapıyla aynı)", () => {
+  const laundry = task("18:00", "18:30");
+  assert.equal(etaLabel(laundry, 17 * 60 + 12), "48 dk sonra");
+  assert.equal(etaLabel(laundry, 14 * 60 + 42), "3 sa 18 dk sonra");
+  assert.equal(etaLabel(laundry, 18 * 60 + 10), "Şimdi");
+  assert.equal(etaLabel(laundry, 18 * 60 + 45), "Süresi geçti");
+});
+
+// --- Tarih biçimi (Bugün, Gün Akışı, Plan) ----------------------------------------------
+
+const { longDateLabel, relativeLongDateLabel } = await import("../../components/tasks/task-visuals.ts");
+const { agendaTitleLabel, dayAriaLabel } = await import("../../components/dashboard/plan/plan-dates.ts");
+const { withRelativeDay } = await import("../../lib/features/date/relative-day.ts");
+const NBSP = " ";
+
+test("tam tarih her ekranda tek biçimde: gün ay haftanın günü (başka yılda yıl da)", () => {
+  // Bugün üst satırı ve Gün Akışı bu biçimi kullanır; Plan, görev ve etkinlik panelleriyle aynı.
+  assert.equal(longDateLabel("2026-11-23", "2026-11-23"), "23 Kasım Pazartesi");
+  assert.equal(longDateLabel("2026-11-22", "2026-11-23"), "22 Kasım Pazar");
+  assert.equal(longDateLabel("2027-01-04", "2026-11-23"), "4 Ocak 2027 Pazartesi");
+  assert.equal(longDateLabel("geçersiz", "2026-11-23"), "geçersiz");
+});
+
+test("göreli gün tarihle ' · ' ayracıyla yazılır; ayraçtan önce satır kırılmaz", () => {
+  assert.equal(withRelativeDay("Yarın", "24 Kasım Salı"), `Yarın${NBSP}· 24 Kasım Salı`);
+  // Dar ekranda satır yalnız ayraçtan sonra kırılabilir: alt satır "·" ile başlamaz.
+  assert.doesNotMatch(withRelativeDay("Bugün", "23 Kasım Pazartesi"), / ·/);
+});
+
+test("Plan ajanda başlığı ve Gün Akışı göreli günde aynı yazım: göreli gün · tam tarih", () => {
+  const today = "2026-11-23";
+  assert.equal(agendaTitleLabel(today, today), `Bugün${NBSP}· 23 Kasım Pazartesi`);
+  assert.equal(agendaTitleLabel("2026-11-24", today), `Yarın${NBSP}· 24 Kasım Salı`);
+  assert.equal(agendaTitleLabel("2026-11-22", today), `Dün${NBSP}· 22 Kasım Pazar`);
+  // Gün Akışı (bugün dışında) aynı yardımcıyı kullanır.
+  assert.equal(relativeLongDateLabel("2026-11-24", today), agendaTitleLabel("2026-11-24", today));
+  // Göreli olmayan gün yalnız tam tarih (Bugün üst satırıyla aynı); yıl dönümünde yarın yılıyla yazılır.
+  assert.equal(agendaTitleLabel("2026-11-25", today), longDateLabel("2026-11-25", today));
+  assert.equal(agendaTitleLabel("2026-11-25", today), "25 Kasım Çarşamba");
+  assert.equal(agendaTitleLabel("2027-01-01", "2026-12-31"), `Yarın${NBSP}· 1 Ocak 2027 Cuma`);
+});
+
+test("Plan gün düğmesinin adı aynı tam tarihle başlar", () => {
+  const today = "2026-11-23";
+  assert.equal(dayAriaLabel({ key: today, tasks: [] }, today), "23 Kasım Pazartesi, bugün, görev yok");
+  assert.equal(dayAriaLabel({ key: "2026-11-25", tasks: null }, today), "25 Kasım Çarşamba");
+  const tasks = [task("09:00", "10:00", { status: "done" }), task("11:00", "12:00")];
+  assert.equal(dayAriaLabel({ key: "2026-11-26", tasks }, today), "26 Kasım Perşembe, 2 görev, 1 tamamlandı");
 });
