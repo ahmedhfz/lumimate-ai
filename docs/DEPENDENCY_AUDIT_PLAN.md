@@ -1,6 +1,6 @@
 # Dependency Audit Plan
 
-Son guncelleme: 2026-10-30
+Son guncelleme: 2026-12-07
 
 Bu dokuman public beta oncesi dependency audit temizligini ve uygulanan risk kararlarini kaydeder.
 
@@ -18,17 +18,35 @@ Dogru yol: Ayrilmis dependency branch'i, resmi uyumluluk surumleri ve her adimda
 
 ## Mevcut Audit Snapshot
 
-2026-10-30 patch turu sonrasi `npm audit --json` sonucu:
+2026-12-07 patch turu sonrasi `npm audit --json` sonucu:
 
-- Toplam: 12 zincir bulgusu (tur oncesi 14)
-- Critical: 0
-- High: 4 (`expo`, `@expo/cli`, `image-size`, `zod`); hepsi asagidaki uc patch'siz kok advisory'nin (`image-size` x2, `zod@3`) etkisidir
-- Moderate: 3 (`@expo/config-plugins` -> `xcode` -> `uuid@7`, GHSA-w5hq-g745-h8pq; Expo SDK zinciri)
-- Low: 5 (`@expo/config` ve ilgili Expo paketleri -> `deepmerge@4.3.1`, GHSA-gcqx-w48m-w2h4; Expo SDK zinciri)
+- Toplam: 18 zincir bulgusu (tur oncesi 20)
+- Critical: 0 (tur oncesi 1, `cross-spawn`)
+- High: 3 (`@expo/cli`, `image-size`, `zod`); hepsi asagidaki uc patch'siz kok advisory'nin (`image-size` x2, `zod@3`) etkisidir
+- Moderate: 15. Expo zinciri: `@expo/config-plugins` -> `xcode` -> `uuid@7` (GHSA-w5hq-g745-h8pq), `@expo/fingerprint` -> `minimatch`, `node-forge@1.4.2` (Expo CLI). Lint zinciri: `typescript-eslint` -> `minimatch`. Web derleme zinciri: `@sentry/nextjs` -> `@sentry/bundler-plugins` -> `glob@13` / `minimatch@10` / `webpack` -> `terser@5.51.2` (yalnizca `next build` sirasinda calisan webpack eklentisi; sunucu ve istemci bundle'ina girmez).
+- Low: 0
 
-Kalan bulgularin tamami mobil/Expo arac zincirindedir; web bundle'ina giren audit bulgusu yoktur. `npm run audit:ci` yesildir: kalan high bulgular yalnizca asagidaki "Gecici Audit Istisnasi" bolumundeki patch'siz, build/CLI-only advisory'lerdir.
+High/critical bulgularin tamami mobil/Expo arac zincirindedir; web bundle'ina ya da web sunucu bagimliliklarina giren high/critical audit bulgusu yoktur. `npm run audit:ci` yesildir: kalan high bulgular yalnizca asagidaki "Gecici Audit Istisnasi" bolumundeki patch'siz, build/CLI-only advisory'lerdir. Moderate bulgular CI'i durdurmaz; ayri bir turda degerlendirilir.
+
+### 2026-12-07 Patch Turu
+
+Aralik basinda yayimlanan dort advisory (`cross-spawn` x3, `ws`) `audit:ci`'i durdurdu. Hepsinin ayni ana surum hattinda yamasi vardi; `overrides` eklenmedi, `npm update cross-spawn ws` ile mevcut semver araliklari icinde yalnizca lockfile guncellendi. Expo SDK ve `apps/mobile/package.json` degismedi.
+
+| Paket | Once | Sonra | Kapanan advisory | Kim cekiyor |
+| --- | --- | --- | --- | --- |
+| `cross-spawn` | 7.0.6 | 7.1.2 | GHSA-ghv9-86vm-4v8m (critical), GHSA-m6qr-m48x-3xhh (high), GHSA-w3gc-668g-rf8f (high); hepsi yalnizca Windows'ta `cmd.exe` uzerinden calisan komutlar | `eslint` (web + mobile dev), `@expo/spawn-async` (Expo CLI), `@react-native/debugger-shell` |
+| `ws` | 7.5.13 | 7.5.14 | GHSA-37g9-w4hg-h9qr (high) | `metro`, `react-native`, `@react-native/dev-middleware`, `react-devtools-core` (yerel dev sunucusu/arac zinciri) |
+| `@expo/cli/node_modules/ws` | 8.21.3 | 8.23.1 | GHSA-37g9-w4hg-h9qr (high) | `@expo/cli`, `@expo/ws-tunnel` |
+
+Web uretim agacinda (`npm ls --omit=dev --workspace apps/web`) bu paketlerin hicbiri yok. `cross-spawn` 7.1.x Windows'ta davranis degistirir (satir sonu iceren argumani `cmd.exe` uzerinden reddeder, `.bat`/`.cmd` dosyalarini cozumlenmis yoluyla calistirir, `%VAR%` genislemesini engeller). Windows'ta dogrulandi: `@expo/spawn-async` ve `@expo/package-manager` uzerinden `npm`/`npx`/`git` cagrilari; `%~dp0` + `%*` kullanan (gradlew/npm kalibi) bosluklu klasordeki bir `.cmd`'ye bosluk, tirnak, ters egik cizgi, `%`, `&`, `^`, `|`, `<`, `!` iceren argumanlar birebir ulasti; `npx expo export --platform android` bundle uretti; `expo start` dev sunucusu yamali iki kopyayi da yukledi (Expo CLI mesaj soketi ws 8.23.1, React Native dev-middleware/Metro ws 7.5.14) ve `/message`, `/hot`, `/events` uclari iki istemci surumuyle baglanti ve ping/pong'da calisti.
+
+`GHSA-fc5q-39xc-vjpf` (`picomatch`, 2026-11-17'de `scripts/audit-ci.mjs`'e eklenmisti) 2026-11-18'de GitHub tarafindan geri cekildi ve `npm audit` artik raporlamiyor; istisna allowlist'ten kaldirildi.
+
+Not: Next.js kendi icine gomdugu `next/dist/compiled/ws` kopyasini `npm audit` gormez ve bu kopya 16.4.5'te yamasizdir. Yalnizca `globalThis.WebSocket` yoksa ve dev HMR sunucusunda yuklenir; Node 24'te yerel `WebSocket` oldugu icin uretim sunucusunda kullanilmaz. Next'in yama surumunde guncellenmesi beklenir.
 
 ### 2026-10-30 Patch Turu
+
+Tur sonrasi snapshot: 12 zincir bulgusu (once 14), critical 0, high 4 (`expo`, `@expo/cli`, `image-size`, `zod`), moderate 3 (`uuid@7` Expo zinciri), low 5 (`deepmerge@4.3.1` Expo zinciri).
 
 `overrides` eklenmedi; yamalar mevcut semver araliklari icinde lockfile guncellemesiyle uygulandi. Expo SDK ve `apps/mobile/package.json` degismedi.
 
@@ -83,9 +101,13 @@ Sadece su uc advisory CI allowlist'indedir (`scripts/audit-ci.mjs`). Hepsi kulla
 
 | Advisory | Paket | Eklenme | Yeniden kontrol | Gerekce |
 | --- | --- | --- | --- | --- |
-| `GHSA-w3rx-r6r6-pgpr` | `image-size@1.2.1` | 2026-08-19 | 2026-11-19 | ICNS sonsuz dongu DoS. Yama yalnizca 2.0.3+'da; `metro` `image-size ^1.0.2` istedigi icin 1.x hattinda patch yok. Yalnizca Metro'nun yerel/CI bundle asamasinda repo icindeki guvenilir asset'leri inceler; runtime'da kullanici girdisi parse etmez. |
-| `GHSA-5p2g-fcmc-qvqq` | `image-size@1.2.1` | 2026-08-19 | 2026-11-19 | JXL/HEIF sonsuz dongu DoS; ayni 1.x patch'siz, Metro build-only gerekce. |
-| `GHSA-mrhx-c7xc-m3w5` | `zod@3.25.76` | 2026-10-24 | 2026-11-24 | Buyuk kisitli koleksiyon dogrulamasinda bellek tuketimi (`< 4.6.6`). `@expo/cli` `zod ^3.25.76` istiyor ve 3.x icin patch yok. Etkilenen tek kopya `@expo/cli/node_modules/zod`; CLI/dev arac zincirindedir, app bundle'ina girmez. Web `zod@4.6.7` kullanir. |
+| `GHSA-w3rx-r6r6-pgpr` | `image-size@1.2.1` | 2026-08-19 | 2027-01-07 | ICNS sonsuz dongu DoS. Yama yalnizca 2.0.3+'da; `metro` `image-size ^1.0.2` istedigi icin 1.x hattinda patch yok. Yalnizca Metro'nun yerel/CI bundle asamasinda repo icindeki guvenilir asset'leri inceler; runtime'da kullanici girdisi parse etmez. |
+| `GHSA-5p2g-fcmc-qvqq` | `image-size@1.2.1` | 2026-08-19 | 2027-01-07 | JXL/HEIF sonsuz dongu DoS; ayni 1.x patch'siz, Metro build-only gerekce. |
+| `GHSA-mrhx-c7xc-m3w5` | `zod@3.25.76` | 2026-10-24 | 2027-01-07 | Buyuk kisitli koleksiyon dogrulamasinda bellek tuketimi (`< 4.6.6`). `@expo/cli` `zod ^3.25.76` istiyor ve 3.x icin patch yok. Etkilenen tek kopya `@expo/cli/node_modules/zod`; CLI/dev arac zincirindedir, app bundle'ina girmez. Web `zod@4.6.7` kullanir. |
+
+2026-12-07 kontrolu: `image-size` 1.x ve `zod` 3.x icin hala yama yok. Ancak mevcut semver araliklari icinde tuketiciler bu paketleri birakti: `@expo/cli` 57.0.33+ `zod`'a, `@expo/metro` 56.0.1+ (metro 0.84.5+) `image-size`'a bagimli degil (`expo@57.0.14` `@expo/cli ^57.0.16` ve `@expo/metro ~56.0.0` istiyor). Bu guncelleme Metro ailesini toplu kaydirdigi icin ayri bir mobil arac zinciri turunda (Expo export + cihaz smoke) yapilir; o turda uc istisna da kaldirilabilir.
+
+Kapanan istisnalar (2026-12-07): `GHSA-fc5q-39xc-vjpf` (`picomatch`; advisory 2026-11-18'de geri cekildi, `npm audit` artik raporlamiyor).
 
 Kapanan istisnalar (2026-10-30): `GHSA-vfj7-8cjw-p6xm` (`braces`, `npm audit` artik raporlamiyor) ve `GHSA-86w9-cpqp-85rv` (`node-forge` 1.4.2'ye guncellendi).
 

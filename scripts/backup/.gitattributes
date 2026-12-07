@@ -1,0 +1,3 @@
+# Windows'ta (core.autocrlf=true) da LF kalsın: bash CRLF'li betiği çalıştıramaz.
+*.sh text eol=lf
+*.sql text eol=lf
