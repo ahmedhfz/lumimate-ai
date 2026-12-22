@@ -172,7 +172,7 @@ async function capture(values) {
         usage: message.usage,
       });
 
-      if (message.stop_reason === "refusal" || message.stop_reason === "max_tokens") {
+      if (["refusal", "max_tokens", "schema_enforcement_failed"].includes(message.stop_reason)) {
         entry.status = message.stop_reason;
       } else {
         try {

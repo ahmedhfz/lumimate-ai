@@ -97,15 +97,16 @@ Ana kumeler:
 
 ## Gecici Audit Istisnasi
 
-Sadece su uc advisory CI allowlist'indedir (`scripts/audit-ci.mjs`). Hepsi kullanilan surum hattinda upstream patched surumu olmayan, yalnizca build/CLI arac zincirinde kalan bulgulardir. `audit:ci` bu kimlikler disindaki her yeni high/critical advisory'de CI'i durdurur. Patched surum yayinlandiginda ilgili istisna allowlist'ten kaldirilir ve paket guncellenir.
+Sadece su dort advisory CI allowlist'indedir (`scripts/audit-ci.mjs`). Hepsi kullanilan surum hattinda upstream patched surumu olmayan, yalnizca build/CLI arac zincirinde kalan bulgulardir. `audit:ci` bu kimlikler disindaki her yeni high/critical advisory'de CI'i durdurur. Patched surum yayinlandiginda ilgili istisna allowlist'ten kaldirilir ve paket guncellenir.
 
 | Advisory | Paket | Eklenme | Yeniden kontrol | Gerekce |
 | --- | --- | --- | --- | --- |
 | `GHSA-w3rx-r6r6-pgpr` | `image-size@1.2.1` | 2026-08-19 | 2027-01-07 | ICNS sonsuz dongu DoS. Yama yalnizca 2.0.3+'da; `metro` `image-size ^1.0.2` istedigi icin 1.x hattinda patch yok. Yalnizca Metro'nun yerel/CI bundle asamasinda repo icindeki guvenilir asset'leri inceler; runtime'da kullanici girdisi parse etmez. |
 | `GHSA-5p2g-fcmc-qvqq` | `image-size@1.2.1` | 2026-08-19 | 2027-01-07 | JXL/HEIF sonsuz dongu DoS; ayni 1.x patch'siz, Metro build-only gerekce. |
 | `GHSA-mrhx-c7xc-m3w5` | `zod@3.25.76` | 2026-10-24 | 2027-01-07 | Buyuk kisitli koleksiyon dogrulamasinda bellek tuketimi (`< 4.6.6`). `@expo/cli` `zod ^3.25.76` istiyor ve 3.x icin patch yok. Etkilenen tek kopya `@expo/cli/node_modules/zod`; CLI/dev arac zincirindedir, app bundle'ina girmez. Web `zod@4.6.7` kullanir. |
+| `GHSA-rwwr-mcmf-whxp` | `plist@3.1.1` | 2026-12-22 | 2027-01-07 | Ikili plist cozucusunde (`parseBinary`) bellek tuketimi (`< 5.0.1`). Kilitli 3.1.1'de bu cozucu yok, yalniz XML okur. `simple-plist` `plist ^3.0.5` istiyor, 5.x yalniz ESM. Expo config-plugins (build/CLI) zincirindedir; app bundle'ina girmez. |
 
-2026-12-07 kontrolu: `image-size` 1.x ve `zod` 3.x icin hala yama yok. Ancak mevcut semver araliklari icinde tuketiciler bu paketleri birakti: `@expo/cli` 57.0.33+ `zod`'a, `@expo/metro` 56.0.1+ (metro 0.84.5+) `image-size`'a bagimli degil (`expo@57.0.14` `@expo/cli ^57.0.16` ve `@expo/metro ~56.0.0` istiyor). Bu guncelleme Metro ailesini toplu kaydirdigi icin ayri bir mobil arac zinciri turunda (Expo export + cihaz smoke) yapilir; o turda uc istisna da kaldirilabilir.
+2026-12-07 kontrolu: `image-size` 1.x ve `zod` 3.x icin hala yama yok. Ancak mevcut semver araliklari icinde tuketiciler bu paketleri birakti: `@expo/cli` 57.0.33+ `zod`'a, `@expo/metro` 56.0.1+ (metro 0.84.5+) `image-size`'a bagimli degil (`expo@57.0.14` `@expo/cli ^57.0.16` ve `@expo/metro ~56.0.0` istiyor). Bu guncelleme Metro ailesini toplu kaydirdigi icin ayri bir mobil arac zinciri turunda (Expo export + cihaz smoke) yapilir; o turda bu uc istisna (`image-size`, `zod`) da kaldirilabilir.
 
 Kapanan istisnalar (2026-12-07): `GHSA-fc5q-39xc-vjpf` (`picomatch`; advisory 2026-11-18'de geri cekildi, `npm audit` artik raporlamiyor).
 

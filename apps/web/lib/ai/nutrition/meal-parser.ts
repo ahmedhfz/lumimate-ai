@@ -22,7 +22,8 @@ import { MAX_MEAL_ITEMS, MEAL_ITEM_LIMITS } from "./limits.ts";
 export { MAX_MEAL_ITEMS, MAX_MEAL_TEXT_LENGTH, MEAL_ITEM_LIMITS } from "./limits.ts";
 
 // v3 (2026-11-16): kalemlere added_fat_g (değere katılan pişirme/sos yağı) eklendi; yağ sorusu bununla seçilir.
-export const NUTRITION_MEAL_PROMPT_VERSION = "nutrition-meal-v3";
+// v4 (2026-12-22): sayılar yazılmadan önce hesabın adım adım yapılması istendi (Opus 5.6 geçişi).
+export const NUTRITION_MEAL_PROMPT_VERSION = "nutrition-meal-v4";
 export const MAX_NOTES_LENGTH = 500;
 
 export type MealParseItem = {
@@ -93,6 +94,10 @@ export type MealParseInput = {
 export const ADDED_FAT_RULE =
   "added_fat_g: kcal ve fat_g değerine kattığın pişirme yağı, tereyağı ya da sos/salata yağının gramıdır (Türkiye'deki tipik, normal kullanımla). Yalnız yağ miktarı pişirene göre sonucu belirgin değiştiren kalemde doldur: kızartma, kavurma, sote, zeytinyağlı sebze ve sulu ev yemekleri, yağlı pilav ve makarna, börek ve hamur işi, yağda yumurta ve menemen, yağlı ya da soslu salata. Yağ ya da sos ayrı kalem olarak yazıldıysa, kalem paketli ürün, içecek, meyve, çiğ sebze, ekmek, yoğurt, peynir ya da haşlanmış veya yağsız ızgara yiyecekse ve yağ 5 g'ın altındaysa null. Değer fat_g'den büyük olamaz.";
 
+/** Hesap kuralı (öğün ve tabak istemlerinde ortak): Opus 5.6 kısa hesapları düşünmeden yazıp yanılabiliyor. */
+export const CALCULATION_RULE =
+  "Sayıları yazmadan önce her kalemin hesabını düşünürken adım adım yap: önce toplam gramı bul (adet × birim gramı ya da porsiyon oranı), sonra kcal, protein_g, carbs_g ve fat_g değerlerini bu grama göre hesapla.";
+
 export const MEAL_PARSE_SYSTEM_PROMPT = `Sen LumiMate AI'ın öğün ayrıştırıcısısın. Kullanıcının serbest metnini (Türkçe, klavye diktesinden gelebilir, yazım hataları olabilir) yenen yiyecek ve içecek kalemlerine ayırırsın.
 Kayıt yapmazsın; çıktın kullanıcıya onay kartı olarak gösterilir, kullanıcı düzeltip kendisi ekler.
 
@@ -115,6 +120,7 @@ Değer kuralı:
 - Kalem FOOD_LIBRARY'deki bir ad veya takma adla eşleşiyorsa o kaydın değerlerini öncelikli kullan, miktara göre porsiyonla orantıla, library_food_id alanına kaydın id'sini yaz ve confidence'ı yüksek tut.
 - Eşleşme yoksa Türkiye'deki tipik tarif ve porsiyonlara göre tahmin et; library_food_id null olsun.
 - kcal, protein_g, carbs_g ve fat_g kalemin toplam değeridir (miktar dahil), birim başına değil. Sunucu bu değerleri USDA besin referansıyla değiştirebilir; senin değerlerin eşleşme bulunamazsa kullanılır.
+- ${CALCULATION_RULE}
 - quantity ve unit kullanıcının söylediği miktardır (ör. 2 adet, 1 kase, 200 ml); söylenmediyse 1 porsiyon varsay.
 - grams kalemin toplam gramıdır (içeceklerde ml'yi gram say). Kullanıcı miktar söylemediyse ve kalem USER_PORTIONS'ta aynı ya da çok yakın adla varsa onun gramını kullan; adet söylediyse adeti birim gramıyla çarp. Kullanıcının söylediği gram ya da ölçü her zaman önceliklidir. USER_PORTIONS'ta yoksa ve kullanıcı gram söylemediyse Türkiye'deki tipik ölçülerle tahmin et (ör. 1 yumurta 50 g, 1 dilim ekmek 25 g, 1 kase çorba 250 g, 1 su bardağı 200 ml, 1 porsiyon pilav 150 g). Yalnız hiç kestirilemiyorsa null.
 - usda_query: kalemin USDA FoodData Central (SR Legacy / FNDDS) adlandırma üslubunda İngilizce tarifi. Baş sözcük önce, nitelikler virgülle; hal ve pişirme yöntemi kullanıcının dediği gibi. Örnekler: "Egg, whole, cooked, hard-boiled", "Rice, white, long-grain, regular, raw" (çiğ pirinç), "Rice, white, cooked, made with butter" (tereyağlı pilav), "Bulgur, cooked", "Chicken, breast, meat only, cooked, grilled", "Soup, lentil", "Cheese, feta", "Bread, white", "Tea, black, brewed". Kütüphane eşleşmesinde veya USDA'da karşılığı olmayan yöresel bir yemekte null. USDA'daki benzeri Türk tarifinden belirgin farklı oranlarda yapılıyorsa da null ver ve kcal'i Türk tarifine göre hesapla (ör. menemen domates ve biber ağırlıklıdır, USDA'daki "scrambled egg with tomatoes" yumurta ağırlıklıdır).

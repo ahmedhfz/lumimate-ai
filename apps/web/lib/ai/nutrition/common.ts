@@ -3,7 +3,7 @@ import { SERVER_SIDE_FALLBACK_BETA, toTokenUsage } from "../anthropic-client.ts"
 
 // Öğün ve etiket ayrıştırıcılarının ortak request, cevap çözümleme ve sayı doğrulama parçaları.
 
-export const DEFAULT_NUTRITION_MODEL = "claude-opus-5-5";
+export const DEFAULT_NUTRITION_MODEL = "claude-opus-5-6";
 export const NUTRITION_MEALS = ["breakfast", "lunch", "dinner", "snack"] as const;
 export const NUTRITION_TIME_ZONE = "Europe/Istanbul";
 
@@ -29,6 +29,7 @@ export type StructuredReply<T> =
   | { status: "ok"; data: T }
   | { status: "refusal"; category: string | null }
   | { status: "max_tokens" }
+  | { status: "schema_failed" }
   | { status: "empty" }
   | { status: "invalid_output"; reason: string };
 
@@ -54,7 +55,7 @@ export function buildStructuredNutritionRequest({
   content: Anthropic.Beta.BetaContentBlockParam[];
   schema: Record<string, unknown>;
 }): Anthropic.Beta.MessageCreateParamsNonStreaming {
-  // Opus 5.5'te thinking kapatılamaz; sampling, prefill ve zorlanmış tool_choice 400 döner. Doğruluk için effort medium.
+  // Opus 5.6'da thinking kapatılamaz; sampling, prefill ve zorlanmış tool_choice 400 döner. Doğruluk için effort medium.
   // Safety classifier reddi server-side fallback ile kategoriye uygun modelde tekrar denenir.
   return {
     model,
@@ -74,13 +75,21 @@ export function resolveStructuredReply<T>(
   message: Pick<Anthropic.Beta.BetaMessage, "content" | "stop_reason" | "stop_details">,
   validate: (value: unknown) => ValidationResult<T>,
 ): StructuredReply<T> {
-  // Content okunmadan önce stop_reason kontrol edilir; refusal ve max_tokens çıktısı şemaya uymayabilir.
+  // Content okunmadan önce stop_reason kontrol edilir; refusal, max_tokens ve şema hatası çıktısı şemaya uymayabilir.
+  // Kurulu SDK'nın stop_reason tipi schema_enforcement_failed'ı henüz tanımıyor; bu yüzden düz metin olarak karşılaştırılır.
+  const stopReason: string | null = message.stop_reason;
+
   if (message.stop_reason === "refusal") {
     return { status: "refusal", category: message.stop_details?.category ?? null };
   }
 
   if (message.stop_reason === "max_tokens") {
     return { status: "max_tokens" };
+  }
+
+  // Opus 5.6 / Sonnet 5.6 çıktıyı şemaya uyduramazsa HTTP 200 ile bunu döner; içerik yarım olabilir, okunmadan atılır.
+  if (stopReason === "schema_enforcement_failed") {
+    return { status: "schema_failed" };
   }
 
   const text = message.content
@@ -140,6 +149,13 @@ export function describeNutritionFailure(reply: Exclude<StructuredReply<unknown>
         errorType: "provider_max_tokens",
         errorMessage: "Provider reply hit max_tokens.",
         userMessage: "AI cevabı tamamlanamadı. Daha kısa yazıp tekrar deneyebilirsin.",
+        httpStatus: 502,
+      };
+    case "schema_failed":
+      return {
+        errorType: "provider_schema_failed",
+        errorMessage: "Provider reply did not match the schema (schema_enforcement_failed).",
+        userMessage: "AI cevabı doğrulanamadı. Tekrar deneyebilirsin.",
         httpStatus: 502,
       };
     case "empty":

@@ -79,7 +79,7 @@ function labelOutput(overrides = {}) {
 function providerMessage(overrides = {}) {
   return {
     id: "msg_test",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     stop_reason: "end_turn",
     stop_details: null,
     content: [
@@ -129,21 +129,21 @@ function assertStrictSchema(schema, path = "root") {
   }
 }
 
-test("getNutritionModel varsayılan olarak Opus 5.5 kullanır ve env ile değişir", () => {
-  assert.equal(DEFAULT_NUTRITION_MODEL, "claude-opus-5-5");
-  assert.equal(getNutritionModel({}), "claude-opus-5-5");
-  assert.equal(getNutritionModel({ ANTHROPIC_NUTRITION_MODEL: "   " }), "claude-opus-5-5");
+test("getNutritionModel varsayılan olarak Opus 5.6 kullanır ve env ile değişir", () => {
+  assert.equal(DEFAULT_NUTRITION_MODEL, "claude-opus-5-6");
+  assert.equal(getNutritionModel({}), "claude-opus-5-6");
+  assert.equal(getNutritionModel({ ANTHROPIC_NUTRITION_MODEL: "   " }), "claude-opus-5-6");
   assert.equal(getNutritionModel({ ANTHROPIC_NUTRITION_MODEL: " claude-opus-5 " }), "claude-opus-5");
 });
 
-test("buildMealParseRequest Opus 5.5 kurallarına uyan structured output isteği kurar", () => {
+test("buildMealParseRequest Opus 5.6 kurallarına uyan structured output isteği kurar", () => {
   const request = buildMealParseRequest({
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     text: "öğlen 2 lahmacun 1 ayran",
     now: new Date("2026-10-19T09:30:00Z"),
   });
 
-  assert.equal(request.model, "claude-opus-5-5");
+  assert.equal(request.model, "claude-opus-5-6");
   assert.ok(request.max_tokens >= 16000);
   assert.equal(request.system, MEAL_PARSE_SYSTEM_PROMPT);
   assert.deepEqual(request.output_config, {
@@ -393,7 +393,7 @@ test("validateMealParseOutput yalnız bağlamdaki kütüphane id'sini korur ve n
   assert.equal(result.value.notes.length, 500);
 });
 
-test("resolveStructuredReply content okumadan önce refusal ve max_tokens'ı ele alır", () => {
+test("resolveStructuredReply content okumadan önce refusal, max_tokens ve şema hatasını ele alır", () => {
   const validJson = [{ type: "text", text: JSON.stringify({ items: [], notes: null }) }];
 
   assert.deepEqual(
@@ -406,6 +406,10 @@ test("resolveStructuredReply content okumadan önce refusal ve max_tokens'ı ele
   assert.deepEqual(
     resolveStructuredReply({ stop_reason: "max_tokens", stop_details: null, content: validJson }, validateMealParseOutput),
     { status: "max_tokens" },
+  );
+  assert.deepEqual(
+    resolveStructuredReply({ stop_reason: "schema_enforcement_failed", stop_details: null, content: validJson }, validateMealParseOutput),
+    { status: "schema_failed" },
   );
   assert.deepEqual(
     resolveStructuredReply(
@@ -432,6 +436,8 @@ test("describeNutritionFailure kategori sızdırmayan kullanıcı mesajı ve HTT
   assert.equal(refusal.userMessage.includes("bio"), false);
   assert.match(refusal.errorMessage, /category: bio/);
   assert.equal(describeNutritionFailure({ status: "max_tokens" }).errorType, "provider_max_tokens");
+  assert.equal(describeNutritionFailure({ status: "schema_failed" }).errorType, "provider_schema_failed");
+  assert.equal(describeNutritionFailure({ status: "schema_failed" }).httpStatus, 502);
   assert.equal(describeNutritionFailure({ status: "empty" }).httpStatus, 502);
 
   const invalid = describeNutritionFailure({ status: "invalid_output", reason: "items:too_many" });
@@ -457,13 +463,13 @@ test("parseMealText isteği gönderir, cevabı doğrular ve fallback token'ları
     }),
   );
   const outcome = await parseMealText(client, {
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     text: "öğlen 2 lahmacun",
     now: new Date("2026-10-19T09:30:00Z"),
   });
 
   assert.equal(client.calls.length, 1);
-  assert.equal(client.calls[0].model, "claude-opus-5-5");
+  assert.equal(client.calls[0].model, "claude-opus-5-6");
   assert.equal(outcome.status, "ok");
   assert.equal(outcome.data.items[0].kcal, 540);
   assert.equal(outcome.model, "claude-opus-5");
@@ -474,7 +480,7 @@ test("parseMealText isteği gönderir, cevabı doğrular ve fallback token'ları
 test("parseMealText refusal'da kısmi içeriği kullanmaz", async () => {
   const outcome = await parseMealText(
     fakeClient(providerMessage({ stop_reason: "refusal", stop_details: { type: "refusal", category: null, explanation: null } })),
-    { model: "claude-opus-5-5", text: "x", now: new Date() },
+    { model: "claude-opus-5-6", text: "x", now: new Date() },
   );
 
   assert.equal(outcome.status, "refusal");
@@ -484,7 +490,7 @@ test("parseMealText refusal'da kısmi içeriği kullanmaz", async () => {
 
 test("buildLabelParseRequest görseli ve ürün adı ipucunu structured output ile gönderir", () => {
   const request = buildLabelParseRequest({
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     image: { media_type: "image/png", data: PNG_BASE64 },
     productName: "Yulaf",
   });
@@ -571,7 +577,7 @@ test("validateLabelParseOutput okunamayan alanları null bırakır ve sınırlar
 test("parseNutritionLabel max_tokens cevabını başarılı saymaz", async () => {
   const outcome = await parseNutritionLabel(
     fakeClient(providerMessage({ stop_reason: "max_tokens", content: [{ type: "text", text: "{\"product_name\":" }] })),
-    { model: "claude-opus-5-5", image: { media_type: "image/png", data: PNG_BASE64 } },
+    { model: "claude-opus-5-6", image: { media_type: "image/png", data: PNG_BASE64 } },
   );
 
   assert.equal(outcome.status, "max_tokens");
@@ -795,7 +801,7 @@ test("validateNutritionParseBody tabak fotoğrafını etiketle aynı görsel kur
 
 test("buildPlateParseRequest görseli ve yerel saati öğün şemasıyla gönderir", () => {
   const request = buildPlateParseRequest({
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     image: { media_type: "image/png", data: PNG_BASE64 },
     now: new Date("2026-10-19T09:30:00Z"),
   });
@@ -810,14 +816,14 @@ test("buildPlateParseRequest görseli ve yerel saati öğün şemasıyla gönder
 
   const portions = [{ name: "Haşlanmış yumurta", grams: 50, unit: "adet" }];
   const [, withPortions] = buildPlateParseRequest({
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     image: { media_type: "image/png", data: PNG_BASE64 },
     now: new Date("2026-10-19T09:30:00Z"),
     portions,
   }).messages[0].content;
   assert.ok(withPortions.text.includes(`USER_PORTIONS: ${JSON.stringify(portions)}`));
   assert.match(PLATE_PARSE_SYSTEM_PROMPT, /fotoğraftaki miktar belirgin farklı görünmüyorsa onun gramını temel al/);
-  assert.equal(NUTRITION_PLATE_PROMPT_VERSION, "nutrition-plate-v2");
+  assert.equal(NUTRITION_PLATE_PROMPT_VERSION, "nutrition-plate-v3");
 });
 
 test("parsePlatePhoto kütüphane bağlamı olmadan doğrular, uydurma kütüphane id'sini düşürür", async () => {
@@ -826,11 +832,17 @@ test("parsePlatePhoto kütüphane bağlamı olmadan doğrular, uydurma kütüpha
       content: [{ type: "text", text: JSON.stringify({ items: [mealItem({ library_food_id: LIBRARY_ID })], notes: null }) }],
     }),
   );
-  const outcome = await parsePlatePhoto(client, { model: "claude-opus-5-5", image: { media_type: "image/png", data: PNG_BASE64 }, now: new Date() });
+  const outcome = await parsePlatePhoto(client, { model: "claude-opus-5-6", image: { media_type: "image/png", data: PNG_BASE64 }, now: new Date() });
 
   assert.equal(outcome.status, "ok");
   assert.equal(outcome.data.items[0].library_food_id, null);
   assert.equal(client.calls.length, 1);
+});
+
+test("öğün ve tabak istemleri sayıdan önce adım adım hesap ister", () => {
+  for (const prompt of [MEAL_PARSE_SYSTEM_PROMPT, PLATE_PARSE_SYSTEM_PROMPT]) {
+    assert.match(prompt, /Sayıları yazmadan önce her kalemin hesabını düşünürken adım adım yap/);
+  }
 });
 
 test("added_fat_g şemada zorunlu, iki istemde de aynı seçici kuralla anlatılır", () => {

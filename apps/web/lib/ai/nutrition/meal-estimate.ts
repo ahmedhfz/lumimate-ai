@@ -112,7 +112,7 @@ export type MealEstimate =
   | { status: "ok"; outcome: NutritionParseOutcome<MealParseResult> & { status: "ok" }; result: GroundedMealParseResult }
   /** Gün kayıtları ya da kütüphane okunamadı; model çağrılmadı. */
   | { status: "context_failed"; error: unknown }
-  /** Model cevap verdi ama kullanılabilir değil (ret, max_tokens, boş, doğrulanamayan çıktı). */
+  /** Model cevap verdi ama kullanılabilir değil (ret, max_tokens, şema hatası, boş, doğrulanamayan çıktı). */
   | { status: "failed"; outcome: ParseFailure };
 
 /**

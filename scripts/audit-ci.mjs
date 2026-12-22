@@ -13,6 +13,10 @@ const ALLOWED_ADVISORIES = new Map([
     "GHSA-mrhx-c7xc-m3w5",
     "zod buyuk koleksiyon dogrulama bellek tuketimi: 3.x icin patched release yok; etkilenen tek kopya Expo CLI arac zincirindeki zod@3, web zod@4.6.6+ kullaniyor.",
   ],
+  [
+    "GHSA-rwwr-mcmf-whxp",
+    "plist ikili cozucu DoS: aciktaki parseBinary kilitli 3.1.1'de yok (yalniz XML okur), paket yalnizca Expo config-plugins arac zincirinde (simple-plist); yamali 5.0.1 yalniz ESM, simple-plist ^3 istiyor.",
+  ],
 ]);
 
 const severityRank = {

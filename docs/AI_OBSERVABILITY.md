@@ -73,6 +73,7 @@ Provider kaynaklı hata tipleri (chat'te `provider_error` route type ile; beslen
 - `provider_error`: SDK `APIError`; HTTP status ve error type log mesajında ve Sentry `provider_status` tag'inde.
 - `provider_refusal`: `stop_reason: "refusal"` (fallback dahil zincir reddetti); kategori yalnız log mesajındadır, kullanıcıya güvenli Türkçe mesaj ve `422` döner.
 - `provider_max_tokens`: `stop_reason: "max_tokens"`; kesilmiş cevap persist edilmez.
+- `provider_schema_failed` (2026-12-22): `stop_reason: "schema_enforcement_failed"`; Opus 5.6 çıktıyı şemaya uyduramadı, içerik okunmadan atılır, kullanıcı yeniden deneyebilir (`502`).
 - `empty_provider_reply`: cevapta text block yok.
 - `tool_loop_incomplete`: araç döngüsü son cevaptan önce durdu (süre bütçesi, adım içi süre, 4 model isteği ya da 2 `pause_turn` devamı doldu); `error_message` nedeni (`deadline` / `request_limit` / `pause_limit` / `invalid_pause`) taşır.
 - `chat_stream_failed`: döngüde ya da akışta beklenmeyen hata.

@@ -1,6 +1,6 @@
 # Beslenme (Kalori) Takibi Planı
 
-Son güncelleme: 2026-12-07
+Son güncelleme: 2026-12-22
 
 Durum: **Faz 3 tamamlandı (2026-10-30): tek kutu + kamera, USDA referansı, barkod, tabak fotoğrafı, kişisel porsiyon.** Faz 1-2 main'de; Faz 3 `feat/besin-referansi` dalında, PR bekliyor.
 
@@ -13,6 +13,7 @@ Durum: **Faz 3 tamamlandı (2026-10-30): tek kutu + kamera, USDA referansı, bar
 - 2026-11-03: Beslenme'ye Gün | Hafta görünümü eklendi: haftalık kalori ve haftalık ortalama kilo (aşağıda "Arayüz"). Şema ve RPC'ler değişmedi.
 - 2026-11-16: Ev yemeği tarifi, kayıtlı öğün (favori) ve yağ sorusu eklendi (aşağıda "Ev yemeği, kayıtlı öğün ve yağ sorusu"). Şema `20261116110000_add_home_recipes_and_saved_meals`; öğün ve tabak istemleri `nutrition-meal-v3` ve `nutrition-plate-v2` oldu.
 - 2026-12-07: Kilo geçmişi paneli eklendi: kilo kartına dokununca bütün geçmişin grafiği, aralık seçimi, kayıt listesi, düzeltme ve silme (aşağıda "Arayüz"). Şema ve RPC'ler değişmedi; `delete_weight_log` ilk kez arayüzden kullanılıyor.
+- 2026-12-22: Öğün, tabak ve etiket ayrıştırma `claude-opus-5-6`'ya geçti. Öğün ve tabak istemleri sayıdan önce adım adım hesap ister (`nutrition-meal-v4`, `nutrition-plate-v3`); şemaya uymayan cevap için `provider_schema_failed` eklendi. Gerçek modelle karşılaştırma henüz yapılmadı; fixture Opus 5.5 çıktısıdır.
 
 ## Amaç ve kullanıcılar
 
@@ -23,7 +24,7 @@ Durum: **Faz 3 tamamlandı (2026-10-30): tek kutu + kamera, USDA referansı, bar
 
 | Konu | Karar | Not |
 | --- | --- | --- |
-| AI sağlayıcı | Claude API; öğün, tabak ve etiket ayrıştırma `claude-opus-5-5` | Genel AI chat varsayılanı 2026-10-19'da `claude-sonnet-5-5`, 2026-11-11'de `claude-haiku-5-5` oldu (`DECISIONS.md`); kalori ayrıştırması doğruluk için Opus'ta kalır |
+| AI sağlayıcı | Claude API; öğün, tabak ve etiket ayrıştırma `claude-opus-5-6` | Genel AI chat varsayılanı 2026-10-19'da `claude-sonnet-5-5`, 2026-11-11'de `claude-haiku-5-5` oldu (`DECISIONS.md`); kalori ayrıştırması doğruluk için Opus'ta kalır |
 | AI çıktısı | Structured output (JSON schema) | Serbest metin parse edilmez |
 | Besin değerleri kaynağı | USDA FoodData Central (SR Legacy, Foundation, FNDDS), uygulamaya gömülü referans | AI kalemi ayırır ve USDA üslubunda tarif verir; kcal ve makrolar referanstan gramla hesaplanır. Karşılığı yoksa AI tahmini kalır ve işaretlenir. TürKomp (Bakanlığın Türk gıda veritabanı) API ya da toplu indirme sunmuyor ve 2026-10-29'da bu makineden erişilemedi; yemek tarifleri de içermiyor |
 | Maliyet | Kişi başı ~$1–3/ay (günde ~6 metin kaydı) | Metin kaydı ~2,6k giriş / ~0,3k çıkış token (2026-10-30 ölçümü); tabak ve etiket fotoğrafı görsel token'ı nedeniyle daha pahalıdır. Prompt caching yok: istekler saatler arayla gelir, cache 5 dakikada düşer. Anthropic Console'da aylık harcama limiti tanımlanır |
@@ -67,7 +68,7 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
   → "Ekle" → RPC ile yazılır (route kayıt yapmaz)
 ```
 
-- Model `ANTHROPIC_NUTRITION_MODEL`, boşsa `claude-opus-5-5`; effort `medium`, server-side fallback açık. `stop_reason` içerikten önce kontrol edilir: refusal `422`, max_tokens/geçersiz çıktı `502`.
+- Model `ANTHROPIC_NUTRITION_MODEL`, boşsa `claude-opus-5-6`; effort `medium`, server-side fallback açık. `stop_reason` içerikten önce kontrol edilir: refusal `422`, max_tokens/şema hatası/geçersiz çıktı `502`.
 - Öğün belirtilmezse yerel saatten tahmin edilir (system prompt kuralı: 05–11 kahvaltı, 11–16 öğle, 16–18 ara öğün, 18–23 akşam, 23–05 ara öğün).
 - Kütüphanede ad veya takma adla eşleşen kalemde kütüphane değerleri öncelikli kullanılır ve `library_food_id` döner; bağlamdaki kütüphanede olmayan id'ler `null`'a düşürülür. Kütüphane oturum sahibinin `foods` satırlarından okunur; sahiplik yazma tarafında da (`meal_entries` `(food_id, user_id)` foreign key'i) doğrulanır.
 - Barkod fazında paket besin tablosu fotoğrafı `{ kind: "label", image: { media_type, data }, productName? }` ile aynı route'a gelir; `parseNutritionLabel` (`lib/ai/nutrition/label-parser.ts`) 100 g veya 100 ml başına (`per_100` + `per_100_unit: "g" | "ml"`) ve porsiyon başına (`per_serving`) kcal/makro ile porsiyon gramını döner, okunamayan alanlar `null` kalır.
@@ -75,7 +76,7 @@ Prototipte alınıp LumiMate'te geçersiz kalan kararlar: ayrı Supabase/Vercel 
 - Bugünkü kayıtlar ve kütüphane route'ta sunucudan okunur (okuyucular `lib/ai/nutrition/meal-estimate.ts`, dönüşümler `lib/ai/nutrition/context.ts`); gövdedeki eski `todaySummary`/`library` alanları yok sayılır. Okuma hatasında kota tüketilmeden 500 döner.
 - 2026-11-11: Asistanın `add_meal` aracı aynı hesaplayıcıyı (aynı bağlam, istem, model, besin referansı) çağırır ve kalemleri onay kartının dönüşümüyle (`fromParsedItem` → `toComposeEntries`) doğrudan yazar; sohbet modeli değer tahmin etmez, ek günlük hak düşülmez, log `route = 'ai-tool/add_meal'`. Asistanın beslenme araçları `AI_TOOL_CALLING_PLAN.md` > Araçlar.
 - Kişisel porsiyonlar (`toPortionHistory`): öğün ve tabak ayrıştırmasında kullanıcının son 90 günlük `meal_entries` kayıtlarından (en çok 400 satır) Türkçe katlanmış ada göre en az iki kez yenen en sık 30 yiyeceğin medyan gramı verilir; kayıtların çoğu adetliyse 1 adetin gramı. Model miktar söylenmeyen kalemde bunu kullanır, söylenen miktar her zaman önceliklidir; fotoğrafta görünen miktar belirgin farklıysa ona göre ayarlar. Okunamazsa ayrıştırma boş listeyle sürer. Tartılmış 10 tabakla (Nutrition5k) ölçümde gram hatası ~%21'den ~%15'e, kalori hatası ~%35'ten ~%27'ye indi (2026-10-30).
-- Tabak fotoğrafı `{ kind: "plate", image }` ile aynı route'a gelir. `parsePlatePhoto` (`lib/ai/nutrition/plate-parser.ts`) öğün şemasını döner ve aynı bağlamadan geçer. `ai_logs`'a `nutrition_parse` route tipi ve `nutrition-plate-v2` prompt sürümüyle yazılır.
+- Tabak fotoğrafı `{ kind: "plate", image }` ile aynı route'a gelir. `parsePlatePhoto` (`lib/ai/nutrition/plate-parser.ts`) öğün şemasını döner ve aynı bağlamadan geçer. `ai_logs`'a `nutrition_parse` route tipi ve `nutrition-plate-v3` prompt sürümüyle yazılır.
 - `added_fat_g` (2026-11-16, `nutrition-meal-v3` / `nutrition-plate-v2`): kalemin değerine katılan pişirme yağı, tereyağı ya da sos yağının gramı (normal kullanımla). İstem yalnız yağın sonucu belirgin değiştirdiği kalemde doldurmasını; yağ ayrı kalem yazıldıysa, kütüphane eşleşmesinde ve 5 g altında null bırakmasını ister. Doğrulayıcı eksik, sayı olmayan ya da sınır dışı değeri null sayar (kalem düşmez) ve kalemin `fat_g`'sine kırpar; besin referansına bağlanan kalemde referansın yağına kırpılır, kütüphane kaleminde null olur (`grounding.ts`). Yağ sorusu bununla seçilir (aşağıda).
 - Gerçek çıktı fixture'ı (`apps/web/tests/fixtures/nutrition-ai-outputs.json`, `nutrition-golden.test.mjs`): 2026-11-17'de 16 öğün vakasının 12'si v3 istemiyle gerçek modelden (`claude-opus-5-5`, canlı istek ayarları, boş bağlam, saat 13:00) yeniden alındı. Eski çıktıyla karşılaştırma (27 kalem): referansa bağlanmış değerlerde 21 kalem aynı, öğün toplamı +%2 (çoğu "1 tabak makarna": eski çıktı yağlı makarnayı sade makarna referansına bağlayıp yağı düşürüyordu); `added_fat_g` yağsız ya da doğal yağlı kalemlerde (haşlanmış yumurta, ızgara somon, süt, ayran, peynir, ekmek, simit, ayrı yazılmış zeytinyağı ve salatası) null, sote/pilav/kuru fasulye/menemen/makarnada 5-10 g, hiçbir kalemde yağdan büyük değil. Kalan 4 öğün ve 11 tabak vakası v2/v1 çıktısıdır (tabak fotoğrafları repoda yok); sürüm kontrolü bunlar için "todo" kalır.
 - Fixture'ı yeniden alma (ücretli; çağrı başına ~3,7k girdi + ~0,3-1k çıktı token'ı): `apps/web` içinden `node scripts/capture-nutrition-golden.mjs --meals 4,7,11,15 --out <yakalama.json>` seçimi kuru gösterir; `--live --max-calls <n>` ekleyince çağırır (anahtar ortamda yoksa `--env-file` ile verilen `.env.local`'dan yalnız `ANTHROPIC_API_KEY` okunur, hiçbir yere yazılmaz). Tabak vakaları için `--plates <sıra> --plate-dir <klasör>` (dosya adı vaka girdisinin `:` sonrası). Sonra `--apply <yakalama.json>` raw'ı fixture'a koyar ve bütün `expected`'ı yeniden hesaplar.
