@@ -335,7 +335,7 @@ const PILAV = mealItem({
 function claudeMessage(reply, extra = {}) {
   return {
     id: "msg_1",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     stop_reason: "end_turn",
     stop_details: null,
     content: [{ type: "text", text: JSON.stringify(reply) }],
@@ -365,7 +365,7 @@ function setup({ reply = { items: [mealItem()], notes: null }, handler, apiKey =
   const world = createWorld({ today });
   const claude = createClaude(handler ?? (async () => claudeMessage(reply)));
   const tools = createNutritionTools({
-    estimator: { apiKey: () => apiKey, createClient: () => claude.client, model: () => "claude-opus-5-5" },
+    estimator: { apiKey: () => apiKey, createClient: () => claude.client, model: () => "claude-opus-5-6" },
     ...(timeoutMs ? { addMealTimeoutMs: timeoutMs } : {}),
   });
   const registry = createToolRegistry(tools);
@@ -617,7 +617,7 @@ test("add_meal: hesaplayıcının kalemlerini source 'ai' ile yazar; kota tüket
   // Hesaplayıcı: iptal sinyaliyle, beslenme ekranının modeli ve istemiyle bir kez çağrıldı.
   assert.equal(claude.requests.length, 1);
   const [{ params, options }] = claude.requests;
-  assert.equal(params.model, "claude-opus-5-5");
+  assert.equal(params.model, "claude-opus-5-6");
   assert.ok(options.signal instanceof AbortSignal);
   assert.match(params.messages[0].content[1].text, /<meal_text>\nöğlen tavuklu pilav, sabah 2 haşlanmış yumurta\n<\/meal_text>/);
   assert.match(params.messages[0].content[0].text, /^TARGET_DAY: 2026-11-11 \S+ \(bugün\)$/m);
@@ -667,7 +667,7 @@ test("add_meal: hesaplayıcının kalemlerini source 'ai' ile yazar; kota tüket
   const [log] = world.aiLogs;
   assert.deepEqual(
     [log.route, log.route_type, log.prompt_version, log.model, log.input_tokens, log.output_tokens, log.success, log.error_type],
-    ["ai-tool/add_meal", "nutrition_parse", "nutrition-meal-v3", "claude-opus-5-5", 100, 20, true, null],
+    ["ai-tool/add_meal", "nutrition_parse", "nutrition-meal-v4", "claude-opus-5-6", 100, 20, true, null],
   );
   assert.doesNotMatch(JSON.stringify(log), /pilav|yumurta|Pilav/);
 

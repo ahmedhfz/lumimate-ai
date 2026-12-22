@@ -2,14 +2,15 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { buildStructuredNutritionRequest, formatIstanbulLocalTime, runStructuredNutritionRequest, type NutritionClient } from "./common.ts";
 import type { LabelImageMediaType } from "./label-parser.ts";
 import { MAX_MEAL_ITEMS } from "./limits.ts";
-import { ADDED_FAT_RULE, MEAL_PARSE_SCHEMA, validateMealParseOutput, type NutritionPortion } from "./meal-parser.ts";
+import { ADDED_FAT_RULE, CALCULATION_RULE, MEAL_PARSE_SCHEMA, validateMealParseOutput, type NutritionPortion } from "./meal-parser.ts";
 
 // Tabak fotoğrafı: görseldeki yiyecekleri ayrı kalemlere ayırır ve gramlarını tahmin eder. Çıktı öğün metni
 // ayrıştırmasıyla aynı şemadadır; sunucu değerleri aynı şekilde besin referansına bağlar. Gram fotoğraftan tahmindir
 // ve kullanıcı onay kartında düzeltir.
 
 // v2 (2026-11-16): kalemlere added_fat_g eklendi (öğün istemindeki kural; yağ sorusu bununla seçilir).
-export const NUTRITION_PLATE_PROMPT_VERSION = "nutrition-plate-v2";
+// v3 (2026-12-22): sayılar yazılmadan önce hesabın adım adım yapılması istendi (Opus 5.6 geçişi).
+export const NUTRITION_PLATE_PROMPT_VERSION = "nutrition-plate-v3";
 
 export type PlateParseInput = {
   model: string;
@@ -37,6 +38,7 @@ Değer kuralı:
 - Kalem USER_PORTIONS'ta aynı ya da çok yakın adla varsa: fotoğraftaki miktar belirgin farklı görünmüyorsa onun gramını temel al; görünen miktar açıkça daha az ya da çoksa ona göre ayarla. Adetle sayılan kalemde sayıyı fotoğraftan say, birim gramını listeden al. USER_PORTIONS'taki ama fotoğrafta olmayan bir yiyeceği ekleme.
 - quantity ve unit: adetle sayılabiliyorsa (yumurta, köfte, dilim ekmek) adet/dilim ve sayı, değilse quantity grams ile aynı ve unit "g" (içecekte "ml").
 - kcal, protein_g, carbs_g ve fat_g kalemin toplam değeridir (gram dahil). Sunucu bu değerleri USDA besin referansıyla değiştirebilir; senin değerlerin eşleşme bulunamazsa kullanılır.
+- ${CALCULATION_RULE}
 - usda_query: kalemin USDA FoodData Central (SR Legacy / FNDDS) adlandırma üslubunda İngilizce tarifi; baş sözcük önce, pişirme yöntemi görünene göre. Örnekler: "Rice, white, cooked, made with butter" (pilav), "Chicken, breast, meat only, cooked, grilled", "Yogurt, plain, whole milk", "Tomatoes, red, ripe, raw", "Bread, white". USDA'da karşılığı olmayan yöresel bir yemekte null. USDA'daki benzeri Türk tarifinden belirgin farklı oranlarda yapılıyorsa da null ver ve kcal'i Türk tarifine göre hesapla (ör. menemen domates ve biber ağırlıklıdır, USDA'daki "scrambled egg with tomatoes" yumurta ağırlıklıdır).
 - confidence 0 ile 1 arasıdır: net görünen ve ölçeklenebilen kalem yüksek, kısmen görünen veya içeriği belirsiz kalem düşük.
 - ${ADDED_FAT_RULE} Fotoğrafta yağın parlaklığı ya da kabın dibinde yağ görünüyorsa bunu hesaba kat.
