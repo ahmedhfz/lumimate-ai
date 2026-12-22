@@ -246,3 +246,5 @@ Important:
 ## .env.local.example
 
 Lokal örnek dosyada app'in kullandığı key adları ve E2E key'leri tutulur. Supabase SMTP, Google OAuth (giriş), Site URL ve redirect URL ayarları dashboard/Vercel tarafındadır; app runtime env'i gibi yazılmamalıdır. Google Takvim'in dört (+1) anahtarı ve web araması bayrağı (`AI_WEB_SEARCH_ENABLED`) ise app runtime env'idir ve örnek dosyada yer alır (yerel dönüş adresi `http://localhost:3000/api/integrations/google-calendar/callback`).
+
+Web app env'i `next dev`, `build` ve `start`'ta şu öncelikle okur: süreç/hosting env > `apps/web/.env*` > kök `.env*` (kök dosyaları `apps/web/lib/env/root-env.ts` Next'in dosya sırasıyla, yalnız tanımsız anahtarlar için ve sunucu başlarken yükler; kökte değişiklikten sonra sunucu yeniden başlatılır). Turbo strict env modu `npm run dev`/`build` görevlerine shell'den yalnız `turbo.json`'da izin verilen anahtarları geçirir; env dosyaları bundan etkilenmez ve `build` cache'i iki konumdaki `.env*` dosyalarını girdi sayar.
