@@ -4,7 +4,7 @@
 - Task verisi `lib/use-dashboard-data.ts` + `lib/dashboard-data.ts` üzerinden; sayfa içinde paralel veri kaynağı açılmaz.
 - AI endpoint `app/api/ai/chat/`, mantığı `lib/ai/`. Anthropic key ve service-role yalnız server tarafında.
 - Next paketi hoist edilmiş: dokümanlar kökteki `node_modules/next/dist/docs/` altında (`apps/web/node_modules/next` yok).
-- `build` önce `scripts/validate-env.mjs build` çalıştırır; env eksikse düşer. E2E kökten `npm run test:e2e`.
+- `build` önce kökteki `scripts/validate-env.mjs build`'i çalıştırır; env eksikse düşer. E2E kökten `npm run test:e2e`.
 
 ## Canlı veriye dokunan komutlar
 
