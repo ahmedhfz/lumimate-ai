@@ -4,4 +4,3 @@
 - Oturum `AsyncStorage` ile persist edilir (`src/auth/AuthProvider.tsx`). Web'in cookie/server auth modeli buraya kopyalanmaz; SecureStore'a geçiş ayrı bir hardening kararı.
 - Task verisi `src/services/tasks.ts` üzerinden; mobile'da server-side AI route'u yok.
 - `build` script'i yalnız `tsc --noEmit` (typecheck ile aynı). Cihaz/hosted smoke yalnız kapsam gerektirirse.
-- `docs/M8_MOBILE_SMOKE_REPORT.md` kanıt raporudur, kodun yerine geçmez.
