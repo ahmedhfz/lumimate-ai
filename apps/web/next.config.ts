@@ -1,10 +1,12 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
-import { loadEnvConfig } from "@next/env";
 import { resolve } from "node:path";
+import { loadRootEnv } from "./lib/env/root-env";
 import { buildSecurityHeaders } from "./lib/security/headers";
 
-loadEnvConfig(resolve(process.cwd(), "../.."));
+// Modül seviyesinde kalmalı: Next, config import edilirken eklenen env'i dev env yeniden
+// yüklemelerinde ve alt süreçlerde korur; config fonksiyonu içinde eklenen env korunmaz.
+loadRootEnv(resolve(process.cwd(), "../.."));
 
 // Yayın kimliği: sayfa paketine gömülür (lib/sw/config.ts) ve service worker'a mesajla bildirilir; worker'ın önbellek
 // adları bununla sürümlenir (eski yayınların önbellekleri silinir). Vercel'de commit (yoksa deploy) kimliği; yerelde
