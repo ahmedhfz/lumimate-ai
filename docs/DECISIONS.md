@@ -21,7 +21,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - "Günü kapat": 20:00'den sonra (sabit; bildirim saati ayarı gelince ona bağlanabilir) saati gelmiş açık görev varken; seçilenler yarına taşınır ya da "Böyle kalsın" ile gün taşımadan kapatılır. Akşam "Günü kapat" bildirimi 2026-11-17 hatırlatma paketiyle geldi (Teknik > hatırlatma paketi); `/dashboard/today?close=day` adresini açar.
   - Reddedilenler: önceki günlerin açık görevlerini otomatik bugüne taşımak (kontrolü elden alır), sınırsız geriye bakmak (yığın), kırmızı/turuncu uyarı rengi ve sayaç rozeti, yeni migration/RPC (mevcut liste RPC'si yeterli).
 - 2026-11-11: Tekrarlayan görevler kapsama alındı ("her sabah yürüyüş", "her pazartesi rapor"). İlk sürümde tekrar türleri: her gün, hafta içi, haftanın seçilen günleri, her ay aynı gün; bitiş tarihi isteğe bağlıdır. Kaçan tekrar birikmez: yapılmayan gün kaçmış sayılır, sıradaki gününde yenisi gelir; geçmiş günler için sonradan örnek üretilmez. Kullanılmayan `habits`/`habit_logs` tabloları bunun için kullanılmadı (analitiği beslemezler).
-- 2026-10-19: AI destekli beslenme (kalori) takibi sahip ve partneri için kapsama alındı (`NUTRITION_PLAN.md`). Bu sağlık verisidir: satırlar yalnız sahibine RLS ile okunur, yazmalar kontrollü RPC'lerle yapılır, başka kullanıcıyla paylaşılmaz. 2026-10-30: Proje kişisel kullanımda olduğu için erişim iki hesapla kısıtlanmaz ve KVKK açık rıza/aydınlatma metni şimdilik eklenmez (iki başka hesapta beslenme profili var); ürün dışa açılırsa yeniden ele alınır. Diğer health entegrasyonları (giyilebilir cihaz, sağlık uygulaması senkronu vb.) kapsam dışıdır.
+- 2026-10-19: AI destekli beslenme (kalori) takibi kullanıcının kendi hesabı için kapsama alındı (`NUTRITION_PLAN.md`). Bu sağlık verisidir: satırlar yalnız sahibine RLS ile okunur, yazmalar kontrollü RPC'lerle yapılır, başka kullanıcıyla paylaşılmaz. 2026-10-30: Erişim belirli hesaplarla kısıtlanmaz; sağlık verisi için uyum gereklilikleri ayrı iş olarak ele alınır. Diğer health entegrasyonları (giyilebilir cihaz, sağlık uygulaması senkronu vb.) kapsam dışıdır.
 
 ## UX/UI
 
@@ -157,7 +157,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
   - `user`: 5/gün
   - `tester`: 20/gün
   - `admin`: 100/gün
-- Sahip hesaplar (sahip ve partneri) ve E2E test hesabı (2026-10-30, AI uçtan uca testleri için) kullanıcı bazlı override ile 1000/gün alır. Override rol limitinin yerine geçer ve `app_private.ai_usage_overrides` içinde yalnız admin SQL ile yönetilir; kullanıcı ID'leri migration'a veya repoya yazılmaz. Kullanıcı override okuyamaz, yazamaz ve kendi limitini yükseltemez.
+- Seçili hesaplar ve E2E test hesabı (2026-10-30, AI uçtan uca testleri için) kullanıcı bazlı override ile 1000/gün alır. Override rol limitinin yerine geçer ve `app_private.ai_usage_overrides` içinde yalnız admin SQL ile yönetilir; kullanıcı ID'leri migration'a veya repoya yazılmaz. Kullanıcı override okuyamaz, yazamaz ve kendi limitini yükseltemez.
 - Günlük limit server-side RPC ile uygulanır; frontend role bilgisine güvenilmez.
 - Bellek komutları ve bellek revizyonu günlük AI kotası tüketmez; maliyet sınırı ayrı günlük revizyon sayacıdır (2026-11-18; aşağıda).
 - Normal chat için günlük limit provider çağrısından önce uygulanır; consume sonrası provider veya persistence hatasında kullanım sayacı geri alınmaz. Public beta için basit ve güvenli karar budur.
@@ -188,7 +188,7 @@ Bu dosya kalıcı ürün ve teknik kararları tutar. Güncel durum `CURRENT_STAT
 - 2026-11-11 Google Takvim (ayrıntı `GOOGLE_CALENDAR_INTEGRATION.md`):
   - Kullanıcının Google'da görünen bütün takvimleri okunur; yazma her zaman onaylıdır. Davetli eklenmez, yazmalar `sendUpdates=none` ile gider. Kullanıcının düzenleyebildiği katılımcılı etkinlik onayla değiştirilebilir ve silinebilir. Basit tekrar oluşturulabilir. Silme, tekrarlı oluşturma ve not değişikliği geri alınamaz. Eşitleme/webhook yoktur: takvim istenince okunur (asistan ya da açık Plan/Bugün ekranı; 2026-11-17 kararı).
   - Bağlantı ayrı bir GCP projesindeki ayrı OAuth client'ıyla kurulur; giriş client'ına ve Supabase `provider_token` yoluna dokunulmaz. Neden: Google'ın iptal uç noktası projedeki bütün izinleri düşürür; aynı projede takvimi kesmek girişi de bozabilirdi.
-  - Kişisel kullanım (100 kullanıcıdan az) olduğu için Google doğrulaması yapılmaz; yayın durumu "In production" olmalıdır ("Testing"de refresh token 7 günde düşer).
+  - Kullanıcı sayısı 100'ün altında olduğu için Google doğrulaması yapılmaz; yayın durumu "In production" olmalıdır ("Testing"de refresh token 7 günde düşer).
   - Refresh token uygulamada AES-256-GCM ile şifrelenir (kullanıcıya bağlı AAD) ve `app_private` tablosunda tutulur; service-role ve Supabase Vault kullanılmaz; access token saklanmaz.
 - 2026-11-17 Google Takvim etkinlikleri Plan ve Bugün'de (ayrıntı `GOOGLE_CALENDAR_INTEGRATION.md` > Plan ve Bugün'de etkinlikler):
   - Seçili takvimlerin etkinlikleri görevlerin yanında salt okunur görünür; görev sayısına, seriye ve yüzdeye girmez. Görevleri Google Takvim'e yazmak (iki yönlü eşitleme) kapsam dışıdır; dışarıda görünmesi takvim adresiyle olur.

@@ -69,7 +69,7 @@ Bu dosya güncel repo ve release durumunu tutar. Kalıcı mimari `ARCHITECTURE.m
   - `user`: 5/gün
   - `tester`: 20/gün
   - `admin`: 100/gün
-- Kullanıcı bazlı AI limit override'ı (en fazla 1000/gün) eklendi; `20261019120000_add_ai_usage_overrides` 2026-10-19'da hosted ortama uygulandı ve iki sahip hesabı 1000/gün ile eklendi.
+- Kullanıcı bazlı AI limit override'ı (en fazla 1000/gün) eklendi; `20261019120000_add_ai_usage_overrides` 2026-10-19'da hosted ortama uygulandı ve seçili hesaplar 1000/gün ile eklendi.
 
 ## Public Beta Gate'leri
 

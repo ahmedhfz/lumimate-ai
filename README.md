@@ -137,7 +137,11 @@ Açıkça istenmedikçe yapılmaz:
 - Yeni büyük redesign veya navigasyon yapısı değişikliği. 2026-10 liquid glass redesign'ı kullanıcı isteğiyle yapıldı; kararlar `docs/DECISIONS.md` içindedir.
 - Mobile auth/API/deep link/design entegrasyonunu tek PR'da karıştırmak.
 - Payment/subscription.
-- Finance integration ve beslenme takibi dışındaki health integration. Beslenme takibi sahip ve partneri için kapsamdadır (`docs/DECISIONS.md`, `docs/NUTRITION_PLAN.md`).
+- Finance integration ve beslenme takibi dışındaki health integration. Beslenme takibi kullanıcının kendi hesabı için kapsamdadır (`docs/DECISIONS.md`, `docs/NUTRITION_PLAN.md`).
 - Asistanın onay kuralını gevşetmek: silme, toplu değişiklik ve takvim yazması onaysız yapılmaz (kurallar `docs/AI_TOOL_CALLING_PLAN.md`).
 
 Mobile M8 auth ve task data foundation vardır; manual device smoke ve production-grade secure token storage ayrı hardening alanıdır. Domain logic UI katmanından ayrı tutulmalıdır.
+
+## Lisans
+
+MIT; tam metin [`LICENSE`](LICENSE) dosyasındadır.

@@ -20,7 +20,7 @@ Bu dosya şu an build edilmeyecek ama unutulmaması gereken ürün alanlarını 
 | Daily planning | Schema kısmen mevcut, generation flow yok | AI daily planning MVP loop stabil olduktan sonra düşünülmeli |
 | Native mobile | Uzun vadeli yön | Expo bootstrap hazır; auth/API/deep link/design entegrasyonu ayrı fazda planlanmalı. Beslenme mobilde yok, PWA kullanılır (`NUTRITION_PLAN.md`) |
 | Finance integration | Uzun vadeli fikir | Güvenlik, regülasyon ve veri hassasiyeti yüksek; MVP işi değil |
-| Health integration | Beslenme takibi kapsamda; diğer entegrasyonlar uzun vadeli fikir | Beslenme (kalori) takibi sahip ve partneri için 2026-10-19'da kapsama alındı (`DECISIONS.md`, `NUTRITION_PLAN.md`). Giyilebilir cihaz/sağlık uygulaması senkronu gibi diğer entegrasyonlar hassas veri ve izin modeli gerektirir; MVP işi değil |
+| Health integration | Beslenme takibi kapsamda; diğer entegrasyonlar uzun vadeli fikir | Beslenme (kalori) takibi kullanıcının kendi hesabı için 2026-10-19'da kapsama alındı (`DECISIONS.md`, `NUTRITION_PLAN.md`). Giyilebilir cihaz/sağlık uygulaması senkronu gibi diğer entegrasyonlar hassas veri ve izin modeli gerektirir; MVP işi değil |
 | Partner rewards / rank-based discounts | Uzun vadeli fikir | Rank sistemi olgunlaşmadan reward ekonomisi kurulmaz |
 
 ## Agent Notu

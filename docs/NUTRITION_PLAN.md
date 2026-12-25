@@ -18,7 +18,7 @@ Durum: **Faz 3 tamamlandı (2026-10-30): tek kutu + kamera, USDA referansı, bar
 ## Amaç ve kullanıcılar
 
 - Ücretli kalori uygulamalarının yerine, doğal dilden öğün kaydeden AI destekli, basit bir kalori takibi.
-- Kullanıcılar: ürün sahibi ve partneri (iki kişi). Bu alan herkese açılırsa sağlık verisi için açık rıza ve aydınlatma metni gerekir (KVKK özel nitelikli veri).
+- Kullanıcılar: her kullanıcı yalnız kendi hesabı için kayıt tutar. Sağlık verisi KVKK'da özel nitelikli veridir; uyum gereklilikleri ayrı iş olarak ele alınır.
 
 ## Alınan kararlar
 
@@ -35,7 +35,7 @@ Durum: **Faz 3 tamamlandı (2026-10-30): tek kutu + kamera, USDA referansı, bar
 | Kişisel yemek kütüphanesi | Var | Barkodlu ürünler saklanır; sonraki öğün metni ayrıştırmalarında bağlama eklenir ve aramada önce gelir. AI kalemindeki düzeltmeler 2026-10-29'dan beri kütüphaneye kaydedilmez (sade onay akışı) |
 | Hedefler | Profilden Mifflin-St Jeor ile hesaplanır, elle düzenlenebilir | Elle düzenlendiyse profil değişince yeniden hesaplanmaz |
 | Ek takip | Kilo, su, haftalık özet | Haftalık özet ayrı tabloda tutulmaz, sorguyla hesaplanır |
-| Ürün kapsamı | Sahip ve partneri için kapsamda | Sağlık verisi yalnız sahibine RLS ile açık; başka kullanıcılara açılırsa açık rıza gerekir (`DECISIONS.md`) |
+| Ürün kapsamı | Kullanıcının kendi hesabı için kapsamda | Sağlık verisi yalnız sahibine RLS ile açık; uyum gereklilikleri ayrı iş olarak ele alınır (`DECISIONS.md`) |
 | Ev yemeği tarifi | Var (2026-11-16) | Kişisel kütüphanede `source = 'recipe'` satırı + malzemeleri; porsiyon değerini veritabanı malzemelerden hesaplar. Öğüne kendi birimiyle ("1 kepçe") AI'sız eklenir; aramada ve öğün metni ayrıştırmasının kütüphane bağlamında da görünür |
 | Kayıtlı öğün | Var (2026-11-16) | Günlükteki bir öğünün bütün kalemleri adlandırılıp saklanır, tek dokunuşla taslağa eklenir. Önceki "Kayıtlı öğünler" listesi barkod/etiket ürünleriydi; adı "Paketli ürünler" oldu |
 | Yağ sorusu | Seçici (2026-11-16) | Yalnız AI'ın değere belirgin pişirme/sos yağı kattığı kalemde (ayrıştırma çıktısındaki `added_fat_g` ≥ 5 g) tek dokunuşluk "az / normal / bol"; ek AI çağrısı yok. Atlanırsa normal kalır; yemek başına son seçim bir dahaki sefere varsayılan olur |
@@ -182,10 +182,10 @@ Amaç: Türk ev yemeğini kolay ve daha doğru kaydetmek. Fotoğraf ve yazı tah
 ## Bilinçli olarak yok ya da ertelenenler (2026-10-30)
 
 - Native mobil: beslenme yalnız web/PWA'dadır, `apps/mobile`'da yoktur. Parite gerekirse Bearer-token API (route'lar cookie oturumu kullanır), native kamera ve `lib/features/nutrition` mantığının (`meal-compose`, `view-model`, `calculations`) `packages/shared`'e taşınması gerekir.
-- Erişim ve KVKK: kişisel proje; erişim iki hesapla kısıtlanmaz, açık rıza metni şimdilik yok (`DECISIONS.md`). Ürün dışa açılırsa yeniden ele alınır.
+- Erişim ve KVKK: erişim belirli hesaplarla kısıtlanmaz; sağlık verisi için uyum gereklilikleri ayrı iş olarak ele alınır (`DECISIONS.md`).
 - XP/streak bağlantısı: kapsam dışı (XP task kaynaklıdır; kaloriyi oyunlaştırmak istenmiyor).
 - Bildirim/hatırlatma: beslenmeye özel hatırlatma (ör. akşam öğün) yok. Genel hatırlatma bildirimleri (görev saati, seri, sabah özeti) 2026-11-11'de eklendi; bkz. `ARCHITECTURE.md` > Bildirimler.
-- Hedef kilo: ertelendi; `goal` (lose/maintain/gain) ve sabit kalori farkı iki kişi için yeterli.
+- Hedef kilo: ertelendi; `goal` (lose/maintain/gain) ve sabit kalori farkı şimdilik yeterli.
 - Asistan (chat) beslenme verisini her mesajın bağlamında taşımaz (veri minimizasyonu); 2026-11-11'den beri yalnız istendiğinde araçlarla okur (`AI_TOOL_CALLING_PLAN.md`). İlerleme'deki haftalık değerlendirme (2026-11-16) modele yalnız haftanın beslenme toplamlarını verir: kayıtlı gün sayısı, kayıtlı günlerin kalori ve protein ortalaması, hedefe göre konum, hafta içi/sonu farkı, su ve haftalık kilo farkı; öğün adı, kalem ve tarih gitmez (`ARCHITECTURE.md` > AI / LLM).
 - Veri dışa aktarma ve hesap silme: backend'i olmadığı için gösterilmez.
 - Open Food Facts için önbellek ve kullanıcı başı sınır: ertelendi; okutmalar elle yapılır, 429'da anlaşılır mesaj döner.

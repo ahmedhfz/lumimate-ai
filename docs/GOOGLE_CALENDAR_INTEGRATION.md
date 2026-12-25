@@ -243,7 +243,7 @@ GCP konsolu (ilk kurulum):
 2. APIs & Services > Library > "Google Calendar API" > Enable; aynı yerden "Google Tasks API" > Enable.
 3. OAuth onay ekranı (Google Auth Platform):
    - Branding: uygulama adı ve destek e-postası; "App domain" altında ana sayfa `https://app.lumimateai.com`, gizlilik politikası `https://app.lumimateai.com/gizlilik`; yetkili alan adı (Authorized domains) `lumimateai.com`. Bu üçü olmadan uygulama yayına ("In production") alınamaz. Gizlilik sayfası girişsiz açılır (`apps/web/app/gizlilik`; `/privacy` oraya 308 ile yönlenir); ana sayfa oturumsuz kullanıcıyı giriş ekranına götürür ve giriş ekranının dibinde gizlilik bağlantısı vardır.
-   - Audience: User type "External". Yayın durumu "In production" olmalı ("Publish app"). "Testing"de refresh token 7 günde düşer. Google doğrulaması yapılmaz (kişisel kullanım, 100 kullanıcıdan az): bağlanırken "Google bu uygulamayı doğrulamadı" uyarısı çıkar, "Gelişmiş" > devam edilir.
+   - Audience: User type "External". Yayın durumu "In production" olmalı ("Publish app"). "Testing"de refresh token 7 günde düşer. Google doğrulaması yapılmaz (100 kullanıcıdan az): bağlanırken "Google bu uygulamayı doğrulamadı" uyarısı çıkar, "Gelişmiş" > devam edilir.
    - Data Access (kapsamlar): `openid`, `.../auth/userinfo.email`, `.../auth/calendar.events`, `.../auth/calendar.calendarlist.readonly`, `.../auth/tasks`.
 4. Clients > Create client > "Web application". Authorized redirect URIs (birebir):
    - `https://app.lumimateai.com/api/integrations/google-calendar/callback`
