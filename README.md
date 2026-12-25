@@ -141,3 +141,7 @@ Açıkça istenmedikçe yapılmaz:
 - Asistanın onay kuralını gevşetmek: silme, toplu değişiklik ve takvim yazması onaysız yapılmaz (kurallar `docs/AI_TOOL_CALLING_PLAN.md`).
 
 Mobile M8 auth ve task data foundation vardır; manual device smoke ve production-grade secure token storage ayrı hardening alanıdır. Domain logic UI katmanından ayrı tutulmalıdır.
+
+## Lisans
+
+MIT; tam metin [`LICENSE`](LICENSE) dosyasındadır.
